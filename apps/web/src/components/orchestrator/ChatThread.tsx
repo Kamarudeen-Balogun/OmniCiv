@@ -23,6 +23,7 @@ import { varyAndRerunAction } from "@/app/(app)/projects/[id]/analyses/[analysis
 import {
   PHOTO_METHODS,
   photoMethod,
+  photoMethodsForFollowUp,
   photoStandard,
   valuesFromExtraction,
   missingRequired,
@@ -33,6 +34,11 @@ import {
   type DesignCode,
   type PhotoMethodSpec,
 } from "@/lib/solve-from-photo/methods";
+import {
+  routeChatText,
+  wantsNarration,
+  wantsStandards,
+} from "@/lib/orchestrator/route-text";
 import type { Extraction } from "@/lib/orchestrator/extract";
 import type { PickResponse, PickChoice } from "@/lib/orchestrator/pick";
 import { suitabilitySuggestion, type SuitabilitySuggestion } from "@/lib/orchestrator/suitability";
@@ -1009,9 +1015,16 @@ export function ChatThread({
     }
   };
 
-  const submitAnswer = async (answer: string) => {
-    if (!picker || !picker.question || !picker.methodKey) return;
-    const q = picker.question;
+  const submitAnswer = async (answer: string, paramOverride?: string) => {
+    // paramOverride answers a parameter with no question open — the
+    // bare-value rescue in route-text (a bare value typed while a form
+    // is still open, after a diverted question). The question is set
+    // in the session first so the state stays consistent if the pick
+    // call fails and the answer is still pending.
+    const q = paramOverride
+      ? { param: paramOverride, question: "" }
+      : picker?.question;
+    if (!picker || !q || !picker.methodKey) return;
     setBusy({ label: "Reading your answer…" });
     try {
       const res = await fetch("/api/method-picker", {
@@ -1038,7 +1051,7 @@ export function ChatThread({
         return;
       }
       const asked = picker.asked.includes(q.param) ? picker.asked : [...picker.asked, q.param];
-      setPicker((p) => (p ? { ...p, asked } : p));
+      setPicker((p) => (p ? { ...p, asked, question: q } : p));
       applyPick(data, picker.problem, asked);
     } catch {
       appendTurn({
@@ -1117,6 +1130,19 @@ export function ChatThread({
             assumed: { ...(picker?.assumed ?? {}) },
           }),
         );
+        // The solve closes the picker session: the question that
+        // pointed at the first missing parameter is answered, and the
+        // thread leaves answer-mode. Without this, the session (with
+        // its pending question) survives the result, and the next
+        // free-text message is fed to the method-picker as an answer
+        // for a parameter that is already solved (live failure
+        // 2026-12-04: "Why is V_Rd what it is?" was swallowed as an
+        // answer for "effective depth d"). Only the session for the
+        // method just solved is cleared — solving an older form must
+        // not drop a newer session for a different method. The form
+        // itself stays open as a turn, and the thread memory keeps the
+        // solved values.
+        if (picker?.methodKey === spec.key) setPicker(null);
         appendTurn({
           id: uid(),
           kind: "assistant-result",
@@ -1423,17 +1449,6 @@ export function ChatThread({
 
   /* ---- ask the standards: a question about the library, in the thread ---- */
 
-  /** A standards question names a code (BS/EN/ACI/ASTM/AASHTO/IS/NIS/SON
-   *  + a number, or Eurocode N) or says so outright. The code pattern is
-   *  case-SENSITIVE on purpose: a case-insensitive "IS" would match the
-   *  English word "is" in prose ("what is 30 mm cover?"). Narrow, too:
-   *  "what does the standard say about this moment?" names no code and
-   *  stays a follow-up about the result. */
-  const wantsStandards = (text: string) =>
-    /\bask (?:about )?a standard\b/i.test(text) ||
-    /\b(?:BS(?:\s+EN)?|ACI|ASTM|AASHTO|IS|NIS|SON)\s*\d/.test(text) ||
-    /\bEurocode\s*\d/.test(text);
-
   const askStandardsFlow = async (question: string) => {
     if (busy) return;
     setBusy({ label: "Asking the standards…" });
@@ -1454,34 +1469,82 @@ export function ChatThread({
     }
   };
 
-  /* ---- routing: one input, four kinds of turn ---- */
+  /* ---- routing: one input, four kinds of turn ----
 
-  /** "Explain the report in plain language" — a compiled report, not a
-   *  single result. Takes precedence over a follow-up when the user names
-   *  a report; "explain this result" has no "report" in it, so it still
-   *  routes to the follow-up. */
-  const wantsNarration = (text: string) =>
-    /\breport\b/i.test(text) && /\b(narrat|explain|plain language|summar)/i.test(text);
+  The decision lives in lib/orchestrator/route-text (pure, proved in
+  the chat-route-text smoke) — this is only the dispatch. In
+  particular: while a question is pending, a message that is not an
+  answer to it (a what-if, a why/how question, a different
+  calculation) is diverted to the follow-up path and the question is
+  abandoned, instead of being fed to the method-picker as an answer
+  (live failure 2026-12-04: "Why is V_Rd what it is?" was swallowed
+  as an answer for the pending "effective depth d" question). */
 
   const routeText = async (text: string) => {
     const wasStandards = standardsMode;
     setStandardsMode(false);
-    if (wantsNarration(text) && !pendingQuestion) {
-      startNarration();
-    } else if (wasStandards || (wantsStandards(text) && !pendingQuestion && !lastResult)) {
-      await askStandardsFlow(text);
-    } else if (picker?.choice) {
-      // Free text while a type is being picked enriches the problem and
-      // re-classifies it — the choice updates, or the form appears when
-      // the type is now stated. The known values are in the problem text
-      // itself (they were extracted from it), so they survive the re-read.
-      await submitProblem(`${picker.problem} — ${text}`);
-    } else if (pendingQuestion) {
-      await submitAnswer(text);
-    } else if (lastResult) {
-      await askAboutResult(text);
-    } else {
-      await submitProblem(text);
+    // The open session's first missing parameter, for the bare-value
+    // rescue: a bare value typed with no question pending but a form
+    // still open answers it (see route-text.ts).
+    const openSpec = picker?.methodKey ? photoMethod(picker.methodKey) : null;
+    const openValues = openSpec
+      ? valuesFromExtraction(
+          openSpec,
+          Object.entries(picker?.known ?? {}).map(([name, value]) => ({ name, value })),
+        )
+      : null;
+    const openFirstMissing =
+      openSpec && openValues
+        ? openSpec.params.find(
+            (p) => p.required && (openValues[p.name] === undefined || openValues[p.name] === ""),
+          )?.name ?? null
+        : null;
+    const lastSpec = lastResult ? photoMethod(lastResult.specKey) : null;
+    const route = routeChatText(text, {
+      choiceOpen: Boolean(picker?.choice),
+      pendingParam: pendingQuestion?.param ?? null,
+      lastResultMethodKey: lastResult?.specKey ?? null,
+      lastResultParams: lastSpec
+        ? lastSpec.params.map((p) => ({ key: p.name, label: p.label }))
+        : [],
+      // The methods list membership and keywords do not depend on the
+      // code (photoMethodsForPick maps every method for any code), so
+      // the session code — or EC2 when there is no session — is enough.
+      methods: photoMethodsForFollowUp(picker?.code ?? "EC2"),
+      standardsMode: wasStandards,
+      openSessionMethodKey: picker?.methodKey ?? null,
+      openSessionFirstMissing: openFirstMissing,
+    });
+    if (route.abandonQuestion) {
+      // A non-answer abandoned the pending question — clear it so the
+      // thread leaves answer-mode. The form itself stays open, and its
+      // fields are still editable; only the composer stops treating
+      // the next message as the answer.
+      setPicker((p) => (p ? { ...p, question: null } : p));
+    }
+    switch (route.kind) {
+      case "narration":
+        startNarration();
+        return;
+      case "standards":
+        await askStandardsFlow(text);
+        return;
+      case "choice":
+        // Free text while a type is being picked enriches the problem and
+        // re-classifies it — the choice updates, or the form appears when
+        // the type is now stated. The known values are in the problem text
+        // itself (they were extracted from it), so they survive the re-read.
+        await submitProblem(`${picker?.problem ?? ""} — ${text}`);
+        return;
+      case "answer":
+        await submitAnswer(text, route.param);
+        return;
+      case "followup":
+        await askAboutResult(text);
+        return;
+      case "problem":
+        await submitProblem(text);
+        return;
     }
   };
 

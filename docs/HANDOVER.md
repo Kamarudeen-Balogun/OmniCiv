@@ -15932,3 +15932,108 @@ result — a behaviour change beyond this rework's scope.
   that lags the web deploy — confirm the orchestrator build has finished
   before re-testing (the live probe script above is the check: the exact
   Q4 inputs must return kind `new_calculation`).
+
+## 2026-12-04 — Why-questions about computed values explain, never re-calculate (why-real fix)
+
+Live evidence (2026-12-04 00:59–01:06 WAT, Windows Chrome extension, 546 px, admin,
+thread "I need a simply supported beam for a 6 m span carrying 20 kN/m"): Q4-retry PASSED
+("Now check the same beam in shear" opened the shear bulk form, solved to RC beam shear
+Verified: A_sw/s 0.2288, V_Rd 118.78, V_Rd,max 562.5, V_c 73.78, V_s 45), V_Rd-DECLINE PASSED
+(fresh beam-only thread, "Why is V_Rd what it is?" declined plainly, no number invented),
+WHAT-IF-SHEAR PASSED on retry (d 450→500, V_Rd 118.78→129.15), Send one-click PASS (8/8
+desktop), composer typing while busy PASS. WHY-REAL FAILED: "Why is V_Rd what it is?"
+AFTER a real shear result started a FRESH shear calculation (asked for d, did not carry
+d 450 / Asl 1257 from the result just run), and left the thread stuck in answer-mode so
+the next message (the d 500 what-if) got swallowed as an answer to the pending Asl
+question.
+
+Root cause (one line): after a calculation is solved, the picker session is never
+cleared — `solveConfirm` appends the result but leaves `picker.question` set, so the
+next free-text message routes to `submitAnswer` (method-picker) as an answer for the
+pending parameter instead of reaching the follow-up classifier; the 1ae6df54
+why-exclusion in `followup.py` is correct but was never consulted. Evidence:
+`setPicker(null)` exists only in `newChat` (ChatThread.tsx:625) and `deleteThread`
+(:648); `switchToMethod` sets `question` to the first missing param (`d`);
+`routeText` checks `pendingQuestion` before `lastResult`; the live "What is the
+effective depth d?" turn is exactly `applyPick`'s `nextQuestion` branch with known
+b 250 / V_Ed 80.
+
+What changed:
+
+- `services/orchestrator/src/followup.py`: new helpers `_names_other_method_to_run()`
+  (action verb + a phrase naming some other method) and `_about_stored_result()`
+  (subscripted symbol, or a word of a headline/varyable label); code-first explain
+  rule in `classify()` after the simplify check, before `_detect_new_calculation`:
+  if the question matches `_EXPLAIN_LEAD_RE` AND is about the stored result AND does
+  not ask to run another method → return `explain` in code (`{provider: "code"}`),
+  never consulting the model. The main.py explain branch then narrates computed
+  quantities or declines uncomputed ones with the offer. "How do I design a beam in
+  shear?" is explicitly NOT claimed (action verb + other method → falls to the model);
+  "How many links do I need?" names nothing in the result → also falls to the model.
+  Docstring updated.
+- `services/orchestrator/tests/test_orchestrator.py`: new `SHEAR_RESULT` fixture
+  (V_Rd 118.78, V_Rd,max 562.5, V_c 73.78, V_s 45, A_sw/s 0.2288; inputs b 250,
+  d 450, V_Ed 80, fck 25, fyk 460, Asl 1257; module struct.rc_beam_shear v0.2.0;
+  step arithmetic checked: V_c = 0.6558 × 250 × 450 / 1000 = 73.78) +
+  `SHEAR_HEADLINE` / `SHEAR_VARYABLE` / `SHEAR_FOLLOWUP_BODY`; 5 new tests (classify
+  why-computed-symbol explains without LLM; classify why-uncomputed-symbol explains
+  in code; how-to-run falls through; how-many falls through; endpoint computed-shear
+  -symbol explains). Updated 5 existing tests whose stubs assumed classify consumes
+  an LLM call: `test_followup_classify_explain`,
+  `test_followup_classify_why_shear_stays_explain`,
+  `test_followup_classify_explain_with_methods` now use `_llm_must_not_run`;
+  `test_followup_explain_endpoint`, `test_followup_explain_prompt_teaches_scaling`
+  (also asserts exactly 1 LLM call), `test_followup_explain_computed_symbol_explains`
+  now stub only the single narration reply.
+- `apps/web/src/lib/orchestrator/route-text.ts` (NEW, pure module): `routeChatText(text,
+  state)` + `wantsNarration`/`wantsStandards` moved there (mirroring the
+  orchestrator's regexes/verb lists). Divert: while a question is pending, a what-if
+  naming a last-result param, a why/how question, or a different-calculation request
+  (action verb + other method phrase) routes to the follow-up path and the pending
+  question is abandoned; a what-if naming nothing in the last result stays an answer
+  for the open form. Bare-value rescue: a bare value ("450", "450 mm", "none") typed
+  with no question pending but a form still open answers the form's first missing
+  parameter. Single-letter param keys only match as standalone words (the "d" in
+  "I'd" is not the depth). Narration/standards requests while a question is pending
+  also divert and abandon.
+- `apps/web/src/components/orchestrator/ChatThread.tsx`: imports updated
+  (`routeChatText`, `wantsNarration`, `wantsStandards`, `photoMethodsForFollowUp`);
+  local `wantsNarration`/`wantsStandards` removed; `routeText` replaced with a
+  dispatch on `routeChatText` (computes open-session first missing param via the same
+  expression as `applyPick`; `abandonQuestion` clears `picker.question`, form stays
+  open); `submitAnswer(answer, paramOverride?)` — the override sets the question in
+  the session first so state stays consistent if the pick call fails; `solveConfirm`
+  clears the picker on successful solve only when `picker?.methodKey === spec.key`
+  (so solving an older form cannot drop a newer session for a different method). The
+  form itself stays open as a turn; thread memory keeps the solved values. The
+  re-presented-form clause is covered by this clear plus the existing carry path
+  (`switchToMethod` via `carryForNewCalculation`, which reads thread memory first)
+  and `applyPick`'s merge preserving form-typed values — no memory-prefill was added
+  to `applyPick` for fresh problems (stale-value footgun: prefilling an old span into
+  a new problem the user did not ask for).
+- Smoke (outside the repo, NOT pushed):
+  `~/workspace/omniciv-diagnosis/chat-route-text-smoke.mts` — 18/18 passed, covering
+  the exact live states (stale shear session, clean solved shear, genuine switch
+  form, beam result, fresh thread), including the apostrophe guard and the
+  bare-value rescue.
+
+Verification:
+
+- Orchestrator pytest: 178 passed, 0 failed (173 baseline + 5 new). Run with
+  `~/workspace/venvs/orch-venv/bin/python -m pytest tests/ -q` (note:
+  `~/.venv-omni-pytest` lacks litellm and fails at collection — use orch-venv).
+- Node smokes: chat-route-text 18/18, pick-contract 69/69, carry 17/17,
+  thread-memory 38/38. Typecheck (`./node_modules/.bin/tsc --noEmit --incremental
+  false`, solo): 0 errors. Full `pnpm build` (alone, ps-checked): exit 0.
+- No engine change, no migration, no workflow run expected.
+
+Live verification owed after deploy (parent's job):
+
+- "Why is V_Rd what it is?" after a real shear result must explain V_Rd 118.78,
+  no new calculation, no form, no missing-input turn.
+- Same question with V_Rd NOT in the stored result must still decline plainly
+  ("no shear design has been run"), no number invented.
+- A what-if sent while in answer-mode runs as a variation (pending question
+  cleared, composer back to normal mode).
+- Q4 still opens the shear form with carried values; same-method what-ifs still
+  vary; a 12+ turn thread still remembers the latest variation after reload.

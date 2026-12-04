@@ -109,7 +109,10 @@ _ACTION_VERBS = (
 # A question asking ABOUT the stored result ("why is the shear 60 kN?")
 # is never a method switch, even when it names a quantity another
 # calculation would compute. The pre-check below skips these entirely
-# and the model classifies them as before.
+# for the method switch; classify() decides them in code (see the
+# code-first explain rule there) so the model can never route a
+# why/how question to new_calculation by reading a symbol ("V_Rd") as
+# the shear method.
 _EXPLAIN_LEAD_RE = re.compile(
     r"^\s*(why|how)\b|\bwhat does\b.{0,40}\bmean\b|\bexplain (why|how)\b|\bwhat makes\b",
     re.IGNORECASE,
@@ -177,6 +180,62 @@ def _detect_new_calculation(
     if len(matched) == 1:
         return matched[0]
     return None
+
+
+def _names_other_method_to_run(
+    question: str, methods: list[dict], current_method_key: str | None
+) -> bool:
+    """True when the question asks for another calculation to be RUN:
+    an action verb plus a phrase naming some other method.
+
+    This is the guard for the code-first explain rule below: a why/how
+    phrasing that also asks to run a different check ("How do I design
+    a beam in shear?") is not a plain why-question, so the model still
+    decides it. A plain why-question ("Why is V_Rd what it is?") has
+    no action verb, so it never trips this — even when it names a
+    quantity another calculation would compute.
+    """
+    q = (question or "").lower()
+    if not any(re.search(rf"\b{re.escape(v)}\b", q) for v in _ACTION_VERBS):
+        return False
+    current = next(
+        (m for m in methods if isinstance(m, dict) and m.get("key") == current_method_key),
+        None,
+    )
+    current_words = _name_words((current or {}).get("name") or "") if current else set()
+    for m in methods:
+        if not isinstance(m, dict):
+            continue
+        key = m.get("key")
+        if not isinstance(key, str) or key == current_method_key:
+            continue
+        phrases = _method_phrases(m, current_words)
+        if any(p and re.search(rf"\b{re.escape(p)}\b", q) for p in phrases):
+            return True
+    return False
+
+
+def _about_stored_result(question: str, headline: list[str], varyable: list[dict]) -> bool:
+    """True when the question names a quantity of the stored result: a
+    subscripted symbol (V_Rd, M_max) or a word of a headline / varyable
+    label ("moment", "deflection", "span").
+
+    A why/how question that names nothing in the result ("How many
+    links do I need?") is not demonstrably about it, so the model
+    still decides that one — the code-first explain rule only claims
+    questions that are visibly about a value already on screen.
+    """
+    if _SUBSCRIPT_SYMBOL_RE.search(question or ""):
+        return True
+    words: set[str] = set()
+    for h in headline or []:
+        words |= {w for w in re.split(r"[^a-z0-9]+", h.lower()) if len(w) >= 3}
+    for v in varyable or []:
+        label = v.get("label") if isinstance(v, dict) else None
+        if isinstance(label, str):
+            words |= {w for w in re.split(r"[^a-z0-9]+", label.lower()) if len(w) >= 3}
+    q = (question or "").lower()
+    return any(re.search(rf"\b{re.escape(w)}\b", q) for w in words)
 
 
 # Subscripted engineering quantities: V_Rd, M_Ed, A_sw, f_cu, V_max, R_A.
@@ -285,7 +344,10 @@ def classify(
     A simplify request is recognised in code (no model call): the answer
     is a deterministic short summary of the stored result, so the kind
     must not depend on a model's wording. The classifier prompt also
-    knows "simplify" for phrasings the regex misses.
+    knows "simplify" for phrasings the regex misses. A why/how question
+    about a quantity of the stored result is likewise decided in code
+    (explain, no model call) — the model must never be able to route it
+    to a new calculation by reading a symbol as a method name.
 
     `methods` is a slim list the caller supplies of other calculations
     the question may switch to — {key, name, blurb} each, no parameters.
@@ -308,6 +370,36 @@ def classify(
         )
     methods = [m for m in (methods or []) if isinstance(m, dict) and isinstance(m.get("key"), str)]
     method_keys = {m["key"] for m in methods}
+    # Code-first explain, before the model is consulted: a why/how
+    # question about a quantity of the stored result is an explanation,
+    # decided here — never by the model. The model, left to itself,
+    # can read "V_Rd" as the shear method and route a why-question to
+    # new_calculation (or decline it as "say which check you want" when
+    # the key equals the stored result's own method). With the quantity
+    # computed, main.py's explain branch narrates it from the trace;
+    # with it uncomputed, the same branch declines plainly with the
+    # offer of the check that would produce it. The only exception is
+    # a why/how phrasing that also asks to run a different check
+    # ("How do I design a beam in shear?") — that still goes to the
+    # model. (The live why-real failure, 2026-12-04, was not this
+    # function's doing — the web tier fed the question to the
+    # method-picker as an answer for a pending input, so classify()
+    # was never called — but the classifier must still be unable to
+    # make the same mistake once the question reaches it.)
+    if (
+        _EXPLAIN_LEAD_RE.search(question or "")
+        and _about_stored_result(question, headline, varyable)
+        and not _names_other_method_to_run(question, methods, current_method_key)
+    ):
+        return (
+            {
+                "kind": "explain",
+                "change": None,
+                "methodKey": None,
+                "reason": "Asks why or how about the stored result.",
+            },
+            {"provider": "code", "model": None},
+        )
     # Code-first method switch, before the model is consulted: an
     # explicit "run this other calculation" must route even when the
     # model would read it as a question about the stored result (the

@@ -1171,6 +1171,58 @@ FOLLOWUP_BODY = {
     "varyable": VARYABLE,
 }
 
+# Why-real live case (2026-12-04 00:59–01:06 WAT): the shear result just
+# run in the Q2/Q3 chat — "Why is V_Rd what it is?" must explain the
+# computed V_Rd (118.78 kN), never start a new shear calculation.
+SHEAR_RESULT = {
+    "title": "RC beam in shear (BS 8110-1 §3.4.5)",
+    "summary": "RC beam in shear, b 250 mm, d 450 mm, V_Ed 80 kN.",
+    "status": "ok",
+    "inputs": [
+        {"label": "Section width b", "value": "b = 250 mm"},
+        {"label": "Effective depth d", "value": "d = 450 mm"},
+        {"label": "Design shear V_Ed", "value": "V_Ed = 80 kN"},
+        {"label": "Concrete fck", "value": "fck = 25 MPa"},
+        {"label": "Steel fyk", "value": "fyk = 460 MPa"},
+        {"label": "Longitudinal steel Asl", "value": "Asl = 1257 mm²"},
+    ],
+    "results": [
+        {"key": "A_sw_s", "symbol": "A_sw/s", "label": "Required links", "value": 0.2288, "unit": "mm²/mm", "classification": "result"},
+        {"key": "V_Rd", "symbol": "V_Rd", "label": "Design shear resistance", "value": 118.78, "unit": "kN", "classification": "result"},
+        {"key": "V_Rd_max", "symbol": "V_Rd,max", "label": "Maximum shear resistance", "value": 562.5, "unit": "kN", "classification": "result"},
+        {"key": "V_c", "symbol": "V_c", "label": "Concrete shear resistance", "value": 73.78, "unit": "kN", "classification": "result"},
+        {"key": "V_s", "symbol": "V_s", "label": "Steel shear resistance", "value": 45, "unit": "kN", "classification": "result"},
+    ],
+    "assumptions": ["BS 8110-1 §3.4.5.", "Rectangular section."],
+    "steps": [
+        {"label": "Design shear resistance", "expression": "V_Rd = V_c + V_s", "substituted": "V_Rd = 73.78 + 45",
+         "value": 118.78, "unit": "kN", "citation": "BS 8110-1 §3.4.5"},
+        {"label": "Concrete shear resistance", "expression": "V_c = v_c b d", "substituted": "V_c = 0.6558 × 250 × 450 / 1000",
+         "value": 73.78, "unit": "kN", "citation": "BS 8110-1 §3.4.5"},
+    ],
+    "checks": [{"name": "V_Ed ≤ V_Rd", "passed": True, "detail": "80 ≤ 118.78 kN."}],
+    "provenance": {
+        "moduleKey": "struct.rc_beam_shear",
+        "moduleVersion": "0.2.0",
+        "formulaId": "rc_beam_shear",
+        "standard": "BS 8110-1 §3.4.5",
+    },
+}
+
+SHEAR_HEADLINE = ["Design shear resistance: 118.78 kN"]
+
+SHEAR_VARYABLE = [
+    {"key": "d", "label": "Effective depth", "value": 450},
+    {"key": "Asl", "label": "Longitudinal steel", "value": 1257},
+]
+
+SHEAR_FOLLOWUP_BODY = {
+    "question": "Why is V_Rd what it is?",
+    "compute_result": SHEAR_RESULT,
+    "input_payload": {"b": 250, "d": 450, "V_Ed": 80, "fck": 25, "fyk": 460, "Asl": 1257},
+    "varyable": SHEAR_VARYABLE,
+}
+
 
 def _followup_llm(*replies):
     """Stub complete_with_fallback to return the given replies in order."""
@@ -1185,13 +1237,16 @@ def _followup_llm(*replies):
 
 
 def test_followup_classify_explain(monkeypatch):
-    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
-        '{"kind": "explain", "change": null, "reason": "Asks why the moment is high."}',
-    ))
-    out, _by = followup.classify(
+    # A why-question about a headline quantity is decided in code
+    # (explain, no model call) — the model must never be able to route
+    # it to a new calculation. Proved by a stub that fails the test if
+    # the LLM is called.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
         "Why is the moment so high?", ["Maximum moment: 45 kN·m"], VARYABLE
     )
     assert out["kind"] == "explain"
+    assert by == {"provider": "code", "model": None}
 
 
 def test_followup_classify_whatif(monkeypatch):
@@ -1258,15 +1313,15 @@ def test_followup_classify_whatif_with_methods(monkeypatch):
 
 
 def test_followup_classify_explain_with_methods(monkeypatch):
-    # A why-question stays an explain even with the methods list present.
-    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
-        '{"kind": "explain", "change": null, "reason": "Asks why the shear is 60 kN."}',
-    ))
-    out, _by = followup.classify(
+    # A why-question stays an explain even with the methods list present —
+    # decided in code, no model call (see test_followup_classify_explain).
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
         "Why is the maximum shear 60 kN?", Q4_HEADLINE, Q4_VARYABLE,
         methods=METHODS, current_method_key="beam",
     )
     assert out["kind"] == "explain"
+    assert by == {"provider": "code", "model": None}
 
 
 def test_followup_classify_new_calculation_without_key_declines(monkeypatch):
@@ -1364,17 +1419,81 @@ def test_followup_classify_new_calculation_code_first_keywords(monkeypatch):
     assert out["methodKey"] == "rc-beam-shear"
 
 
-def test_followup_classify_why_shear_stays_explain(monkeypatch):
-    # A why-question naming a shear quantity is ABOUT the stored
-    # result — the pre-check skips it and the model classifies it.
+def test_followup_classify_why_computed_symbol_explains_without_llm(monkeypatch):
+    # Why-real live failure 2026-12-04: "Why is V_Rd what it is?" after
+    # the shear result was solved (V_Rd 118.78) started a NEW shear
+    # calculation instead of explaining — because the web tier fed it to
+    # the method-picker as an answer for a pending input, so classify()
+    # was never called. The web fix routes it here; this proves the
+    # classifier itself answers explain, in code, with no LLM call —
+    # the model must never be able to route a why-question to
+    # new_calculation by reading "V_Rd" as the shear method.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
+        "Why is V_Rd what it is?", SHEAR_HEADLINE, SHEAR_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="rc-beam-shear",
+    )
+    assert out["kind"] == "explain"
+    assert by == {"provider": "code", "model": None}
+
+
+def test_followup_classify_why_uncomputed_symbol_explains_in_code(monkeypatch):
+    # Same question, V_Rd never computed (beam result): classify still
+    # says explain in code — the decline with no invented number happens
+    # in main.py's explain branch (uncomputed_symbols), not here. The
+    # mirror case must keep declining; see
+    # test_followup_explain_uncomputed_symbol_declines.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
+        "Why is V_Rd what it is?", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+    )
+    assert out["kind"] == "explain"
+    assert by == {"provider": "code", "model": None}
+
+
+def test_followup_classify_how_to_run_still_falls_through(monkeypatch):
+    # "How do I design a beam in shear?" is a why/how phrasing that ALSO
+    # asks to run a different check — the code-first explain must not
+    # claim it; the model decides (here stubbed to the new calculation).
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
-        '{"kind": "explain", "change": null, "reason": "Asks why the shear is 60 kN."}',
+        '{"kind": "new_calculation", "methodKey": "rc-beam-shear", "change": null, "reason": "Asks to run the shear design."}',
     ))
     out, _by = followup.classify(
+        "How do I design a beam in shear?", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+    )
+    assert out["kind"] == "new_calculation"
+    assert out["methodKey"] == "rc-beam-shear"
+
+
+def test_followup_classify_how_many_falls_through(monkeypatch):
+    # "How many links do I need?" names nothing in the stored result —
+    # no symbol, no headline word — so it is not demonstrably about
+    # it; the model still decides (here stubbed to explain, as before).
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "explain", "change": null, "reason": "Asks about links."}',
+    ))
+    out, _by = followup.classify(
+        "How many links do I need?", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+    )
+    assert out["kind"] == "explain"
+
+
+def test_followup_classify_why_shear_stays_explain(monkeypatch):
+    # A why-question naming a shear quantity is ABOUT the stored
+    # result — it is decided in code (explain, no model call), so the
+    # model can never route it to the shear calculation by reading the
+    # quantity as the method. Proved by a stub that fails the test if
+    # the LLM is called.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
         "Why is the shear force 60 kN?", Q4_HEADLINE, Q4_VARYABLE,
         methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
     )
     assert out["kind"] == "explain"
+    assert by == {"provider": "code", "model": None}
 
 
 def test_followup_classify_two_methods_match_falls_through(monkeypatch):
@@ -1508,8 +1627,9 @@ def test_template_comparison_states_both_runs():
 
 
 def test_followup_explain_endpoint(monkeypatch):
+    # Classify no longer spends an LLM call on a why-question (decided
+    # in code), so the stub's only reply is the narration itself.
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
-        '{"kind": "explain", "change": null, "reason": "Asks why."}',
         "The moment is 45 kN·m because the 10 kN/m load over 6 m gives wL²/8 = 45 kN·m.",
     ))
     res = client.post("/follow-up", json={**FOLLOWUP_BODY, "question": "Why is the moment so high?"})
@@ -1524,14 +1644,14 @@ def test_followup_explain_prompt_teaches_scaling(monkeypatch):
     # 2f (live failure 2026-12-01): "why is the moment so high?" only
     # restated the result. The explain prompt must instruct the model to
     # TEACH the relationship — formula + how the result scales — instead.
+    # Classify no longer spends an LLM call on a why-question (decided
+    # in code), so the fake's first call IS the narration — and it must
+    # be the only one.
     seen: dict = {}
     calls = {"n": 0}
 
     def fake(messages):
         calls["n"] += 1
-        if calls["n"] == 1:
-            return ("groq", "openai/gpt-oss-120b",
-                    '{"kind": "explain", "change": null, "reason": "Asks why."}')
         seen["messages"] = messages
         return ("groq", "openai/gpt-oss-120b",
                 "The moment is 45 kN·m because M = wL²/8 — it grows with the square of the span.")
@@ -1540,6 +1660,7 @@ def test_followup_explain_prompt_teaches_scaling(monkeypatch):
     res = client.post("/follow-up", json={**FOLLOWUP_BODY, "question": "Why is the moment so high?"})
     body = res.json()
     assert body["kind"] == "explain"
+    assert calls["n"] == 1
     user_msg = seen["messages"][1]["content"]
     assert "Why is the moment so high?" in user_msg
     assert "TEACHING" in user_msg
@@ -1720,11 +1841,28 @@ def test_followup_explain_uncomputed_symbol_declines(monkeypatch):
     assert "30 kN" not in body["answer"]
 
 
+def test_followup_explain_computed_shear_symbol_explains(monkeypatch):
+    # Live why-real case end to end: the shear result just run, V_Rd
+    # 118.78 computed — "Why is V_Rd what it is?" explains it, with no
+    # new calculation, no form, no missing-input turn. Classify spends
+    # no LLM call on it (decided in code), so the stub's only reply is
+    # the narration itself.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        "The design shear resistance is 118.78 kN because the concrete alone resists 73.78 kN and the links add 45 kN.",
+    ))
+    res = client.post("/follow-up", json={**SHEAR_FOLLOWUP_BODY, "question": "Why is V_Rd what it is?"})
+    body = res.json()
+    assert body["kind"] == "explain"
+    assert "118.78" in body["answer"]
+    assert body["methodKey"] is None
+
+
 def test_followup_explain_computed_symbol_explains(monkeypatch):
     # The same shape of question about a quantity the result DID
-    # produce (V_max) still explains normally.
+    # produce (V_max) still explains normally. Classify no longer
+    # spends an LLM call on a why-question (decided in code), so the
+    # stub's only reply is the narration itself.
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
-        '{"kind": "explain", "change": null, "reason": "Asks why the shear is 30 kN."}',
         "The shear is 30 kN because wL/2 gives 30 kN.",
     ))
     res = client.post("/follow-up", json={
