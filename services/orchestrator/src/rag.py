@@ -61,6 +61,11 @@ EMBED_PACING_S = 5.0
 # search at once instead of hanging the answer for 70 s.
 EMBED_RETRY_BACKOFF_S = (10.0, 20.0, 40.0)
 TOP_K = 5
+# Candidate pool the reranker picks the top-k from: the vector search
+# returns 20, the cross-encoder re-orders them by the question, and only
+# the best 5 reach the draft. A passage the vector search ranked 6th–20th
+# can still win when it answers the question better.
+RETRIEVE_K = 20
 
 # Indirection so tests can record sleeps instead of waiting them out.
 _sleep = time.sleep
@@ -414,6 +419,79 @@ def _chunk_count(conn) -> int:
         return int(row[0]) if row else 0
 
 
+def _lexical_score(question: str, content: str) -> int:
+    """Deterministic relevance: how many of the question's keywords the
+    passage contains. The rerank fallback when the cross-encoder cannot
+    load — no model, no download, no extra dependency."""
+    terms = _keywords(question)
+    hay = (content or "").lower()
+    return sum(1 for t in terms if t in hay)
+
+
+def _rerank_lexical(question: str, chunks: list[dict], k: int) -> list[dict]:
+    scored = sorted(
+        chunks,
+        key=lambda c: (
+            _lexical_score(question, c.get("content", "")),
+            c.get("similarity") or 0,
+        ),
+        reverse=True,
+    )
+    return scored[:k]
+
+
+_RANKER = None  # lazy FlashRank singleton — loaded on first rerank only
+
+
+def _flashranker():
+    """The cross-encoder reranker, loaded lazily on first use. FlashRank
+    0.2.10 defaults to ms-marco-TinyBERT-L-2-v2: a 3.26 MB model that
+    loads in ~0.2 s and reranks 20 passages in ~20 ms on CPU at ~96 MB
+    RSS (measured 2026-12-04) — light enough for the Render free tier,
+    where the model re-downloads per deploy (ephemeral disk) and the
+    first rerank pays the ~6 s download. Any failure (no network, no
+    cache) raises, and the caller falls back to the lexical rerank."""
+    global _RANKER
+    if _RANKER is None:
+        from flashrank import Ranker
+
+        _RANKER = Ranker(cache_dir=os.environ.get("FLASHRANK_CACHE_DIR", "/tmp"))
+    return _RANKER
+
+
+def _rerank(question: str, chunks: list[dict], k: int) -> tuple[list[dict], str, str | None]:
+    """Rerank the candidate pool down to k. Returns (chunks, method,
+    fallback_reason). FlashRank first; the deterministic lexical rerank
+    when the model cannot load. Never raises — a failed rerank must not
+    fail the answer; the vector order is the last resort."""
+    if len(chunks) <= k:
+        return chunks, "none", None
+    try:
+        ranker = _flashranker()
+        from flashrank import RerankRequest
+
+        by_id = {str(c.get("id")): c for c in chunks}
+        passages = [
+            {"id": str(c.get("id")), "text": (c.get("content") or "")[:2000]}
+            for c in chunks
+        ]
+        ranked = ranker.rerank(RerankRequest(query=question, passages=passages))
+        out = [by_id[str(r["id"])] for r in ranked if str(r["id"]) in by_id]
+        # The reranker returns every passage it was given; keep the
+        # originals for any it drops (it should not, but never lose a
+        # passage to a library quirk).
+        if len(out) < len(chunks):
+            seen = {id(c) for c in out}
+            out += [c for c in chunks if id(c) not in seen]
+        return out[:k], "flashrank", None
+    except Exception as exc:  # noqa: BLE001 — rerank must never fail retrieval
+        return (
+            _rerank_lexical(question, chunks, k),
+            "lexical",
+            sanitise_embedding_error(str(exc), 120),
+        )
+
+
 def retrieve(question: str, standard_code: str | None = None,
              domain: str | None = None, k: int = TOP_K) -> tuple[list[dict], dict]:
     """Retrieve the passages a standards question may be answered from.
@@ -439,12 +517,13 @@ def retrieve(question: str, standard_code: str | None = None,
         )
         if standard_code and standard_id is None:
             return [], {"retrieval": "none", "standard_not_found": standard_code}
+        pool_k = max(k, RETRIEVE_K)
         try:
             vec = embed_texts([q])[0]
-            chunks = _vector_search(conn, vec, k, standard_id, domain)
+            chunks = _vector_search(conn, vec, pool_k, standard_id, domain)
             retrieval = "vector"
         except EmbeddingFailed:
-            chunks = _keyword_search(conn, q, k, standard_id, domain)
+            chunks = _keyword_search(conn, q, pool_k, standard_id, domain)
             retrieval = "keyword"
         meta: dict = {"retrieval": retrieval}
         # Relevance gate (live failure 2026-12-01): "What does BS 8110 say
@@ -455,7 +534,9 @@ def retrieve(question: str, standard_code: str | None = None,
         # standard is answered only from that standard's passages; when
         # none is relevant the run declines instead of listing strangers
         # as sources. The held check runs even when nothing was retrieved
-        # at all, so the decline can name the missing standard.
+        # at all, so the decline can name the missing standard. The gate
+        # runs on the candidate POOL now, so a relevant passage the vector
+        # search ranked 6th–20th is no longer lost before the rerank.
         asked = _asked_codes(q)
         if asked:
             relevant = _filter_relevant(q, chunks)
@@ -463,6 +544,13 @@ def retrieve(question: str, standard_code: str | None = None,
                 meta["no_relevant"] = True
                 meta["named_codes"] = _resolve_named_codes(conn, asked)
             chunks = relevant
+        # Rerank the pool down to k: the cross-encoder reads the question
+        # against each passage, so the passages that answer the question
+        # win over passages that merely share its words.
+        chunks, rerank_method, rerank_fallback = _rerank(q, chunks, k)
+        meta["rerank"] = rerank_method
+        if rerank_fallback:
+            meta["rerank_fallback"] = rerank_fallback
         if not chunks and _chunk_count(conn) == 0:
             meta["index_empty"] = True
         return chunks, meta

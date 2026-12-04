@@ -34,10 +34,11 @@ Both return the same shape so the caller keeps the conversation state.
 """
 from __future__ import annotations
 
-import json
 import re
 
-from . import llm
+from pydantic import BaseModel
+
+from . import structured
 
 CLASSIFY_PROMPT = (
     "You help a user describe an engineering problem in plain words so it can "
@@ -63,7 +64,12 @@ CLASSIFY_PROMPT = (
     "5. Ask questions using each parameter's LABEL (e.g. \"concrete f_cu\"), "
     "never its internal name (e.g. \"fck\") — the label is the code's own "
     "word for it.\n"
-    "6. Answer with JSON only — no prose outside the JSON object."
+    "6. Answer with JSON only — no prose outside the JSON object.\n"
+    "7. When the problem comes with a \"Decided in this thread\" block "
+    "(below), the thread already decided a method and code: do not switch "
+    "methods on a re-reading of the problem — pick the decided method "
+    "when the problem fits it, and only pick a different one when the "
+    "problem explicitly asks for it."
 )
 
 ANSWER_PROMPT = (
@@ -92,22 +98,29 @@ class PickFailed(Exception):
     """No provider could answer, or the reply was unusable."""
 
 
-def _parse_json(text: str) -> dict:
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
-        cleaned = re.sub(r"\s*```$", "", cleaned)
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start < 0 or end < 0 or end <= start:
-        raise PickFailed("The reply was not JSON.")
-    try:
-        parsed = json.loads(cleaned[start : end + 1])
-    except json.JSONDecodeError as exc:
-        raise PickFailed("The reply was not valid JSON.") from exc
-    if not isinstance(parsed, dict):
-        raise PickFailed("The reply was not a JSON object.")
-    return parsed
+class PickClassifyOutput(BaseModel):
+    """The classify turn's JSON, validated before anything trusts it.
+
+    A reply that is not JSON, or that fails this shape, is retried once
+    with the validation error (see structured.py) — a garbled reply from
+    a small free model no longer fails the pick outright. Field-level
+    rules (methodKey in the supplied list, the family type-stated rule)
+    still run in code below; the schema only proves the shape.
+    """
+
+    methodKey: str | None = None
+    known: dict = {}
+    reason: str = ""
+    choice: dict | None = None
+
+
+class PickAnswerOutput(BaseModel):
+    """The answer turn's JSON, validated the same way."""
+
+    value: int | float | str | None = None
+    unclear: str = ""
+    nextQuestion: dict | None = None
+    complete: bool = False
 
 
 def _known_values(raw: object, methods: list[dict]) -> dict:
@@ -413,6 +426,7 @@ def classify(
     known: dict | None = None,
     code: str | None = None,
     region: str | None = None,
+    thread_memory: dict | None = None,
 ) -> dict:
     """Turn 1: pick the method (or a choice) and extract what the
     description already states. `known` is a starting point from an
@@ -422,7 +436,8 @@ def classify(
     user_text = (
         "A user describes an engineering problem in plain words. Pick the "
         "calculation that fits it and extract any parameters already stated.\n\n"
-        f"Problem: {problem}\n\n"
+        f"Problem: {problem}\n"
+        f"{structured.format_thread_memory(thread_memory)}\n"
         "The calculation is one of these (pick the closest; if none fits, use "
         'methodKey "unknown"):\n'
         f"{_methods_text(methods)}\n"
@@ -440,10 +455,10 @@ def classify(
         {"role": "user", "content": user_text},
     ]
     try:
-        _provider, _model, text = llm.complete_with_fallback(messages)
-    except llm.AllProvidersFailed as exc:
+        validated, _picked = structured.complete_validated(messages, PickClassifyOutput)
+    except structured.StructuredOutputFailed as exc:
         raise PickFailed(str(exc)) from exc
-    parsed = _parse_json(text)
+    parsed = validated.model_dump()
     method_key = parsed.get("methodKey")
     if method_key is not None and method_key not in {m["key"] for m in methods}:
         method_key = "unknown"
@@ -457,6 +472,7 @@ def classify(
             "known": {},
             "reason": reason,
             "choice": None,
+            "routeOnly": False,
         }
     # A method inside a multi-option family, named by the model but NOT
     # named by the user, is an assumption, not a pick — answer with the
@@ -471,6 +487,7 @@ def classify(
                     "known": known,
                     "reason": reason,
                     "choice": _build_choice(fam, methods, known, llm_choice, code, region),
+                    "routeOnly": False,
                 }
     if method_key is None and isinstance(llm_choice, dict):
         fam_id = llm_choice.get("family")
@@ -481,6 +498,7 @@ def classify(
                 "known": known,
                 "reason": reason,
                 "choice": _build_choice(fam, methods, known, llm_choice, code, region),
+                "routeOnly": False,
             }
     if method_key is None:
         # No method and no usable choice — the problem fits nothing listed.
@@ -489,12 +507,29 @@ def classify(
             "known": {},
             "reason": reason,
             "choice": None,
+            "routeOnly": False,
+        }
+    # A method with no parameter list is routable but not formable: the
+    # chat knows it (it came from the live catalog) but has no bulk-form
+    # spec for it, so it returns as route-only — the caller offers the
+    # wizard link for it instead of a form it cannot build. Claiming it
+    # complete with an empty missing list would be a lie (the old
+    # behaviour of _missing_list on a spec with no parameters).
+    spec = _method_spec(method_key, methods)
+    if spec is not None and not (spec.get("parameters") or []):
+        return {
+            "methodKey": method_key,
+            "known": known,
+            "reason": reason,
+            "choice": None,
+            "routeOnly": True,
         }
     return {
         "methodKey": method_key,
         "known": known,
         "reason": reason,
         "choice": None,
+        "routeOnly": False,
     }
 
 
@@ -548,10 +583,10 @@ def answer(
         {"role": "user", "content": user_text},
     ]
     try:
-        _provider, _model, text = llm.complete_with_fallback(messages)
-    except llm.AllProvidersFailed as exc:
+        validated, _picked = structured.complete_validated(messages, PickAnswerOutput)
+    except structured.StructuredOutputFailed as exc:
         raise PickFailed(str(exc)) from exc
-    parsed = _parse_json(text)
+    parsed = validated.model_dump()
     value = parsed.get("value")
     if isinstance(value, bool) or (isinstance(value, float) and value != value):
         value = None
@@ -642,6 +677,7 @@ def pick(
     families: list[dict] | None = None,
     code: str | None = None,
     region: str | None = None,
+    thread_memory: dict | None = None,
 ) -> tuple[dict, dict]:
     """One endpoint for both turns. Returns (response, picked_by).
 
@@ -656,7 +692,7 @@ def pick(
     asked = list(asked or [])
     families = families or []
     if not method_key:
-        found = classify(problem, methods, families, known, code, region)
+        found = classify(problem, methods, families, known, code, region, thread_memory)
         if found["methodKey"] == "unknown":
             return {
                 "methodKey": "unknown",
@@ -670,6 +706,7 @@ def pick(
                 "groups": [],
                 "assumed": {},
                 "choice": None,
+                "routeOnly": False,
                 "code": code,
                 "region": region,
             }, {"provider": "llm", "model": None}
@@ -686,6 +723,28 @@ def pick(
                 "groups": [],
                 "assumed": {},
                 "choice": found["choice"],
+                "routeOnly": False,
+                "code": code,
+                "region": region,
+            }, {"provider": "llm", "model": None}
+        if found.get("routeOnly"):
+            # Routable but not formable: the chat knows the method from
+            # the live catalog, but no bulk-form spec exists for it. The
+            # caller offers the method's own page / wizard link (its href
+            # travels with the method entry) instead of a form.
+            return {
+                "methodKey": found["methodKey"],
+                "known": found["known"],
+                "nextQuestion": None,
+                "complete": False,
+                "reason": found["reason"],
+                "unclear": "",
+                "blocked": False,
+                "missing": [],
+                "groups": [],
+                "assumed": {},
+                "choice": None,
+                "routeOnly": True,
                 "code": code,
                 "region": region,
             }, {"provider": "llm", "model": None}
@@ -703,6 +762,7 @@ def pick(
             "groups": _unfilled_groups(spec, found["known"]) if spec else [],
             "assumed": _assumed_values(spec, found["known"]) if spec else {},
             "choice": None,
+            "routeOnly": False,
             "code": code,
             "region": region,
         }, {"provider": "llm", "model": None}
@@ -721,6 +781,7 @@ def pick(
         "groups": result["groups"],
         "assumed": result["assumed"],
         "choice": None,
+        "routeOnly": False,
         "code": code,
         "region": region,
     }, {"provider": "llm", "model": None}

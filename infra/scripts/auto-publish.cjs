@@ -18,6 +18,13 @@
  *                  batch retries transient 5xx (502/503/504) up to 3
  *                  attempts with backoff, so one bad response no longer
  *                  kills the whole publish (runs #23/#24, 2026-12-04).
+ *                  When the batches land, the orchestrator hooks run:
+ *                  the route index is rebuilt (the chat's vocabulary is
+ *                  the live catalog) and the knowledge library is
+ *                  re-ingested (bulk feeding) — both best-effort, so a
+ *                  failed index never fails a publish that succeeded.
+ *   index-routes   Rebuild the orchestrator's method route index only
+ *                  (manual re-run when the post-publish hook warned).
  *   refresh        POST every testing example (scope=examples), retrying
  *                  version-mismatch / 5xx failures until the deadline.
  *   dry-run        With publish/refresh: enumerate the calls from the local
@@ -38,6 +45,7 @@
  * mismatch that never resolves fails clearly after the timeout.
  *
  * Env: APP_URL (default https://omniciv-web.onrender.com),
+ *      ORCHESTRATOR_URL (default https://omniciv-orchestrator.onrender.com),
  *      SEED_TOKEN (ops token for /api/dev/seed, x-seed-token header).
  *
  * The secret value is never printed — only whether it is set.
@@ -46,6 +54,7 @@
 "use strict";
 
 const APP_URL = (process.env.APP_URL || "https://omniciv-web.onrender.com").replace(/\/$/, "");
+const ORCHESTRATOR_URL = (process.env.ORCHESTRATOR_URL || "https://omniciv-orchestrator.onrender.com").replace(/\/$/, "");
 
 const args = process.argv.slice(2);
 const mode = args[0] || "";
@@ -289,6 +298,72 @@ async function seedPostWithRetry(query, label) {
   throw lastErr; // unreachable — the loop always returns or throws
 }
 
+// ── Orchestrator hooks (smarts build, 2026-12-04) ─────────────────────────
+// After the catalog batches land, the chat's routing vocabulary and its
+// reference library must be re-indexed from the new catalog, or the chat
+// keeps routing against yesterday's methods. Both calls are BEST-EFFORT
+// from publish(): a warning is logged and the run continues — a failed
+// index must never fail a publish that already succeeded (the admin can
+// re-run the index-routes mode by hand, or the next publish re-indexes
+// again). The orchestrator may be asleep (Render free tier) — the index
+// calls allow 5 minutes, which covers the ~1 min wake plus the embed
+// batches. No auth: same trust model as the orchestrator's other
+// endpoints — the web tier gates by admin, and these calls only rebuild
+// indexes from data the publish already wrote.
+
+async function orchestratorPost(path, label) {
+  const url = `${ORCHESTRATOR_URL}${path}`;
+  const { status, text, json } = await timedFetch(
+    url,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+    300000,
+  );
+  if (status < 200 || status >= 300)
+    throw new Error(`${label}: HTTP ${status}: ${(json && (json.detail || json.error)) || text.slice(0, 300)}`);
+  return json || {};
+}
+
+/**
+ * Rebuild the method route index from the live catalog. With fatal=false
+ * (the post-publish hook) a failure only warns and returns null; with
+ * fatal=true (the index-routes mode) it throws so the run fails loudly.
+ */
+async function indexMethodRoutes({ fatal = false } = {}) {
+  try {
+    const res = await orchestratorPost("/index-method-routes", "index-method-routes");
+    if (res.unavailable) throw new Error(res.unavailable);
+    const c = res.counts || {};
+    log(
+      `Route index rebuilt: ${c.total ?? "?"} methods, ${c.newly_embedded ?? "?"} newly embedded, ` +
+        `${c.removed_stale ?? 0} stale removed${c.embedding_error ? `, embedding error: ${String(c.embedding_error).slice(0, 200)}` : ""}.`,
+    );
+    return res;
+  } catch (err) {
+    const message = String((err && err.message) || err).slice(0, 300);
+    if (fatal) throw new Error(`Route index rebuild failed: ${message}`);
+    log(`WARNING: route index rebuild failed (the publish itself succeeded): ${message} — re-run \`node infra/scripts/auto-publish.cjs index-routes\` once the orchestrator is up.`);
+    return null;
+  }
+}
+
+/** Re-ingest the knowledge library (bulk feeding — incremental, the
+ * orchestrator embeds only the diff). Best-effort, like the route index. */
+async function ingestKnowledge() {
+  try {
+    const res = await orchestratorPost("/ingest-knowledge", "ingest-knowledge");
+    if (res.unavailable) throw new Error(res.unavailable);
+    const c = res.counts || {};
+    log(
+      `Knowledge ingest: ${c.total ?? "?"} chunks, ${c.embedded ?? "?"} embedded, ` +
+        `${c.removed_stale ?? 0} stale removed${c.embedding_error ? `, embedding error: ${String(c.embedding_error).slice(0, 200)}` : ""}.`,
+    );
+    return res;
+  } catch (err) {
+    log(`WARNING: knowledge ingest failed (the publish itself succeeded): ${String((err && err.message) || err).slice(0, 300)} — re-run it from Settings → Admin once the orchestrator is up.`);
+    return null;
+  }
+}
+
 async function getPlan() {
   const url = `${APP_URL}/api/dev/seed`;
   const { status, text, json } = await timedFetch(url, { headers: seedHeaders() });
@@ -350,6 +425,7 @@ async function publish() {
     calls = catalogCalls(plan);
     log(`DRY RUN — would POST ${calls.length} catalog batches to ${APP_URL}/api/dev/seed (no requests sent):`);
     for (const c of calls) log(`  POST ${c.query}   # ${c.label}`);
+    log(`DRY RUN — would then POST ${ORCHESTRATOR_URL}/index-method-routes and ${ORCHESTRATOR_URL}/ingest-knowledge (best-effort hooks).`);
     log("Dry run complete. Nothing was sent.");
     return;
   }
@@ -364,6 +440,12 @@ async function publish() {
     done++;
   }
   log(`Publish complete: ${done}/${calls.length} batches.`);
+  // Re-index what the publish changed: the route index (the chat's
+  // vocabulary is the live catalog) and the knowledge library (bulk
+  // feeding, incremental — only the diff is embedded). Best-effort:
+  // either hook warning must not fail a publish that already succeeded.
+  await indexMethodRoutes();
+  await ingestKnowledge();
 }
 
 function isVersionMismatch(message) {
@@ -447,6 +529,9 @@ async function refresh() {
     case "publish":
       await publish();
       break;
+    case "index-routes":
+      await indexMethodRoutes({ fatal: true });
+      break;
     case "refresh":
       await refresh();
       break;
@@ -454,7 +539,7 @@ async function refresh() {
       fail("Use --dry-run with publish or refresh, e.g. node infra/scripts/auto-publish.cjs publish --dry-run");
       break;
     case "":
-      fail("Usage: node infra/scripts/auto-publish.cjs <check-secrets|wait-web|publish|refresh> [--dry-run] [--timeout-min n] [--deadline-min n]");
+      fail("Usage: node infra/scripts/auto-publish.cjs <check-secrets|wait-web|publish|index-routes|refresh> [--dry-run] [--timeout-min n] [--deadline-min n]");
       break;
     default:
       fail(`Unknown mode: ${mode}`);

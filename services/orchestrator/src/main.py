@@ -35,6 +35,17 @@ Endpoints:
                        computed server-side from those indices. A mark is
                        never faked — any failure returns `unavailable`
                        and the caller retries.
+  POST /route-methods  — route a plain-words question to the top-k live
+                       methods by retrieval over the method_routes index
+                       (the chat's vocabulary is the live catalog, not a
+                       hardcoded list). Returns scores + confidence; below
+                       the threshold the caller asks the user to choose.
+  POST /index-method-routes — rebuild the method route index from the live
+                       catalog (called by auto-publish after the catalog
+                       batches, and by the seed route after a methods batch).
+  POST /summarise-thread — summarise a thread's decisions + recent
+                       questions in at most 3 sentences, never a number
+                       (the structured record carries every number).
 """
 from __future__ import annotations
 
@@ -43,7 +54,7 @@ import os
 from fastapi import FastAPI, File, UploadFile
 from pydantic import BaseModel, Field
 
-from . import compute_client, extract, followup, guard, judge, llm, pick, rag, report, transcribe
+from . import compute_client, extract, followup, guard, judge, llm, pick, rag, report, router, summary, transcribe
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -120,6 +131,9 @@ class PickMethodRequest(BaseModel):
     questionParam: str | None = None
     answer: str | None = None
     asked: list[str] = Field(default_factory=list)
+    # The thread's structured memory (decided method, code, decisions,
+    # summary) — the classifier reads decided facts, not raw history.
+    thread_memory: dict | None = None
 
 
 def _citations(result: dict) -> list[str]:
@@ -192,6 +206,11 @@ class FollowUpRequest(BaseModel):
     # path instead of the model. Never set by the browser for a plain
     # or follow-up quote without a variation.
     quoted_result: bool = False
+    # The thread's structured memory (decided method, code, decisions,
+    # summary, latest variation) — the classifier reads decided facts,
+    # not raw history, so a thread that already decided a method is not
+    # re-routed by a re-reading of the conversation.
+    thread_memory: dict | None = None
 
 
 def _narrate(result: dict, goal: str, explain: bool = False) -> tuple[str, dict, bool, list[float]]:
@@ -468,12 +487,18 @@ def pick_method(req: PickMethodRequest) -> dict:
         "groups": [],
         "assumed": {},
         "choice": None,
+        "routeOnly": False,
         "code": req.code,
         "region": req.region,
     }
     if not req.problem.strip():
         return {**base_shape, "unavailable": "Describe the problem first."}
-    if not req.methods or len(req.methods) > 24:
+    # 40, not 24: the retrieval path passes only the top-k (5), so the cap
+    # rarely binds — it is the ceiling for the interim fallback, when the
+    # caller passes the live catalog because no route index exists yet.
+    # The catalog is 142 methods (84 live); no cap can carry it, which is
+    # exactly why routing is retrieval.
+    if not req.methods or len(req.methods) > 40:
         return {**base_shape, "unavailable": "No supported methods were given for the pick."}
     try:
         response, _picked_by = pick.pick(
@@ -487,6 +512,7 @@ def pick_method(req: PickMethodRequest) -> dict:
             families=req.families,
             code=req.code,
             region=req.region,
+            thread_memory=req.thread_memory,
         )
     except pick.PickFailed:
         return {
@@ -499,6 +525,98 @@ def pick_method(req: PickMethodRequest) -> dict:
             ),
         }
     return {**response, "unavailable": None}
+
+
+class RouteMethodsRequest(BaseModel):
+    """A plain-words question to route: the chat asks which live methods
+    it may be, before it asks the classifier anything. `k` caps the
+    shortlist (default 5, hard ceiling 12 — the /extract cap)."""
+
+    question: str
+    k: int | None = None
+
+
+@app.post("/route-methods")
+def route_methods(req: RouteMethodsRequest) -> dict:
+    """Route a plain-words question to the top-k live methods.
+
+    Retrieval over the `method_routes` index (see router.py): the chat's
+    vocabulary is the live catalog, not a hardcoded list, so a new module
+    + publish is a new route with no code change. Returns the shortlist
+    with similarity scores, the top score, and whether it clears the
+    confidence threshold — below it, the caller asks the user to choose
+    instead of routing silently. The caller passes only these methods to
+    /pick-method or /follow-up; the whole catalog never enters a prompt.
+    """
+    empty = {
+        "methods": [],
+        "topScore": 0.0,
+        "confident": False,
+        "retrieval": "none",
+        "unavailable": None,
+    }
+    question = req.question.strip()
+    if not question:
+        return {**empty, "unavailable": "Ask a question first."}
+    k = req.k if isinstance(req.k, int) and 1 <= req.k <= 12 else router.ROUTE_TOP_K
+    try:
+        methods, meta = router.retrieve_methods(question, k=k)
+    except rag.RetrievalUnavailable as exc:
+        return {**empty, "unavailable": str(exc)}
+    except rag.RetrievalFailed as exc:
+        return {**empty, "unavailable": str(exc)}
+    return {
+        **empty,
+        "methods": methods,
+        "topScore": meta["top_score"],
+        "confident": meta["confident"],
+        "retrieval": meta["retrieval"],
+    }
+
+
+@app.post("/index-method-routes")
+def index_method_routes() -> dict:
+    """Rebuild the method route index from the live catalog.
+
+    Same trust model as /ingest-knowledge — the web tier gates by admin
+    (or the ops token, via auto-publish). Reads the live methods from
+    Supabase, upserts their route rows (embedding kept when the route
+    text is unchanged), deletes stale rows, embeds only the diff, and
+    reports honest counts. Called by auto-publish after the catalog
+    batches, and by the seed route after a methods batch.
+    """
+    try:
+        counts = router.index_method_routes()
+    except rag.RetrievalUnavailable as exc:
+        return {"ok": False, "counts": None, "unavailable": str(exc)}
+    except rag.RetrievalFailed as exc:
+        return {"ok": False, "counts": None, "unavailable": str(exc)}
+    return {"ok": True, "counts": counts, "unavailable": None}
+
+
+class SummariseThreadRequest(BaseModel):
+    """A thread's structured memory + recent user questions, to summarise
+    in at most 3 sentences. The summary carries decisions and questions
+    only — never a number (the structured record carries every number)."""
+
+    memory: dict = Field(default_factory=dict)
+    recent_questions: list[str] = Field(default_factory=list)
+
+
+@app.post("/summarise-thread")
+def summarise_thread(req: SummariseThreadRequest) -> dict:
+    """Summarise a thread for compaction: the prose half of thread memory.
+
+    The client calls this lazily, when a thread crosses the compaction
+    threshold and its stored summary is stale. The summary is kept
+    ALONGSIDE the structured record, never instead of it — the record is
+    what lets a fresh context get up to speed exactly. A model reply
+    containing a digit is rejected in code and replaced by the
+    deterministic brief, so the summary can never drift a number. Never
+    raises for a bad model reply: the brief is always the fallback.
+    """
+    text, by = summary.summarise_thread(req.memory, req.recent_questions)
+    return {"summary": text, "summarised_by": by, "unavailable": None}
 
 
 @app.post("/follow-up")
@@ -570,6 +688,7 @@ def follow_up(req: FollowUpRequest) -> dict:
             question, headline, varyable,
             methods=req.methods, current_method_key=req.current_method_key,
             quoted_context=quoted_context, quoted_result=req.quoted_result,
+            thread_memory=req.thread_memory,
         )
     except followup.FollowUpFailed:
         # Plain message only — the exception carries provider internals.

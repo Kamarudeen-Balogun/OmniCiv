@@ -75,7 +75,12 @@ CLASSIFY_PROMPT = (
     "DESIGN (links/stirrups), a different calculation, even though the "
     "result already reports a shear force — and \"design the beam\" asks "
     "for the flexure design even though the result already reports a "
-    "moment. A reported force is not the design resistance for it."
+    "moment. A reported force is not the design resistance for it.\n"
+    "7. When a \"Decided in this thread\" block is present below, it states "
+    "what the thread already decided (method, code, choices). Do not switch "
+    "methods on the strength of the conversation — a follow-up about the "
+    "decided result is explain or whatif, not new_calculation — unless the "
+    "question explicitly asks for a different calculation."
 )
 
 
@@ -547,6 +552,7 @@ def classify(
     current_method_key: str | None = None,
     quoted_context: str | None = None,
     quoted_result: bool = False,
+    thread_memory: dict | None = None,
 ) -> tuple[dict, dict]:
     """Classify a follow-up question. Returns (response, picked_by).
 
@@ -684,6 +690,7 @@ def classify(
         )
         + "\nThe stored result's headline numbers:\n"
         + ("\n".join(f"- {h}" for h in headline) if headline else "- (none)")
+        + structured.format_thread_memory(thread_memory)
         + "\n\n"
         "Inputs that can be changed, one at a time (a what-if proposes a "
         "new number for exactly one of these):\n"
