@@ -43,6 +43,7 @@ import { RunFailurePanel } from "./RunFailurePanel";
 import {
   createNavPressState,
   navClickAfterPress,
+  navPressCancel,
   navPressDown,
   navPressUp,
 } from "./nav-press";
@@ -3695,37 +3696,16 @@ export function NewAnalysisWizard({
     result.status === "anomaly" &&
     result.results.length === 0;
 
-  // Whether the inputs on screen have changed since the result was
-  // run — the result is then the PREVIOUS run's. Compared on the
-  // serialised bodies: buildBody() is deterministic for a given form
-  // state, so identical inputs stringify identically. Evaluated on the
-  // Inputs, Review and Run steps whenever a result exists, so the stale
-  // banner is visible wherever the user is after editing — it used to
-  // fire on the Run step only, and the note sat below the whole worked
-  // calculation and the save card, so a live check (2026-12-04) never
-  // saw it. buildBody() is pure record construction, so the cost on the
-  // Inputs step is one object build per render while a result exists.
-  // The serialisation is guarded (pad-footing crash, 2026-12-04): this
-  // runs DURING RENDER, so a buildBody() throw here would take the whole
-  // page down to the error boundary. A body that cannot be built is
-  // treated as STALE, not fresh: buildBody() built fine when the result
-  // ran, so a throw now means the inputs changed into a state the
-  // builder cannot serialise — the displayed result cannot be proven
-  // current. (It used to be treated as "not stale", which hid the
-  // banner exactly when the inputs were most suspect — live check
-  // 2026-12-04, "Edit inputs" round-trip.)
-  let currentBodyJson: string | null = null;
-  let bodyUnbuildable = false;
-  if ((step === 3 || step === 4 || step === 5) && ran && result != null && ranBody != null) {
-    try {
-      currentBodyJson = JSON.stringify(buildBody());
-    } catch {
-      bodyUnbuildable = true;
-    }
-  }
-  const inputsStale =
-    bodyUnbuildable ||
-    (currentBodyJson !== null && currentBodyJson !== JSON.stringify(ranBody));
+  // NOTE — the stale-result computation (inputsStale) lives AFTER
+  // buildBody() below, not here. It used to sit here and called
+  // buildBody() during render — but buildBody() reads `standard`
+  // (declared ~line 3800) and other bindings declared after this point,
+  // so the call threw a TDZ ReferenceError on EVERY render. The guard
+  // swallowed it as "unbuildable", which the 4a fix then read as STALE:
+  // the banner showed on fresh runs and never cleared after a re-run
+  // (live 2026-12-04), while before 4a the same throw was swallowed as
+  // "not stale" and the banner never appeared (live 2026-12-04 12:05).
+  // See the block after buildBody() for the full note.
 
   // Step landings must put the content above the sticky Back/Continue bar.
   // The landing position used to depend on prior scroll (the browser keeps
@@ -6822,6 +6802,10 @@ export function NewAnalysisWizard({
   // Mouse keeps the normal click path; keyboard Enter/Space fires click
   // only. A click within 1s of a press-advance is ignored, so the same
   // tap can never double-advance or land on the next step's button.
+  // The press guard is scoped to the step (nav-press.ts): a tap on the
+  // NEXT step within 500ms of the previous advance is a brisk user, not
+  // a double-tap — the old scope-blind guard swallowed it, so the first
+  // tap on the next step did nothing (live 2026-12-04).
   const navPressRef = useRef(createNavPressState());
   const navPressDownHandler = (e: {
     pointerType: string;
@@ -6829,7 +6813,10 @@ export function NewAnalysisWizard({
     clientY: number;
     preventDefault: () => void;
   }) => {
-    if (navPressDown(navPressRef.current, e)) e.preventDefault();
+    if (navPressDown(navPressRef.current, e, undefined, step)) e.preventDefault();
+  };
+  const navPressCancelHandler = () => {
+    navPressCancel(navPressRef.current);
   };
   const navPressUpHandler = (fn: () => void) => (e: { clientX: number; clientY: number }) => {
     if (navPressUp(navPressRef.current, e)) fn();
@@ -8320,6 +8307,54 @@ export function NewAnalysisWizard({
       standard,
     };
   }
+
+  // Whether the inputs on screen have changed since the result was
+  // run — the result is then the PREVIOUS run's. Compared on the
+  // serialised bodies: buildBody() is deterministic for a given form
+  // state, so identical inputs stringify identically. Evaluated on the
+  // Inputs, Review and Run steps whenever a result exists, so the stale
+  // banner is visible wherever the user is after editing — it used to
+  // fire on the Run step only, and the note sat below the whole worked
+  // calculation and the save card, so a live check (2026-12-04) never
+  // saw it. buildBody() is pure record construction, so the cost on the
+  // Inputs step is one object build per render while a result exists.
+  // The serialisation is guarded (pad-footing crash, 2026-12-04): this
+  // runs DURING RENDER, so a buildBody() throw here would take the whole
+  // page down to the error boundary. A body that cannot be built is
+  // treated as STALE, not fresh: buildBody() built fine when the result
+  // ran, so a throw now means the inputs changed into a state the
+  // builder cannot serialise — the displayed result cannot be proven
+  // current. (It used to be treated as "not stale", which hid the
+  // banner exactly when the inputs were most suspect — live check
+  // 2026-12-04, "Edit inputs" round-trip.)
+  //
+  // PLACEMENT IS LOAD-BEARING — this block MUST stay after buildBody()
+  // and after every binding buildBody() reads. It used to sit near the
+  // top of the component (~line 3700) and called buildBody() during
+  // render — but buildBody() reads `standard` (declared ~line 3800),
+  // `effectiveSupports` (~line 5805) and form state declared through
+  // ~line 6300, so the call threw a TDZ ReferenceError ("Cannot access
+  // 'standard' before initialization") on EVERY render. The guard above
+  // swallowed it as "unbuildable", which read as STALE forever: the
+  // banner showed on a fresh first run and never cleared after a re-run
+  // (live 2026-12-04 12:52), while before the 4a fix the same throw was
+  // swallowed as "not stale" and the banner never appeared at all
+  // (live 2026-12-04 12:05). TypeScript does not catch this — the names
+  // are in scope, only the runtime order is wrong — so the smoke's TDZ
+  // audit (section 14) pins the ordering. Do NOT move this block above
+  // buildBody() or above any binding buildBody() reads.
+  let currentBodyJson: string | null = null;
+  let bodyUnbuildable = false;
+  if ((step === 3 || step === 4 || step === 5) && ran && result != null && ranBody != null) {
+    try {
+      currentBodyJson = JSON.stringify(buildBody());
+    } catch {
+      bodyUnbuildable = true;
+    }
+  }
+  const inputsStale =
+    bodyUnbuildable ||
+    (currentBodyJson !== null && currentBodyJson !== JSON.stringify(ranBody));
 
   async function run() {
     // Synchronous double-submit guard: a second tap in the first 400 ms
@@ -26394,6 +26429,7 @@ export function NewAnalysisWizard({
             onClick={navClickHandler(back)}
             onPointerDown={navPressDownHandler}
             onPointerUp={navPressUpHandler(back)}
+            onPointerCancel={navPressCancelHandler}
             disabled={step === 0}
             className="btn btn-ghost h-10 disabled:opacity-40"
           >
@@ -26405,6 +26441,7 @@ export function NewAnalysisWizard({
               onClick={navClickHandler(next)}
               onPointerDown={navPressDownHandler}
               onPointerUp={navPressUpHandler(next)}
+              onPointerCancel={navPressCancelHandler}
               disabled={step === 3 && !inputsValid}
               className="btn btn-primary h-10 disabled:opacity-40"
             >

@@ -378,6 +378,13 @@
   to { opacity: 1; }
 }
 
+/* Left drawer (Recent chats sidebar): slides in from the left edge. */
+@keyframes drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+.drawer-in { animation: drawer-in var(--dur-med) var(--ease) both; }
+
 /* Toasts: slide-and-fade in from the edge, collapse out on dismiss. The host
    is bottom-right on desktop and full-width bottom on mobile; these read well
    in both because they animate on the Y axis. */
@@ -448,9 +455,9 @@ body[data-learn-rewards-open="true"] nav[aria-label="Primary"] {
 }
 
 /* ── Recent chats modal open: hide the fixed bottom TabBar ───────────────
-   Same as the Learn rewards modal above — while the modal is open the
+   Same as the Learn rewards modal above — while the sidebar is open the
    nav is inert behind the backdrop, so hide it and leave the strip
-   below the sheet unambiguous backdrop. Set by RecentChatsModal.tsx. */
+   below the drawer unambiguous backdrop. Set by RecentChatsModal.tsx. */
 body[data-chat-recent-open="true"] nav[aria-label="Primary"] {
   display: none;
 }

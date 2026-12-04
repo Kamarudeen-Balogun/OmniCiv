@@ -3,6 +3,7 @@ import { Icon } from "@/components/ui/Icon";
 import {
   createNavPressState,
   navClickAfterPress,
+  navPressCancel,
   navPressDown,
   navPressUp,
 } from "@/components/analyses/nav-press";
@@ -84,6 +85,11 @@ export const ChatComposer = memo(
     const draftRef = useRef("");
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const sendPressRef = useRef(createNavPressState());
+    /** Accepted-send count — the nav-press scope (nav-press.ts): the
+     *  500ms press guard only swallows a second tap in the SAME scope,
+     *  so a tap after a send has already landed is never mistaken for
+     *  a habitual double-tap. Increments only on an accepted send. */
+    const sendCountRef = useRef(0);
 
     useImperativeHandle(
       ref,
@@ -104,6 +110,7 @@ export const ChatComposer = memo(
       const text = draftRef.current.trim();
       if (!text) return;
       if (!onSend(text)) return;
+      sendCountRef.current += 1;
       draftRef.current = "";
       setDraft("");
       const el = inputRef.current;
@@ -117,9 +124,11 @@ export const ChatComposer = memo(
     // path; keyboard Enter/Space fires click only. A click within 1s of a
     // press-send is ignored, so the same tap can never double-send (the
     // synchronous sendingRef guard in the thread still stands behind it).
+    // The press guard is scoped to the accepted-send count: a tap after
+    // a send has landed is a new message, never a habitual double-tap.
     const sendPressDownHandler = useCallback(
       (e: { pointerType: string; clientX: number; clientY: number; preventDefault: () => void }) => {
-        if (navPressDown(sendPressRef.current, e)) e.preventDefault();
+        if (navPressDown(sendPressRef.current, e, undefined, sendCountRef.current)) e.preventDefault();
       },
       [],
     );
@@ -129,6 +138,9 @@ export const ChatComposer = memo(
       },
       [send],
     );
+    const sendPressCancelHandler = useCallback(() => {
+      navPressCancel(sendPressRef.current);
+    }, []);
     const sendClickHandler = useCallback(() => {
       if (navClickAfterPress(sendPressRef.current)) return;
       send();
@@ -209,6 +221,7 @@ export const ChatComposer = memo(
           onClick={sendClickHandler}
           onPointerDown={sendPressDownHandler}
           onPointerUp={sendPressUpHandler}
+          onPointerCancel={sendPressCancelHandler}
           disabled={sendDisabled || recording || !draft.trim()}
           aria-label="Send"
           className="btn btn-primary grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"

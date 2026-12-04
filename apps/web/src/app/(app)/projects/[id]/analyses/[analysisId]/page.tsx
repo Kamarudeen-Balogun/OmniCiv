@@ -26,6 +26,8 @@ import { fetchMaterial } from "@/lib/db/materials";
 import { OfflineCacheWriter } from "@/components/offline/OfflineCacheWriter";
 import { METHODS, wizardMethodForModuleKey } from "@/lib/data/methods";
 import { fetchMyUnitPreferences } from "@/lib/db/profile";
+import { fetchAssumptionImpactsForSaved } from "@/lib/compute/run";
+import type { WorkedExample } from "@/lib/compute/types";
 import { displayQuantity } from "@/lib/units";
 import {
   diffInputPayloads,
@@ -36,6 +38,31 @@ import {
 } from "@/lib/compute/what-if";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Old saves predate assumption impacts (live 2026-12-04: the Testing
+ * flexure analysis showed only its four generic assumption lines — no
+ * impact lines, no headroom, no "what would break it" — while fresh
+ * results show them). Recompute the impacts from the stored inputs for
+ * the VIEW only: the stored snapshot is never rewritten, and a save
+ * that already carries impacts renders exactly as stored. A failed
+ * fetch (sleeping engine, unknown module) falls back to the plain
+ * assumptions — the page never blocks on this.
+ */
+async function withImpactLines(
+  example: WorkedExample,
+  methodKey: string,
+  inputPayload: unknown,
+): Promise<WorkedExample> {
+  if (example.assumptionImpacts && example.assumptionImpacts.length > 0) return example;
+  const impacts = await fetchAssumptionImpactsForSaved(
+    methodKey,
+    inputPayload,
+    example.provenance.standard,
+  );
+  if (!impacts) return example;
+  return { ...example, assumptionImpacts: impacts };
+}
 
 /**
  * A single saved analysis, opened from the project's Analyses tab. Renders the
@@ -82,6 +109,11 @@ export default async function AnalysisDetailPage({
   // Version view — a read-only look back at an archived version. The current
   // analysis is untouched; restoring re-runs the version's inputs now.
   if (viewing?.example) {
+    const viewingExample = await withImpactLines(
+      viewing.example,
+      viewing.methodKey,
+      viewing.inputPayload,
+    );
     const resultChanges = diffResults(detail.example.results, viewing.example.results).filter(
       (d) => d.delta !== null && d.delta !== 0,
     );
@@ -138,10 +170,16 @@ export default async function AnalysisDetailPage({
           </div>
         </div>
 
-        <VerifiablePanel example={viewing.example} unitPreferences={unitPrefs} />
+        <VerifiablePanel example={viewingExample} unitPreferences={unitPrefs} />
       </div>
     );
   }
+
+  const detailExample = await withImpactLines(
+    detail.example,
+    detail.methodKey,
+    detail.inputPayload,
+  );
 
   const baseline = detail.baselineId ? await fetchAnalysisById(detail.baselineId) : null;
   const variants = await fetchAnalysisVariants(detail.id);
@@ -261,7 +299,10 @@ export default async function AnalysisDetailPage({
         />
       ) : null}
 
-      <VerifiablePanel example={detail.example} unitPreferences={unitPrefs} />
+      {/* Old saves carry no impact lines in their stored snapshot — the
+          panel gets the view-time recompute (withImpactLines above), so
+          they read exactly like a fresh result. */}
+      <VerifiablePanel example={detailExample} unitPreferences={unitPrefs} />
 
       {/* Flag this calculation — a wrong number goes to an admin for review,
           with the exact module, engine version and inputs snapshotted. */}

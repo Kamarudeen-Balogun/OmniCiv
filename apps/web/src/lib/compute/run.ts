@@ -9206,13 +9206,14 @@ async function fetchAssumptionImpacts(
   engineKey: string,
   inputs: Record<string, unknown>,
   standard: string,
+  timeoutMs = 15_000,
 ): Promise<AssumptionImpact[] | null> {
   try {
     const res = await fetch(`${computeUrl}/assumption-impact/${engineKey}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ inputs, standard_citation: standard }),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { status?: unknown; impacts?: unknown };
@@ -9222,6 +9223,35 @@ async function fetchAssumptionImpacts(
   } catch {
     return null;
   }
+}
+
+/**
+ * Assumption impacts for a SAVED analysis whose stored example predates
+ * the impact feature (live 2026-12-04: the Testing flexure analysis
+ * showed only its four generic assumption lines — no impact lines, no
+ * headroom, no "what would break it"). Recomputes from the stored
+ * inputs through the same endpoint the solve path uses, for the VIEW
+ * only — the stored snapshot is never rewritten. Best-effort, never
+ * blocking: null when the engine is unreachable, the module declares
+ * nothing, or the inputs are not a plain record. Short timeout (5 s):
+ * this is a read path, and a sleeping engine must not stall the page —
+ * the plain assumptions render instead, exactly as before.
+ */
+export async function fetchAssumptionImpactsForSaved(
+  engineKey: string,
+  inputs: unknown,
+  standard: string,
+): Promise<AssumptionImpact[] | null> {
+  if (typeof inputs !== "object" || inputs === null || Array.isArray(inputs)) return null;
+  const computeUrl = engineBaseUrl();
+  if (!computeUrl) return null;
+  return fetchAssumptionImpacts(
+    computeUrl,
+    engineKey,
+    inputs as Record<string, unknown>,
+    standard,
+    5_000,
+  );
 }
 
 /**

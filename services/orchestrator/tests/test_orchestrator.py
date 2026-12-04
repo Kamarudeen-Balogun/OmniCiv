@@ -1040,10 +1040,13 @@ def test_pick_methods_text_uses_code_labels():
 
 def test_pick_method_cap_raised_for_footing_vocabulary():
     # 15 methods (the full chat vocabulary with the footing family) are
-    # accepted — the old 12-method cap must not refuse them. More than 24
-    # are refused. (No LLM is configured in tests, so the 15-method call
-    # may fail on the provider — the assertion is only that it is not
-    # refused for the method count.)
+    # accepted — the old 12-method cap must not refuse them. More than 40
+    # are refused. 40 is the interim fallback ceiling (the caller passes
+    # the live catalog when no route index exists yet); the retrieval
+    # path passes only the top-k (5), so the cap rarely binds at all.
+    # (No LLM is configured in tests, so the 15-method call may fail on
+    # the provider — the assertion is only that it is not refused for
+    # the method count.)
     fifteen = [
         {"key": f"m{i}", "name": f"Method {i}", "parameters": []} for i in range(15)
     ]
@@ -1054,7 +1057,7 @@ def test_pick_method_cap_raised_for_footing_vocabulary():
     unavailable = res.json()["unavailable"]
     assert unavailable is None or "No supported methods" not in unavailable
     too_many = [
-        {"key": f"m{i}", "name": f"Method {i}", "parameters": []} for i in range(25)
+        {"key": f"m{i}", "name": f"Method {i}", "parameters": []} for i in range(41)
     ]
     res = client.post("/pick-method", json={"problem": "size a beam", "methods": too_many})
     assert res.json()["unavailable"] == "No supported methods were given for the pick."
@@ -1383,6 +1386,89 @@ def test_followup_classify_no_methods_new_calculation_declines(monkeypatch):
         "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE
     )
     assert out["kind"] == "declined"
+
+
+# The web tier's real follow-up vocabulary for the beam family
+# (photoMethodsForFollowUp): rc-beam-flexure's family keywords, and
+# steel-beam's NAME-WORDS fallback — it has no family entry, so
+# methodKeywords splits its name into ["steel", "beam"].
+METHODS_LIVE_BEAM = [
+    {"key": "beam", "name": "Simply-supported beam",
+     "blurb": "Reactions, moment, shear and deflection of a beam.",
+     "keywords": ["simply supported", "simply-supported", "reactions", "shear force",
+                  "bending moment diagram", "deflection", "analyse", "analyze"]},
+    {"key": "rc-beam-flexure", "name": "RC beam in flexure",
+     "blurb": "Moment capacity of the reinforced section.",
+     "keywords": ["moment capacity", "reinforcement", "flexure", "sagging",
+                  "design the beam", "size the reinforcement"]},
+    {"key": "rc-beam-shear", "name": "RC beam in shear",
+     "blurb": "Shear links of a reinforced section.",
+     "keywords": ["shear", "shear links", "stirrups", "links", "shear capacity",
+                  "check in shear", "check the beam in shear"]},
+    {"key": "steel-beam", "name": "Steel beam — bending, buckling & deflection",
+     "blurb": "Hot-rolled I-section beam under a UDL.",
+     "keywords": ["steel", "beam"]},
+]
+
+
+def test_followup_classify_explicit_flexure_instruction_never_steel(monkeypatch):
+    # Live failure 2026-12-04 (12:59 and 01:01 WAT): in a thread with
+    # history, "Use the RC beam in flexure calculation (BS 8110)" was
+    # routed twice to steel beam. Two causes, both fixed in code:
+    # "use" was not an action verb, so the code-first switch never ran;
+    # and steel's fallback keyword "beam" matched any beam question.
+    # The explicit instruction is now decided in code — the model is
+    # never consulted, so no history or wording can override it.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
+        "Use the RC beam in flexure calculation (BS 8110)",
+        Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_LIVE_BEAM, current_method_key="rc-beam-shear",
+    )
+    assert out["kind"] == "new_calculation"
+    assert out["methodKey"] == "rc-beam-flexure"
+    assert by == {"provider": "code", "model": None}
+
+
+def test_followup_classify_check_beam_in_flexure_never_steel(monkeypatch):
+    # Same live failure, the plain phrasing: "check this beam in
+    # flexure" matched steel through the bare word "beam" as well as
+    # flexure through "flexure" — two matches, so the switch declined
+    # and the model picked steel. "beam" names four methods, so it
+    # discriminates none of them.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
+        "Check this beam in flexure",
+        Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_LIVE_BEAM, current_method_key="beam",
+    )
+    assert out["kind"] == "new_calculation"
+    assert out["methodKey"] == "rc-beam-flexure"
+    assert by == {"provider": "code", "model": None}
+
+
+def test_followup_detect_steel_still_routes_when_asked():
+    # The fix must not break the steel route itself: a question that
+    # names steel still routes there — "steel" discriminates, "beam"
+    # does not.
+    assert (
+        followup._detect_new_calculation(
+            "Check this steel beam", METHODS_LIVE_BEAM, "beam"
+        )
+        == "steel-beam"
+    )
+
+
+def test_followup_detect_bare_beam_matches_no_method():
+    # A bare "beam" names the whole family, not one method: the
+    # code-first switch must not guess steel (or any other) from it —
+    # it falls through to the model, which asks which check.
+    assert (
+        followup._detect_new_calculation(
+            "Check this beam", METHODS_LIVE_BEAM, "pad-footing"
+        )
+        is None
+    )
 
 
 def _llm_must_not_run(*a, **k):

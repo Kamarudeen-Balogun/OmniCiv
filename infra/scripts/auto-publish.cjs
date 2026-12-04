@@ -14,7 +14,10 @@
  *                  build is the checked-out code (see below), or fail after
  *                  the timeout.
  *   publish        GET the seed plan, then POST every catalog batch
- *                  (methods, library, tracks, courses) it lists.
+ *                  (methods, library, tracks, courses) it lists. Each
+ *                  batch retries transient 5xx (502/503/504) up to 3
+ *                  attempts with backoff, so one bad response no longer
+ *                  kills the whole publish (runs #23/#24, 2026-12-04).
  *   refresh        POST every testing example (scope=examples), retrying
  *                  version-mismatch / 5xx failures until the deadline.
  *   dry-run        With publish/refresh: enumerate the calls from the local
@@ -230,6 +233,62 @@ async function seedPost(path, label) {
   return json;
 }
 
+/**
+ * A seed POST failure worth retrying: the live site answered with a
+ * transient 5xx (502/503/504 — Render free tier under load, or a deploy
+ * transition). Runs #23/#24 (2026-12-04) both died in publish() on
+ * exactly this: an HTTP 502 HTML page from /api/dev/seed, a different
+ * batch each time, after 28 and 34 batches had already succeeded — a
+ * transient server-side failure, not a content defect. Anything else
+ * (401/403 token rejection, 400, a DB-registration error) fails fast
+ * and is never retried.
+ */
+function isTransient5xx(message) {
+  return /HTTP (502|503|504)\b/.test(message || "");
+}
+
+// Delays between publish retries (ms). Test override (not used by the
+// workflow): PUBLISH_RETRY_DELAY_MS, comma-separated, e.g. "10,20".
+function publishRetryDelays() {
+  const raw = process.env.PUBLISH_RETRY_DELAY_MS;
+  if (raw) {
+    const parsed = raw
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n >= 0);
+    if (parsed.length) return parsed;
+  }
+  return [10_000, 30_000];
+}
+
+/**
+ * POST one seed batch, retrying transient 5xx responses with backoff —
+ * up to 3 attempts total. One bad response used to kill the whole
+ * 43-batch publish: publish() had no retry at all, while refresh()
+ * retries 5xx until its deadline. A batch that still fails after its
+ * retries throws, so a genuinely broken batch still fails the run
+ * loudly instead of being silently skipped.
+ */
+async function seedPostWithRetry(query, label) {
+  const delays = publishRetryDelays();
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await seedPost(query, label);
+    } catch (err) {
+      lastErr = err;
+      const message = String((err && err.message) || err);
+      if (!isTransient5xx(message) || attempt === 3) throw err;
+      const waitMs = delays[Math.min(attempt - 1, delays.length - 1)];
+      log(
+        `  retryable 5xx on ${label} (attempt ${attempt}/3): ${message.slice(0, 200)} — waiting ${Math.round(waitMs / 1000)}s before retry…`,
+      );
+      await sleep(waitMs);
+    }
+  }
+  throw lastErr; // unreachable — the loop always returns or throws
+}
+
 async function getPlan() {
   const url = `${APP_URL}/api/dev/seed`;
   const { status, text, json } = await timedFetch(url, { headers: seedHeaders() });
@@ -299,7 +358,7 @@ async function publish() {
   log(`Publishing ${calls.length} catalog batches…`);
   let done = 0;
   for (const c of calls) {
-    const res = await seedPost(c.query, c.label);
+    const res = await seedPostWithRetry(c.query, c.label);
     const counts = Object.entries(res.seeded || {}).map(([k, v]) => `${k}=${v}`).join(", ");
     log(`  ok: ${c.label}${counts ? ` [${counts}]` : ""}`);
     done++;

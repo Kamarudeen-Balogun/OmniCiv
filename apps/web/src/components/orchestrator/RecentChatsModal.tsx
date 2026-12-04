@@ -16,30 +16,27 @@ export type RecentChatRow = {
 };
 
 /**
- * Recent chats as a modal — not an in-page expanding list.
+ * Recent chats as a LEFT SIDEBAR (owner, 2026-12-04) — not a modal card.
  *
- * The list used to expand in the page flow above the conversation,
- * pushing the thread down every time it opened, and the Recent / New
- * chat buttons sat at the top of the page, so the user had to scroll
- * all the way up mid-conversation to reach them (user, 2026-12-04).
- * Now both buttons live in the sticky bar under the app header and the
- * list opens here, over the conversation, and closes without moving it.
+ * It used to be a bottom sheet on phones (max 88dvh) and a centered card
+ * on desktop. The owner asked for a sidebar instead: the drawer slides in
+ * from the left and covers the conversation's left edge, while the main
+ * screen behind does not move, resize, or scroll — the overlay holds it
+ * still (body scroll locked while open, same as before) and the thread
+ * list scrolls INSIDE the drawer in its own scroll container when it
+ * gets long, so the page behind never scrolls.
  *
  * Follows the LearnRewardsModal / ConfirmDialog pattern: portaled to
  * <body>, Escape or a backdrop tap closes it, background scroll is
  * locked while open, the close button takes focus, and focus returns to
- * the trigger on close (the parent owns the trigger ref). On a phone
- * it is a bottom sheet (max 88dvh, scrolling inside, safe-area padding
- * so the last row stays reachable); on desktop a centered card. The
- * sheet is bottom-flush (round-6 lesson from the Learn modal: a float
- * off the bottom creates a dead zone the Android gesture bar swallows).
- * The TabBar is hidden while open (body `data-chat-recent-open` +
- * globals.css), same as the Learn modal.
+ * the trigger on close (the parent owns the trigger ref). The TabBar is
+ * hidden while open (body `data-chat-recent-open` + globals.css), same
+ * as the Learn modal.
  *
- * Tapping a thread opens it and closes the modal. Deleting is the
- * existing flow — the modal only asks, the parent shows the shared
- * ConfirmDialog (the modal closes first, so the confirm never stacks
- * under it). Opening the modal never deletes or alters a thread.
+ * Tapping a thread opens it and closes the sidebar. Deleting is the
+ * existing flow — the sidebar only asks, the parent shows the shared
+ * ConfirmDialog (the sidebar closes first, so the confirm never stacks
+ * under it). Opening the sidebar never deletes or alters a thread.
  */
 export function RecentChatsModal({
   open,
@@ -56,7 +53,7 @@ export function RecentChatsModal({
 }) {
   const [mounted, setMounted] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setMounted(true), []);
 
@@ -66,7 +63,7 @@ export function RecentChatsModal({
       if (e.key === "Escape") onClose();
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (isOutsideTap(sheetRef.current, e.target)) onClose();
+      if (isOutsideTap(drawerRef.current, e.target)) onClose();
     };
     document.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onPointerDown, true);
@@ -87,7 +84,7 @@ export function RecentChatsModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70 px-3 pb-0 pt-3 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="recent-chats-dialog-title"
@@ -103,10 +100,10 @@ export function RecentChatsModal({
       }}
     >
       <div
-        ref={sheetRef}
-        className="card flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl sm:max-w-2xl sm:rounded-2xl"
+        ref={drawerRef}
+        className="drawer-in flex h-dvh w-[86vw] max-w-[380px] flex-col overflow-hidden rounded-r-2xl border-y border-r border-border bg-surface shadow-xl"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
           <h2
             id="recent-chats-dialog-title"
             className="flex items-center gap-2 text-base font-semibold"
@@ -126,7 +123,7 @@ export function RecentChatsModal({
             <Icon name="x" size={18} />
           </button>
         </div>
-        <div className="overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
           {threads.length === 0 ? (
             <p className="py-3 text-sm text-muted">No previous chats on this device yet.</p>
           ) : (

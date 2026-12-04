@@ -35,11 +35,12 @@ invents a number. A question the engine cannot answer is declined.
 """
 from __future__ import annotations
 
-import json
 import math
 import re
 
-from . import llm
+from pydantic import BaseModel
+
+from . import structured
 
 CLASSIFY_PROMPT = (
     "You help a user ask follow-up questions about an engineering result "
@@ -100,10 +101,16 @@ def is_simplify_request(question: str) -> bool:
 # Action words that ask for a calculation to be RUN, not explained:
 # "check the beam in shear", "design the footing", "size the links".
 # Deliberately narrow — "do" and "get" are questions as often as
-# requests, so they fall through to the model.
+# requests, so they fall through to the model. "use", "open" and
+# "switch" ARE instruction verbs here: "Use the RC beam in flexure
+# calculation" is an explicit module instruction, not a question about
+# the stored result (live 2026-12-04: that exact wording has no verb
+# above, so the code-first switch never ran and the model routed it to
+# steel beam — twice).
 _ACTION_VERBS = (
     "check", "design", "size", "run", "calculate", "verify",
     "analyse", "analyze", "solve", "work out", "carry out", "perform",
+    "use", "open", "switch",
 )
 
 # A question asking ABOUT the stored result ("why is the shear 60 kN?")
@@ -129,16 +136,45 @@ def _name_words(name: str) -> set[str]:
     }
 
 
-def _method_phrases(method: dict, current_name_words: set[str]) -> list[str]:
+def _method_phrases(method: dict, methods: list[dict], current_method_key: str | None) -> list[str]:
     """Phrases that name this method and no other: the caller's keywords
     when supplied, else the distinctive words of its name (its name
-    words minus the stored result's own method's name words)."""
+    words minus the stored result's own method's name words).
+
+    A phrase that also appears in ANOTHER method's name names no method
+    at all — it is a family word, not a distinguishing one. The steel
+    beam has no family keywords, so the web tier sends its name words
+    (["steel", "beam"]) as its keywords, and "beam" sits in four method
+    names: "check this beam in flexure" matched steel through it as
+    well as flexure through "flexure", so the switch declined on two
+    matches and the model picked steel (live 2026-12-04, twice).
+    Dropping shared phrases keeps the code-first switch exact: a bare
+    "beam" never names the steel beam, and "steel" still does.
+    """
+    current = next(
+        (m for m in methods if isinstance(m, dict) and m.get("key") == current_method_key),
+        None,
+    )
+    current_words = _name_words((current or {}).get("name") or "") if current else set()
+    other_names = [
+        (m.get("name") or "")
+        for m in methods
+        if isinstance(m, dict) and m is not method
+    ]
+
+    def discriminates(phrase: str) -> bool:
+        return not any(
+            re.search(rf"\b{re.escape(phrase)}\b", name.lower()) for name in other_names
+        )
+
     keywords = method.get("keywords")
     if isinstance(keywords, list):
         phrases = [k.strip().lower() for k in keywords if isinstance(k, str) and k.strip()]
         if phrases:
-            return phrases
-    return sorted(_name_words(method.get("name") or "") - current_name_words)
+            return [p for p in phrases if discriminates(p)]
+    return sorted(
+        w for w in _name_words(method.get("name") or "") - current_words if discriminates(w)
+    )
 
 
 def _detect_new_calculation(
@@ -162,11 +198,6 @@ def _detect_new_calculation(
         return None
     if not any(re.search(rf"\b{re.escape(v)}\b", q) for v in _ACTION_VERBS):
         return None
-    current = next(
-        (m for m in methods if isinstance(m, dict) and m.get("key") == current_method_key),
-        None,
-    )
-    current_words = _name_words((current or {}).get("name") or "") if current else set()
     matched: list[str] = []
     for m in methods:
         if not isinstance(m, dict):
@@ -174,7 +205,7 @@ def _detect_new_calculation(
         key = m.get("key")
         if not isinstance(key, str) or key == current_method_key:
             continue
-        phrases = _method_phrases(m, current_words)
+        phrases = _method_phrases(m, methods, current_method_key)
         if any(p and re.search(rf"\b{re.escape(p)}\b", q) for p in phrases):
             matched.append(key)
     if len(matched) == 1:
@@ -198,18 +229,13 @@ def _names_other_method_to_run(
     q = (question or "").lower()
     if not any(re.search(rf"\b{re.escape(v)}\b", q) for v in _ACTION_VERBS):
         return False
-    current = next(
-        (m for m in methods if isinstance(m, dict) and m.get("key") == current_method_key),
-        None,
-    )
-    current_words = _name_words((current or {}).get("name") or "") if current else set()
     for m in methods:
         if not isinstance(m, dict):
             continue
         key = m.get("key")
         if not isinstance(key, str) or key == current_method_key:
             continue
-        phrases = _method_phrases(m, current_words)
+        phrases = _method_phrases(m, methods, current_method_key)
         if any(p and re.search(rf"\b{re.escape(p)}\b", q) for p in phrases):
             return True
     return False
@@ -500,22 +526,17 @@ class FollowUpFailed(Exception):
     """No provider could answer, or the reply was unusable."""
 
 
-def _parse_json(text: str) -> dict:
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
-        cleaned = re.sub(r"\s*```$", "", cleaned)
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start < 0 or end < 0 or end <= start:
-        raise FollowUpFailed("The reply was not JSON.")
-    try:
-        parsed = json.loads(cleaned[start : end + 1])
-    except json.JSONDecodeError as exc:
-        raise FollowUpFailed("The reply was not valid JSON.") from exc
-    if not isinstance(parsed, dict):
-        raise FollowUpFailed("The reply was not a JSON object.")
-    return parsed
+class FollowUpClassifyOutput(BaseModel):
+    """The follow-up classifier's JSON, validated before anything trusts
+    it — same mechanism as pick.py (see structured.py): a reply that is
+    not JSON, or that fails this shape, is retried once with the
+    validation error. The kind / methodKey / change rules below still run
+    in code; the schema only proves the shape."""
+
+    kind: str
+    change: dict | None = None
+    methodKey: str | None = None
+    reason: str = ""
 
 
 def classify(
@@ -681,10 +702,13 @@ def classify(
         {"role": "user", "content": user_text},
     ]
     try:
-        provider, model, text = llm.complete_with_fallback(messages)
-    except llm.AllProvidersFailed as exc:
+        validated, picked_by = structured.complete_validated(
+            messages, FollowUpClassifyOutput
+        )
+    except structured.StructuredOutputFailed as exc:
         raise FollowUpFailed(str(exc)) from exc
-    parsed = _parse_json(text)
+    parsed = validated.model_dump()
+    provider, model = picked_by["provider"], picked_by["model"]
     kind = parsed.get("kind")
     if kind not in ("explain", "whatif", "simplify", "declined", "new_calculation"):
         kind = "declined"

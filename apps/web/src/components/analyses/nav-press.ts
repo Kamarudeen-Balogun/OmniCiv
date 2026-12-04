@@ -48,6 +48,21 @@
  * whole sequence with fake events — a real virtual keyboard cannot be
  * simulated in node, so the smoke proves the decision logic and the wiring,
  * and the live re-check proves the tap itself.
+ *
+ * SECOND-CLICK FAILURES (live, 2026-12-04, chat Send and wizard Continue,
+ * 3+ times): the first tap intermittently did nothing and only the second
+ * submitted. Two holes in this module, both fixed here:
+ *   1. the 500ms press guard was scope-blind — it swallowed a tap on the
+ *      NEXT step within 500ms of the previous advance, which is a brisk
+ *      user moving through the wizard, not a double-tap. The guard now
+ *      only applies in the same scope as the last advance (the caller
+ *      passes its context token: wizard step, chat send count).
+ *   2. the 12px movement tolerance swallowed thumb taps — a tap's natural
+ *      drift often exceeds 12px, and with pointerdown's preventDefault
+ *      already killing the click, the tap had no fallback at all. The
+ *      tolerance is now 24px; a real scroll moves far further.
+ * A canceled press (pointercancel) now also disarms explicitly, so a
+ * taken-over touch never leaves a stale armed press behind.
  */
 
 export type NavPressState = {
@@ -58,18 +73,31 @@ export type NavPressState = {
   startY: number;
   /** True between a handled pointerdown and its pointerup. */
   armed: boolean;
+  /** Scope of the press in flight (the caller's context token — the
+   *  wizard step, the chat's send count). Set at pointerdown. */
+  scope: unknown;
+  /** Scope of the last advance. A press in a DIFFERENT scope is a new
+   *  context, never a habitual second tap (see navPressDown). */
+  lastScope: unknown;
 };
 
 export function createNavPressState(): NavPressState {
-  return { lastAdvance: 0, startX: 0, startY: 0, armed: false };
+  return { lastAdvance: 0, startX: 0, startY: 0, armed: false, scope: undefined, lastScope: undefined };
 }
 
 /** A press within this window of an advance is a habitual second tap: swallow it. */
 export const NAV_PRESS_GUARD_MS = 500;
 /** A click within this window of an advance already happened via the press: ignore it. */
 export const NAV_PRESS_CLICK_GUARD_MS = 1000;
-/** Pointer travel beyond this on release means a scroll gesture, not a tap. */
-export const NAV_PRESS_MOVE_PX = 12;
+/** Pointer travel beyond this on release means a scroll gesture, not a tap.
+ *  24px, not 12: a thumb tap's natural touchdown-to-liftoff drift often
+ *  exceeds 12px, and a tap that drifts that far was swallowed outright —
+ *  pointerdown's preventDefault already killed the click fallback — so
+ *  the first tap did nothing and only the second submitted (live
+ *  2026-12-04, chat Send and wizard Continue, 3+ times). A real scroll
+ *  moves far further than 24px, and the layout is frozen at press time,
+ *  so 24px still never advances on a scroll. */
+export const NAV_PRESS_MOVE_PX = 24;
 
 type PressEventLike = {
   pointerType: string;
@@ -88,20 +116,33 @@ type ReleaseEventLike = {
  * for mouse (normal click path) and for nothing else. A press inside the
  * guard window still returns true so its click is suppressed too — the tap
  * already advanced, the second one must do nothing at all.
+ *
+ * `scope` is the caller's context token (wizard step, chat send count).
+ * The guard only swallows a press in the SAME scope as the last advance:
+ * a tap on a NEW step within 500ms of the previous advance is a brisk
+ * user moving through the wizard, not a habitual double-tap — the old
+ * scope-blind guard swallowed it, so the first tap on the next step did
+ * nothing and only the second advanced (live 2026-12-04). A second tap
+ * in the same scope is still swallowed. Callers that pass no scope keep
+ * the old behaviour.
  */
 export function navPressDown(
   state: NavPressState,
   e: PressEventLike,
   now: number = Date.now(),
+  scope?: unknown,
 ): boolean {
   if (e.pointerType === "mouse") return false;
-  if (now - state.lastAdvance < NAV_PRESS_GUARD_MS) {
+  const scopeChanged =
+    scope !== undefined && state.lastScope !== undefined && scope !== state.lastScope;
+  if (!scopeChanged && now - state.lastAdvance < NAV_PRESS_GUARD_MS) {
     state.armed = false;
     return true;
   }
   state.startX = e.clientX;
   state.startY = e.clientY;
   state.armed = true;
+  state.scope = scope;
   return true;
 }
 
@@ -120,7 +161,19 @@ export function navPressUp(
   const moved = Math.hypot(e.clientX - state.startX, e.clientY - state.startY);
   if (moved > NAV_PRESS_MOVE_PX) return false;
   state.lastAdvance = now;
+  state.lastScope = state.scope;
   return true;
+}
+
+/**
+ * Pointercancel: the browser took the touch over (a scroll starting
+ * elsewhere, an interruption) — the press ends with no advance, and
+ * the armed flag must not survive it, or the next press's bookkeeping
+ * starts from a stale press. The tap itself is lost (a cancel means
+ * the user was scrolling, not tapping), but the NEXT tap must work.
+ */
+export function navPressCancel(state: NavPressState): void {
+  state.armed = false;
 }
 
 /** True when a click fires within the guard window of a press-advance: ignore it. */
