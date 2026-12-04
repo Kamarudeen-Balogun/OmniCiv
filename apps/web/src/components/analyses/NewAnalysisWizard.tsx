@@ -5647,6 +5647,15 @@ export function NewAnalysisWizard({
   // Debounce for the "Computing…" screen (see run()): fast computes never
   // flash it; slow ones show it after 400 ms.
   const loadingTimerRef = useRef<number | null>(null);
+  // Synchronous double-submit guard for run() (stale-buttons follow-up,
+  // 2026-12-04): the 400 ms timer only raises `loading` after 400 ms, so
+  // for the first 400 ms of every run the button stays enabled and a
+  // second tap would fire a second POST /api/compute. A state flag only
+  // bites after a re-render; a ref bites on the same tick. Cleared in
+  // run()'s finally, so a retry after any settle still works. Covers
+  // every entry point — the Run button, the result panel's re-run, and
+  // the EngineWakePanel / RunFailurePanel reruns all call the same run().
+  const runInFlightRef = useRef(false);
   useEffect(() => {
     if (prefillApplied.current) return;
     prefillApplied.current = true;
@@ -8269,6 +8278,11 @@ export function NewAnalysisWizard({
   }
 
   async function run() {
+    // Synchronous double-submit guard: a second tap in the first 400 ms
+    // (before `loading` flips) returns immediately instead of firing a
+    // second POST. See runInFlightRef above.
+    if (runInFlightRef.current) return;
+    runInFlightRef.current = true;
     // The 400 ms timer only raises the loading flag — it must NOT clear
     // the result (user, 2026-12-04): on a rerun whose compute lands just
     // past 400 ms, `setRan(false)` briefly replaced the already-visible
@@ -8337,6 +8351,7 @@ export function NewAnalysisWizard({
         window.clearTimeout(loadingTimerRef.current);
         loadingTimerRef.current = null;
       }
+      runInFlightRef.current = false;
       if (payload) setRanBody(payload);
       setLoading(false);
       setRan(true);

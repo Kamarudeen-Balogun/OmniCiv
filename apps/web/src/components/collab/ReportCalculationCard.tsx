@@ -91,37 +91,45 @@ export function ReportCalculationCard({
   }
 
   function confirmSend() {
-    setConfirmOpen(false);
+    // Close-before-run was the bug (stale-buttons follow-up, 2026-12-04):
+    // the dialog closed first, so its pending / busyLabel="Sending…"
+    // never rendered. The dialog now stays open while the send runs and
+    // closes in `finally`, after the action settles — the CommentsCard
+    // delete pattern. The error, if any, still surfaces on the card.
     const picked = resultKey ? resultLines?.find((r) => r.key === resultKey) : undefined;
     const linkLabel = picked?.label ?? null;
     startTransition(async () => {
-      const res = await fileCalculationReportAction({
-        analysisId,
-        projectSlug,
-        analysisSlug,
-        reason,
-        note: note.trim() || null,
-        resultKey: resultKey || null,
-        resultLabel: linkLabel,
-        resultValue: picked && typeof picked.numericValue === "number" ? picked.numericValue : null,
-        resultUnit: picked && typeof picked.numericValue === "number" ? (picked.unit ?? null) : null,
-        inputsDisplay: inputsDisplay && inputsDisplay.length > 0 ? inputsDisplay : null,
-        moduleKey,
-        moduleVersion,
-        engineVersion,
-        analysisTitle,
-        inputPayload,
-      });
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      try {
+        const res = await fileCalculationReportAction({
+          analysisId,
+          projectSlug,
+          analysisSlug,
+          reason,
+          note: note.trim() || null,
+          resultKey: resultKey || null,
+          resultLabel: linkLabel,
+          resultValue: picked && typeof picked.numericValue === "number" ? picked.numericValue : null,
+          resultUnit: picked && typeof picked.numericValue === "number" ? (picked.unit ?? null) : null,
+          inputsDisplay: inputsDisplay && inputsDisplay.length > 0 ? inputsDisplay : null,
+          moduleKey,
+          moduleVersion,
+          engineVersion,
+          analysisTitle,
+          inputPayload,
+        });
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        setLiveReports((rs) => [res.report, ...rs]);
+        setReason("");
+        setResultKey("");
+        setNote("");
+        toast.success("Report sent", "An admin will review this calculation.");
+        router.refresh();
+      } finally {
+        setConfirmOpen(false);
       }
-      setLiveReports((rs) => [res.report, ...rs]);
-      setReason("");
-      setResultKey("");
-      setNote("");
-      toast.success("Report sent", "An admin will review this calculation.");
-      router.refresh();
     });
   }
 
@@ -206,6 +214,7 @@ export function ReportCalculationCard({
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onConfirm={confirmSend}
+        pending={pending}
         title="Send this report?"
         description={
           <>
