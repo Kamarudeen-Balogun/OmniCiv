@@ -19651,3 +19651,146 @@ chat-conciseness-smoke.mts (new);
 live-check-fixes-round4-smoke.mts + chat-3-fails-smoke.mts (pin
 updates); conciseness-before-20261204.json +
 conciseness-standards-before-20261204.json (live BEFORE evidence).
+
+## 2026-12-04 — Item 7 conciseness follow-up: markdown + Sources links, minimum-steel refusal (coordinator, NOT pushed)
+
+The 7-fix batch's live phone re-check (17:16–17:24 WAT, owner/admin)
+passed 7 of 8 items; only item 7 failed, on both its live questions.
+The RC beam result on screen was b 300, d 450, f_cu 25, f_y 460,
+As 1500 → M_Rd 231.261 kN·m. Both failures are fixed here. The
+brevity half of item 7 worked live (short answers) and is untouched.
+
+### (a) Explain answer short but pointer plain text + raw markdown
+
+"Why is M_Rd what it is?" came back short (one paragraph, 4
+sentences) but its only pointer was PLAIN TEXT "Sources: BS 8110-1:1997,
+§3.4.4", not a link, and the text showed raw markdown asterisks
+("**M = F_s·z**") unrendered.
+ROOT CAUSES (proven by code read):
+- The follow-up bubble renders answer paragraphs through ClauseText,
+  which only set § references in serif — every other character passed
+  through verbatim, so the model's **bold** showed as literal
+  asterisks.
+- Follow-up citations are plain strings end to end: the orchestrator's
+  `_citations` (main.py) collects them from the worked steps, the web
+  `followup.ts` filters them to strings, and the bubble rendered
+  `Sources: {citations.join(" · ")}` — no href existed anywhere in the
+  chain.
+FIXES:
+- New pure module `lib/orchestrator/rich-text.ts`: `splitRichText`
+  renders **bold** as bold and keeps § serif. Narrow by design: a
+  single `*` is never emphasis (it is the multiplication sign in
+  formulas), and an unmatched `**` stays literal instead of eating
+  the paragraph. `ClauseText.tsx` renders through it — so the fix
+  applies everywhere ClauseText is used (follow-up, standards and
+  narration bubbles; result-step citations/notes — engine text carries
+  no `**`, so no visual change there).
+- New server module `lib/orchestrator/citation-links.ts`: each
+  follow-up citation resolves to its Knowledge page through the
+  standards catalogue — code → slug → /knowledge/<slug>, the same
+  pattern the standards answers already use. `postFollowUp` resolves
+  hrefs; `FollowUpAnswer.citations` is now `{text, href}[]`;
+  `followup-client.ts` parses objects (lenient to plain strings);
+  the bubble renders a real link when an href exists, plain text
+  otherwise. Honest links only: a citation whose code is not
+  catalogued (e.g. "EC2" has no "ec2" page — the catalogue holds
+  "BS EN 1992-1-1") gets href null, never a broken link. A database
+  failure degrades to plain text — the answer never fails because its
+  links could not be resolved. Narration citations stay string[]
+  (out of scope — their pointers already exist as links).
+BEFORE (live): "**M = F_s·z**" raw; "Sources: BS 8110-1:1997, §3.4.4"
+plain text. AFTER (source-proven, live re-check owed): bold renders;
+Sources is a link to /knowledge/bs-8110-1.
+
+### (b) Minimum-steel question refused though the result cites Table 3.25
+
+"What does BS 8110 say about minimum steel?" came back short (2
+sentences) but as a REFUSAL — "The library doesn't cover that — The
+library holds BS 8110-1, but it does not cover this question." — even
+though the result on screen cites "BS 8110-1 Table 3.25".
+ROOT CAUSES (proven in three layers):
+1. Live probe: POST /ask-standards {"question": "What does BS 8110
+   say about minimum steel?"} → kind declined, retrieved 0, retrieval
+   vector — the `no_relevant` branch in rag.py `_verify_step` (held
+   standard, uncovered question).
+2. DB evidence: the lessons table has 157 rows, 0 with standard_id,
+   so ingest writes metadata.standard_code "" for ALL 157 lesson
+   chunks (formula/method/standard chunks all carry codes). The
+   minimum-steel rule lives in lesson text (one-way-slabs lesson:
+   Table 3.25, 0.13% of the gross section for f_y = 460) and guide
+   text (guides are not ingested as chunks).
+3. Gate simulation against the 7 real rows mentioning "minimum
+   steel" / "Table 3.25" (minsteel_pool.json, dumped from the live
+   index): the OLD gate kept 2 (both method summaries, neither states
+   the 0.13% rule) and dropped 5 lessons, 4 of which state the rule.
+   `_filter_relevant` drops any chunk whose code does not match the
+   asked code, and a chunk with no code never matches — so the gate
+   dropped exactly the rows that carry the answer.
+FIX: `_chunk_matches_codes` in `services/orchestrator/src/rag.py` — a
+code-less chunk now passes the gate when its own text names one of
+the asked codes (same _CODE_RE extraction + prefix-tolerant match).
+A chunk naming no asked code (an EC2 lesson for a BS 8110 question)
+still drops, so standard separation holds (live failure 2026-12-01:
+wrong-standard passages presented as sources). Simulation after the
+fix: all 7 rows kept, including the 4 rule-stating lessons. New test
+`test_filter_relevant_keeps_codeless_chunk_naming_the_code` in
+test_orchestrator.py; the existing gate tests still pass (the EC2
+lesson fixture names ACI 318/EC2, not BS 8110).
+RESIDUAL UNCERTAINTY (honest): the live vector pool is top-20 by
+embedding similarity, not the keyword pool the simulation used — the
+gate fix is proven in code + simulation, but the live ranking is
+proven only by the owner's re-ask after deploy. The lesson chunk is
+thick with "minimum steel / BS 8110 / Table 3.25 / 0.13%", so it
+should rank highly; the re-ask decides. No DB change (no migration —
+the gate fix is code-only; the unset lesson standard_ids are a data
+gap recorded here, not fixed here).
+EXPECTED AFTER (live): a short answer stating Table 3.25 (0.13% of
+the gross section for f_y = 460) + a Sources link, never a refusal.
+
+### Verification (this batch, all green)
+
+- Orchestrator suite 240/240 (239 baseline + 1 new gate test).
+- Smokes: chat-followup-render 13/13 (new — bold segments, clause
+  segments, citation code extraction + matching, Sources-link render
+  pin); chat-result-view 40/40 (2 stale pins updated, NOT regressions
+  — the § pattern moved to rich-text.ts with the item-7 fix, and the
+  intro-seed pin moved to the item-2 synchronous-seeding shape);
+  wizard 59/59 · route-text 29/29 · chat-send 29/29 · intro-persist
+  9/9 · conciseness 11/11 · chat-3-fails 26/26 · chat-quote 71/71 ·
+  followup-retry 7/7 · f2 21/21 · what-if 16/16 · smarts-web 40/40 ·
+  carry 66/66 · composer-perf 18/18 · round-4 77/77 · smarts-bulk
+  19/19 · thread-memory 38/38.
+- Gate simulation: minsteel_gate_sim.py + minsteel_pool.json (7 real
+  rows from the live index) — before: kept 2, dropped 4 rule-stating
+  lessons; after: kept 7.
+- Real typecheck solo (./node_modules/.bin/tsc --noEmit
+  --incremental false) 0 errors (1m14s). Full sequential build
+  (./node_modules/.bin/next build) exit 0.
+- No DB changes. No password-reset test (owner tests it himself).
+
+### Files changed (this batch)
+
+Orchestrator: services/orchestrator/src/rag.py (relevance-gate fix);
+services/orchestrator/tests/test_orchestrator.py (1 new gate test).
+Web: apps/web/src/lib/orchestrator/rich-text.ts (new);
+apps/web/src/components/orchestrator/ClauseText.tsx (bold via
+splitRichText); apps/web/src/lib/orchestrator/citation-links.ts (new);
+apps/web/src/lib/orchestrator/followup.ts (citations → {text, href}[]);
+apps/web/src/lib/orchestrator/followup-client.ts (parse objects);
+apps/web/src/components/orchestrator/ChatThread.tsx (Sources link
+render).
+Smokes/evidence (diagnosis dir, not pushed):
+chat-followup-render-smoke.mts (new, 13/13);
+chat-result-view-smoke.mts (2 stale pins updated);
+minsteel_gate_sim.py + minsteel_pool.json (gate simulation + 7 real
+rows).
+
+### Live verification owed after deploy (owner's phone, true 720px)
+
+- "Why is M_Rd what it is?" on the RC beam result (b 300, d 450,
+  f_cu 25, f_y 460, As 1500 → M_Rd 231.261): answer short, NO raw
+  asterisks (bold renders), Sources is a tappable link to
+  /knowledge/bs-8110-1.
+- "What does BS 8110 say about minimum steel?": short answer stating
+  Table 3.25 (0.13% of the gross section for f_y = 460) + a Sources
+  link, NEVER the refusal.
