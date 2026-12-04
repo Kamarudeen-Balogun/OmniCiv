@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
-import { relativeTime } from "@/lib/db/relative-time";
 import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
+import { RecentChatsModal, type RecentChatRow } from "@/components/orchestrator/RecentChatsModal";
 import { PhotoPicker } from "@/components/solve-from-photo/PhotoPicker";
 import {
   createNavPressState,
@@ -526,6 +526,15 @@ export function ChatThread({
    *  survives compaction when the stored turns shrink. */
   const [memory, setMemory] = useState<ThreadMemory | null>(null);
   const [showRecent, setShowRecent] = useState(false);
+  /** The Recent button in the sticky bar — focus returns here when the
+   *  modal closes, so keyboard and screen-reader users land back where
+   *  they were (same pattern as LearnRewardsButton). */
+  const recentTriggerRef = useRef<HTMLButtonElement>(null);
+  const recentWasOpenRef = useRef(false);
+  useEffect(() => {
+    if (recentWasOpenRef.current && !showRecent) recentTriggerRef.current?.focus();
+    recentWasOpenRef.current = showRecent;
+  }, [showRecent]);
   const [confirm, setConfirm] = useState<
     { kind: "new-chat" } | { kind: "delete-thread"; id: string; title: string } | null
   >(null);
@@ -1900,22 +1909,29 @@ export function ChatThread({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6">
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-faint">Chat with OmniCiv</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Talk it through, then solve it.</h1>
-          <p className="mt-2 text-sm text-muted">
-            Describe a problem, snap a photo of one, or ask about a result — in one conversation.
-            The engine does every calculation; the chat just talks.
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-2">
+      <header className="mb-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-faint">Chat with OmniCiv</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Talk it through, then solve it.</h1>
+        <p className="mt-2 text-sm text-muted">
+          Describe a problem, snap a photo of one, or ask about a result — in one conversation.
+          The engine does every calculation; the chat just talks.
+        </p>
+      </header>
+      {/* Sticky controls — Recent chats and New chat stay reachable from
+          anywhere in the conversation, without scrolling to the top
+          (user, 2026-12-04). Slim bar, flush under the 56px app header,
+          solid so content scrolling under it never shows through. */}
+      <div className="sticky top-14 z-20 -mx-4 mb-5 border-b border-border bg-surface px-4 py-2 sm:-mx-6 sm:px-6">
+        <div className="flex gap-2">
           <button
+            ref={recentTriggerRef}
             type="button"
-            onClick={() => setShowRecent((s) => !s)}
+            onClick={() => setShowRecent(true)}
             disabled={busy !== null}
-            className="btn btn-ghost h-10 disabled:opacity-40"
+            className="btn btn-ghost h-11 disabled:opacity-40"
+            aria-haspopup="dialog"
             aria-expanded={showRecent}
+            aria-controls="recent-chats-dialog"
           >
             <Icon name="clock" size={16} />
             Recent chats{recent.length > 0 ? ` (${recent.length})` : ""}
@@ -1924,55 +1940,32 @@ export function ChatThread({
             type="button"
             onClick={() => setConfirm({ kind: "new-chat" })}
             disabled={turns.length === 0 || busy !== null}
-            className="btn btn-ghost h-10 shrink-0 disabled:opacity-40"
+            className="btn btn-ghost h-11 shrink-0 disabled:opacity-40"
           >
             New chat
           </button>
         </div>
-      </header>
-      {showRecent ? (
-        <div className="card mb-5 p-4">
-          <p className="text-sm font-medium">Recent chats</p>
-          {recent.length === 0 ? (
-            <p className="mt-1 text-sm text-muted">No previous chats on this device yet.</p>
-          ) : (
-            <ul className="mt-2 divide-y divide-border">
-              {recent.map((t) => (
-                <li key={t.id} className="flex items-center gap-2 py-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      t.id === activeId ? setShowRecent(false) : switchThread(t.id)
-                    }
-                    className="min-w-0 flex-1 text-left"
-                  >
-                    <span className="block truncate text-sm font-medium">
-                      {t.title}
-                      {t.id === activeId ? (
-                        <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary">
-                          Current
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="block text-xs text-faint">
-                      {relativeTime(t.updatedAt)} · {t.turns.length}{" "}
-                      {t.turns.length === 1 ? "message" : "messages"}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirm({ kind: "delete-thread", id: t.id, title: t.title })}
-                    aria-label={`Delete chat “${t.title}”`}
-                    className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
-                  >
-                    <Icon name="x" size={15} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
+      </div>
+      <RecentChatsModal
+        open={showRecent}
+        onClose={() => setShowRecent(false)}
+        threads={
+          recent.map((t) => ({
+            id: t.id,
+            title: t.title,
+            updatedAt: t.updatedAt,
+            messageCount: t.turns.length,
+            isCurrent: t.id === activeId,
+          })) satisfies RecentChatRow[]
+        }
+        onSelect={(id) => (id === activeId ? setShowRecent(false) : switchThread(id))}
+        onDeleteRequest={(id, title) => {
+          // The modal closes first — the shared ConfirmDialog never
+          // stacks under it.
+          setShowRecent(false);
+          setConfirm({ kind: "delete-thread", id, title });
+        }}
+      />
       <ConfirmDialog
         open={confirm !== null}
         onClose={() => setConfirm(null)}
@@ -2089,11 +2082,16 @@ export function ChatThread({
         <div ref={endRef} className="scroll-mb-52 lg:scroll-mb-40" />
       </div>
 
-      {/* Composer — fixed above the TabBar on phones, at the bottom on desktop. */}
+      {/* Composer — fixed above the TabBar on phones, at the bottom on desktop.
+          Compact (user, 2026-12-04): tighter padding, a smaller muted hint,
+          the fine-print note below the input — the bar reads like a real
+          chat AI's, while mic / upload / Send stay 44px targets and the
+          nav-press Send pattern (pointerdown freeze, no layout shift under
+          the finger) is untouched. */}
       <div className="fixed inset-x-0 z-30 border-t border-border bg-surface bottom-[calc(56px+env(safe-area-inset-bottom))] lg:bottom-0">
-        <div className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2 sm:px-6">
+        <div className="mx-auto w-full max-w-3xl px-4 pb-2 pt-1.5 sm:px-6">
           {attachOpen ? (
-            <div className="mb-2">
+            <div className="mb-1.5">
               <PhotoPicker
                 onPhoto={(dataUrl, name) => void extractPhoto(dataUrl, name, true)}
                 onError={(message) =>
@@ -2107,13 +2105,13 @@ export function ChatThread({
                 }
                 disabled={busy !== null}
               />
-              <p className="mt-1.5 text-xs text-faint">
+              <p className="mt-1 text-[11px] text-faint">
                 The photo is read for extraction only — it is never stored.
               </p>
             </div>
           ) : null}
           {recording ? (
-            <p className="mb-1.5 flex items-center gap-2 text-xs text-faint">
+            <p className="mb-1 flex items-center gap-2 text-[11px] leading-tight text-faint">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-danger" />
               Recording {Math.floor(recording.seconds / 60)}:
               {String(recording.seconds % 60).padStart(2, "0")} — tap the square to
@@ -2127,7 +2125,7 @@ export function ChatThread({
               </button>
             </p>
           ) : (
-            <p className="mb-1.5 text-xs text-faint">{composerHint}</p>
+            <p className="mb-1 text-[11px] leading-tight text-faint">{composerHint}</p>
           )}
           <div className="flex items-end gap-2">
             {recording ? (
@@ -2205,6 +2203,14 @@ export function ChatThread({
               <Icon name="arrow-right" size={18} />
             </button>
           </div>
+          {/* Fine print (user, 2026-12-04): the orchestrator is still in
+              development — always visible under the composer, small and
+              muted, never in a menu. Inside the fixed bar so it is seen
+              on every chat without taking space from the conversation. */}
+          <p className="mt-1 text-center text-[11px] leading-tight text-faint">
+            The assistant is still in development — it can misunderstand a question or get a
+            number wrong. Check important results before using them.
+          </p>
         </div>
       </div>
     </div>

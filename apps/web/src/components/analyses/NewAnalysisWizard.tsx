@@ -8201,9 +8201,17 @@ export function NewAnalysisWizard({
   }
 
   async function run() {
+    // The 400 ms timer only raises the loading flag — it must NOT clear
+    // the result (user, 2026-12-04): on a rerun whose compute lands just
+    // past 400 ms, `setRan(false)` briefly replaced the already-visible
+    // result (or failure panel) with the "Computing…" screen. The old
+    // result stays visible until the new one lands; the panels show
+    // their own "Rerunning…" state while loading. A fast first run
+    // still never flashes — the timer only fires after 400 ms, and ran
+    // is already false there, so the Computing screen is the first
+    // thing shown either way.
     loadingTimerRef.current = window.setTimeout(() => {
       setLoading(true);
-      setRan(false); // reuse the "Computing…" screen on a rerun, like the first run
     }, 400);
     setGuided(false); // a fresh run shows the full calculation, not a stale solve
     setSaveState({ kind: "idle" });
@@ -25980,6 +25988,16 @@ export function NewAnalysisWizard({
               </div>
             ) : source === "engine" && result && !isRefusal ? (
               <div className="space-y-4 fade-in">
+                {/* A rerun keeps the old result visible until the new one
+                    lands (see run() above) — this banner is the loading
+                    indicator while it does, so the numbers never sit
+                    silently stale. */}
+                {loading ? (
+                  <p className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-sm text-muted">
+                    <Icon name="activity" size={16} className="animate-spin text-primary" />
+                    Re-running… the result below is from the previous run.
+                  </p>
+                ) : null}
                 <Chip variant="verified" icon="cpu">Computed live by the Python engine</Chip>
                 {guided ? (
                   <GuidedSolvePanel example={result} onExit={() => setGuided(false)} />
