@@ -20274,3 +20274,86 @@ NewAnalysisWizard comments.
   the honest U 1.021 failure — expected, not a regression.
 - Auto-publish workflow run for this push: confirm Publish
   43/43 + Recalculate 88/88 in the Actions log.
+
+## 2026-12-04 — Photo form UX: the form no longer asks the user to choose what the question already decided (web; coordinator, pushed 10f559f7)
+
+Owner's point (2026-12-04 ~20:23 WAT): "the form is not supposed to
+put a field and ask us for what we say it should calculate" — when
+the photo gives a design moment and asks for the steel, the form
+must not present As vs M_Ed as a choice. The probe had already
+shown M_Ed extracts reliably (3/3 live /extract calls, M_Ed 180),
+so this is purely a presentation fix; extraction, SOLVE_FOR_PAIRS,
+buildBody branches and modeNote are untouched.
+
+### What changed
+
+- `apps/web/src/lib/solve-from-photo/methods.ts`: new optional
+  `PhotoParam.settledNote` — text shown in place of the input when
+  a parameter is the unfilled side of a satisfied needsOneOf
+  group. `As.settledNote`: "The answer — calculated from the
+  design moment. Clear the moment to enter steel instead."
+  `M_Ed.settledNote`: "Not needed — the steel given decides the
+  solve. Clear the steel to design from a moment instead."
+  New `settledNoteFor(spec, values, param)`: returns the note only
+  when another group member has a value and the param carries a
+  settledNote. The given side stays editable, so clearing it
+  re-opens the other side. New `missingText(spec, values)`: an
+  unsatisfied group reads as "one of A or B"; required params list
+  plainly, in spec order; null when nothing is missing.
+- `apps/web/src/components/orchestrator/ChatThread.tsx`
+  (confirm form): a settled param renders as a read-only muted row
+  (label + unit + note, no input, no red asterisk); the "Still
+  needed" line uses `missingText`.
+- `SolveFromPhoto.tsx` and `MethodPicker.tsx`: the "Still needed"
+  line uses `missingText` (same wording fix, one line each). Their
+  param fields still render both sides as editable inputs — the
+  settled-row presentation was scoped to the chat confirm form per
+  the brief; flag if the owner reports it there.
+
+Deliberate distinction, documented in code: the beam
+`udl`/`pointLoad` group is coexistent, not a solve-for pair
+(buildBody takes both loads), so neither side carries a
+settledNote and both stay editable. The rule is generic — any
+future solve-for pair just adds a `settledNote` to its params.
+
+Deliberately untouched: orchestrator, engine, extraction,
+SOLVE_FOR_PAIRS, `buildBody` branches, `modeNote`, retry path,
+routeOnly path, `missingRequired`/`firstMissingParam` semantics.
+
+### Verification (this batch, all green)
+
+- New smoke `photo-form-ux-smoke.mts`: **27/27** — design (M_Ed
+  180: As settled as the answer, M_Ed editable, solves for steel);
+  analysis (As 1500: M_Ed settled as not needed, solves for
+  moment); both empty ("one of Tension steel As or Design moment
+  M_Ed", both editable, no body); both given (analysis wins, both
+  editable); required-param-missing + unsatisfied group combined
+  wording; beam loads stay coexistent.
+- Pre-existing `photo-design-mode-smoke.mts`: **27/27** — no
+  regression in the shared helpers.
+- Real typecheck solo (`./node_modules/.bin/tsc --noEmit
+  --incremental false`): **0 errors** (1m16s real time).
+- Full sequential `next build`: **exit 0** (route table rendered;
+  postbuild service worker written, 161 files, 0 warnings).
+  Typecheck and build ran sequentially, never in parallel.
+- Parent re-ran the new smoke: **27/27**, verified the manifest
+  (4 entries, single trailing NUL, all files exist) and remote
+  HEAD (c3602bfe) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/photo-form-ux-evidence.md`.
+
+### Files changed (this batch)
+
+Web (4 files): `methods.ts`, `ChatThread.tsx`,
+`SolveFromPhoto.tsx`, `MethodPicker.tsx`.
+
+### Live verification owed after deploy (owner's phone)
+
+- Retry the exam photo: M_Ed 180 filled, As shows as a
+  read-only row ("The answer — calculated from the design
+  moment"), no red asterisk on As; solve gives A_s_req
+  **1,247.9 mm²** (steel fix already live at HEAD c3602bfe).
+- Clear the M_Ed field: As becomes editable again.
+- Analysis photo (steel given): M_Ed shows as "Not needed — the
+  steel given decides the solve."
+- A photo giving neither: the red line reads "one of Tension
+  steel As or Design moment M_Ed", not a comma list.
