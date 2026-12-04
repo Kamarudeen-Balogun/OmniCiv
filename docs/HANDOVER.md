@@ -17702,3 +17702,362 @@ HANDOVER.md).
 - Reload the thread → the sent turn still shows its quote.
 - Phone width: Quote button reachable without scrolling the turn
   off screen; chip + composer fit without overflow.
+
+## Next build batch — items 1–8 (2026-12-04, subagent e56a44cb)
+
+Eight items, owner-decided 2026-12-04 ~01:54 WAT (items 1–4) plus item 5
+(mobile chat bottom, ~04:11 WAT), item 6 (pad-footing wizard crash,
+URGENT, ~04:08–04:15 WAT live re-test) and items 7–8 (quoted why /
+quoted carry, ~04:16–04:27 WAT live check). No push by this subagent —
+parent pushes. No engine golden or result value changed; no migration.
+
+### Item 6 — URGENT, pad-footing wizard crash on Run (DONE)
+
+Root cause (one line): the nav batch's `next/dynamic` split makes
+result panels load as separate chunks, and the page was loaded before
+the quote push's deploy landed, so the chunk it asked for was from the
+old deploy and no longer existed — the 404'd chunk import threw during
+render into the error boundary. (The dd8baad suspects — `run()` calling
+`buildBody()` outside its try, `inputsStale` serialising during render
+— were real hazards of the same shape and were hardened in the fix,
+but the crash itself was the stale chunk, not a `buildBody()` throw:
+the identical run worked at 03:24 on the previous build with the same
+inputs.)
+
+Fix: new `apps/web/src/lib/compute/chunk-loader.ts` (`loadChunk` —
+a failed chunk reloads the page once, per-chunk sessionStorage flag,
+success clears the flag, SSR just rethrows); wizard + ChatThread
+`dynamic()` loaders and warming imports routed through it; `run()`
+builds the body INSIDE its try; `inputsStale` serialisation guarded
+with try/catch (gated to step 5 + ran + result + ranBody — a body that
+cannot be built is "not stale", result stays as-is).
+Smoke `wizard-pad-footing-crash-smoke.mts`: 32/32. Local engine POST
+of the golden payload returned B=L=2850, U=0.985. Live re-check owed
+after deploy.
+
+### Item 1 — column utilisation display (DONE)
+
+Wizard-only change: `rcolSolveFor` widened to include `"biaxial"`,
+`rcolMx`/`rcolMy` state (defaults 200/100), prefill, `buildBody`,
+`inputsValid` gate mirroring the engine schema (BS8110 + rectangular
++ N_Ed ≥ 0 + moments ≥ 0), third "Biaxial check" button + Mx/My
+fields + §3.8.4.5 note, review summary labels. No engine change.
+Smoke `column-biaxial-wizard-smoke.mts`: 12/12. Local engine POST of
+biaxial golden (300×500, As 1470/1470, cover 50, N_Ed 981.69, M_Edx
+200, M_Edy 100, fck 30, fyk 460) returned U 0.882, M_eq 334.68,
+M_Rd 379.28. Live check owed.
+
+### Item 5 — mobile chat bottom compaction (DONE)
+
+Owner request with screenshot: on phones the fine print becomes a
+44px info button (aria-label "About this assistant", aria-expanded)
+toggling the exact wording inline below the composer; the form hint
+compacts to "Fill in the form above — or type a value here.";
+desktop keeps the full fine print always visible (`hidden sm:block`).
+New `info` icon in `Icon.tsx`; `finePrintOpen` state in ChatThread.
+Mic/upload/Send stay h-11 w-11. Smoke
+`chat-bottom-compaction-smoke.mts`: 18/18. Live check owed.
+
+### Item 3 — EC2 governing-perimeter search (DONE)
+
+Finding from code + goldens: the engine ALREADY evaluated both
+perimeters (u0 face, u1 at 2d) and both fed governing utilisation in
+pad_footing, rc_slab, raft_foundation — only the display was missing.
+Implemented the search as naming the winner: `gov_punch =
+("2d", 2.0*d) if utils["punching"] >= utils["face shear"] else
+("face", 0.0)`, EC2 only, ties to 2d. Emits labelled
+`governing_punching_perimeter` result row (symbol `u_{gov}`, value =
+distance from face in mm: 0 at face, 2d at control perimeter),
+inserted before utilisation; governing-utilisation step text
+extended; `output_keys` updated in all three modules; `RESULT_META`
+entry added; TS fallback examples updated for pad EC2 (face, 0.0 mm)
+and raft EC2 (2d, 1200.0 mm); slab EC2 example has no punching case
+(one-way design golden, no column load, no N_Ed) so no row there.
+Golden proof the search is real (it flips): pad EC2 design governs
+at the FACE (punching 0.127 < face 0.349); slab EC2 punch governs at
+2d, 500.0 mm (0.925 > 0.320); raft EC2 check governs at 2d, 1200.0 mm
+(0.576 > 0.320); raft EC2 design governs at the face, 0.0 mm (face
+0.320 > punching 0.018). No result value changed (pad V_Rd 609.9,
+slab punching 0.4623/0.4999, raft punching 0.2188/0.3798 preserved).
+Engine tests for the three modules: 56/56. Smoke
+`ec2-governing-perimeter-smoke.mts`: 33/33. Note:
+`combined_footing.py` also has face checks (searches over two
+columns, not two perimeters) — out of scope, not touched.
+
+### Items 4, 7, 8 — quote / what-if anchoring cluster (DONE)
+
+- Item 4: why-questions about what-if variations anchor on the BASE
+  result. New pure `resolveFollowUpAnchor` in
+  `apps/web/src/lib/orchestrator/quote.ts` — anchor is the latest
+  turn carrying numbers (newest what-if variation, else newest
+  result); quote/retry override (result quote → itself; follow-up
+  quote on a variation → the quoted variation; text quote → latest
+  result; a variation before the latest result does not anchor; a
+  variation whose base is gone anchors on nothing). `askAboutResult`
+  sends the anchor's example + body; a variation anchor forces the
+  direct route `/api/chat/follow-up` (saved route would re-fetch the
+  stored analysis); the variation's change travels as `vary` and the
+  chat route writes it back into the derived payload with
+  `applyVaryValue` (key validated against the payload's own varyable
+  inputs, else 400), so varyable reflects the variation (d 500, not
+  base d 450) and a second what-if chains from the varied value.
+- Item 7: quoted why-question must use the code-built explanation,
+  not the model. Live failure: quoting the old shear result
+  (V_Rd 118.78) and asking "why is this what it is" answered via
+  groq — no V_c 73.78 + V_s 45 = 118.78 composition, and WRONGLY
+  claimed A_sl "does not affect the link intensity or shear
+  resistance" (false: 100A_s/(b_v d) = 1.117 → v_c 0.6558 →
+  V_c 73.78). Mechanism: the question matched the explain lead but
+  `_about_stored_result` failed (it names no symbol), so `classify()`
+  fell through to the model; and `explain_from_trace` had no target
+  without a symbol. Fix: `quoted_result` flag threaded web → both
+  routes → `followup.ts` → orchestrator `FollowUpRequest.quoted_result`
+  → `classify(..., quoted_result=True)` (code-first explain claims a
+  why/how lead when pinned, other-method guard still applies) and
+  `explain_from_trace(..., quoted_result=True)` (new fallback: first
+  headline row with a verified composition, in result order — for the
+  live shear result that is V_Rd, not the first row A_sw/s which no
+  two values compose; `_find_composition` helper extracted; unquoted
+  symbol-less questions still return None). Tests added: classify
+  quoted-why (no LLM), unquoted symbol-less still falls through,
+  quoted how-to-run still falls through, explain_from_trace quoted
+  fallback finds V_Rd composition, end-to-end POST with the exact
+  quoted payload (0 LLM calls, "73.78 + 45 = 118.78" present,
+  "47.36"/"121.14" absent).
+- Item 8: quoted carry must map the quoted result's values. Live
+  failure: quoting the beam result (R_A 60, V_max 60) and sending
+  "check it in shear" opened the shear form with ONLY b 250 carried
+  — d, V_Ed (expected 60), Asl empty, Solve disabled. Mechanism:
+  `followupTurns` after the quoted beam included the d-500 SHEAR
+  variation (a follow-up on the shear result, not the beam) —
+  `latestExample` picked its variant, which has no V_max, shadowing
+  the beam's V_max 60; and the thread memory describes the LATEST
+  result (shear, no V_max). Fix in `askAboutResult`: follow-up turns
+  scoped to the base (`t.baseTurnId === base.id`) and the memory
+  passed only when the base IS the latest result
+  (`base.id === lastResult?.id ? memory : null`); a quoted older
+  base reads its own turns only. (d and Asl are still NOT carried
+  for beam→shear per the existing carry rules — d is not h, the
+  thread never had Asl; the test is b 250 + V_Ed 60.)
+- Verification: orchestrator targeted pytest 12/12 (quoted_why /
+  explain_from_trace / classify_why / classify_how / explain_trace);
+  `chat-quote-smoke.mts` extended 44 → 71/71 (new sections 6–7:
+  `resolveFollowUpAnchor` + anchor wiring); `carry-smoke.mts`
+  extended 33 → 41/41 (new item-8 section incl. bug repro: unscoped
+  variation shadows V_max).
+
+### Item 2 — BS 8110 shear diagram as stirrups (DONE)
+
+Live check found the RC beam shear diagram labelled "EC2 ·
+rectangular" under BS 8110 and drawn in the EC2 strut-and-tie style.
+Engine: new `_shear_stirrups_plot` in
+`services/compute/omniciv_compute/modules/structural/rc_beam_shear.py`
+(kind `shear_stirrups`; fields bw, d, V_Rd, V_Ed, asw_s, vc, V_c, V_s,
+V_Rd_max, s, s_source, asw, s_max, mode; NO z, NO theta_deg); plot
+call at the `run()` return now emits stirrups for BS8110 and the
+truss otherwise. Spacing rule: capacity mode uses the input s
+(source "input"); links mode has no spacing input, so a DISPLAY
+spacing `s = 157 / asw_s` with display link area `_DISPLAY_ASW =
+157.0` mm² (2-leg H10, the wizard's default link set), source
+"display"; `s_max = 0.75d` (§3.4.5.5) and `s_exceeds_max` flag when
+the display spacing would exceed it. Test assertions at three
+sites: design golden (b 300, d 500, V_Ed 400 → asw_s 1.3727, V_c
+100.07, V_s 299.93, s ≈ 114.4 display, s_max 375.0, exceeds False);
+min-links band (asw_s 0.2746 → s ≈ 571.7 display, s_exceeds_max
+True); capacity golden (Asw 157 @ s 200, d 450 → V_Rd 247.65, V_c
+93.28, V_s 154.37, vc 0.6909, s 200 input, s_max 337.5).
+Frontend: `ShearStirrupsPlot` type in `types.ts`; new
+`ShearStirrups.tsx` (2D SVG: beam elevation, vertical links at
+spacing s over d, s + d dimensions, caption strip with the V_c + V_s
+composition, A_sw/s and s — flagged "(> 0.75d)" when exceeded) and
+`ShearStirrups3D.tsx` (IsoView steel cage: chords d apart, closed
+link frames at the true spacing s along a representative 4-spacing
+length — the spacing is to scale in 3D, the length is
+representative); `run.ts` mapPlot `shear_stirrups` case;
+`plot-figures.tsx` new `case "shear_stirrups"` with 2D + 3D figures
+(titles/captions: stirrup arrangement, v_c Table 3.8, A_sw/s, link
+spacing with its source disclosed, s_max note when exceeded; the
+existing BS8110 special-case in the `shear_truss` case stays as
+fallback for stale payloads); the two BS8110 TS examples updated
+(design: s 114.4 display, vc 0.6671, V_c 100.07, V_s 299.93, s_max
+375; capacity: s 200 input, asw 157, vc 0.6909, V_c 93.28, V_s
+154.37, s_max 337.5). EC2/ACI keep the truss everywhere.
+Smoke `bs8110-shear-stirrups-smoke.mts`: 70/70 (examples, figures,
+2D/3D node props + text, captions, s > 0.75d flag, EC2 still truss,
+mapPlot both kinds, engine source). `bs8110-display-smoke.mts`
+updated for the new figures (shearFig/shear3dFig/shear3dCaption now
+find `shear-stirrups(-3d)` first; BS8110 caption checks rewritten
+to the stirrup caption's content — v_c Table 3.8, V_c + V_s
+composition, V_Rd,max cap, display choice — and one stale check
+fixed: the strip text lives inside SvgWrappedText, so the check now
+deep-renders with the smoke's own `renderFull`): 328/328.
+`diagrams-caption-overflow-audit.mts` now measures the two BS8110
+shear examples too (figures 184 → 188): 0 overflow, 0 overlaps —
+it caught one real overlap during this work (3D "s = 114 mm" vs
+"b_w = 300 mm"), fixed by moving the s label mid-depth on the
+front face of the first bay. Live check owed after deploy.
+
+### Verification (whole batch)
+
+- Engine suite (`~/.venv-omni-pytest`): 1146 passed, 1 warning
+  (same count as before — new assertions sit inside existing tests).
+- Orchestrator suite (orch-venv): 196 passed (was 191, +5 new tests).
+- Smokes re-run: diagrams 341/341, chat-quote 71/71, carry 41/41,
+  route-text 18/18, thread-memory 38/38, chat-3-fails 26/26,
+  wizard-pad-footing-crash 32/32, column-biaxial 12/12,
+  chat-bottom-compaction 18/18, ec2-governing-perimeter 33/33,
+  bs8110-display 328/328, bs8110-shear-stirrups 70/70.
+- chat-3-fails needed one smoke fix, not a code fix: its "stale
+  comparison reads the ran body" check asserted the literal
+  unguarded `JSON.stringify(buildBody()) !== JSON.stringify(ranBody)`
+  — item 6 deliberately restructured that into the guarded
+  `currentBodyJson` form (the unguarded form was the crash vector).
+  The check now asserts the guarded form.
+- Fallbacks regenerated against a local engine on port 8000:
+  `COMPUTE_URL=http://127.0.0.1:8000 node
+  infra/scripts/generate-testing-fallbacks.cjs` → 88 examples,
+  `--check` verified 88 reproducible. Content effectively unchanged
+  (fallbacks are one-per-module defaults: the shear fallback is the
+  EC2 truss, V_Rd 400; the pad fallback is BS8110, U 0.985) — the
+  regen's purpose was confirming the goldens still pass.
+- Typecheck (real one, `tsc --noEmit --incremental false` from
+  apps/web, after confirming no `next build` running): 0 errors.
+- Full build (`pnpm build`, sequential): exit 0, service worker
+  written, 160 files precached, 0 warnings.
+
+### Push (parent's job)
+
+Manifest `~/workspace/omniciv-diagnosis/next-build-batch-manifest.txt`
+(NUL-separated, exactly one trailing NUL): 29 files. Total ~4.6 MB —
+OVER the ~3 MB push-files limit, so split into chunks (engine
+first, wiring last, so no deploy ever references modules that aren't
+pushed yet). Suggested split: (1) engine modules + engine tests
+(pad_footing, rc_slab, raft_foundation, rc_beam_shear + the four
+test files) + orchestrator (followup.py, main.py,
+test_orchestrator.py); (2) web lib + examples + components
+(chunk-loader, types, run, result-meta, the three example files,
+ShearStirrups, ShearStirrups3D, plot-figures, NewAnalysisWizard,
+ChatThread, Icon, followup.ts, quote.ts, the two follow-up routes);
+(3) docs/HANDOVER.md (1.6 MB — push last, alone if needed).
+NOT in the manifest: `verified-testing-examples.json` — regenerated
+and verified locally, but commit c79f7fc is NOT in the local tree,
+so never push that file from local without re-syncing first (it
+would revert the workflow regen). Also NOT in the manifest: the
+diagnosis-dir smokes (outside the repo tree).
+WARNING — other unpushed work in the tree: today's mtimes show
+edits outside this batch (classes/learn/methods/collab/layout
+pages, `summary-sentences.ts`, `what-if.ts`, `carry.ts`,
+`route-text.ts`, orchestrator `guard.py`/`prompts.py`, and migration
+`supabase/migrations/20261204030000_lesson_references.sql`). The
+manifest ships current file content, so check mtimes for
+cross-coordinator edits before pushing (this caused the 2b1741da
+deploy failure). The migration is NOT in this batch and NOT in the
+manifest — its owner must apply it separately.
+
+### Known limitations
+
+- Item 6's root cause is a stale-chunk race (page loaded before the
+  deploy landed). `loadChunk` fixes the symptom once (reload on a
+  failed chunk); a page loaded across a deploy still loses its
+  in-flight state on that reload — the wizard inputs live in
+  component state, so a reload loses them and the user re-enters
+  them. Acceptable — the crash is gone and the reload is
+  a one-time event per chunk per session — but it is a reload, not
+  a seamless recovery.
+- Item 2's display spacing is a display choice (2-leg H10) by
+  design: the design mode solves only A_sw/s. The caption and the
+  3D footer both say so. The 2D drawn pitch follows s/d clamped
+  to 28–64 px — the drawn pitch is schematic, the labelled s is
+  exact; the 3D spacing IS to scale.
+- Item 3: `combined_footing.py` also has face checks (searches over
+  two columns, not two perimeters) — out of scope, not touched.
+- Item 7's quoted fallback picks the first headline row with a
+  verified composition — for shear that is V_Rd. A result whose
+  headline row has no composition still falls through to the model.
+- Item 8: d and Asl are still NOT carried for beam→shear (existing
+  carry rules — d is not h, the thread never had Asl). The test is
+  b 250 + V_Ed 60.
+- Saved examples in the owner's testing account were NOT refreshed
+  for the compute changes (items 2 + 3) — that needs the deployed
+  engine + DB, the parent's side after deploy (see
+  docs/TESTING_WORKFLOW.md).
+
+### Live verification owed after deploy (parent's job)
+
+- Pad footing golden defaults → Run → result lands (no crash);
+  edit → rerun keeps the old result + stale note + "Re-running…"
+  banner.
+- Column biaxial wizard: third button, Mx/My fields, U 0.882.
+- Phones: chat bottom shows the info icon, tap reveals the exact
+  fine-print wording; form hint is one short line; desktop full
+  text intact.
+- EC2 pad/raft/slab results show the labelled governing perimeter
+  (pad EC2 face 0.0 mm; raft EC2 2d 1200.0 mm).
+- Quote the old shear result, ask "why is this what it is" →
+  code-built V_c 73.78 + V_s 45 = 118.78, no groq, no false A_sl
+  claim. Quote the beam result, "check it in shear" → b 250 +
+  V_Ed 60.
+- BS 8110 shear result shows the stirrup diagram (links at s,
+  v_c, V_c + V_s), never "EC2 · rectangular", never a strut angle;
+  EC2/ACI results keep the truss.
+
+## 2026-12-04 — Stale-buttons follow-up: the three held-back fixes
+
+The first stale-buttons pass (e83d2659) held three fixes back because
+their files were owned by another coordinator's in-flight run. All
+three land here, built 2026-12-04 ~06:15 WAT by the parent (no
+coordinator — each fix is a few lines, specified in the first pass's
+HANDOVER section).
+
+1. **CalculationReportDetail "Re-run" spinner** — was already in the
+   local tree (the chat batch pushed from a shadow copy taken before
+   the fix landed, so remote never got it; verified: remote has 0
+   `animate-spin` in this file). Fix: refresh icon
+   `className={rerunning ? "animate-spin" : undefined}`. No code
+   change in this batch — the file ships as-is.
+2. **Wizard "Run analysis" 400 ms dead window** — `run()` raised
+   `loading` only inside a 400 ms timer, so a second tap in the first
+   400 ms fired a second POST /api/compute; same hole on the
+   EngineWakePanel / RunFailurePanel rerun buttons (they call the same
+   `run()`). Fix: synchronous `runInFlightRef` guard — `if
+   (runInFlightRef.current) return;` at the top of `run()`, set before
+   the timer, cleared in `finally`. A state flag would only bite after
+   a re-render; the ref bites on the same tick (CustomCalcBuilder
+   `savingRef` pattern). A retry after any settle still works.
+3. **ReportCalculationCard "Send report" dialog** — same
+   close-before-run pattern as the CommentsCard delete:
+   `confirmSend()` closed the dialog first, so its `pending` /
+   `busyLabel="Sending…"` never rendered. Fix: the dialog stays open
+   while the send runs and closes in `finally`; `pending={pending}`
+   passed to ConfirmDialog (Escape/backdrop close blocked while
+   pending, confirm button shows "Sending…"). An error still surfaces
+   on the card below.
+
+### Verification
+
+- Smoke `~/workspace/omniciv-diagnosis/stale-buttons-smoke.mts`
+  extended with 6 new checks (sections 8–9): **24/24 PASS** (was
+  18/18).
+- Typecheck (real `tsc --noEmit --incremental false`, solo): **0
+  errors**.
+- Full build (`pnpm build`, real tree, sequential): **exit 0**,
+  service worker written, 160 files precached, 0 warnings.
+
+### Push (parent's job)
+
+Manifest `~/workspace/omniciv-diagnosis/stale-buttons-followup-manifest.txt`
+(NUL-separated, exactly one trailing NUL): 3 files, ~1.4 MB —
+`CalculationReportDetail.tsx` (spinner, already in tree),
+`NewAnalysisWizard.tsx` (run guard), `ReportCalculationCard.tsx`
+(dialog close-in-finally). No engine change, no migration, no
+workflow run expected. Do NOT push while the live re-check batch is
+running.
+
+### Live verification owed after deploy
+
+- Re-running a report shows the spinning refresh icon until the
+  verdict lands.
+- Two fast taps on "Run analysis" fire exactly one POST /api/compute
+  (one result, no double-save).
+- Sending a report keeps the dialog open on "Sending…" until the
+  "Report sent" toast appears.
