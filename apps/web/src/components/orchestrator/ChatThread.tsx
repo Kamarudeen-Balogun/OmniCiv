@@ -43,6 +43,8 @@ import {
   photoStandard,
   valuesFromExtraction,
   missingRequired,
+  missingText,
+  settledNoteFor,
   firstMissingParam,
   CODE_STRENGTHS,
   buildAssumedNote,
@@ -2901,6 +2903,7 @@ function ThreadTurn({
     const spec: PhotoMethodSpec | null = photoMethod(turn.specKey);
     if (!spec) return null;
     const missing = missingRequired(spec, turn.values);
+    const neededText = missingText(spec, turn.values);
     const extra = spec.extraCheck?.(turn.values) ?? null;
     const canSolve = missing.length === 0 && extra === null;
     // Dual-mode methods name the direction the inputs decide (design vs
@@ -2945,7 +2948,27 @@ function ThreadTurn({
             </select>
           </label>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {spec.params.map((p) => (
+            {spec.params.map((p) => {
+              // One side of a needsOneOf pair already given: the other
+              // side is settled, not a field asking to be filled — it
+              // shows as the outcome (or as not needed), read-only.
+              // The given side stays editable, so clearing it re-opens
+              // the other side.
+              const settled = settledNoteFor(spec, turn.values, p);
+              if (settled) {
+                return (
+                  <div key={p.name} className="block">
+                    <span className="text-xs font-medium text-muted">
+                      {turn.code ? paramLabelForCode(p.name, p.label, turn.code) : p.label}{" "}
+                      <span className="text-faint">({p.unit || "no unit"})</span>
+                    </span>
+                    <div className="mt-1 flex min-h-10 items-center rounded-md border border-border bg-surface-2 px-3 text-sm text-muted">
+                      {settled}
+                    </div>
+                  </div>
+                );
+              }
+              return (
               <label key={p.name} className="block">
                 <span className="text-xs font-medium text-muted">
                   {/* The picker's code names the strengths its own way
@@ -2980,7 +3003,8 @@ function ThreadTurn({
                 )}
                 {p.hint ? <span className="mt-0.5 block text-xs text-faint">{p.hint}</span> : null}
               </label>
-            ))}
+              );
+            })}
           </div>
           {turn.extraction && turn.extraction.unclear.length > 0 ? (
             <div className="mt-3">
@@ -3014,8 +3038,8 @@ function ThreadTurn({
             )}
             <AssumptionAdder onAdd={(text) => onAddAssumption(turn.id, text)} />
           </div>
-          {missing.length > 0 ? (
-            <p className="mt-3 text-sm text-danger">Still needed before solving: {missing.join(", ")}.</p>
+          {neededText ? (
+            <p className="mt-3 text-sm text-danger">Still needed before solving: {neededText}.</p>
           ) : null}
           {extra ? <p className="mt-3 text-sm text-danger">{extra}</p> : null}
           {modeNote ? <p className="mt-3 text-sm text-muted">{modeNote}</p> : null}

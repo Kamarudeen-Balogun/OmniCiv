@@ -14,6 +14,7 @@ import {
   photoStandard,
   valuesFromExtraction,
   missingRequired,
+  missingText,
   type PhotoMethodSpec,
 } from "@/lib/solve-from-photo/methods";
 import type { PickResponse } from "@/lib/orchestrator/pick";
@@ -80,6 +81,7 @@ export function MethodPicker({
   const [newProjectName, setNewProjectName] = useState("");
 
   const missing = spec ? missingRequired(spec, values) : [];
+  const neededText = spec ? missingText(spec, values) : null;
   const extra = spec?.extraCheck?.(values) ?? null;
   const canSolve = spec !== null && missing.length === 0 && extra === null;
 
@@ -419,8 +421,8 @@ export function MethodPicker({
               </label>
             ))}
           </div>
-          {missing.length > 0 ? (
-            <p className="mt-4 text-sm text-danger">Still needed before solving: {missing.join(", ")}.</p>
+          {neededText ? (
+            <p className="mt-4 text-sm text-danger">Still needed before solving: {neededText}.</p>
           ) : null}
           {extra ? <p className="mt-4 text-sm text-danger">{extra}</p> : null}
           {solveError ? <p className="mt-4 text-sm text-danger">{solveError.message}</p> : null}

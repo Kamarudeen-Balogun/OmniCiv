@@ -57,6 +57,14 @@ export type PhotoParam = {
   /** Shown in the form when the photo did not give a value. */
   defaultValue?: number | string;
   hint?: string;
+  /** Shown in place of the input when this parameter is the unfilled
+   *  side of a satisfied needsOneOf group — i.e. the question already
+   *  decided the direction, so this value is the outcome of the solve
+   *  (or not needed at all), never something the user must fill in.
+   *  Params without one stay editable inputs: a beam can carry both a
+   *  uniform load and a point load, so neither side of that group is
+   *  ever "settled". */
+  settledNote?: string;
   /** This parameter takes the code-standard value when the user does not
    *  state it (e.g. f_cu / f_y) — the caller pre-fills it from the user's
    *  code and labels it as assumed, never as stated. */
@@ -374,6 +382,8 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
         required: false,
         kind: "number",
         hint: "Leave blank when the question gives a design moment — the steel is then the answer.",
+        settledNote:
+          "The answer — calculated from the design moment. Clear the moment to enter steel instead.",
       },
       {
         name: "M_Ed",
@@ -383,6 +393,8 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
         kind: "number",
         aliases: ["M"],
         hint: "Fill this instead of A_s when the question gives a moment and asks for the steel required.",
+        settledNote:
+          "Not needed — the steel given decides the solve. Clear the steel to design from a moment instead.",
       },
     ],
     needsOneOf: [["As", "M_Ed"]],
@@ -1265,4 +1277,67 @@ export function firstMissingParam(
   values: Record<string, number | string>,
 ): string | null {
   return missingParams(spec, values)[0]?.name ?? null;
+}
+
+/** The note to show in place of the input for a parameter whose
+ *  needsOneOf group is already satisfied by another member — the
+ *  question decided the direction, so this side is settled and must
+ *  not be presented as a field asking to be filled. Returns null when
+ *  the parameter is still an editable input: its group is unsatisfied
+ *  (both sides empty), it already has a value, or it carries no
+ *  settledNote (a beam can carry both a uniform load and a point
+ *  load, so neither side of that group is ever settled). The given
+ *  side stays editable, so clearing it re-opens the other side. */
+export function settledNoteFor(
+  spec: PhotoMethodSpec,
+  values: Record<string, number | string>,
+  param: PhotoParam,
+): string | null {
+  if (!param.settledNote) return null;
+  if (hasPhotoValue(values, param)) return null;
+  for (const group of spec.needsOneOf ?? []) {
+    if (!group.includes(param.name)) continue;
+    const given = group.some((name) => {
+      if (name === param.name) return false;
+      const p = spec.params.find((pp) => pp.name === name);
+      return p !== undefined && hasPhotoValue(values, p);
+    });
+    if (given) return param.settledNote;
+  }
+  return null;
+}
+
+function joinOr(labels: string[]): string {
+  if (labels.length === 2) return `${labels[0]} or ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")}, or ${labels[labels.length - 1]}`;
+}
+
+/** The "Still needed before solving" line, phrased so a needsOneOf
+ *  group reads as a choice, never as several requirements: an
+ *  unsatisfied group renders as "one of A or B", required params as
+ *  a plain list, in spec order. Returns null when nothing is missing. */
+export function missingText(
+  spec: PhotoMethodSpec,
+  values: Record<string, number | string>,
+): string | null {
+  const missing = missingParams(spec, values);
+  if (missing.length === 0) return null;
+  const missingNames = new Set(missing.map((p) => p.name));
+  const used = new Set<string>();
+  const parts: string[] = [];
+  for (const p of missing) {
+    if (used.has(p.name)) continue;
+    const group = (spec.needsOneOf ?? []).find(
+      (g) => g.includes(p.name) && g.length > 1 && g.every((n) => missingNames.has(n)),
+    );
+    if (group) {
+      const labels = group.map((n) => spec.params.find((pp) => pp.name === n)?.label ?? n);
+      parts.push(`one of ${joinOr(labels)}`);
+      group.forEach((n) => used.add(n));
+    } else {
+      parts.push(p.label);
+      used.add(p.name);
+    }
+  }
+  return parts.join(", ");
 }
