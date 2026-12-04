@@ -19794,3 +19794,72 @@ rows).
 - "What does BS 8110 say about minimum steel?": short answer stating
   Table 3.25 (0.13% of the gross section for f_y = 460) + a Sources
   link, NEVER the refusal.
+
+## 2026-12-04 — Minimum-steel retrieval fix: keyword merge + best-window rerank + RRF fusion (coordinator, pushed a48bfa68)
+
+Follow-up to the item-7 gate fix: the gate fix was live but the
+question still declined on the phone (live re-check 18:08–18:33 WAT)
+and on direct probe (`kind: declined, retrieved: 0`).
+
+### Root cause (proven, not guessed)
+
+The IVFFlat index on `knowledge_chunks.embedding` was built with
+`lists=100` over 627 rows (~6 rows/list). `EXPLAIN` shows the RPC
+uses "Index Scan using idx_chunks_embedding": an index-assisted
+top-k scans a single Voronoi cell and returns its nearest rows
+instead of the true nearest neighbours. Live vector top-20 for
+"What does BS 8110 say about minimum steel?": Eurocode/geotech
+chunks, sims 0.52–0.60, lesson absent; the exact scan ranks the
+one-way-slabs lesson 7th (0.685). All 627 chunks are embedded —
+never an ingest gap. The rule lives at char 2788 of a 3000-char
+lesson chunk, past the old 2000-char rerank truncation.
+
+### Fix (all in services/orchestrator/src/rag.py, retrieve())
+
+1. Keyword merge (hybrid recall): after a successful vector search,
+   `_keyword_search` runs too and merges into the candidate pool
+   (dedup by id, `meta["keyword_merged"]` recorded). Gate + rerank
+   run on the merged pool, so standard separation still holds.
+2. Best-window rerank: new `_best_window()` feeds FlashRank the
+   2000-char span densest in question keywords instead of
+   `content[:2000]`; the rule at char 2788 is now visible.
+3. RRF fusion: FlashRank alone still missed it (TinyBERT saturates:
+   short summaries ~0.999, the lesson 0.001–0.989 by window width).
+   `_rerank` returns the reciprocal-rank fusion (k=60) of the
+   FlashRank order and the lexical-window order; method string is
+   now `"hybrid"`.
+
+Migration `supabase/migrations/20261204190000_drop_knowledge_ivfflat.sql`
+APPLIED to the live DB (HTTP 201, index confirmed gone): drops
+`idx_chunks_embedding`. The code fix answers with or without it;
+dropping makes the vector path itself exact. Re-add IVFFlat with
+`lists ≈ rows/1000` once the corpus passes ~10k rows.
+
+### Verification (this batch, all green)
+
+- Simulation `minsteel_retrieval_sim.py` (real live pools + full
+  contents of all 14 gate survivors, re-fetched ~19:00 WAT):
+  BEFORE reproduces `retrieved: 0`; AFTER returns 5 chunks
+  including "Pad footings — sizing the plan, steeling the slab",
+  which states Table 3.25 and 0.13%. Four gated chunks state the
+  rule; the fused top 5 holds two of them.
+- Full orchestrator suite re-run by the parent: **247 passed**
+  (was 240; +3 retrieve tests, +3 window unit tests, +1 FlashRank
+  tail-rule test).
+- Evidence: `~/workspace/omniciv-diagnosis/minsteel-retrieval-fix-evidence.md`;
+  live data + fetch script under `~/workspace/omniciv-diagnosis/minsteel/`.
+
+### Files changed (this batch)
+
+Orchestrator: services/orchestrator/src/rag.py (keyword merge,
+`_best_window`, `_rrf_fuse`, `_rerank` fusion);
+services/orchestrator/tests/test_orchestrator.py (3 retrieve tests);
+services/orchestrator/tests/test_rerank.py (3 window tests + 1
+FlashRank tail-rule test); supabase/migrations/20261204190000_drop_knowledge_ivfflat.sql
+(new, applied). Web tier untouched.
+
+### Live verification owed after deploy (owner's phone)
+
+- "What does BS 8110 say about minimum steel?": short answer
+  stating Table 3.25 (0.13% of the gross section for f_y = 460) +
+  a Sources link, NEVER the refusal.
