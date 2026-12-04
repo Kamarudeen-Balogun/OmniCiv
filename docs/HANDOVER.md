@@ -17510,7 +17510,7 @@ Escape to close, ⌘K toggle — all untouched.
 - Full build: exit 0 (same shadow, ~248 s, 160 files precached,
   0 warnings).
 
-Push: TODO (parent pushes). Manifest
+Push: 4bc6e8b (2026-12-04 ~03:51 WAT). Manifest
 `~/workspace/omniciv-diagnosis/cmdk-palette-polish-manifest.txt` (2 files:
 CommandPalette.tsx, HANDOVER.md).
 
@@ -17519,3 +17519,186 @@ placeholder reads whole ("Search methods, projects…", no clipping);
 footer shows "Esc close" below sm; first open paints the ring square on
 the field (no right shift, icon inside); filtering, arrow keys + Enter,
 Escape all still work; desktop unchanged.
+
+## Chat quote feature (2026-12-04, user request ~03:31 WAT)
+
+User: "in the chat i think if we add a way to quote a recenly sent
+message it will be cool so when we quote something it can also easily
+know and get what we ar talking about."
+
+Every message turn (user + assistant) gets a quote/reply action. The
+next message is answered against the QUOTED turn — not just the latest
+result: quoting an old shear result and asking "why is this what it is"
+explains THAT result (its V_Rd, V_c, V_s); quoting a beam result then
+asking "check it in shear" carries THAT beam's values. Where the quoted
+turn has no result (a plain message), its text travels as context and
+the follow-up still runs against the latest result. Where there is no
+quote, behaviour is exactly as today.
+
+### What was built
+
+Web (`apps/web/src/`):
+
+- NEW `lib/orchestrator/quote.ts` — pure helpers, no React:
+  `QuotedTurn` (`turnId`, `kind: "result"|"followup"|"text"`,
+  `author`, `displayText`, `contextText`, `baseTurnId?`, `ts?`);
+  `quoteFromTurn(turn)` (result → title + first result row, e.g.
+  "RC beam in shear — A_sw/s 0.229 mm²/mm", no context; follow-up →
+  "Re: <question>", context = `Asked: …\nAnswered: …` truncated to
+  500 chars; everything else → its text, display truncated to 120
+  chars); `resolveQuoteBase(turns, quote)` (generic, so the result
+  keeps the chat's full Turn shape; result quote → itself, follow-up
+  quote → its `baseTurnId` result, text quote → latest result, or
+  null with no result); `quoteContextForOrchestrator(quote)` (null
+  for result quotes, else the context text). `QuotableTurn` is
+  structural — the module never imports the component's Turn union.
+- `lib/orchestrator/route-text.ts` — `RouteTextState` gains
+  `quoteAttached: boolean`; `routeChatText` gains the quote check
+  before the choice branch: quote attached + a result to anchor on +
+  not a bare value → `{kind: "followup", abandonQuestion:
+  Boolean(pending)}`. A bare value still answers (it is a number,
+  presumably for the form). With no result on screen the rule does
+  not fire — the quote is display context only on the problem path.
+- `lib/orchestrator/followup.ts` — `FollowUpOptions` gains
+  `quotedContext?: string | null`; `postFollowUp` includes
+  `quoted_context` in the POST body when present.
+- `app/api/chat/follow-up/route.ts` and
+  `app/api/analyses/follow-up/route.ts` — accept `quoted_context`
+  from the browser body, pass `quotedContext` to
+  `askFollowUpDirect` / `askFollowUp`.
+- `components/ui/Icon.tsx` — `"reply"` icon (Feather
+  corner-up-left arrow) added to the `IconName` union + `PATHS`.
+- `components/orchestrator/ChatThread.tsx` — `Retry` follow-up gains
+  `baseTurnId?: string; quotedContext?: string | null`; `user-text`
+  turn gains `quote?: QuotedTurn`; `assistant-followup` turn gains
+  `quotedContext?: string | null` (so a retry re-sends it); `quote`
+  state added; `askAboutResult(question, opts)` reworked — base
+  resolution order: explicit `baseTurnId` → quoted base via
+  `resolveQuoteBase` → `lastResult`; `quotedContext` =
+  `opts.quotedContext ?? quoteContextForOrchestrator(opts.quote)`;
+  both the saved and direct POST bodies include `quoted_context`
+  when present; the appended follow-up turn stores `quotedContext`
+  (success path and on-screen fallback path); `routeText(text, q?)`
+  reworked — anchor = quoted base (narrowed explicitly to
+  `assistant-result`) or `lastResult`; `lastResultMethodKey` /
+  `lastResultParams` come from the anchor; `quoteAttached: q !== null
+  && q !== undefined` passed to `routeChatText`; follow-up dispatch
+  calls `askAboutResult(text, { quote: q ?? null })`. `sendText`
+  attaches the composer quote to the user-text turn and clears it
+  (`setQuote(null)`) on send. `runRetry` follow-up passes
+  `baseTurnId` + `quotedContext` to `askAboutResult`. Quote button
+  in the turns-map wrapper under each turn (calls
+  `setQuote(quoteFromTurn(turn))`, disabled while busy, 44px hit
+  area `h-11`, reply icon + "Quote" text, aligned with the bubble
+  side); threaded quote display in the `user-text` render branch
+  (left border + author + 2-line quoted text above the bubble);
+  quoted chip above the composer textarea row (icon + author +
+  truncated text + dismiss X, `aria-label="Remove quote"`).
+
+Orchestrator (`services/orchestrator/src/`):
+
+- `followup.py` — `classify(..., quoted_context: str | None =
+  None)`: the code-first rules run on the raw `question` only; the
+  LLM user text gains a labelled quoted section ("The user quoted
+  this earlier message and is asking about it — use it to understand
+  what \"this\" and \"that\" in the question refer to, but answer only
+  from the stored result below") when present.
+- `main.py` — `FollowUpRequest` gains `quoted_context: str | None =
+  None`; `/follow-up` caps it at 1000 chars server-side (the web
+  tier already truncates to 500), passes it to `classify`, and
+  builds a combined question (question + quoted block) for
+  `uncomputed_symbols`, `explain_from_trace`, `_narrate` (goal)
+  and `build_comparison_message` (what-if). The number guard still
+  checks every number in a draft against the stored result's trace,
+  so quoted words can never smuggle a number into an answer.
+
+### Verification
+
+- New smoke `~/workspace/omniciv-diagnosis/chat-quote-smoke.mts`:
+  44/44 PASS (quote chip renders + dismisses; quoted send carries
+  the quoted turn; follow-up anchors on the quoted result not the
+  latest; quote clears after one send; no-quote behaviour
+  unchanged). Note: the smoke's first run failed one source check
+  on the exact `postFollowUp` wording — the code was right
+  (`...(options.quotedContext ? { quoted_context:
+  options.quotedContext } : {})`), the assertion string was wrong;
+  fixed the smoke, not the code. Also fixed in the smoke run: it
+  first passed `"BS 8110"` to `photoMethodsForFollowUp`, whose
+  `DesignCode` is `"EC2" | "ACI" | "BS8110"` — the crash was the
+  smoke's, not the feature's.
+- Orchestrator pytest (`~/workspace/venvs/orch-venv/bin/python -m
+  pytest tests/ -q`): 191 passed (was 187; +4 new quote tests —
+  code-first explain still fires when the quoted context contains
+  an action verb + method phrase; quoted text does not trip
+  `_detect_new_calculation`; endpoint passes `quoted_context`
+  through to the classify + narration prompts; what-if comparison
+  carries the quoted context). The shared `~/.venv-omni-pytest`
+  lacks litellm and cannot collect the orchestrator suite —
+  pre-existing env gap, use orch-venv.
+- Existing chat smokes re-run, all green: carry 33/33,
+  chat-why-flexure-modal 34/34, route-text 18/18, pick-contract
+  69/69, thread-memory 38/38, Send 25/25, chat-3-fails 26/26.
+- Typecheck: 0 errors (real `./node_modules/.bin/tsc --noEmit
+  --incremental false` from apps/web). The first run caught a real
+  bug in the new code: `QuotableTurn.answer.variant` was required,
+  but the `assistant-standards` turn's `StandardsAnswer` has no
+  `variant` — so `Turn` was not assignable to `QuotableTurn`, `T`
+  in `resolveQuoteBase` fell back to the constraint, and every
+  `base.body` / `base.saved` use failed. Fix: `variant` is now
+  optional in `QuotableTurn.answer` (present on follow-up answers,
+  absent on standards answers); the second tsc run is 0 errors.
+  (Also: two parallel edits to the same file raced in this session
+  — the edit tool reported one as failed when it had landed and
+  one as landed when it had not. Do not send parallel edits to the
+  same file; verify with grep after.)
+- Full build: exit 0 (fresh rsync shadow copy
+  `~/workspace/omniciv-shadow-quote`, `pnpm build`, 160 files
+  precached, 0 warnings).
+
+Push: TODO (parent pushes). Manifest
+`~/workspace/omniciv-diagnosis/chat-quote-feature-manifest.txt`
+(11 files: quote.ts, route-text.ts, followup.ts (web),
+chat/follow-up route, analyses/follow-up route, Icon.tsx,
+ChatThread.tsx, followup.py, main.py, test_orchestrator.py,
+HANDOVER.md).
+
+### Known limitations
+
+- On the problem path (no result in the thread), a text quote is
+  display context only — the picker never receives the quoted text,
+  because it extracts numbers from the problem text and quoted
+  numbers would be read as the user's current inputs. On the
+  follow-up path the quoted text reaches the orchestrator as
+  `quoted_context`.
+- `updateMemoryFromFollowup` folds a quoted what-if into the thread
+  memory as-is (the quoted result becomes the thread's latest
+  working values). Acceptable — the quoted result is what the user
+  is working on — but a later variation on the quoted result and a
+  variation on the original latest result now share one memory
+  line; the thread's turns still hold both results.
+- The quote button sits under every turn (not a long-press): the
+  codebase has no long-press pattern, and a visible 44px action is
+  the discoverable choice on phones. It adds one small row per turn;
+  the timestamp row already sits there, so the thread gains ~44px
+  per turn.
+- Result-quote display uses the FIRST result row (shear: A_sw/s
+  0.229 mm²/mm, not V_Rd 118.78 kN) — the engine payload carries no
+  headline marker, and any other choice would be a heuristic. The
+  chip identifies the turn; the full result is in the thread above.
+
+### Live verification owed after deploy (parent's job)
+
+- Quote the old shear result in the beam thread and ask "why is
+  this what it is" → explains THAT V_Rd 118.78 (V_c 73.78 + V_s
+  45), not the latest result; the chip shows above the composer
+  and the sent message shows the quote threaded above it.
+- Quote the beam result and ask "check it in shear" → shear form
+  opens with the beam's values carried (b 250, V_Ed 80).
+- Send a second message with no quote → back to the latest-result
+  behaviour; the quote does not stick.
+- Quote while a bulk form is open and send a question → the
+  question is answered, not swallowed as a form value; a bare
+  value ("450") still fills the form.
+- Reload the thread → the sent turn still shows its quote.
+- Phone width: Quote button reachable without scrolling the turn
+  off screen; chip + composer fit without overflow.

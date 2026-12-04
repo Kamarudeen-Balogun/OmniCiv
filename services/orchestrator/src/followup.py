@@ -497,6 +497,7 @@ def classify(
     varyable: list[dict],
     methods: list[dict] | None = None,
     current_method_key: str | None = None,
+    quoted_context: str | None = None,
 ) -> tuple[dict, dict]:
     """Classify a follow-up question. Returns (response, picked_by).
 
@@ -516,6 +517,15 @@ def classify(
     `current_method_key` is the stored result's own method key: a
     "new_calculation" naming it is declined in code, never trusted from
     the model alone.
+
+    `quoted_context` is the text of a message the user quoted with the
+    question (a plain message, or a follow-up answer — a result quote
+    needs none, the result itself is the context). It reaches ONLY the
+    model's user text, as a labelled section: the code-first rules
+    above (explain lead, method switch) run on the question alone, so
+    a quoted "check the beam in shear" can never trip the switch by
+    itself — the model still sees it, so it knows what "this" and
+    "that" in the question refer to.
     """
     if is_simplify_request(question):
         return (
@@ -603,8 +613,16 @@ def classify(
     user_text = (
         "A user asks a follow-up question about a result already computed "
         "by a deterministic engine.\n\n"
-        f"Question: {question}\n\n"
-        "The stored result's headline numbers:\n"
+        f"Question: {question}\n"
+        + (
+            "\nThe user quoted this earlier message and is asking about "
+            "it — use it to understand what \"this\" and \"that\" in the "
+            "question refer to, but answer only from the stored result "
+            f"below:\n{quoted_context}\n"
+            if quoted_context
+            else ""
+        )
+        + "\nThe stored result's headline numbers:\n"
         + ("\n".join(f"- {h}" for h in headline) if headline else "- (none)")
         + "\n\n"
         "Inputs that can be changed, one at a time (a what-if proposes a "

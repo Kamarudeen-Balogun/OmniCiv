@@ -29,6 +29,7 @@ export async function POST(req: Request) {
     analysisSlug?: unknown;
     question?: unknown;
     current_method_key?: unknown;
+    quoted_context?: unknown;
   };
   const projectSlug = typeof body.projectSlug === "string" ? body.projectSlug : "";
   const analysisSlug = typeof body.analysisSlug === "string" ? body.analysisSlug : "";
@@ -46,6 +47,12 @@ export async function POST(req: Request) {
   // back to its old behaviour).
   const currentMethodKey =
     typeof body.current_method_key === "string" ? body.current_method_key : null;
+  // Quoted message text, when the question was sent with a quote —
+  // a separate field, never part of the question (see the chat route).
+  const quotedContext =
+    typeof body.quoted_context === "string" && body.quoted_context.trim()
+      ? body.quoted_context
+      : null;
   try {
     // Slim methods list, built server-side from the signed-in user's
     // practice category — same pattern as the method-picker route.
@@ -54,6 +61,7 @@ export async function POST(req: Request) {
     const answer = await askFollowUp(projectSlug, analysisSlug, question, {
       methods,
       currentMethodKey,
+      ...(quotedContext ? { quotedContext } : {}),
     });
     return NextResponse.json(answer);
   } catch (e) {

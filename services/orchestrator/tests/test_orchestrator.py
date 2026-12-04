@@ -2001,6 +2001,125 @@ def test_followup_explain_computed_symbol_explains(monkeypatch):
     assert "30 kN" in body["answer"]
 
 
+def _capturing_llm(*replies):
+    """Like _followup_llm, but records every message list it was sent."""
+    calls = {"n": 0, "messages": []}
+
+    def fake(messages):
+        calls["messages"].append(messages)
+        reply = replies[min(calls["n"], len(replies) - 1)]
+        calls["n"] += 1
+        return ("groq", "openai/gpt-oss-120b", reply)
+
+    fake.calls = calls
+    return fake
+
+
+def test_followup_classify_quoted_text_cannot_trip_method_switch(monkeypatch):
+    # Chat quote (user, 2026-12-04): a quoted "check the same beam in
+    # shear" must never trip the code-first method switch by itself —
+    # the switch reads the question only. The question here is a plain
+    # what-if on the beam's span; the model still sees the quoted text,
+    # so it knows what the user is referring to.
+    stub = _capturing_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+    )
+    monkeypatch.setattr(llm, "complete_with_fallback", stub)
+    out, by = followup.classify(
+        "What if the span was 8 m instead?",
+        Q4_HEADLINE,
+        VARYABLE,
+        methods=METHODS_WITH_KEYWORDS,
+        current_method_key="beam",
+        quoted_context="Now check the same beam in shear",
+    )
+    assert out["kind"] == "whatif"
+    assert out["change"] == {"key": "span", "value": 8}
+    sent = " ".join(m.get("content", "") for m in stub.calls["messages"][0])
+    assert "Now check the same beam in shear" in sent
+    assert "The user quoted this earlier message" in sent
+
+
+def test_followup_classify_quoted_why_stays_explain(monkeypatch):
+    # The quoted text carries an action verb + a method phrase; the
+    # why-question still decides explain in code — no model call at
+    # all, so the quoted text cannot reroute it.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
+        "Why is V_Rd what it is?",
+        SHEAR_HEADLINE,
+        SHEAR_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS,
+        current_method_key="rc-beam-shear",
+        quoted_context="Now check the same beam in shear",
+    )
+    assert out["kind"] == "explain"
+    assert by == {"provider": "code", "model": None}
+
+
+def test_followup_endpoint_quoted_context_reaches_model(monkeypatch):
+    # The quoted plain message reaches the model's narration prompt
+    # as a labelled section — the model knows what "this" refers to —
+    # while the answer still comes only from the stored result.
+    stub = _capturing_llm(
+        '{"kind": "explain", "change": null, "reason": "The result is verified."}',
+        "The design shear resistance is 118.78 kN because the concrete alone resists 73.78 kN and the links add 45 kN.",
+    )
+    monkeypatch.setattr(llm, "complete_with_fallback", stub)
+    res = client.post("/follow-up", json={
+        **SHEAR_FOLLOWUP_BODY,
+        "question": "Is this result safe to build from?",
+        "quoted_context": "the links looked light to me",
+    })
+    body = res.json()
+    assert body["kind"] == "explain"
+    assert "118.78" in body["answer"]
+    sent = " ".join(
+        m.get("content", "") for call in stub.calls["messages"] for m in call
+    )
+    assert "the links looked light to me" in sent
+    assert "Quoted message the user is asking about" in sent
+
+
+def test_followup_whatif_quoted_context_reaches_comparison(monkeypatch):
+    # The same quoted context reaches the what-if comparison prompt:
+    # a quoted what-if about the depth still varies the depth, and
+    # the comparison narration is written against the quoted concern.
+    stub = _capturing_llm(
+        '{"kind": "whatif", "change": {"key": "d", "value": 500}, "reason": "Proposes a deeper section."}',
+        "With d at 500 mm instead of 450 mm, the design shear resistance rises to 129.15 kN from 118.78 kN.",
+    )
+    monkeypatch.setattr(llm, "complete_with_fallback", stub)
+    variant = {
+        **SHEAR_RESULT,
+        "summary": "RC beam in shear, b 250 mm, d 500 mm, V_Ed 80 kN.",
+        "inputs": [
+            {**i, "value": "d = 500 mm"} if i.get("label") == "Effective depth d" else i
+            for i in SHEAR_RESULT["inputs"]
+        ],
+        "results": [
+            {**r, "value": 129.15} if r.get("key") == "V_Rd" else r
+            for r in SHEAR_RESULT["results"]
+        ],
+    }
+    monkeypatch.setattr(main.compute_client, "compute", lambda *a, **k: variant)
+    res = client.post("/follow-up", json={
+        **SHEAR_FOLLOWUP_BODY,
+        "question": "What if d was 500 mm instead?",
+        "methods": METHODS_WITH_KEYWORDS,
+        "current_method_key": "rc-beam-shear",
+        "quoted_context": "the depth seemed shallow",
+    })
+    body = res.json()
+    assert body["kind"] == "whatif"
+    assert body["change"] == {"key": "d", "label": "Effective depth", "oldValue": 450, "newValue": 500}
+    assert "129.15" in body["answer"]
+    sent = " ".join(
+        m.get("content", "") for call in stub.calls["messages"] for m in call
+    )
+    assert "the depth seemed shallow" in sent
+
+
 def test_followup_engine_down_is_unavailable(monkeypatch):
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
         '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',

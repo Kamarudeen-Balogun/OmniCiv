@@ -180,6 +180,11 @@ class FollowUpRequest(BaseModel):
     varyable: list[dict] = Field(default_factory=list)
     methods: list[dict] = Field(default_factory=list)
     current_method_key: str | None = None
+    # Text of a message the user quoted with the question (a plain
+    # message, or a follow-up answer — a result quote needs none, the
+    # result itself is the context). Reaches only the model's prompts,
+    # never the code-first routing rules.
+    quoted_context: str | None = None
 
 
 def _narrate(result: dict, goal: str, explain: bool = False) -> tuple[str, dict, bool, list[float]]:
@@ -537,9 +542,27 @@ def follow_up(req: FollowUpRequest) -> dict:
         if r.get("classification") == "result" and isinstance(r.get("value"), (int, float))
     ]
     try:
+        # The quoted message text, when the question was sent with a
+        # quote on a plain message or a follow-up answer (a result
+        # quote sends none — the result itself is the context). Capped:
+        # the web tier already truncates to 500 chars; the cap here is
+        # defence in depth. It reaches classify() only as a labelled
+        # section in the model's user text — the code-first rules run
+        # on the question alone. The combined question below carries it
+        # into the narration prompts (and the code-built explain
+        # helpers, which read symbols from it) so the model knows what
+        # "this" refers to; the number guard still checks every number
+        # in a draft against the stored result's trace.
+        quoted_context = (req.quoted_context or "").strip()[:1000] or None
+        question_for_model = (
+            question + "\n\nQuoted message the user is asking about:\n" + quoted_context
+            if quoted_context
+            else question
+        )
         classified, classified_by = followup.classify(
             question, headline, varyable,
             methods=req.methods, current_method_key=req.current_method_key,
+            quoted_context=quoted_context,
         )
     except followup.FollowUpFailed:
         # Plain message only — the exception carries provider internals.
@@ -597,7 +620,7 @@ def follow_up(req: FollowUpRequest) -> dict:
         # produce (live failure 2026-12-04: "V_Rd = 60 kN" on a beam
         # whose only shear number is V_max). Say plainly it was not
         # computed, and offer the check that would produce it.
-        uncomputed = followup.uncomputed_symbols(question, baseline)
+        uncomputed = followup.uncomputed_symbols(question_for_model, baseline)
         if uncomputed:
             sym = uncomputed[0]
             check = followup.check_for_symbol(sym)
@@ -629,7 +652,7 @@ def follow_up(req: FollowUpRequest) -> dict:
         # V_Rd 121.14) cannot turn the explanation into a guarded
         # fallback with no breakdown at all. Only when the trace has no
         # such composition does the question go to the LLM narration.
-        traced = followup.explain_from_trace(question, baseline)
+        traced = followup.explain_from_trace(question_for_model, baseline)
         if traced is not None:
             return {
                 **empty,
@@ -639,7 +662,7 @@ def follow_up(req: FollowUpRequest) -> dict:
                 "guarded": False,
                 "citations": _citations(baseline),
             }
-        narrative, narrated_by, guarded, rejected = _narrate(baseline, question, explain=True)
+        narrative, narrated_by, guarded, rejected = _narrate(baseline, question_for_model, explain=True)
         return {
             **empty,
             "kind": "explain",
@@ -677,7 +700,7 @@ def follow_up(req: FollowUpRequest) -> dict:
     if variant.get("status") not in ("ok", "anomaly"):
         return {**empty, "unavailable": "The engine could not run these inputs."}
     narrative, narrated_by, guarded, rejected = _narrate_multi(
-        baseline, variant, full_change, question
+        baseline, variant, full_change, question_for_model
     )
     return {
         **empty,

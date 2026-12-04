@@ -84,6 +84,12 @@ export type FollowUpOptions = {
   /** Chat key of the stored result's own method (e.g. "beam") — a switch
    *  back to it is declined by the orchestrator in code. */
   currentMethodKey?: string | null;
+  /** Text of a message the user quoted with this question (a plain
+   *  message or a follow-up answer — a result quote needs none, the
+   *  result itself is the context). Sent as a separate field so the
+   *  orchestrator's code-first routing rules see only the question
+   *  itself, never the quoted words. */
+  quotedContext?: string | null;
 };
 
 function orchestratorBaseUrl(): string | undefined {
@@ -243,6 +249,7 @@ async function postFollowUp(
       varyable,
       methods,
       current_method_key: currentMethodKey,
+      ...(options.quotedContext ? { quoted_context: options.quotedContext } : {}),
     }),
     signal: AbortSignal.timeout(90_000),
   }).catch(() => {

@@ -24,6 +24,10 @@
  *      open answers the form's first missing parameter — so abandoning
  *      a question never strands the form: the user can still type a
  *      value into the composer after asking something else.
+ *   3. A quoted send is about the quoted turn: with a quote attached,
+ *      a message that is not a bare value goes to the follow-up path
+ *      (anchored on the quoted/latest result) and abandons any pending
+ *      question — it is never swallowed as a form answer.
  *
  * The orchestrator's classifier decides the follow-up kind (explain /
  * what-if / new calculation) once the message reaches it; this module
@@ -51,6 +55,10 @@ export type RouteTextState = {
   openSessionMethodKey: string | null;
   /** First missing param of the open session, if any. */
   openSessionFirstMissing: string | null;
+  /** A message is quoted in the composer — the send is about the
+   *  quoted turn, not an answer for the open form (see the quote
+   *  check in routeChatText). */
+  quoteAttached: boolean;
 };
 
 export type ChatRoute =
@@ -187,18 +195,29 @@ function isFollowupStyle(text: string, state: RouteTextState): boolean {
 }
 
 /** One input, four kinds of turn — the ChatThread.routeText decision.
- *  The order is the old order, with one insertion: while a question is
+ *  The order is the old order, with two insertions: while a question is
  *  pending, a message that is not an answer to it is diverted to the
  *  follow-up path and the question is abandoned, instead of being fed
- *  to the method-picker as an answer. A bare value with no question
- *  pending but a form still open answers the form's first missing
- *  parameter, so abandoning a question never strands the form. */
+ *  to the method-picker as an answer. And a QUOTED send is about the
+ *  quoted turn, not an answer for the open form: with a quote attached,
+ *  a message that is not a bare value goes to the follow-up path
+ *  (anchored on the quoted/latest result) and abandons any pending
+ *  question — "what about the links?" quoted to a result must not be
+ *  swallowed as the answer for the form's next input. A bare value
+ *  still answers: it is a number, presumably for the form. */
 export function routeChatText(text: string, state: RouteTextState): ChatRoute {
   const pending = state.pendingParam;
   if (wantsNarration(text) && !pending) return { kind: "narration", abandonQuestion: false };
   if (state.standardsMode) return { kind: "standards", abandonQuestion: false };
   if (wantsStandards(text) && !pending && !state.lastResultMethodKey) {
     return { kind: "standards", abandonQuestion: false };
+  }
+  if (
+    state.quoteAttached &&
+    state.lastResultMethodKey &&
+    !BARE_VALUE_RE.test(text)
+  ) {
+    return { kind: "followup", abandonQuestion: Boolean(pending) };
   }
   if (state.choiceOpen) return { kind: "choice", abandonQuestion: false };
   if (pending) {

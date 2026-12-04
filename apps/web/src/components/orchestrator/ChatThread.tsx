@@ -68,6 +68,12 @@ import {
   updateMemoryFromResult,
   type ThreadMemory,
 } from "@/lib/orchestrator/thread-memory";
+import {
+  quoteContextForOrchestrator,
+  quoteFromTurn,
+  resolveQuoteBase,
+  type QuotedTurn,
+} from "@/lib/orchestrator/quote";
 import { answerFromOnScreenResult } from "@/lib/orchestrator/on-screen-answer";
 import type { StandardsAnswer } from "@/lib/orchestrator/ask-standards";
 import { postStandardsQuestion } from "@/lib/orchestrator/ask-standards-client";
@@ -167,11 +173,19 @@ type Retry =
   | { type: "solve"; confirmTurnId: string }
   | { type: "narrate"; projectSlug: string; reportSlug: string; title: string }
   | { type: "narrate-result"; turnId: string }
-  | { type: "followup"; question: string }
+  | { type: "followup"; question: string; baseTurnId?: string; quotedContext?: string | null }
   | { type: "ask-standards"; text: string };
 
 type Turn = (
-  | { id: string; kind: "user-text"; text: string }
+  | {
+      id: string;
+      kind: "user-text";
+      text: string;
+      /** The message this one quoted, when sent with a quote — the
+       *  threaded display above the bubble, and the record that
+       *  survives reload. Applies to one send only. */
+      quote?: QuotedTurn;
+    }
   | { id: string; kind: "user-image"; image: string | null; name: string }
   | { id: string; kind: "assistant-text"; text: string }
   | {
@@ -230,6 +244,11 @@ type Turn = (
       baseTurnId: string;
       question: string;
       answer: FollowUpAnswer;
+      /** The quoted context this question was asked with (a plain
+       *  message or a follow-up answer, never a result quote) — the
+       *  retry re-sends it, so a retried quoted question keeps its
+       *  anchor. Null when the question had no quote. */
+      quotedContext?: string | null;
     }
   | { id: string; kind: "assistant-declined"; text: string }
   | { id: string; kind: "assistant-report-picker"; reports: ChatReportRef[] }
@@ -522,6 +541,12 @@ export function ChatThread({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [picker, setPicker] = useState<PickerSession | null>(null);
   const [input, setInput] = useState("");
+  /** The message quoted in the composer, if any — shown as a chip
+   *  above the input, attached to the next send only, then cleared.
+   *  The sent user turn keeps its own copy (see the Turn type), so
+   *  the quote survives reload; the composer never keeps one across
+   *  sends. */
+  const [quote, setQuote] = useState<QuotedTurn | null>(null);
   const [busy, setBusy] = useState<{ label: string } | null>(null);
   const [standardsMode, setStandardsMode] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -1204,11 +1229,34 @@ export function ChatThread({
     }
   };
 
-  /* ---- follow-ups: more turns after a result ---- */
+  /* ---- follow-ups: more turns after a result ----
 
-  const askAboutResult = async (question: string) => {
-    const base = lastResult;
+  /**
+   * Ask about a result. The base is the result the question is ABOUT:
+   * an explicit base turn (the retry of a follow-up), the quoted
+   * result when the question was sent with a quote, else the latest
+   * result on screen. A quote on a plain message or a follow-up answer
+   * travels as quoted context alongside the question — a separate
+   * field, never part of the question — so the orchestrator's
+   * code-first routing rules see only the question itself.
+   */
+  const askAboutResult = async (
+    question: string,
+    opts: {
+      quote?: QuotedTurn | null;
+      baseTurnId?: string;
+      quotedContext?: string | null;
+    } = {},
+  ) => {
+    const base =
+      (opts.baseTurnId
+        ? turns.find((t) => t.id === opts.baseTurnId && t.kind === "assistant-result")
+        : null) ??
+      (opts.quote ? resolveQuoteBase(turns, opts.quote) : null) ??
+      lastResult;
     if (!base || base.kind !== "assistant-result") return;
+    const quotedContext =
+      opts.quotedContext ?? quoteContextForOrchestrator(opts.quote ?? null);
     setBusy({ label: "Asking the orchestrator…" });
     try {
       let answer: FollowUpAnswer;
@@ -1226,6 +1274,7 @@ export function ChatThread({
             analysisSlug: base.saved.analysisSlug,
             question,
             current_method_key: base.specKey,
+            ...(quotedContext ? { quoted_context: quotedContext } : {}),
           });
         } catch (e) {
           const msg = e instanceof Error ? e.message : "";
@@ -1235,6 +1284,7 @@ export function ChatThread({
             body: base.body,
             question,
             current_method_key: base.specKey,
+            ...(quotedContext ? { quoted_context: quotedContext } : {}),
           });
         }
       } else {
@@ -1243,6 +1293,7 @@ export function ChatThread({
           body: base.body,
           question,
           current_method_key: base.specKey,
+          ...(quotedContext ? { quoted_context: quotedContext } : {}),
         });
       }
       // A follow-up that asks for a DIFFERENT calculation opens that
@@ -1288,7 +1339,14 @@ export function ChatThread({
       setMemory((m) =>
         updateMemoryFromFollowup(m ?? rebuildMemoryFromTurns(turns), { answer }),
       );
-      appendTurn({ id: uid(), kind: "assistant-followup", baseTurnId: base.id, question, answer });
+      appendTurn({
+        id: uid(),
+        kind: "assistant-followup",
+        baseTurnId: base.id,
+        question,
+        answer,
+        ...(quotedContext ? { quotedContext } : {}),
+      });
     } catch (e) {
       // Last resort: answer from the result already on screen, using
       // the engine's own worked step — no orchestrator, no re-run, no
@@ -1318,6 +1376,7 @@ export function ChatThread({
           baseTurnId: base.id,
           question,
           answer: fallbackAnswer,
+          ...(quotedContext ? { quotedContext } : {}),
         });
         return;
       }
@@ -1501,7 +1560,7 @@ export function ChatThread({
   (live failure 2026-12-04: "Why is V_Rd what it is?" was swallowed
   as an answer for the pending "effective depth d" question). */
 
-  const routeText = async (text: string) => {
+  const routeText = async (text: string, q?: QuotedTurn | null) => {
     const wasStandards = standardsMode;
     setStandardsMode(false);
     // The open session's first missing parameter, for the bare-value
@@ -1520,11 +1579,21 @@ export function ChatThread({
             (p) => p.required && (openValues[p.name] === undefined || openValues[p.name] === ""),
           )?.name ?? null
         : null;
-    const lastSpec = lastResult ? photoMethod(lastResult.specKey) : null;
+    // The result the message is ABOUT: the quoted result when the send
+    // carries a quote (a result quote anchors on itself, a follow-up
+    // quote on its base result, a text quote on the latest result),
+    // else the latest result on screen. The router matches what-ifs
+    // against THIS result's parameters, not the latest one's.
+    // resolveQuoteBase only ever returns a result turn, but the type
+    // cannot prove it — narrow explicitly.
+    const anchorRaw = q ? resolveQuoteBase(turns, q) : lastResult;
+    const anchor =
+      anchorRaw && anchorRaw.kind === "assistant-result" ? anchorRaw : null;
+    const lastSpec = anchor ? photoMethod(anchor.specKey) : null;
     const route = routeChatText(text, {
       choiceOpen: Boolean(picker?.choice),
       pendingParam: pendingQuestion?.param ?? null,
-      lastResultMethodKey: lastResult?.specKey ?? null,
+      lastResultMethodKey: anchor?.specKey ?? null,
       lastResultParams: lastSpec
         ? lastSpec.params.map((p) => ({ key: p.name, label: p.label }))
         : [],
@@ -1535,6 +1604,7 @@ export function ChatThread({
       standardsMode: wasStandards,
       openSessionMethodKey: picker?.methodKey ?? null,
       openSessionFirstMissing: openFirstMissing,
+      quoteAttached: q !== null && q !== undefined,
     });
     if (route.abandonQuestion) {
       // A non-answer abandoned the pending question — clear it so the
@@ -1561,7 +1631,7 @@ export function ChatThread({
         await submitAnswer(text, route.param);
         return;
       case "followup":
-        await askAboutResult(text);
+        await askAboutResult(text, { quote: q ?? null });
         return;
       case "problem":
         await submitProblem(text);
@@ -1711,8 +1781,14 @@ export function ChatThread({
     // Warm the result panel's chunk while the orchestrator answers (see the
     // dynamic() import above): a result turn renders the moment it lands.
     void import("@/components/compute/VerifiablePanel");
-    appendTurn({ id: uid(), kind: "user-text", text });
-    void routeText(text).finally(() => {
+    // The quote applies to this send only: the sent turn keeps its own
+    // copy (threaded display above the bubble, survives reload), and
+    // the composer clears it the moment the message leaves — the next
+    // message without a quote goes back to the latest result.
+    const q = quote;
+    setQuote(null);
+    appendTurn({ id: uid(), kind: "user-text", text, ...(q ? { quote: q } : {}) });
+    void routeText(text, q).finally(() => {
       sendingRef.current = false;
     });
   };
@@ -1760,9 +1836,14 @@ export function ChatThread({
       // orchestrator call, not a replay of the rejected draft. The question
       // is appended as the user's own turn first: the follow-up turn no
       // longer prints it as a heading, so without this the retry would
-      // answer a question the thread never shows.
+      // answer a question the thread never shows. The retry keeps the
+      // follow-up's base and quoted context, so a retried quoted
+      // question keeps its anchor.
       appendTurn({ id: uid(), kind: "user-text", text: retry.question });
-      void askAboutResult(retry.question);
+      void askAboutResult(retry.question, {
+        baseTurnId: retry.baseTurnId,
+        quotedContext: retry.quotedContext ?? null,
+      });
     } else if (retry.type === "ask-standards") {
       void askStandardsFlow(retry.text);
     } else {
@@ -2083,6 +2164,28 @@ export function ChatThread({
                 {formatTurnTime(turn.ts)}
               </p>
             ) : null}
+            {/* Quote this message (user, 2026-12-04): every turn gets
+                the reply action, so the next message can be asked
+                about THAT turn instead of the latest result. The
+                button is a 44px target (h-11) with a small visual —
+                the hit area, not the text, is what is 44px. Quoting
+                only arms the composer; nothing is sent until the user
+                types and sends. */}
+            <button
+              type="button"
+              onClick={() => {
+                setQuote(quoteFromTurn(turn));
+                inputRef.current?.focus();
+              }}
+              disabled={busy !== null}
+              aria-label="Quote this message"
+              className={`flex h-11 w-fit items-center gap-1 px-2 text-xs text-faint hover:text-primary disabled:opacity-40 ${
+                turn.kind.startsWith("user-") ? "ml-auto" : "pl-9"
+              }`}
+            >
+              <Icon name="reply" size={14} />
+              Quote
+            </button>
           </div>
         ))}
 
@@ -2142,6 +2245,30 @@ export function ChatThread({
           ) : (
             <p className="mb-1 text-[11px] leading-tight text-faint">{composerHint}</p>
           )}
+          {/* Quoted message (user, 2026-12-04): the message the next
+              send is asked about. Compact — one truncated line, author,
+              dismiss X — and it applies to one send only: sendText
+              clears it the moment the message leaves. The composer
+              stays fully usable while a quote is attached. */}
+          {quote ? (
+            <div className="mb-1.5 flex items-center gap-2 rounded-lg border border-border bg-surface-2 py-1 pl-3 pr-1">
+              <Icon name="reply" size={14} className="shrink-0 text-faint" />
+              <p className="min-w-0 flex-1 truncate text-xs text-muted">
+                <span className="font-medium text-text">
+                  {quote.author === "you" ? "You" : "Assistant"}:{" "}
+                </span>
+                {quote.displayText}
+              </p>
+              <button
+                type="button"
+                onClick={() => setQuote(null)}
+                aria-label="Remove quote"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-faint hover:text-text"
+              >
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+          ) : null}
           <div className="flex items-end gap-2">
             {recording ? (
               <button
@@ -2320,8 +2447,21 @@ function ThreadTurn({
   if (turn.kind === "user-text") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-fg">
-          {turn.text}
+        <div className="max-w-[85%]">
+          {/* The quote this message was sent with, threaded above the
+              bubble like a reply — the record on the turn, so it
+              survives reload. */}
+          {turn.quote ? (
+            <div className="mb-1 rounded-lg border-l-2 border-primary/60 bg-surface-2 px-3 py-1.5 text-left">
+              <p className="text-[11px] font-medium text-primary">
+                {turn.quote.author === "you" ? "You" : "Assistant"}
+              </p>
+              <p className="line-clamp-2 text-xs text-muted">{turn.quote.displayText}</p>
+            </div>
+          ) : null}
+          <div className="rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-fg">
+            {turn.text}
+          </div>
         </div>
       </div>
     );
@@ -2808,7 +2948,14 @@ function ThreadTurn({
               </p>
               <button
                 type="button"
-                onClick={() => onRetry({ type: "followup", question: turn.question })}
+                onClick={() =>
+                  onRetry({
+                    type: "followup",
+                    question: turn.question,
+                    baseTurnId: turn.baseTurnId,
+                    quotedContext: turn.quotedContext ?? null,
+                  })
+                }
                 disabled={busy}
                 className="btn btn-soft mt-2 h-9 px-4 text-sm"
               >

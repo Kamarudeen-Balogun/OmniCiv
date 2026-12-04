@@ -1,0 +1,204 @@
+/**
+ * Quoting a message in the chat (user, 2026-12-04): a quote/reply action
+ * on any message turn, so the next message is answered against the
+ * QUOTED turn — not just the latest result.
+ *
+ * A quote is a small record describing the quoted turn:
+ *   - result turns anchor the follow-up on THAT result (its engine
+ *     example + body + method key): quoting an old shear result and
+ *     asking "why is this what it is" explains THAT result's V_Rd.
+ *   - follow-up turns anchor on their BASE result, and the quoted
+ *     question + answer travel as context so the orchestrator knows
+ *     what "this answer" refers to.
+ *   - every other turn (plain messages, questions, choices, forms,
+ *     narrations, errors) anchors on its TEXT: the quoted text travels
+ *     as `quoted_context` to the orchestrator, and the follow-up still
+ *     runs against the latest result — the machinery needs a result to
+ *     answer from. With no result in the thread at all there is no
+ *     follow-up to anchor, so the message routes as a fresh problem
+ *     and the quote is display context only.
+ *
+ * The quote applies to ONE send only: the composer clears it the
+ * moment the message leaves (the sent user turn keeps its own copy,
+ * so the quote survives reload). The code-first routing rules
+ * (followup.classify, route-text) never see the quoted text as part
+ * of the question — it travels as a separate `quoted_context` field —
+ * so a quoted "check the beam in shear" can never trip the method
+ * switch by itself.
+ *
+ * Pure functions, no React: the node smoke proves them without a
+ * browser. The component keeps the composer state; this module only
+ * builds and resolves the record.
+ */
+
+import type { WorkedExample } from "@/lib/compute/types";
+
+/** A quoted message, as stored on the user-text turn that sent it. */
+export type QuotedTurn = {
+  turnId: string;
+  kind: "result" | "followup" | "text";
+  author: "you" | "assistant";
+  /** Short line for the composer chip and the threaded display. */
+  displayText: string;
+  /** Fuller text sent to the orchestrator as quoted context
+   *  (text/followup quotes only — a result quote needs none, the
+   *  result itself is the context). */
+  contextText: string;
+  /** The base result a follow-up quote anchors on. */
+  baseTurnId?: string;
+  ts?: number;
+};
+
+/** The fields quote building reads off a turn — structural, so this
+ *  module never imports the component's Turn union. */
+export type QuotableTurn = {
+  id: string;
+  kind: string;
+  text?: string;
+  question?: string;
+  name?: string;
+  title?: string;
+  message?: string;
+  choice?: { question: string };
+  example?: WorkedExample;
+  specKey?: string;
+  baseTurnId?: string;
+  answer?: {
+    kind: string;
+    answer: string;
+    /** Present on follow-up answers; absent on a standards answer. */
+    variant?: WorkedExample | null;
+  };
+  ts?: number;
+};
+
+const DISPLAY_MAX = 120;
+const CONTEXT_MAX = 500;
+
+function truncate(text: string, max: number): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
+}
+
+function fmt(n: number): string {
+  if (Number.isInteger(n)) return String(n);
+  return String(Math.round(n * 1000) / 1000);
+}
+
+/** The headline line of a result turn: title + first result row. */
+function resultDisplayText(example: WorkedExample): string {
+  const row = (example.results ?? []).find((r) => r.classification === "result");
+  if (!row) return example.title || "Result";
+  const symbol = row.symbol || row.key;
+  const unit = row.unit ? ` ${row.unit}` : "";
+  return `${example.title || "Result"} — ${symbol} ${fmt(row.value)}${unit}`;
+}
+
+/** The plain text a non-result turn carries, for the quote. */
+function turnText(turn: QuotableTurn): string {
+  switch (turn.kind) {
+    case "user-text":
+    case "assistant-text":
+    case "assistant-declined":
+      return turn.text ?? "";
+    case "user-image":
+      return turn.name ? `Photo: ${turn.name}` : "Photo attached earlier";
+    case "assistant-question":
+      return turn.question ?? "";
+    case "assistant-choice":
+      return turn.choice?.question ?? "";
+    case "assistant-confirm":
+      return turn.specKey ? `Check the inputs — ${turn.specKey}` : "Check the inputs";
+    case "assistant-narration":
+    case "assistant-result-narration":
+      return turn.title ? `Explained in plain language — ${turn.title}` : "Explained in plain language";
+    case "assistant-standards":
+      return turn.question ?? "";
+    case "assistant-error":
+      return turn.message ?? "";
+    case "assistant-report-picker":
+      return "Which report should I explain?";
+    default:
+      return turn.text ?? turn.question ?? "";
+  }
+}
+
+/**
+ * Build the quote record for one turn. A result turn quotes its own
+ * result; a follow-up turn quotes its question + answer and anchors on
+ * its base result; everything else quotes its text.
+ */
+export function quoteFromTurn(turn: QuotableTurn): QuotedTurn {
+  const author = turn.kind.startsWith("user-") ? "you" : "assistant";
+  const base: Omit<QuotedTurn, "kind" | "displayText" | "contextText"> = {
+    turnId: turn.id,
+    author,
+    ...(typeof turn.ts === "number" ? { ts: turn.ts } : {}),
+  };
+  if (turn.kind === "assistant-result" && turn.example) {
+    return {
+      ...base,
+      kind: "result",
+      displayText: truncate(resultDisplayText(turn.example), DISPLAY_MAX),
+      contextText: "",
+    };
+  }
+  if (turn.kind === "assistant-followup" && turn.answer) {
+    const question = (turn.question ?? "").trim();
+    const answer = (turn.answer.answer ?? "").trim();
+    const context = question
+      ? `Asked: ${question}\nAnswered: ${answer}`
+      : answer;
+    return {
+      ...base,
+      kind: "followup",
+      displayText: truncate(
+        question ? `Re: ${question}` : answer || "Follow-up answer",
+        DISPLAY_MAX,
+      ),
+      contextText: truncate(context, CONTEXT_MAX),
+      ...(turn.baseTurnId ? { baseTurnId: turn.baseTurnId } : {}),
+    };
+  }
+  const text = turnText(turn);
+  return {
+    ...base,
+    kind: "text",
+    displayText: truncate(text || "Message", DISPLAY_MAX),
+    contextText: truncate(text, CONTEXT_MAX),
+  };
+}
+
+/** The result turn a quote anchors the follow-up on, or null when the
+ *  quote has no result to anchor (a text quote in a thread with no
+ *  result yet). A result quote anchors on itself; a follow-up quote on
+ *  its base result; a text quote on the latest result in the thread.
+ *  Generic over the caller's turn type so the result keeps its full
+ *  shape (the chat's own Turn, with its saved ref and body). */
+export function resolveQuoteBase<T extends QuotableTurn>(
+  turns: readonly T[],
+  quote: QuotedTurn,
+): T | null {
+  if (quote.kind === "result") {
+    const found = turns.find((t) => t.id === quote.turnId && t.kind === "assistant-result");
+    return found ?? null;
+  }
+  if (quote.kind === "followup") {
+    if (!quote.baseTurnId) return null;
+    const found = turns.find((t) => t.id === quote.baseTurnId && t.kind === "assistant-result");
+    return found ?? null;
+  }
+  for (let i = turns.length - 1; i >= 0; i--) {
+    if (turns[i].kind === "assistant-result") return turns[i];
+  }
+  return null;
+}
+
+/** The context string sent to the orchestrator with the question, or
+ *  null when the quote needs none (a result quote — the result itself
+ *  is the context). */
+export function quoteContextForOrchestrator(quote: QuotedTurn | null): string | null {
+  if (!quote || quote.kind === "result") return null;
+  const text = quote.contextText.trim();
+  return text ? text : null;
+}

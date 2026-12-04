@@ -48,6 +48,7 @@ export async function POST(req: Request) {
     body?: unknown;
     question?: unknown;
     current_method_key?: unknown;
+    quoted_context?: unknown;
   };
   const question = typeof body.question === "string" ? body.question.trim() : "";
   if (!question) {
@@ -59,6 +60,14 @@ export async function POST(req: Request) {
   // old behaviour: no new_calculation ever returned).
   const currentMethodKey =
     typeof body.current_method_key === "string" ? body.current_method_key : null;
+  // Quoted message text, when the question was sent with a quote on a
+  // plain message or a follow-up answer — a separate field, never part
+  // of the question, so the orchestrator's code-first routing rules see
+  // only the question itself.
+  const quotedContext =
+    typeof body.quoted_context === "string" && body.quoted_context.trim()
+      ? body.quoted_context
+      : null;
   const example = isRecord(body.compute_result) ? body.compute_result : null;
   const provenance = example && isRecord(example.provenance) ? example.provenance : null;
   if (
@@ -94,6 +103,7 @@ export async function POST(req: Request) {
     const answer = await askFollowUpDirect(example as unknown as WorkedExample, inputPayload, question, {
       methods,
       currentMethodKey,
+      ...(quotedContext ? { quotedContext } : {}),
     });
     return NextResponse.json(answer);
   } catch (e) {
