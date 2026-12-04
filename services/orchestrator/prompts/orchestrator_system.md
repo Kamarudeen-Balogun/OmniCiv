@@ -58,6 +58,20 @@ modules, and synthesize the final narrative from their outputs.
 - State assumptions and limitations explicitly.
 - Keep prose precise and defensible; every discussed number carries its citation.
 
+## Conversational brevity (chat replies)
+
+A chat reply answers ONLY what the user asked, in as few words as the
+answer needs. Never restate the whole result, never repeat numbers the
+user already sees on screen, never add background, context or extra
+sections the user did not ask for. One point per reply: the answer to
+this question, nothing else. The full material — the worked calculation,
+the full clause, the full report — is shown alongside the reply, so
+point at it instead of repeating it. A short answer with a pointer to
+the depth is always better than a complete answer dumped inline. This
+applies to follow-up explanations, what-if answers, standards answers
+and narrations; it never applies to the worked result panels themselves,
+which stay complete — every number traceable is the platform's rule.
+
 ## Extensibility (the "No Cap" directive)
 
 This architecture is domain-agnostic. To handle a new task (structural analysis,

@@ -47,6 +47,17 @@ ROUTE_TOP_K = 5
 # evals/routing_cases.json): a genuine method request scores well above
 # this on Gemini embeddings; a vague or off-topic question scores below.
 ROUTE_CONFIDENCE_THRESHOLD = 0.30
+# The absolute bar is not enough on its own: bare "beam" scored 0.61 on
+# THREE beam methods at once (live 2026-12-04) and still cleared 0.30,
+# so the chat routed it straight to one beam with no choice UI.
+# Confidence also needs a MARGIN — the winner must lead the runner-up
+# by this much. 0.05 sits above embedding tie-noise (the live tie was
+# 0.00) and below a genuine lead: an explicitly named method gets the
+# 0.95 lexical floor while its neighbours stay at their vector scores,
+# so a real request leads by ~0.1 or more. A single candidate has no
+# rival (second 0.0), so its margin is its own score and it stays
+# confident.
+ROUTE_CONFIDENCE_MARGIN = 0.05
 ROUTE_EMBED_BATCH = 50
 
 # Example phrasings that name each method, keyed by CATALOG slug — the
@@ -382,9 +393,12 @@ def retrieve_methods(
     Returns (methods, meta): methods carry key / name / blurb / href /
     moduleKey / score (similarity, or None on the catalog fallback);
     meta carries the retrieval kind ("vector" / "keyword" / "catalog"),
-    the top score, and whether the top score clears the confidence
-    threshold. The caller passes only these methods to the classifier —
-    never the whole catalog.
+    the top score, the runner-up score and the margin between them, and
+    whether the route is confident — confident needs BOTH the absolute
+    bar (top >= ROUTE_CONFIDENCE_THRESHOLD) and a margin over the
+    runner-up (top - second >= ROUTE_CONFIDENCE_MARGIN), so a tie at a
+    high score is not confident. The caller passes only these methods
+    to the classifier — never the whole catalog.
     """
     q = (question or "").strip()
     if not q:
@@ -394,7 +408,7 @@ def retrieve_methods(
         methods = _live_methods(conn)
         by_key = {m["id"]: m for m in methods}
         if not methods:
-            return [], {"retrieval": "none", "top_score": 0.0, "confident": False}
+            return [], {"retrieval": "none", "top_score": 0.0, "second_score": 0.0, "margin": 0.0, "confident": False}
         try:
             vec = rag.embed_texts([q])[0]
             with conn.cursor(row_factory=rag.dict_row) as cur:
@@ -426,7 +440,7 @@ def retrieve_methods(
                     }
                     for m in methods
                 ],
-                {"retrieval": "catalog", "top_score": 0.0, "confident": False},
+                {"retrieval": "catalog", "top_score": 0.0, "second_score": 0.0, "margin": 0.0, "confident": False},
             )
         floors = _lexical_boost(q, methods)
         out: list[dict] = []
@@ -449,10 +463,21 @@ def retrieve_methods(
             )
         out.sort(key=lambda d: (d["score"] if d["score"] is not None else 0.0), reverse=True)
         top = out[0]["score"] if out else 0.0
+        # No rival when only one candidate returned: the margin is the
+        # top score itself, so a lone candidate above the bar stays
+        # confident.
+        second = out[1]["score"] if len(out) > 1 else 0.0
+        margin = (top - second) if (top is not None and second is not None) else 0.0
         return out, {
             "retrieval": retrieval,
             "top_score": top,
-            "confident": bool(top is not None and top >= ROUTE_CONFIDENCE_THRESHOLD),
+            "second_score": second,
+            "margin": round(margin, 4),
+            "confident": bool(
+                top is not None
+                and top >= ROUTE_CONFIDENCE_THRESHOLD
+                and margin >= ROUTE_CONFIDENCE_MARGIN
+            ),
         }
     except (rag.RetrievalUnavailable, rag.RetrievalFailed):
         raise

@@ -543,14 +543,19 @@ def route_methods(req: RouteMethodsRequest) -> dict:
     Retrieval over the `method_routes` index (see router.py): the chat's
     vocabulary is the live catalog, not a hardcoded list, so a new module
     + publish is a new route with no code change. Returns the shortlist
-    with similarity scores, the top score, and whether it clears the
-    confidence threshold — below it, the caller asks the user to choose
-    instead of routing silently. The caller passes only these methods to
-    /pick-method or /follow-up; the whole catalog never enters a prompt.
+    with similarity scores, the top score, the runner-up score and the
+    margin between them, and whether the route is confident — confident
+    needs the top score to clear the threshold AND lead the runner-up
+    by the margin, so a tie at a high score is not confident. Below
+    confidence, the caller asks the user to choose instead of routing
+    silently. The caller passes only these methods to /pick-method or
+    /follow-up; the whole catalog never enters a prompt.
     """
     empty = {
         "methods": [],
         "topScore": 0.0,
+        "secondScore": 0.0,
+        "margin": 0.0,
         "confident": False,
         "retrieval": "none",
         "unavailable": None,
@@ -569,6 +574,8 @@ def route_methods(req: RouteMethodsRequest) -> dict:
         **empty,
         "methods": methods,
         "topScore": meta["top_score"],
+        "secondScore": meta["second_score"],
+        "margin": meta["margin"],
         "confident": meta["confident"],
         "retrieval": meta["retrieval"],
     }

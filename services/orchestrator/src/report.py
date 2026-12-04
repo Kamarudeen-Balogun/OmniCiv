@@ -89,7 +89,11 @@ def build_report_message(
         "section, plus a closing line): what was checked in each section, "
         "what the headline numbers mean for the client in everyday terms, "
         "anything that did not pass and what it means, and the report's "
-        "review status. Plain, precise language, no jargon left "
+        "review status. No more than that — one short paragraph per section, "
+        "no re-explaining the method, no restating of numbers the report "
+        "already shows. The full report is linked alongside this summary; "
+        "this reply is the plain-language version of it, not a repeat of it. "
+        "Plain, precise language, no jargon left "
         "unexplained. No number outside this block. Do not answer with a "
         "question — narrate the report with the data supplied."
     )

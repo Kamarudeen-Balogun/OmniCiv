@@ -273,6 +273,88 @@ def test_retrieve_boosts_explicit_method_above_vector_winner(monkeypatch):
     assert meta["confident"] is True
 
 
+def test_retrieve_tied_top_scores_are_not_confident(monkeypatch):
+    """Live failure 2026-12-04: bare "beam" scored 0.61 on three beam
+    methods at once and still counted as confident (absolute 0.30 bar
+    only), so the chat routed it straight to one beam with no choice
+    UI. Confidence needs a margin over the runner-up, not just a high
+    top score."""
+    live = [
+        *_live_methods(),
+        {
+            "id": "beam-simply-supported", "name": "Simply-supported beam",
+            "summary": "Beam.", "standards": [], "category": "Beams",
+            "domain": "structural", "module_key": "struct.beam_simply_supported", "href": "/methods/beam-simply-supported",
+        },
+    ]
+
+    class _TieCursor(_FakeCursor):
+        def execute(self, sql, params=None):
+            self.executed.append((sql, params))
+            s = " ".join(sql.split())
+            if "from method_catalog" in s:
+                self._rows = [dict(m) for m in self.live]
+            elif "from match_method_routes" in s:
+                self._rows = [
+                    {"method_key": "beam-simply-supported", "similarity": 0.61},
+                    {"method_key": "steel-beam", "similarity": 0.61},
+                    {"method_key": "rc-beam-flexure", "similarity": 0.61},
+                ]
+            else:
+                self._rows = []
+
+    class _TieConn(_FakeConn):
+        def cursor(self, row_factory=None):
+            cur = _TieCursor(self.live, self.routes)
+            self.cursors.append(cur)
+            return cur
+
+    conn = _TieConn(live, {})
+    monkeypatch.setattr(rag, "_connect", lambda: conn)
+    monkeypatch.setattr(rag, "embed_texts", lambda texts, retries=0: [[0.1] * 768])
+    methods, meta = router.retrieve_methods("beam")
+    assert meta["retrieval"] == "vector"
+    assert meta["top_score"] == 0.61
+    assert meta["second_score"] == 0.61
+    assert meta["margin"] == 0.0
+    assert meta["confident"] is False
+
+
+def test_retrieve_clear_winner_is_confident(monkeypatch):
+    """The other side of the margin: a genuine lead (0.84 vs 0.61)
+    clears both the absolute bar and the 0.05 margin, so explicit
+    requests keep routing silently — the margin only stops ties."""
+    class _ClearCursor(_FakeCursor):
+        def execute(self, sql, params=None):
+            self.executed.append((sql, params))
+            s = " ".join(sql.split())
+            if "from method_catalog" in s:
+                self._rows = [dict(m) for m in self.live]
+            elif "from match_method_routes" in s:
+                self._rows = [
+                    {"method_key": "rc-beam-flexure", "similarity": 0.84},
+                    {"method_key": "steel-beam", "similarity": 0.61},
+                ]
+            else:
+                self._rows = []
+
+    class _ClearConn(_FakeConn):
+        def cursor(self, row_factory=None):
+            cur = _ClearCursor(self.live, self.routes)
+            self.cursors.append(cur)
+            return cur
+
+    conn = _ClearConn(_live_methods(), {})
+    monkeypatch.setattr(rag, "_connect", lambda: conn)
+    monkeypatch.setattr(rag, "embed_texts", lambda texts, retries=0: [[0.1] * 768])
+    methods, meta = router.retrieve_methods("design a beam")
+    assert methods[0]["key"] == "rc-beam-flexure"
+    assert meta["top_score"] == 0.84
+    assert meta["second_score"] == 0.61
+    assert meta["margin"] == 0.23
+    assert meta["confident"] is True
+
+
 def test_retrieve_keyword_fallback_when_embeddings_fail(monkeypatch):
     conn = _RouteConn(_live_methods(), {})
     monkeypatch.setattr(rag, "_connect", lambda: conn)

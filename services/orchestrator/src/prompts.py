@@ -114,7 +114,14 @@ def build_user_message(result: dict, goal: str, explain: bool = False) -> str:
             "has no value — never give it the value of a different quantity: "
             "a design resistance is not the force it resists, and a required "
             "steel area is not the steel provided. If the goal asks about such "
-            "a quantity, say plainly it was not computed."
+            "a quantity, say plainly it was not computed. Keep it short: one "
+            "short paragraph, in as few words as the answer needs — the "
+            "relationship and the scaling, nothing else. Do not restate the "
+            "headline numbers the user already sees, do not re-derive the "
+            "worked calculation, and do not add background the question did "
+            "not ask for. The full worked calculation is on screen next to "
+            "this answer; this reply is the explanation of it, not a repeat "
+            "of it."
         )
     else:
         lines.append(

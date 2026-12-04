@@ -588,9 +588,11 @@ def build_rag_message(question: str, chunks: list[dict]) -> str:
         lines.append(c.get("content") or "")
         lines.append("")
     lines.append(
-        "Answer in plain, precise language (3-6 sentences unless the "
-        "question needs more). End with the source codes you used, as a "
-        "short list."
+        "Answer in plain, precise language — no more than 3-6 sentences, "
+        "and only what the question asks: no background the question did "
+        "not ask for, no restating of the whole clause. The full clause is "
+        "linked alongside this answer, so this reply is the answer, not "
+        "the clause. End with the source codes you used, as a short list."
     )
     return "\n".join(lines)
 

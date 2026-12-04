@@ -906,7 +906,12 @@ def build_comparison_message(
         "did not move. Where the formula shows it, say how the change "
         "scales — which input the result grows with, and whether that "
         "growth is linear, squared, or otherwise — so the reader learns "
-        "the relationship, not just the two numbers. Never state a number "
+        "the relationship, not just the two numbers. Keep it short: a few "
+        "short sentences — what moved, by how much, and why. No background, "
+        "no restating of results that did not change, no re-derivation of "
+        "the worked calculation. The comparison table next to this answer "
+        "carries the full numbers; this reply is the explanation of the "
+        "change, not a repeat of it. Never state a number "
         "that is not in this block.",
     ]
     return "\n".join(lines)
