@@ -1104,11 +1104,16 @@ export function photoFamiliesForPick(): FamilyDescriptor[] {
 export function photoMethodsForExtract(): {
   key: string;
   name: string;
+  /** Engine module key — the orchestrator joins the routed live-catalog
+   *  methods to these specs by moduleKey (the catalog slug and the photo
+   *  key name the same method differently). */
+  moduleKey: string;
   parameters: { name: string; unit: string }[];
 }[] {
   return PHOTO_METHODS.map((m) => ({
     key: m.key,
     name: m.name,
+    moduleKey: m.moduleKey,
     parameters: m.params.map((p) => ({ name: p.name, unit: p.unit })),
   }));
 }

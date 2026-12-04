@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
@@ -18,7 +19,7 @@ import {
   missingRequired,
   type PhotoMethodSpec,
 } from "@/lib/solve-from-photo/methods";
-import type { Extraction } from "@/lib/orchestrator/extract";
+import type { Extraction, RoutedPhotoMethod } from "@/lib/orchestrator/extract";
 
 /**
  * Solve from a photo — upload → extract → CONFIRM → solve → (optionally) save.
@@ -58,6 +59,10 @@ export function SolveFromPhoto({
   const [extractError, setExtractError] = useState<string | null>(null);
   const [extraction, setExtraction] = useState<Extraction | null>(null);
   const [extractedBy, setExtractedBy] = useState<{ provider: string; model: string | null } | null>(null);
+  /** A live-catalog method the photo routed to but the chat has no
+   *  bulk-form spec for — the confirm step offers its wizard link
+   *  instead of a form it cannot build. */
+  const [routedMethod, setRoutedMethod] = useState<RoutedPhotoMethod | null>(null);
 
   const [spec, setSpec] = useState<PhotoMethodSpec | null>(null);
   const [values, setValues] = useState<Record<string, number | string>>({});
@@ -107,6 +112,8 @@ export function SolveFromPhoto({
         extraction?: Extraction;
         provider?: string;
         model?: string | null;
+        route_only?: boolean;
+        routed_method?: RoutedPhotoMethod | null;
         error?: string;
       };
       if (!res.ok || !data.extraction) {
@@ -114,6 +121,7 @@ export function SolveFromPhoto({
       }
       setExtraction(data.extraction);
       setExtractedBy({ provider: data.provider ?? "unknown", model: data.model ?? null });
+      setRoutedMethod(data.route_only && data.routed_method ? data.routed_method : null);
       const found = photoMethod(data.extraction.methodKey);
       setSpec(found);
       if (found) {
@@ -274,7 +282,27 @@ export function SolveFromPhoto({
             </p>
           ) : null}
 
-          {!spec ? (
+          {!spec && routedMethod ? (
+            <div className="mt-3 rounded-lg border border-border bg-surface-2 p-4">
+              <p className="text-sm font-medium">
+                This looks like a {routedMethod.name}.
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                The chat has no form for this one yet — it opens in the wizard.
+              </p>
+              {routedMethod.href ? (
+                <div className="mt-3">
+                  <Link href={routedMethod.href as Route} className="btn btn-primary h-10">
+                    Open in the wizard <Icon name="arrow-right" size={16} />
+                  </Link>
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-muted">
+                  Open it from Methods — the chat has no form for it yet.
+                </p>
+              )}
+            </div>
+          ) : !spec ? (
             <div className="mt-3 rounded-lg border border-warning bg-warning-soft/50 p-4">
               <p className="text-sm font-medium">No recognisable method in this photo</p>
               <p className="mt-1 text-sm text-muted">

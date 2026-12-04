@@ -849,6 +849,13 @@ export function ChatThread({
         extraction?: Extraction;
         provider?: string;
         model?: string | null;
+        route_only?: boolean;
+        routed_method?: {
+          key: string;
+          name: string;
+          href: string | null;
+          moduleKey: string | null;
+        } | null;
         error?: string;
       };
       if (!res.ok || !data.extraction) {
@@ -865,6 +872,22 @@ export function ChatThread({
       }
       const spec = photoMethod(data.extraction.methodKey);
       if (!spec) {
+        // Routable but not formable: the photo routed to a live-catalog
+        // method the chat has no bulk-form spec for — offer its wizard
+        // link instead of a form it cannot build (the same routeOnly
+        // path the text chat's pick uses).
+        if (data.route_only && data.routed_method) {
+          appendTurn({
+            id: uid(),
+            kind: "assistant-route-only",
+            methodKey: data.routed_method.key,
+            methodName: data.routed_method.name,
+            href: data.routed_method.href,
+            reason:
+              "The chat has no form for this one yet — it opens in the wizard.",
+          });
+          return;
+        }
         const unclear = data.extraction.unclear.length > 0
           ? ` What was hard to read: ${data.extraction.unclear.join("; ")}.`
           : "";
