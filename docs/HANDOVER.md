@@ -20357,3 +20357,92 @@ Web (4 files): `methods.ts`, `ChatThread.tsx`,
   steel given decides the solve."
 - A photo giving neither: the red line reads "one of Tension
   steel As or Design moment M_Ed", not a comma list.
+
+## 2026-12-04 — Cloud chat sync: same threads in Chrome and the in-app browser (web + migration; coordinator, pushed cd70cd70)
+
+Owner-approved 2026-12-04 ~19:58 WAT: chats sync to the cloud
+under his account so the same threads appear in Chrome, the
+in-app browser and any new device, and survive a cleared
+browser. Photos stay on the device — only text syncs. His
+rationale: chats can be deleted anytime (storage piling up is
+not a worry) and sync lets him check old chats instead of
+starting a new one; the per-thread delete control stays his.
+
+### What changed
+
+- Migration `supabase/migrations/20261204220000_chat_threads.sql`
+  — `chat_threads` table (`id`, `user_id` → auth.users, `title`,
+  `turns`/`picker`/`memory` jsonb, `created_at`/`updated_at`,
+  `deleted_at` for soft deletes), one RLS policy (`user_id =
+  auth.uid()` for all operations), index on `(user_id,
+  updated_at desc)`. **APPLIED to the live DB by the parent**
+  (project fdphksquwusmblpiumwp; remote migration history
+  checked first — latest was 20261130173000; row 20261204220000
+  recorded). Verified live: table exists, RLS on, policy
+  "chat_threads: owner full access" (authenticated, ALL),
+  both indexes present. NOTIFY pgrst run after applying.
+- New module `apps/web/src/lib/orchestrator/chat-sync.ts` —
+  pure merge (union of both sides, newest `updatedAt` wins per
+  thread, soft-deleted cloud rows drop the local copy unless
+  edited after the delete, offline-delete tombstones), photo
+  stripping (`user-image` → `image: null`, 1 MB cap stays
+  local-only), and a thin Supabase adapter whose methods return
+  null/false instead of throwing — offline/signed-out/
+  table-missing is silent local-only.
+- `ChatThread.tsx` — local list renders instantly, then merges
+  the cloud copy; debounced (1.5 s) upsert of the active thread
+  on change; `deleteThread` soft-deletes in the cloud plus a
+  tombstone for offline deletes; `online` event retries a
+  failed first merge. `MAX_THREADS` raised 20 → 40 (imported as
+  `MAX_SYNCED_THREADS`) so two browsers' histories both fit.
+  The thread-save guard functions (`loadStoredChats`/
+  `persistChats`/`storedChatsForWrite`) were NOT edited.
+
+### Verification (this batch, all green)
+
+- Smoke harness `cloud-sync-smoke.mts`: **23/23 PASS**
+  (disjoint union, newest-wins both ways, delete propagation
+  both paths, offline fallback, photo stripping, two-device
+  convergence through a fake cloud, 40-cap). One harness
+  expectation was wrong (not the code) and fixed.
+- Real typecheck solo (`./node_modules/.bin/tsc --noEmit
+  --incremental false`, 1m17s real): **0 errors** (one cast fix
+  needed at the `SyncChats`→`StoredChats` boundary, commented
+  in code).
+- Full `next build`, sequential after typecheck (2m43s):
+  **exit 0**.
+- Parent re-ran the smoke: **23/23**, verified the manifest
+  (3 entries, single trailing NUL, all files exist) and remote
+  HEAD (6b5a66d8) before pushing, and applied + verified the
+  migration live (see above).
+- Evidence: `~/workspace/omniciv-diagnosis/cloud-sync-evidence.md`.
+
+### Files changed (this batch)
+
+Web (2 files): `ChatThread.tsx`, `chat-sync.ts`. Migration (1
+file): `20261204220000_chat_threads.sql`.
+
+### Known limits (documented in evidence)
+
+- The pending timeline item means the opened thread re-stamps
+  as newest (pre-existing, not introduced here).
+- Merged view caps at 40 threads (older ones stay in the cloud
+  but stop surfacing).
+- An offline delete resurrects the thread on the next load
+  until the tombstone sync lands once back online.
+- Until the migration was applied, sync stayed local-only with
+  no user-facing error (migration now applied).
+
+### Live verification owed after deploy (owner's phone)
+
+- Same thread list in Chrome and the in-app browser, nothing
+  missing from either side.
+- A message sent in one appears in the other.
+- Delete in one browser removes it from the other and it stays
+  gone.
+- A photo thread syncs as text only (no photo on the other
+  device).
+- Offline/signed-out load works with no error and sync resumes
+  online.
+- Tap + immediately on load keeps old threads in Recent (guard
+  regression check).
