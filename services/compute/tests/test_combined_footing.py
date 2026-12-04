@@ -19,10 +19,10 @@ effective depth 550 mm, overall depth 650 mm:
     one-way shear: V = 522.3 kN at d from column 2's inner face (x = 2811 mm)
 
 Per code (all by hand):
-* BS 8110 (f_cu = 30, f_y = 460): σ = 13.4 MPa, f_yd = 438.095 MPa;
-  hogging steel K = 0.0154 < K′ = 0.1558, z = 522.5 mm → A_s,flex = 2078 mm²;
+* BS 8110 (f_cu = 30, f_y = 460): σ = 13.4 MPa, f_yd = 400.0 MPa;
+  hogging steel K = 0.0154 < K′ = 0.1558, z = 522.5 mm → A_s,flex = 2276 mm²;
   minimum Table 3.25: 0.13%·3400·650 = 2873 mm² governs → A_s,long = 2873.
-  Transverse flexure 731.5 mm²/m; minimum 0.13%·1000·650 = 845.0 governs.
+  Transverse flexure 801.1 mm²/m; minimum 0.13%·1000·650 = 845.0 governs.
   One-way: 100A_s/(b_v d) = 0.154, v_c = 0.3322 MPa → V_Rd = 621.2 kN.
   Punching at 1.5d (clipped at the footing end): column 2 v = 0.1521 MPa
   vs v_c = 0.3322 MPa. Face: v₀ = 1.364 ≤ min(0.8√30, 5) = 4.382 MPa.
@@ -44,7 +44,7 @@ bearing (0.992) governs the utilisation.
 
 The golden uses s = 3000 mm, not the 4000 mm first suggested: at
 s = 4000 mm the same footing fails one-way shear under BS 8110/EC2
-(V_Ed = 611.3 kN vs V_Rd = 535.7 kN, U = 1.141) — that case is kept as
+(V_Ed = 611.3 kN vs V_Rd = 552.2 kN, U = 1.107) — that case is kept as
 its own test below, so the failure is asserted rather than hidden.
 """
 from __future__ import annotations
@@ -91,7 +91,7 @@ def test_bs8110_design_matches_hand_calc():
     assert [r["key"] for r in out["results"]] == registry.get("struct.combined_footing").output_keys
     # The hogging steel is the governing flexure steel; the minimum governs.
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required longitudinal steel"))
-    assert math.isclose(steel_step["value"], 2078.2, abs_tol=0.5)
+    assert math.isclose(steel_step["value"], 2276.1, abs_tol=0.5)
     min_step = next(s for s in out["steps"] if s["label"].startswith("Minimum longitudinal steel"))
     assert math.isclose(min_step["value"], 2873.0, abs_tol=0.5)
     # The sagging moment sits at a column face; the hogging moment between them.
@@ -211,7 +211,7 @@ def test_aci_design_matches_hand_calc():
 # 2B₂ + B₁ = 3·7568·2064.3/3700 = 12666 mm → B₁ = 2469 mm, B₂ = 5099 mm
 # → B₁ = 2500 mm, B₂ = 5100 mm (rounded up); A = 14.06 m², q = 149.36 kPa.
 # The wide end sits under the heavier column, so the transverse moment
-# under column 2 (l_c = (4854 − 400)/2 = 2227 mm) needs 1618.1 mm²/m.
+# under column 2 (l_c = (4854 − 400)/2 = 2227 mm) needs 1772.2 mm²/m.
 
 def test_trapezoidal_design_matches_hand_calc():
     out = _result({**BASE, "shape": "trapezoidal", "fyk": 460.0})
@@ -225,11 +225,11 @@ def test_trapezoidal_design_matches_hand_calc():
     assert math.isclose(vals["M_max_pos"], 52.9, abs_tol=0.5)
     assert math.isclose(vals["M_max_neg"], -601.0, abs_tol=0.5)
     assert math.isclose(vals["A_s_long_req"], 3241.8, abs_tol=0.5)
-    assert math.isclose(vals["A_s_trans_req"], 1618.1, abs_tol=0.5)
+    assert math.isclose(vals["A_s_trans_req"], 1772.2, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 521.4, abs_tol=0.5)
     assert math.isclose(vals["V_Rd"], 612.3, abs_tol=0.5)
     assert math.isclose(vals["v_Ed_punch"], 0.2068, abs_tol=0.001)
-    assert math.isclose(vals["v_Rd_punch"], 0.3559, abs_tol=0.001)
+    assert math.isclose(vals["v_Rd_punch"], 0.3614, abs_tol=0.001)
     assert math.isclose(vals["utilisation"], 0.996, abs_tol=0.002)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["resultant_at_centroid"] is True
@@ -419,16 +419,16 @@ def test_trapezoidal_centroid_mismatch_is_anomaly():
 def test_wide_spacing_fails_oneway_shear_honestly():
     """s = 4000 mm (the spacing first suggested for the golden): the plan
     sizes fine (B = 2650, L = 5300, q = 149.52 kPa) but the one-way shear
-    at d from column 2's inner face (611.3 kN) exceeds V_Rd = 535.7 kN
-    under BS 8110 — anomaly WITH results, utilisation 1.141."""
+    at d from column 2's inner face (611.3 kN) exceeds V_Rd = 552.2 kN
+    under BS 8110 — anomaly WITH results, utilisation 1.107."""
     out = _result({**BASE, "s": 4000.0, "fyk": 460.0})
     assert out["status"] == "anomaly"
     vals = _vals(out)
     assert math.isclose(vals["B_prov"], 2650.0, abs_tol=0.5)
     assert math.isclose(vals["L_prov"], 5300.0, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 611.3, abs_tol=0.5)
-    assert math.isclose(vals["V_Rd"], 535.7, abs_tol=0.5)
-    assert math.isclose(vals["utilisation"], 1.141, abs_tol=0.005)
+    assert math.isclose(vals["V_Rd"], 552.2, abs_tol=0.5)
+    assert math.isclose(vals["utilisation"], 1.107, abs_tol=0.005)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["oneway_shear_adequate"] is False
     assert checks["bearing_adequate"] is True
@@ -454,14 +454,14 @@ def test_rejects_invalid_inputs():
 
 def test_bs8110_min_steel_needs_overall_depth():
     """Without h the Table 3.25 check cannot run: the design still succeeds
-    on the flexure steel (2078.2 mm² longitudinal, 731.5 mm²/m transverse),
+    on the flexure steel (2276.1 mm² longitudinal, 801.1 mm²/m transverse),
     but a limitation says why the minimum was not evaluated — the engine
     must not invent A_s,min."""
     out = _result({"N1": 900.0, "N2": 1200.0, "s": 3000.0, "bc1": 400.0,
                    "q_allow": 150.0, "d": 550.0, "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "ok"
     vals = _vals(out)
-    assert math.isclose(vals["A_s_long_req"], 2078.2, abs_tol=0.5)
-    assert math.isclose(vals["A_s_trans_req"], 731.5, abs_tol=0.5)
+    assert math.isclose(vals["A_s_long_req"], 2276.1, abs_tol=0.5)
+    assert math.isclose(vals["A_s_trans_req"], 801.1, abs_tol=0.5)
     assert any("overall depth h" in lim for lim in out.get("limitations", []))
     assert "minimum_reinforcement" not in {c["name"] for c in out["checks"]}

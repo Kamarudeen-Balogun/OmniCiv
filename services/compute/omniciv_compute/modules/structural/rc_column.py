@@ -35,10 +35,11 @@ Code
   strain (0.65 compression-controlled → 0.90 tension-controlled). The curve is
   the φ-reduced φM_n–φP_n envelope, with the tied-column axial cap φ·0.80·P_0.
 * ``BS8110`` — BS 8110-1:1997 simplified stress block (uniform stress
-  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.05 steel, §3.8.4.1
+  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.15 steel, §3.8.4.1
   with the beam assumptions of §3.4.4.1). ``fck`` is read as the cube strength
   ``f_cu``; no ``φ`` — the partial factors already carry the safety margin.
-  Minimum compression steel 0.4% of ``A_g`` (Table 3.25).
+  Minimum compression steel 0.4% of ``A_g`` (Table 3.25). Target edition:
+  the final amended BS 8110-1:1997 (Amendment 3, 2005).
 
 Bars inside the compression block get the usual displaced-concrete deduction
 (their force uses ``f_si − σ``) so the squash anchor reduces exactly to the
@@ -266,16 +267,16 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     elif code == "BS8110":
         # BS 8110-1:1997 §3.8.4.1 with the beam assumptions of §3.4.4.1:
         # uniform stress 0.67·f_cu/γ_m (γ_m = 1.50) over 0.9x; steel f_y/γ_m
-        # (γ_m = 1.05); ε_cu = 0.0035. No φ — the partial factors carry the margin.
+        # (γ_m = 1.15); ε_cu = 0.0035. No φ — the partial factors carry the margin.
         sigma = 0.67 * fck / 1.5
         beta = 0.9
-        fyd = fyk / 1.05
+        fyd = fyk / 1.15
         eps_cu = 0.0035
         fcd = sigma
         steps.append(_step(
             "Design strengths and simplified stress block (BS 8110-1 §3.8.4.1)",
             r"\sigma = \dfrac{0.67\,f_{cu}}{\gamma_m},\quad f_{yd} = \dfrac{f_y}{\gamma_m},\quad \varepsilon_{cu}=0.0035",
-            f"σ = 0.67·{fck:g}/1.50 = {sigma:.3f} MPa over 0.9x;  f_yd = {fyk:g}/1.05 = {fyd:.3f} MPa;  ε_cu = {eps_cu:g}",
+            f"σ = 0.67·{fck:g}/1.50 = {sigma:.3f} MPa over 0.9x;  f_yd = {fyk:g}/1.15 = {fyd:.3f} MPa;  ε_cu = {eps_cu:g}",
             round(sigma, 3), _MPA, "bs8110_col_stress", cite,
         ))
     else:  # ACI 318
@@ -382,13 +383,13 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         N_axial_cap = 0.80 * phi0 * N0
         Nt_d = 0.90 * Nt
     elif code == "BS8110":
-        # §3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y) governs only columns
+        # §3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.75A_sc·f_y) governs only columns
         # without significant moments, so it is reported — not applied as a
         # cap on this N–M run. The envelope itself caps at the squash load.
         cap_note = "N₀ (BS 8110-1 §3.8.4.3 eq 38 gives a lower axial limit for columns without significant moments — apply separately)"
         N_axial_cap = N0
         Nt_d = Nt
-        N38 = (0.4 * fck * A_gross + 0.8 * A_st * fyk) / 1e3
+        N38 = (0.4 * fck * A_gross + 0.75 * A_st * fyk) / 1e3
     else:
         cap_note = "N₀ (with EC2 minimum-eccentricity to be verified separately)"
         N_axial_cap = N0
@@ -398,7 +399,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         r"N_0 = \sigma(A_g-A_{st}) + f_{yd}A_{st},\quad N_t = -f_{yd}A_{st}",
         f"N₀ = {sigma:.3f}({A_gross:.0f}−{A_st:.0f}) + {fyd:.3f}·{A_st:.0f} = {N0:.1f} kN;  "
         f"N_t = −{fyd:.3f}·{A_st:.0f} = {Nt:.1f} kN;  max design axial ≈ {N_axial_cap:.1f} kN [{cap_note}]"
-        + (f";  eq 38 (no significant moment): N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y = {N38:.1f} kN" if code == "BS8110" else ""),
+        + (f";  eq 38 (no significant moment): N ≤ 0.4f_cu·A_c + 0.75A_sc·f_y = {N38:.1f} kN" if code == "BS8110" else ""),
         round(N0, 1), _KN, "rc_col_squash", cite,
     ))
 
@@ -751,14 +752,14 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             limitations.append(
                 "biaxial bending checked by the BS 8110-1 §3.8.4.5 equivalent-moment method (eq 40/41, Table 3.22) — "
                 "the simplified alternative to a rigorous biaxial strain-compatibility analysis; "
-                "§3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y) applies to columns without significant moments — apply separately; "
+                "§3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.75A_sc·f_y) applies to columns without significant moments — apply separately; "
                 "§3.8.4.4 eq 39 (short braced columns with an approximately symmetrical beam arrangement) is not evaluated here; "
                 "shear in columns (§3.8.4.6) is not covered by this module; "
                 "h' and b' are the single-layer effective depths (h − cover, b − cover) — a section with bars at several depths per face would need a weighted effective depth, which this module does not take"
             )
         else:
             limitations.append(
-                "BS 8110-1 §3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y) applies to columns without significant moments — apply separately; "
+                "BS 8110-1 §3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.75A_sc·f_y) applies to columns without significant moments — apply separately; "
                 "§3.8.4.4 eq 39 (short braced columns with an approximately symmetrical beam arrangement) is not evaluated here; "
                 "biaxial bending (§3.8.4.5) is covered only in solve_for='biaxial' (BS 8110 rectangular sections); "
                 "shear in columns (§3.8.4.6) is not covered by this module"

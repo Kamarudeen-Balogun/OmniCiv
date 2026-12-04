@@ -8,15 +8,15 @@ design load 12 kN/m² (including self-weight), d = 185 mm, h = 210 mm:
 
 Per code (all by hand):
 * BS 8110 (f_cu = 30, f_y = 460): σ = 0.67·30/1.5 = 13.4 MPa,
-  f_yd = 460/1.05 = 438.095 MPa; K = 0.0234 < K′ = 0.1558, z = 0.95d =
-  175.75 mm (cap governs), A_s,flex = 311.7 mm²/m; minimum Table 3.25:
+  f_yd = 460/1.15 = 400.0 MPa; K = 0.0234 < K′ = 0.1558, z = 0.95d =
+  175.75 mm (cap governs), A_s,flex = 341.4 mm²/m; minimum Table 3.25:
   0.13%·1000·210 = 273.0 mm²/m (flexure governs). Distribution steel
-  273.0 mm²/m. One-way shear: 100A_s/(b_v d) = 0.168, (400/d)^(1/4) =
-  1.213, (30/25)^(1/3) = 1.063 → v_c = 0.4498 MPa → V_Rd = 83.2 kN/m.
+  273.0 mm²/m. One-way shear: 100A_s/(b_v d) = 0.185, (400/d)^(1/4) =
+  1.213, (30/25)^(1/3) = 1.063 → v_c = 0.4637 MPa → V_Rd = 85.8 kN/m.
   Deflection (§3.5.7, Tables 3.9/3.10): M/bd² = 0.7012 N/mm²,
-  f_s = (2/3)·460 = 306.7 MPa → MF = 1.4365 → allowable L/d = 28.73 vs
-  actual 21.62 (utilisation 0.753, governing). d_req = 154.5 mm (the
-  bisection root of L/d = 20·MF(d), not the one-shot L/(20·MF) = 139.2).
+  f_s = (5/8)·460 = 287.5 MPa → MF = 1.5362 → allowable L/d = 30.72 vs
+  actual 21.62 (utilisation 0.704, governing). d_req = 148.7 mm (the
+  bisection root of L/d = 20·MF(d), not the one-shot L/(20·MF) = 130.2).
 * EC2 (f_ck = 30, f_yk = 500): f_cd = 17.0 MPa, f_yd = 434.783 MPa;
   K = 0.0234 < K′ = 0.1673, z = 175.75 mm, A_s,flex = 314.1 mm²/m;
   minimum §9.2.1.1: f_ctm = 2.897 MPa → 278.6 mm²/m (flexure governs).
@@ -72,25 +72,25 @@ def test_bs8110_design_matches_hand_calc():
     assert out["status"] == "ok"
     vals = _vals(out)
     assert math.isclose(vals["M_Ed"], 24.0, abs_tol=0.01)
-    assert math.isclose(vals["A_s_req"], 311.7, abs_tol=0.5)
+    assert math.isclose(vals["A_s_req"], 341.4, abs_tol=0.5)
     assert math.isclose(vals["A_s_dist"], 273.0, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 24.0, abs_tol=0.1)
-    assert math.isclose(vals["V_Rd"], 83.2, abs_tol=0.5)
-    assert math.isclose(vals["d_req"], 154.5, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 85.8, abs_tol=0.5)
+    assert math.isclose(vals["d_req"], 148.7, abs_tol=0.5)
     assert math.isclose(vals["v_Ed_punch"], 0.0, abs_tol=1e-9)
     assert math.isclose(vals["v_Rd_punch"], 0.0, abs_tol=1e-9)
-    assert math.isclose(vals["utilisation"], 0.753, abs_tol=0.002)
+    assert math.isclose(vals["utilisation"], 0.704, abs_tol=0.002)
     # Results come back in output_keys order; the EC2-only governing
     # punching-perimeter row is absent on non-EC2 runs.
     expected_keys = [k for k in registry.get("struct.rc_slab").output_keys if k != "governing_punching_perimeter"]
     assert [r["key"] for r in out["results"]] == expected_keys
     # The flexure step shows the bending steel; the minimum does not govern.
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required main steel"))
-    assert math.isclose(steel_step["value"], 311.7, abs_tol=0.5)
+    assert math.isclose(steel_step["value"], 341.4, abs_tol=0.5)
     min_step = next(s for s in out["steps"] if s["label"].startswith("Minimum main steel"))
     assert math.isclose(min_step["value"], 273.0, abs_tol=0.5)
     defl_step = next(s for s in out["steps"] if s["label"].startswith("Deflection"))
-    assert math.isclose(defl_step["value"], 28.73, abs_tol=0.05)
+    assert math.isclose(defl_step["value"], 30.72, abs_tol=0.05)
     # With the BS 8110 citation passed, every step cites BS 8110 — never EC2/ACI.
     assert all("BS 8110" in s["citation"] for s in out["steps"])
     assert all("EC2" not in a and "BS EN" not in a and "ACI" not in a for a in out["assumptions"])
@@ -101,7 +101,7 @@ def test_bs8110_design_matches_hand_calc():
     plot = out["plots"][0]
     assert plot["L"] == 4000.0 and plot["support"] == "simply_supported"
     assert plot["M_span"] == 24.0 and plot["M_sup"] == 0.0
-    assert plot["A_s_req"] == 311.7 and plot["d_req"] == 154.5
+    assert plot["A_s_req"] == 341.4 and plot["d_req"] == 148.7
     assert plot["column"] is None
 
 
@@ -186,7 +186,7 @@ def test_aci_design_matches_hand_calc():
 
 def test_cantilever_matches_hand_calc():
     """Cantilever, L = 1500 mm, w = 12 kN/m²: M_sup = wL²/2 = 13.5 kN·m/m,
-    V = wL = 18.0 kN/m; flexure needs 175.3 mm²/m but the Table 3.25
+    V = wL = 18.0 kN/m; flexure needs 192.0 mm²/m but the Table 3.25
     minimum (273.0 mm²/m) governs; deflection MF caps at 2.0 (allowable
     L/d = 14 vs actual 8.11, utilisation 0.579)."""
     out = _result({"support": "cantilever", "L": 1500.0, "w_Ed": 12.0,
@@ -197,13 +197,13 @@ def test_cantilever_matches_hand_calc():
     assert math.isclose(vals["A_s_req"], 273.0, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 18.0, abs_tol=0.1)
     assert math.isclose(vals["V_Rd"], 79.6, abs_tol=0.5)
-    assert math.isclose(vals["d_req"], 134.5, abs_tol=0.5)
+    assert math.isclose(vals["d_req"], 135.8, abs_tol=0.5)
     assert math.isclose(vals["utilisation"], 0.579, abs_tol=0.002)
 
 
 def test_both_ends_continuous_reports_span_and_support_steel():
     """Fixed–fixed, L = 4000 mm: M_sup = wL²/12 = 16.0 kN·m/m governs over
-    M_span = wL²/24 = 8.0 kN·m/m; span steel 103.9, support steel 207.8,
+    M_span = wL²/24 = 8.0 kN·m/m; span steel 113.8, support steel 227.6,
     and the Table 3.25 minimum (273.0 mm²/m) governs both."""
     out = _result({**BASE, "support": "both_ends_continuous", "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "ok"
@@ -211,9 +211,9 @@ def test_both_ends_continuous_reports_span_and_support_steel():
     assert math.isclose(vals["M_Ed"], 16.0, abs_tol=0.01)
     assert math.isclose(vals["A_s_req"], 273.0, abs_tol=0.5)
     span_p = next(p for p in out["parameters"] if p["name"] == "Required bottom steel, span")
-    assert math.isclose(float(span_p["value"]), 103.9, abs_tol=0.5)
+    assert math.isclose(float(span_p["value"]), 113.8, abs_tol=0.5)
     sup_p = next(p for p in out["parameters"] if p["name"] == "Required top steel, support")
-    assert math.isclose(float(sup_p["value"]), 207.8, abs_tol=0.5)
+    assert math.isclose(float(sup_p["value"]), 227.6, abs_tol=0.5)
 
 
 # ── Punching at an internal column (check mode, all three codes) ──────────────
@@ -223,7 +223,7 @@ def test_bs8110_punching_matches_hand_calc():
     assert out["status"] == "ok"
     vals = _vals(out)
     assert math.isclose(vals["M_Ed"], 37.5, abs_tol=0.01)
-    assert math.isclose(vals["A_s_req"], 360.4, abs_tol=0.5)
+    assert math.isclose(vals["A_s_req"], 394.7, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 30.0, abs_tol=0.1)
     assert math.isclose(vals["V_Rd"], 110.4, abs_tol=0.5)
     assert math.isclose(vals["v_Ed_punch"], 0.4210, abs_tol=0.002)
@@ -321,31 +321,31 @@ def test_design_over_balanced_is_flagged():
 
 
 def test_design_deflection_failure_is_reported_with_results():
-    """L = 5000 mm on d = 150 mm: the flexure steel (611.4 mm²/m) and shear
-    (V_Rd = 95.4 kN/m) are fine, but L/d = 33.33 against an allowable
-    22.06 — anomaly WITH results, so the engineer can see the governing
+    """L = 5000 mm on d = 150 mm: the flexure steel (669.6 mm²/m) and shear
+    (V_Rd = 98.4 kN/m) are fine, but L/d = 33.33 against an allowable
+    23.31 — anomaly WITH results, so the engineer can see the governing
     check and by how much it fails."""
     out = _result({"L": 5000.0, "w_Ed": 12.0, "d": 150.0, "h": 175.0,
                    "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "anomaly"
     vals = _vals(out)
-    assert math.isclose(vals["A_s_req"], 611.4, abs_tol=0.5)
-    assert math.isclose(vals["V_Rd"], 95.4, abs_tol=0.5)
-    assert math.isclose(vals["utilisation"], 1.511, abs_tol=0.005)
+    assert math.isclose(vals["A_s_req"], 669.6, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 98.4, abs_tol=0.5)
+    assert math.isclose(vals["utilisation"], 1.43, abs_tol=0.005)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["deflection_adequate"] is False
     assert checks["oneway_shear_adequate"] is True
 
 
 def test_check_mode_steel_short_is_flagged():
-    """Provided 250 mm²/m against 311.7 mm²/m required: moment capacity
-    19.25 kN·m/m against a 24.0 demand — utilisation 1.247, anomaly on
+    """Provided 250 mm²/m against 341.4 mm²/m required: moment capacity
+    17.58 kN·m/m against a 24.0 demand — utilisation 1.366, anomaly on
     the flexure check (and the minimum, 250 < 273.0)."""
     out = _result({"solve_for": "check", **BASE, "As_prov": 250.0,
                    "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "anomaly"
     vals = _vals(out)
-    assert math.isclose(vals["utilisation"], 1.247, abs_tol=0.005)
+    assert math.isclose(vals["utilisation"], 1.366, abs_tol=0.005)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["flexure_adequate"] is False
     assert checks["minimum_reinforcement"] is False
@@ -372,14 +372,14 @@ def test_rejects_invalid_inputs():
 
 def test_bs8110_min_steel_needs_overall_depth():
     """Without h the Table 3.25 checks cannot run: the design still succeeds
-    on the flexure steel (311.7 mm²/m), but limitations say why the minimum
+    on the flexure steel (341.4 mm²/m), but limitations say why the minimum
     and the distribution steel were not evaluated — the engine must not
     invent A_s,min."""
     out = _result({"support": "simply_supported", "L": 4000.0, "w_Ed": 12.0,
                    "d": 185.0, "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "ok"
     vals = _vals(out)
-    assert math.isclose(vals["A_s_req"], 311.7, abs_tol=0.5)
+    assert math.isclose(vals["A_s_req"], 341.4, abs_tol=0.5)
     assert math.isclose(vals["A_s_dist"], 0.0, abs_tol=1e-9)
     assert any("overall depth h" in lim for lim in out.get("limitations", []))
     assert "minimum_reinforcement" not in {c["name"] for c in out["checks"]}

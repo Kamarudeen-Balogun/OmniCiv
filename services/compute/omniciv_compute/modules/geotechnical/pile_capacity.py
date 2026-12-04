@@ -25,7 +25,8 @@ Code
 ----
 * **BS 8004** — working stress with a global factor of safety
   (default 2.5): ``Q_all = Q_ult / FS``. The cap is checked to
-  BS 8110-1 §3.11 (punching on the 1.5d perimeter, §3.7.7).
+  BS 8110-1 §3.11 (punching on the 1.5d perimeter, §3.7.7). Target edition
+  for the cap: the final amended BS 8110-1:1997 (Amendment 3, 2005).
 * **EC7** (BS EN 1997-1 §7) — partial factors on the ground strength
   (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'``), the correlation factor
   ``ξ`` on the calculated resistance, then the total resistance factor
@@ -167,7 +168,7 @@ def _cap_strip_steel(m_knm: float, code: str, d: float, fck: float, fyk: float,
         xd_lim = 0.45 if fck <= 50.0 else 0.35
     else:  # BS8110
         fcd = 0.67 * fck / 1.5
-        fyd = fyk / 1.05
+        fyd = fyk / 1.15
         sigma = fcd
         beta = 0.9
         xd_lim = 0.5

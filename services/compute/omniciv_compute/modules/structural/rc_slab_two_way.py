@@ -22,7 +22,7 @@ scope, stated, not approximated; the ACI 318 Direct Design Method
 lives in the sibling struct.rc_slab_ddm.
 
 Flexure steel per moment by the BS 8110 §3.4.4.4 K-method (the same
-stress block as struct.rc_slab: 0.67f_cu/γ_m over 0.9x, f_yd = f_y/1.05,
+stress block as struct.rc_slab: 0.67f_cu/γ_m over 0.9x, f_yd = f_y/1.15,
 K′ = 0.1558), with the Table 3.25 minimum per direction when the overall
 depth h is supplied. Shear from Table 3.15 for restrained panels only
 (§3.5.3.7), checked against the Table 3.8 concrete shear stress v_c.
@@ -31,12 +31,13 @@ Deflection §3.5.7 by the span/effective-depth ratio on the shorter span
 by Table 3.10). The moments apply to the MIDDLE strips only (§3.5.3.5
 rules 1–2) and NO redistribution is made (rule 2).
 
-Two published worked examples size steel with 0.87·f_y (γ_m = 1.15, the
-pre-Amendment-6 value); this module follows BS 8110-1:1997 AS AMENDED
-and the platform's struct.rc_slab convention, f_yd = f_y/1.05 — so its
-steel runs 0.87/0.952 ≈ 0.914× the published areas. The MOMENTS agree
-exactly with both published examples; only the steel factor differs,
-and the difference is stated here, in the tests and in the lesson.
+Two published worked examples size steel with 0.87·f_y (γ_m = 1.15,
+BS 8110-1 Table 2.2); this module follows them and the platform's
+struct.rc_slab convention, f_yd = f_y/1.15 — so its steel agrees with
+the published areas. Target edition: the final amended BS 8110-1:1997
+(Amendment 3, 2005), which restored γ_m = 1.15; the 1.05 value was the
+superseded 1997 original text. The MOMENTS agree exactly with both published
+examples.
 
 Left out (flagged, not silently approximated): §3.5.3.6 unequal-adjacent-
 panel adjustment; torsion reinforcement amounts (§3.5.3.5 rules 5–7 —
@@ -275,7 +276,7 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
 
     # ── Design basis: BS 8110 stress block (same as struct.rc_slab) ─────────
     fcd = 0.67 * fcu / 1.5
-    fyd = fy / 1.05
+    fyd = fy / 1.15
     sigma = fcd
     beta = 0.9
     xd_lim = 0.5  # §3.4.4.4: x ≤ d/2 (K′ = 0.156)
@@ -288,8 +289,8 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
     ))
     steps.append(_step(
         "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-        r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.05",
-        f"f_yd = {fy:g}/1.05 = {fyd:.3f} {_MPA}  (0.95 f_y)",
+        r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.15",
+        f"f_yd = {fy:g}/1.15 = {fyd:.3f} {_MPA}  (0.87 f_y)",
         round(fyd, 3), _MPA, "bs8110_fyd", cite,
     ))
 
@@ -535,7 +536,7 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
         if as_f is None:
             return None
         as_p = max(as_f, as_min) if as_min is not None else as_f
-        f_s = (2.0 / 3.0) * fy * as_f / as_p
+        f_s = (5.0 / 8.0) * fy * as_f / as_p
         mbd2 = m_defl * 1.0e6 / (1000.0 * d_try * d_try)
         return min(0.55 + (477.0 - f_s) / (120.0 * (0.9 + mbd2)), 2.0), f_s, mbd2
 
@@ -549,7 +550,7 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
             "Deflection — span/effective-depth ratio (BS 8110-1 §3.5.7, Tables 3.9/3.10)",
             r"\dfrac{l_x}{d} \le \text{basic} \times MF,\quad MF = 0.55 + \dfrac{477 - f_s}{120\,(0.9 + M/bd^{2})} \le 2.0",
             f"basic ratio = {basic:g} ({'continuous edge present' if has_continuous else 'no continuous edge'}); "
-            f"f_s = (2/3)·{fy:g}·(A_s,req/A_s,prov) = {f_s:.1f} MPa; "
+            f"f_s = (5/8)·{fy:g}·(A_s,req/A_s,prov) = {f_s:.1f} MPa; "
             f"M/bd² = {mbd2:.4f} N/mm² → MF = {mf:.4f} → allowable l_x/d = {ld_allow:.2f} vs actual {ld_actual:.2f} (ratio on the shorter span, §3.5.7)",
             round(ld_allow, 2), None, "slab_twoway_deflection", cite,
         ))

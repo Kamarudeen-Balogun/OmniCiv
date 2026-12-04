@@ -74,7 +74,8 @@ Code
   K′ = 0.156); beam shear (§3.11.3.3/§3.11.3.4, v_c from Table 3.8);
   punching on the 1.5d perimeter (§3.7.7); shear at the column face
   ≤ min(0.8√f_cu, 5); minimum steel Table 3.25. fck is read as the cube
-  strength f_cu.
+  strength f_cu. Target edition: the final amended BS 8110-1:1997
+  (Amendment 3, 2005).
 * **EC2** (BS EN 1992-1-1) — bending §6.1, one-way shear §6.2.2
   (v_Rd,c with C_Rd,c = 0.18/γ_c), punching §6.4 (control perimeter at
   2d, β = 1.15 for an interior column, face limit v_Rd,max = 0.5·ν·f_cd);
@@ -245,7 +246,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         ))
     elif code == "BS8110":
         fcd = 0.67 * fck / 1.5
-        fyd = fyk / 1.05
+        fyd = fyk / 1.15
         sigma = fcd
         beta = 0.9
         eps_cu = 0.0035
@@ -258,8 +259,8 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         ))
         steps.append(_step(
             "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-            r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.05",
-            f"f_yd = {fyk:g}/1.05 = {fyd:.3f} {_MPA}  (0.95 f_y)",
+            r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.15",
+            f"f_yd = {fyk:g}/1.15 = {fyd:.3f} {_MPA}  (0.87 f_y)",
             round(fyd, 3), _MPA, "bs8110_fyd", cite,
         ))
     else:  # ACI 318

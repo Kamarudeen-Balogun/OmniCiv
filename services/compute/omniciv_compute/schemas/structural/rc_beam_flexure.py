@@ -26,11 +26,12 @@ Code
   with the strength-reduction factor ``φ``. ``fck`` is read as ``f'_c`` and
   ``fyk`` as ``f_y``; the EC2 partial factors are then ignored.
 * ``BS8110`` — BS 8110-1:1997 simplified stress block (uniform stress
-  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.05 steel), ductility
+  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.15 steel), ductility
   limit ``x ≤ d/2`` (K′ = 0.156, §3.4.4.4). ``fck`` is read as the cube strength
   ``f_cu`` and ``fyk`` as ``f_y``; the EC2 partial factors are then ignored.
   The minimum/maximum steel checks (Table 3.25, §3.12.6) are on the gross area
-  ``A_c = b·h`` and run only when the overall depth ``h`` is supplied.
+  ``A_c = b·h`` and run only when the overall depth ``h`` is supplied. Target
+  edition: the final amended BS 8110-1:1997 (Amendment 3, 2005).
 
 Solve for
 ---------

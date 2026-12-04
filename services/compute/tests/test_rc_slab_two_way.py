@@ -10,30 +10,30 @@ Three goldens, each by hand:
 * INTERIOR (ratio 1.0, hand-checkable): 5000 × 5000 mm, w = 20 kN/m²,
   d = 150 mm, h = 175 mm, f_cu = 30 MPa, f_y = 460 MPa. n·l_x² = 500.
   βsx,neg 0.031 → m_sx,sup 15.5; βsx,pos 0.024 → 12.0; βsy,neg 0.032 →
-  16.0; βsy,pos 0.024 → 12.0 kN·m/m. Steel (f_yd = 460/1.05 = 438.095,
-  z capped at 0.95d = 142.5 mm): 248.3 / 192.2 / 256.3 / 192.2 mm²/m;
+  16.0; βsy,pos 0.024 → 12.0 kN·m/m. Steel (f_yd = 460/1.15 = 400.0,
+  z capped at 0.95d = 142.5 mm): 271.9 / 210.5 / 280.7 / 210.5 mm²/m;
   minimum Table 3.25 0.13%·1000·175 = 227.5 (flexure governs both
   directions). Shear Table 3.15: βvx = βvy = 0.33 → V = 33.0 kN/m each
-  way; v_c,x = 0.4712 MPa → V_Rd,x = 70.7, v_c,y = 0.4762 → 71.4 kN/m.
-  Deflection: basic 26, f_s = (2/3)·460·(192.2/227.5) = 259.1 MPa,
-  M/bd² = 0.5333 → MF = 1.8168 → allowable l_x/d = 47.24 vs actual
-  33.33 (U 0.706, governing). d_req = 130.3 mm (the bisection root of
+  way; v_c,x = 0.4857 MPa → V_Rd,x = 72.9, v_c,y = 0.4909 → 73.6 kN/m.
+  Deflection: basic 26, f_s = (5/8)·460·(210.5/227.5) = 266.0 MPa,
+  M/bd² = 0.5333 → MF = 1.7765 → allowable l_x/d = 46.19 vs actual
+  33.33 (U 0.722, governing). d_req = 127.2 mm (the bisection root of
   l_x/d = 26·MF(d) — NOT the one-shot flexure depth 58.5 mm; at
-  d = 130.3, MF = 1.4768 gives 38.40 against an actual 38.38).
+  d = 127.2, MF = 1.5119 gives 39.31 against an actual 39.31).
 
 * SIMPLY SUPPORTED (published worked example, blogspot — Engr. Abdul
   Latif): 4000 × 5000 mm, w = 12.08 kN/m², d = 145 mm, d_y = 135 mm,
   h = 175 mm, f_cu = 30 MPa, f_y = 500 MPa. ly/lx = 1.25 → αsx = 0.0885,
   αsy = 0.0570 by linear interpolation (exactly as the example does) →
   m_sx = 17.11, m_sy = 11.02 kN·m/m. The example's STEEL (285 / 197
-  mm²/m) uses 0.87·f_y (γ_m = 1.15); this module follows BS 8110-1:1997
-  as amended and struct.rc_slab, f_yd = f_y/1.05, so its steel is
-  260.8 / 180.4 mm²/m (0.87/0.952 ≈ 0.914× the published areas — the
-  moments agree exactly, the steel factor is the documented difference).
+  mm²/m) uses 0.87·f_y (γ_m = 1.15); this module now follows the final
+  amended BS 8110-1:1997 (Amendment 3, 2005), f_yd = f_y/1.15, so its
+  steel is 285.6 / 197.6 mm²/m — matching the published areas (the
+  moments agree exactly).
   Table 3.25 minimum is NOT evaluated (f_y = 500 is not tabulated).
   Shear is NOT evaluated (Table 3.15 covers restrained panels only).
-  Deflection honestly FAILS in design mode (f_s = (2/3)·500 = 333.3 MPa,
-  MF = 1.2487, allowable 24.97 vs actual 27.59, U 1.105): the example
+  Deflection honestly FAILS in design mode (f_s = (5/8)·500 = 312.5 MPa,
+  MF = 1.3499, allowable 27.00 vs actual 27.59, U 1.022): the example
   passes only because its PROVIDED steel (H10 @ 200 = 393 mm²/m) exceeds
   the required steel, lowering f_s to 242 MPa and MF to 1.69. The
   module reports the failure, it does not hide it.
@@ -46,14 +46,14 @@ Three goldens, each by hand:
   rounds the ratio up), so his moments (66.2 / 48.9) run ~4% above the
   module's (63.3 / 47.0) — same table, different between-table rule;
   interpolation is the module's stated rule (Structville). Moments:
-  63.3 / 47.0 / 43.2 / 32.6 kN·m/m. Steel (f_yd = 476.19): 644.8 /
-  478.7 / 439.6 / 332.2 mm²/m (Brooker's 738 at the support is again the
-  0.87·f_y figure — 644.8 is the 1/1.05 figure). Shear Table 3.15:
+  63.3 / 47.0 / 43.2 / 32.6 kN·m/m. Steel (f_yd = 434.78): 706.2 /
+  524.3 / 481.5 / 363.8 mm²/m (Brooker's 738 at the support is the
+  0.87·f_y figure — the module now agrees with it). Shear Table 3.15:
   βvx = 0.485 (0.47→0.50 interpolated), βvy = 0.40 → V_sx = 64.6,
-  V_sy = 53.3 kN/m; v_c,x = 0.5497 MPa → V_Rd,x = 119.3 kN/m
+  V_sy = 53.3 kN/m; v_c,x = 0.5667 MPa → V_Rd,x = 123.0 kN/m
   (Brooker's βvx = 0.50 / V = 66.6 is again the rounded-up 1.3 column).
-  Deflection honestly FAILS in design mode (MF = 1.1808, allowable
-  30.70 vs actual 33.18, U 1.081 — Brooker passes with provided steel
+  Deflection honestly FAILS in design mode (MF = 1.2723, allowable
+  33.08 vs actual 33.18, U 1.003 — Brooker passes with provided steel
   646 mm²/m giving f_s = 280 MPa, MF = 1.39, allowable 36.2).
 """
 from __future__ import annotations
@@ -98,15 +98,15 @@ def test_interior_panel_matches_hand_calc():
     assert math.isclose(vals["M_sx_span"], 12.0, abs_tol=0.01)
     assert math.isclose(vals["M_sy_sup"], 16.0, abs_tol=0.01)
     assert math.isclose(vals["M_sy_span"], 12.0, abs_tol=0.01)
-    assert math.isclose(vals["A_sx_req"], 248.3, abs_tol=0.5)
-    assert math.isclose(vals["A_sy_req"], 256.3, abs_tol=0.5)
+    assert math.isclose(vals["A_sx_req"], 271.9, abs_tol=0.5)
+    assert math.isclose(vals["A_sy_req"], 280.7, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 33.0, abs_tol=0.1)
-    assert math.isclose(vals["V_Rd"], 70.7, abs_tol=0.5)
-    assert math.isclose(vals["d_req"], 130.3, abs_tol=0.5)
-    assert math.isclose(vals["utilisation"], 0.706, abs_tol=0.002)
+    assert math.isclose(vals["V_Rd"], 72.9, abs_tol=0.5)
+    assert math.isclose(vals["d_req"], 127.2, abs_tol=0.5)
+    assert math.isclose(vals["utilisation"], 0.722, abs_tol=0.002)
     params = _params(out)
-    assert params[("A_{sx,span}", "Required bottom steel, short span (flexure)")] == "192.2"
-    assert params[("A_{sy,sup}", "Required top steel, long span (flexure)")] == "256.3"
+    assert params[("A_{sx,span}", "Required bottom steel, short span (flexure)")] == "210.5"
+    assert params[("A_{sy,sup}", "Required top steel, long span (flexure)")] == "280.7"
     assert all(c["passed"] for c in out["checks"])
     assert out["provenance"]["module_key"] == "struct.rc_slab_two_way"
     assert out["provenance"]["module_version"] == "0.1.0"
@@ -125,7 +125,7 @@ def test_interior_worked_calc_is_reproducible():
         assert "value" in s and "formula_id" in s
     assert out1["steps"][2]["formula_id"] == "slab_twoway_moments"
     assert "15.500" in out1["steps"][3]["substituted"]
-    assert "47.24" in out1["steps"][7]["substituted"]
+    assert "46.19" in out1["steps"][7]["substituted"]
 
 
 # ── Simply supported — the published blogspot example ────────────────────────
@@ -142,14 +142,14 @@ def test_simply_supported_matches_published_example():
     assert math.isclose(vals["M_sy_sup"], 0.0, abs_tol=1e-9)
     # Steel by the platform convention (f_yd = f_y/1.05), NOT the
     # example's 0.87·f_y figures (285 / 197).
-    assert math.isclose(vals["A_sx_req"], 260.8, abs_tol=0.5)
-    assert math.isclose(vals["A_sy_req"], 180.4, abs_tol=0.5)
+    assert math.isclose(vals["A_sx_req"], 285.6, abs_tol=0.5)
+    assert math.isclose(vals["A_sy_req"], 197.6, abs_tol=0.5)
     # No shear check for a simply-supported panel (Table 3.15 is
     # restrained panels only).
     assert math.isclose(vals["V_Ed"], 0.0, abs_tol=1e-9)
     assert math.isclose(vals["V_Rd"], 0.0, abs_tol=1e-9)
-    assert math.isclose(vals["d_req"], 154.8, abs_tol=0.5)
-    assert math.isclose(vals["utilisation"], 1.105, abs_tol=0.002)
+    assert math.isclose(vals["d_req"], 147.0, abs_tol=0.5)
+    assert math.isclose(vals["utilisation"], 1.022, abs_tol=0.002)
     failed = [c for c in out["checks"] if not c["passed"]]
     assert [c["name"] for c in failed] == ["deflection_adequate"]
     assert any("Table 3.15 covers restrained panels" in lim for lim in out["limitations"])
@@ -170,13 +170,13 @@ def test_two_adjacent_matches_brooker_coefficients():
     assert math.isclose(vals["M_sx_span"], 47.0, abs_tol=0.05)
     assert math.isclose(vals["M_sy_sup"], 43.2, abs_tol=0.05)
     assert math.isclose(vals["M_sy_span"], 32.6, abs_tol=0.05)
-    assert math.isclose(vals["A_sx_req"], 644.8, abs_tol=0.5)
-    assert math.isclose(vals["A_sy_req"], 439.6, abs_tol=0.5)
+    assert math.isclose(vals["A_sx_req"], 706.2, abs_tol=0.5)
+    assert math.isclose(vals["A_sy_req"], 481.5, abs_tol=0.5)
     # Shear: βvx 0.485 interpolated (Brooker's 0.50 is the 1.3 column).
     assert math.isclose(vals["V_Ed"], 64.6, abs_tol=0.1)
-    assert math.isclose(vals["V_Rd"], 119.3, abs_tol=0.5)
-    assert math.isclose(vals["d_req"], 228.1, abs_tol=0.5)
-    assert math.isclose(vals["utilisation"], 1.081, abs_tol=0.002)
+    assert math.isclose(vals["V_Rd"], 123.0, abs_tol=0.5)
+    assert math.isclose(vals["d_req"], 217.4, abs_tol=0.5)
+    assert math.isclose(vals["utilisation"], 1.003, abs_tol=0.002)
     failed = [c for c in out["checks"] if not c["passed"]]
     assert [c["name"] for c in failed] == ["deflection_adequate"]
     assert "0.0660" in out["steps"][2]["substituted"]
@@ -197,14 +197,14 @@ def test_exact_tabulated_ratio_and_minimum_governs():
     assert math.isclose(vals["M_sx_span"], 13.2, abs_tol=0.01)  # 0.055·240
     assert math.isclose(vals["M_sy_sup"], 8.88, abs_tol=0.01)   # 0.037·240
     assert math.isclose(vals["M_sy_span"], 6.72, abs_tol=0.01)  # 0.028·240
-    # Minimum 0.13%·1000·200 = 260.0 governs both directions (flexure
-    # needs 240.5 / 121.9).
-    assert math.isclose(vals["A_sx_req"], 260.0, abs_tol=0.5)
+    # Flexure needs 263.5 / 133.5: the 0.13% minimum (260.0) still
+    # governs y, but flexure now governs x.
+    assert math.isclose(vals["A_sx_req"], 263.5, abs_tol=0.5)
     assert math.isclose(vals["A_sy_req"], 260.0, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 30.6, abs_tol=0.1)  # 0.51·15·4
-    assert math.isclose(vals["V_Rd"], 76.6, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 76.9, abs_tol=0.5)
     assert math.isclose(vals["utilisation"], 0.440, abs_tol=0.003)
-    assert math.isclose(vals["d_req"], 117.2, abs_tol=1.0)
+    assert math.isclose(vals["d_req"], 112.7, abs_tol=1.0)
     # Slab-panel plot: the panel carries the run's own spans and moments.
     assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "slab_twoway"
     plot = out["plots"][0]
@@ -299,5 +299,5 @@ def test_minimum_not_evaluated_without_h():
     vals = _vals(out)
     # Without h there is no minimum to meet: the governing steel is the
     # flexure steel, not max(flexure, minimum).
-    assert math.isclose(vals["A_sx_req"], 248.3, abs_tol=0.5)
+    assert math.isclose(vals["A_sx_req"], 271.9, abs_tol=0.5)
     assert any("overall depth h was not supplied" in lim for lim in out["limitations"])

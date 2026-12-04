@@ -26,7 +26,9 @@ Code
   the concrete stress ``v_c`` from Table 3.8 (needs the longitudinal tension
   steel ``A_sl``), link rules from Table 3.7, ``v ≤ min(0.8·f_cu, 5)``,
   ``f_yv ≤ 460``. ``fck`` is read as the cube strength ``f_cu`` and ``fyk``
-  as ``f_yv``.
+  as ``f_yv``. Target edition: the final amended BS 8110-1:1997
+  (Amendment 3, 2005) — γ_m = 1.15 for reinforcement, so link steel works
+  at 0.87·f_yv.
 
 Solve-for
 ---------
@@ -405,13 +407,13 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             round(v_max, 3), _MPA, "bs8110_vrd_max", cite,
         ))
         # Minimum links (Table 3.7): provide 0.4 N/mm².
-        asw_s_min = 0.4 * bw / (0.95 * fyv)
+        asw_s_min = 0.4 * bw / (0.87 * fyv)
 
         if solve_for == "capacity":
             asw = model.Asw
             s = model.s
             asw_s = asw / s
-            v_s = asw_s * 0.95 * fyv / bw  # N/mm² provided by the given links
+            v_s = asw_s * 0.87 * fyv / bw  # N/mm² provided by the given links
             vc, rho100, depth_f, enh = _bs8110_vc(model.Asl, bw, d, fck, v_s >= 0.4)
             v_c = vc * bw * d / 1e3
             v_s_kn = v_s * bw * d / 1e3
@@ -427,8 +429,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             ))
             steps.append(_step(
                 "Link shear contribution",
-                r"V_s = \dfrac{A_{sw}}{s}\cdot 0.95 f_{yv}\cdot d",
-                f"V_s = {asw_s:.4f}·0.95·{fyv:g}·{d:g}/10³ = {v_s_kn:.2f} {_KN}  (v_s = {v_s:.4f} N/mm²)",
+                r"V_s = \dfrac{A_{sw}}{s}\cdot 0.87 f_{yv}\cdot d",
+                f"V_s = {asw_s:.4f}·0.87·{fyv:g}·{d:g}/10³ = {v_s_kn:.2f} {_KN}  (v_s = {v_s:.4f} N/mm²)",
                 round(v_s_kn, 2), _KN, "bs8110_vrd", cite,
             ))
             steps.append(_step(
@@ -484,7 +486,7 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 governed = "minimum links govern"
             else:
                 band = "v > v_c + 0.4 — designed links (Table 3.7)"
-                asw_s = bw * (v - vc) / (0.95 * fyv)
+                asw_s = bw * (v - vc) / (0.87 * fyv)
                 governed = "designed links govern"
             steps.append(_step(
                 "Shear band (BS 8110-1 Table 3.7)",
@@ -494,17 +496,17 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             ))
             steps.append(_step(
                 "Required link intensity",
-                r"\dfrac{A_{sw}}{s} = \dfrac{b_v\,(v - v_c)}{0.95\,f_{yv}}\ \text{or the Table 3.7 minimum}",
+                r"\dfrac{A_{sw}}{s} = \dfrac{b_v\,(v - v_c)}{0.87\,f_{yv}}\ \text{or the Table 3.7 minimum}",
                 f"A_sw/s = {asw_s:.4f} mm²/mm  ({governed})",
                 round(asw_s, 4), _MM2MM, "bs8110_asw_req", cite,
             ))
             steps.append(_step(
                 "Minimum shear reinforcement",
-                r"\left(\dfrac{A_{sw}}{s}\right)_{min} = \dfrac{0.4\,b_v}{0.95\,f_{yv}}",
-                f"(A_sw/s)_min = 0.4·{bw:g}/(0.95·{fyv:g}) = {asw_s_min:.4f} {_MM2MM}",
+                r"\left(\dfrac{A_{sw}}{s}\right)_{min} = \dfrac{0.4\,b_v}{0.87\,f_{yv}}",
+                f"(A_sw/s)_min = 0.4·{bw:g}/(0.87·{fyv:g}) = {asw_s_min:.4f} {_MM2MM}",
                 round(asw_s_min, 4), _MM2MM, "bs8110_min_links", cite,
             ))
-            v_s = asw_s * 0.95 * fyv * d / 1e3
+            v_s = asw_s * 0.87 * fyv * d / 1e3
             v_rd = v_c + v_s
             checks.assert_true("resists_design_shear", v_rd >= v_ed_kn - max(1e-3 * v_ed_kn, 1e-3),
                                f"designed V_Rd = {v_rd:.2f} kN ≥ demand V_Ed = {v_ed_kn:g} kN")

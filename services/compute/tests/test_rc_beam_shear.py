@@ -322,7 +322,7 @@ def test_bs8110_design_matches_hand_calc():
     100A_s/(b_v d) = 0.98; (400/d)^(1/4) = 0.9457 → floored at 1.0 (links give ≥ 0.4)
     v_c = 0.79·0.98^(1/3)·1.0/1.25·(30/25)^(1/3) = 0.6671 N/mm²
     v = 400·10³/(300·500) = 2.6667 > v_c + 0.4 → designed links
-    A_sw/s = 300·(2.6667 − 0.6671)/(0.95·460) = 1.3727 mm²/mm
+    A_sw/s = 300·(2.6667 − 0.6671)/(0.87·460) = 1.4989 mm²/mm
     V_Rd,max = min(0.8·30, 5)·300·500/10³ = 750.00 kN."""
     out = _result_bs8110({
         "code": "BS8110", "solve_for": "links",
@@ -332,8 +332,8 @@ def test_bs8110_design_matches_hand_calc():
     assert out["status"] == "ok"
     assert out["results"][0]["key"] == "asw_s"  # solved unknown first
     vals = {r["key"]: r["value"] for r in out["results"]}
-    assert math.isclose(vals["asw_s"], 1.3727, abs_tol=0.001)
-    assert math.isclose(vals["V_c"], 100.07, abs_tol=0.3)
+    assert math.isclose(vals["asw_s"], 1.4989, abs_tol=0.001)
+    assert math.isclose(vals["V_c"], 100.06, abs_tol=0.3)
     assert math.isclose(vals["V_Rd_max"], 750.00, abs_tol=0.5)
     # BS 8110 draws stirrups, not a truss: the plot is shear_stirrups,
     # with a DISPLAY spacing (2-leg H10, A_sw 157 mm² ÷ A_sw/s) — the
@@ -342,12 +342,12 @@ def test_bs8110_design_matches_hand_calc():
     assert plot["kind"] == "shear_stirrups"
     assert plot["code"] == "BS8110"
     assert "theta_deg" not in plot and "z" not in plot
-    assert math.isclose(plot["s"], 157.0 / 1.3727, abs_tol=0.5)
+    assert math.isclose(plot["s"], 157.0 / 1.4989, abs_tol=0.5)
     assert plot["s_source"] == "display"
     assert math.isclose(plot["asw"], 157.0, abs_tol=0.01)
     assert math.isclose(plot["vc"], 0.6671, abs_tol=0.001)
-    assert math.isclose(plot["V_c"], 100.07, abs_tol=0.3)
-    assert math.isclose(plot["V_s"], 299.93, abs_tol=0.5)
+    assert math.isclose(plot["V_c"], 100.06, abs_tol=0.3)
+    assert math.isclose(plot["V_s"], 299.94, abs_tol=0.5)
     assert math.isclose(plot["s_max"], 375.0, abs_tol=0.1)
     assert plot["s_exceeds_max"] is False
     checks = {c["name"]: c["passed"] for c in out["checks"]}
@@ -365,7 +365,7 @@ def test_bs8110_design_matches_hand_calc():
 
 def test_bs8110_design_min_links_band():
     """V_Ed = 100 kN → v = 0.6667, 0.5v_c = 0.3335 < v < v_c + 0.4 = 1.0671 →
-    minimum links: A_sw/s = 0.4·300/(0.95·460) = 0.2746 mm²/mm."""
+    minimum links: A_sw/s = 0.4·300/(0.87·460) = 0.2999 mm²/mm."""
     out = _result_bs8110({
         "code": "BS8110", "solve_for": "links",
         "b": 300.0, "d": 500.0, "V_Ed": 100.0, "fck": 30.0, "fyk": 460.0,
@@ -373,7 +373,7 @@ def test_bs8110_design_min_links_band():
     })
     assert out["status"] == "ok"
     vals = {r["key"]: r["value"] for r in out["results"]}
-    assert math.isclose(vals["asw_s"], 0.2746, abs_tol=0.001)
+    assert math.isclose(vals["asw_s"], 0.2999, abs_tol=0.001)
     band = next(s for s in out["steps"] if s["label"] == "Shear band (BS 8110-1 Table 3.7)")
     assert "minimum links" in band["substituted"]
     # Minimum links need so little steel that the display 2-leg H10 set
@@ -382,16 +382,16 @@ def test_bs8110_design_min_links_band():
     plot = out["plots"][0]
     assert plot["kind"] == "shear_stirrups"
     assert plot["s_source"] == "display"
-    assert math.isclose(plot["s"], 157.0 / 0.2746, abs_tol=0.5)
+    assert math.isclose(plot["s"], 157.0 / 0.2999, abs_tol=0.5)
     assert plot["s_exceeds_max"] is True
     assert math.isclose(plot["s_max"], 375.0, abs_tol=0.1)
 
 
 def test_bs8110_capacity_round_trip():
-    """Analyse with the designed links (A_sw/s = 1.3727, s = 200 → A_sw = 274.54)
+    """Analyse with the designed links (A_sw/s = 1.4989, s = 200 → A_sw = 299.78)
     at d = 500 → V_Rd should recover ≈ 400 kN."""
     s = 200.0
-    asw = 1.3727 * s  # 274.54 mm²
+    asw = 1.4989 * s  # 299.78 mm²
     out = _result_bs8110({
         "code": "BS8110", "solve_for": "capacity",
         "b": 300.0, "d": 500.0, "Asw": asw, "s": s, "fck": 30.0, "fyk": 460.0,
@@ -403,8 +403,8 @@ def test_bs8110_capacity_round_trip():
 
 
 def test_bs8110_capacity_matches_hand_calc():
-    """Links 157 mm² @ 200 mm, d = 450 → v_s = 1.1435 N/mm², v_c = 0.6909,
-    V_c = 93.28 kN, V_s = 154.37 kN, V_Rd = 247.65 kN (hand calc)."""
+    """Links 157 mm² @ 200 mm, d = 450 → v_s = 1.0472 N/mm², v_c = 0.6909,
+    V_c = 93.28 kN, V_s = 141.37 kN, V_Rd = 234.65 kN (hand calc)."""
     out = _result_bs8110({
         "code": "BS8110", "solve_for": "capacity",
         "b": 300.0, "d": 450.0, "Asw": 157.0, "s": 200.0, "fck": 30.0, "fyk": 460.0,
@@ -412,9 +412,9 @@ def test_bs8110_capacity_matches_hand_calc():
     })
     assert out["status"] == "ok"
     vals = {r["key"]: r["value"] for r in out["results"]}
-    assert math.isclose(vals["V_Rd"], 247.65, abs_tol=0.05)
+    assert math.isclose(vals["V_Rd"], 234.65, abs_tol=0.05)
     assert math.isclose(vals["V_c"], 93.28, abs_tol=0.05)
-    assert math.isclose(vals["V_s"], 154.37, abs_tol=0.05)
+    assert math.isclose(vals["V_s"], 141.37, abs_tol=0.05)
     # Capacity mode draws the links actually supplied: the input
     # spacing s = 200 mm (source "input"), not a display spacing.
     plot = out["plots"][0]
@@ -425,7 +425,7 @@ def test_bs8110_capacity_matches_hand_calc():
     assert math.isclose(plot["asw"], 157.0, abs_tol=0.01)
     assert math.isclose(plot["vc"], 0.6909, abs_tol=0.001)
     assert math.isclose(plot["V_c"], 93.28, abs_tol=0.05)
-    assert math.isclose(plot["V_s"], 154.37, abs_tol=0.05)
+    assert math.isclose(plot["V_s"], 141.37, abs_tol=0.05)
     assert math.isclose(plot["s_max"], 337.5, abs_tol=0.1)
     assert plot["s_exceeds_max"] is False
     checks = {c["name"]: c["passed"] for c in out["checks"]}
@@ -443,7 +443,7 @@ def test_bs8110_fyv_capped_at_460():
     })
     assert out["status"] == "ok"
     vals = {r["key"]: r["value"] for r in out["results"]}
-    assert math.isclose(vals["asw_s"], 1.3727, abs_tol=0.001)
+    assert math.isclose(vals["asw_s"], 1.4989, abs_tol=0.001)
     first = out["steps"][0]
     assert "capped" in first["substituted"]
     fyv = [p for p in out["parameters"] if p["symbol"] == "f_{yv}"]

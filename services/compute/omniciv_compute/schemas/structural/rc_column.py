@@ -28,10 +28,11 @@ Code
   compression-controlled → 0.90 tension-controlled). ``fck`` reads as ``f'_c``,
   ``fyk`` as ``f_y``.
 * ``BS8110`` — BS 8110-1:1997 simplified stress block (uniform stress
-  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.05 steel, §3.8.4.1
+  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.15 steel, §3.8.4.1
   with the beam assumptions of §3.4.4.1). ``fck`` reads as the cube strength
   ``f_cu``, ``fyk`` as ``f_y``; no ``φ`` — the partial factors already carry
   the safety margin. Minimum compression steel 0.4% of ``A_g`` (Table 3.25).
+  Target edition: the final amended BS 8110-1:1997 (Amendment 3, 2005).
 
 Solve for
 ---------

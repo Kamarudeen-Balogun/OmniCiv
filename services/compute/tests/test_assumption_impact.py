@@ -7,13 +7,13 @@ the percentage headroom, and the headline result at the last passing run.
 
 Pattern case — struct.rc_beam_flexure, BS 8110 (all by hand):
     b = 300 mm, d = 450 mm, A_s = 1470 mm², f_cu = 30 MPa, f_y = 460 MPa
-    f_yd = 460/1.05 = 438.095 MPa; σ = 0.67·30/1.5 = 13.4 MPa over 0.9x
-    M_Rd = 238.216 kN·m, x = 177.999 mm, x/d = 0.3956
-    ε_s = 0.0035·(450 − 178)/178 = 0.00535 vs ε_yd = 438.095/200000 = 0.00219
+    f_yd = 460/1.15 = 400.0 MPa; σ = 0.67·30/1.5 = 13.4 MPa over 0.9x
+    M_Rd = 221.597 kN·m, x = 162.521 mm, x/d = 0.3612
+    ε_s = 0.0035·(450 − 162.5)/162.5 = 0.00619 vs ε_yd = 400/200000 = 0.00200
     Ductility boundary (x/d = 0.5): x = 225 mm, a = 202.5 mm,
-        A_s = 13.4·300·202.5/438.095 = 1858.2 mm² (+26.4%)
-    Yield-break boundary (ε_s = ε_yd): (d − x)/x = 0.00219/0.0035 → x = 276.8 mm,
-        a = 249.1 mm, A_s = 13.4·300·249.1/438.095 = 2285.8 mm² (+55.5%)
+        A_s = 13.4·300·202.5/400 = 2035.1 mm² (+38.4%)
+    Yield-break boundary (ε_s = ε_yd): (d − x)/x = 0.00200/0.0035 → x = 286.4 mm,
+        a = 257.7 mm, A_s = 13.4·300·257.7/400 = 2590.2 mm² (+76.2%)
     Past the ductility boundary the engine returns an anomaly with no
     results, so the yield-break headline is null — honestly, not invented.
 """
@@ -47,9 +47,9 @@ def test_rc_beam_baseline_numbers_unchanged():
     from omniciv_compute.core import registry
     out = registry.get("struct.rc_beam_flexure").run(RC_BASE, standard_citation=RC_CITATION)
     vals = {r["key"]: r["value"] for r in out["results"]}
-    assert math.isclose(vals["M_Rd"], 238.216, abs_tol=0.05)
-    assert math.isclose(vals["x"], 177.999, abs_tol=0.05)
-    assert math.isclose(vals["x_over_d"], 0.3956, abs_tol=0.001)
+    assert math.isclose(vals["M_Rd"], 221.597, abs_tol=0.05)
+    assert math.isclose(vals["x"], 162.521, abs_tol=0.05)
+    assert math.isclose(vals["x_over_d"], 0.3612, abs_tol=0.001)
 
 
 def test_rc_beam_yield_assumption_holds_with_both_boundaries():
@@ -62,14 +62,14 @@ def test_rc_beam_yield_assumption_holds_with_both_boundaries():
     imp = _by_assumption(out, YIELD_ASSUMPTION)
     assert imp["check"] == "tension_steel_yields"
     assert imp["verdict"] == "holds"
-    # ε_s 0.00535 vs ε_yd 0.00219, straight from the engine's check detail.
-    assert "0.00535" in imp["detail"] and "0.00219" in imp["detail"]
+    # ε_s 0.00619 vs ε_yd 0.00200, straight from the engine's check detail.
+    assert "0.00619" in imp["detail"] and "0.00200" in imp["detail"]
 
     ductility, yield_break = imp["headroom"]
     assert ductility["label"] == "ductility boundary"
     assert ductility["param"] == "As" and ductility["unit"] == "mm²"
-    assert math.isclose(ductility["boundary"], 1858.2, rel_tol=0.01)
-    assert math.isclose(ductility["pct_change"], 26.4, rel_tol=0.01)
+    assert math.isclose(ductility["boundary"], 2035.1, rel_tol=0.01)
+    assert math.isclose(ductility["pct_change"], 38.4, rel_tol=0.01)
     # Headline at the last passing run: the capacity just inside ductility.
     assert ductility["headline"]["label"] == "M_{Rd}"
     assert math.isclose(ductility["headline"]["value"], 283.9, rel_tol=0.01)
@@ -77,17 +77,17 @@ def test_rc_beam_yield_assumption_holds_with_both_boundaries():
 
     assert yield_break["label"] == "yield-break boundary"
     assert yield_break["param"] == "As" and yield_break["unit"] == "mm²"
-    assert math.isclose(yield_break["boundary"], 2285.8, rel_tol=0.01)
-    assert math.isclose(yield_break["pct_change"], 55.5, rel_tol=0.01)
+    assert math.isclose(yield_break["boundary"], 2590.2, rel_tol=0.01)
+    assert math.isclose(yield_break["pct_change"], 76.2, rel_tol=0.01)
     # The last run where the steel still yields is already over-reinforced,
     # so the engine returns an anomaly with no results: headline null,
     # never an invented capacity.
     assert yield_break["headline"] is None
 
     assert imp["impact_line"] == (
-        "Tension steel has yielded — HOLDS (ε_s 0.00535 vs 0.00219 required). "
-        "Headroom: steel could grow 26.4% before the section turns "
-        "over-reinforced, steel could grow 55.5% before the steel stops "
+        "Tension steel has yielded — HOLDS (ε_s 0.00619 vs 0.002 required). "
+        "Headroom: steel could grow 38.4% before the section turns "
+        "over-reinforced, steel could grow 76.2% before the steel stops "
         "yielding; past that point this calculation has no answer."
     )
 
@@ -96,18 +96,18 @@ def test_rc_beam_yield_assumption_holds_with_both_boundaries():
 
 def test_rc_beam_breaking_baseline_reports_breaks_without_results():
     from omniciv_compute.core import registry
-    # A_s = 2500 mm²: ε_s = 0.00170 < ε_yd = 0.00219 — the steel never yields.
+    # A_s = 3000 mm²: ε_s = 0.00125 < ε_yd = 0.00200 — the steel never yields.
     baseline = registry.get("struct.rc_beam_flexure").run(
-        {**RC_BASE, "As": 2500.0}, standard_citation=RC_CITATION)
+        {**RC_BASE, "As": 3000.0}, standard_citation=RC_CITATION)
     assert baseline["status"] == "anomaly"
     assert baseline["results"] == []
 
-    out = compute_impacts("struct.rc_beam_flexure", {**RC_BASE, "As": 2500.0}, RC_CITATION)
+    out = compute_impacts("struct.rc_beam_flexure", {**RC_BASE, "As": 3000.0}, RC_CITATION)
     imp = _by_assumption(out, YIELD_ASSUMPTION)
     assert imp["verdict"] == "breaks"
     assert imp["check"] == "tension_steel_yields"
     assert imp["headroom"] == []
-    assert "0.00170" in imp["detail"] and "0.00219" in imp["detail"]
+    assert "0.00125" in imp["detail"] and "0.00200" in imp["detail"]
     assert imp["impact_line"].startswith("Tension steel has yielded — BREAKS at the stated inputs")
     assert "no answer" in imp["impact_line"]
 
@@ -132,7 +132,7 @@ def test_rc_beam_design_mode_yield_assumption_is_not_quantifiable():
     vary — the yield assumption is stated, not checked."""
     out = compute_impacts("struct.rc_beam_flexure",
                           {"code": "BS8110", "solve_for": "steel", "b": 300.0, "d": 450.0,
-                           "h": 500.0, "M_Ed": 238.216, "fck": 30.0, "fyk": 460.0}, RC_CITATION)
+                           "h": 500.0, "M_Ed": 221.597, "fck": 30.0, "fyk": 460.0}, RC_CITATION)
     imp = _by_assumption(out, YIELD_ASSUMPTION)
     assert imp["verdict"] == "not_quantifiable"
 

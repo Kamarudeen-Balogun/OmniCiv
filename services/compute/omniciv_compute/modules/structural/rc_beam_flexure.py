@@ -24,10 +24,11 @@ Code
   strength-reduction factor φ from the net tensile strain ε_t. f_ck is read as
   f'_c and f_yk as f_y.
 * **BS 8110-1:1997**: simplified stress block, uniform stress 0.67·f_cu/γ_m
-  (γ_m = 1.50) over a depth 0.9x, design steel strength f_y/γ_m (γ_m = 1.05),
+  (γ_m = 1.50) over a depth 0.9x, design steel strength f_y/γ_m (γ_m = 1.15),
   ductility limit x ≤ d/2 (K′ = 0.156, §3.4.4.4). f_ck is read as the cube
   strength f_cu and f_yk as f_y. Minimum/maximum steel (Table 3.25, §3.12.6)
-  are on the gross area A_c = b·h and need the overall depth h.
+  are on the gross area A_c = b·h and need the overall depth h. Target edition:
+  the final amended BS 8110-1:1997 (Amendment 3, 2005).
 
 Solve-for
 ---------
@@ -210,11 +211,11 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
     elif code == "BS8110":
         # BS 8110-1:1997 — simplified stress block (Fig 3.3): uniform stress
         # 0.67·f_cu/γ_m (γ_m = 1.50, Table 2.2) over 0.9x; steel f_y/γ_m
-        # (γ_m = 1.05, Table 2.2); ε_cu = 0.0035; x ≤ d/2 (§3.4.4.4).
+        # (γ_m = 1.15, Table 2.2); ε_cu = 0.0035; x ≤ d/2 (§3.4.4.4).
         # The exact 0.67/1.5 = 0.447 is used (not the rounded 0.45 of Fig 3.3),
         # so the balanced limit comes out at K′ = 0.1558 against the code's 0.156.
         fcd = 0.67 * fck / 1.5
-        fyd = fyk / 1.05
+        fyd = fyk / 1.15
         sigma = fcd                # uniform compressive stress on the block
         beta = 0.9                 # a = 0.9·x
         eps_cu = 0.0035
@@ -228,8 +229,8 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         ))
         steps.append(_step(
             "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-            r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.05",
-            f"f_yd = {fyk:g}/1.05 = {fyd:.3f} {_MPA}  (0.95 f_y)",
+            r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.15",
+            f"f_yd = {fyk:g}/1.15 = {fyd:.3f} {_MPA}  (0.87 f_y)",
             round(fyd, 3), _MPA, "bs8110_fyd", cite,
         ))
         steps.append(_step(

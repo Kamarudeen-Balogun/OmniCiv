@@ -13,8 +13,8 @@ edge distances 1500 mm each way, effective depth 600 mm, overall depth
 
 Per code (all by hand):
 * BS 8110 (f_cu = 30, f_y = 460): σ = 0.67·30/1.5 = 13.4 MPa,
-  f_yd = 460/1.05 = 438.095 MPa; K = 0.0021 < K′ = 0.1558, z = 0.95d =
-  570 mm (cap governs), A_s,flex = M/(f_yd·z) = 90.1 mm²/m; minimum
+  f_yd = 460/1.15 = 400.0 MPa; K = 0.0021 < K′ = 0.1558, z = 0.95d =
+  570 mm (cap governs), A_s,flex = M/(f_yd·z) = 98.7 mm²/m; minimum
   Table 3.25: 0.13%·1000·700 = 910.0 mm²/m governs → A_s,req = 910.0.
   v_c (Table 3.8) at 1500 mm²/m: 100A_s/(b_v d) = 0.250,
   (400/d)^(1/4) = 0.904, (30/25)^(1/3) = 1.063 → v_c = 0.3823 MPa →
@@ -41,7 +41,7 @@ Per code (all by hand):
 Design mode on the same loads (r = 1.0): A_req = 6000/150 = 40.000 m² →
 B_req = L_req = 6325 mm → B = L = 6350 mm; q_avg = 6000/40.3225 =
 148.80 kPa (utilisation 0.992, bearing governs); M = 148.80·1.5²/2 =
-167.400 kN·m/m; flexure steel 670.4 mm²/m, minimum 910.0 governs;
+167.400 kN·m/m; flexure steel 734.2 mm²/m, minimum 910.0 governs;
 V = 148.80·0.9 = 133.9 kN/m vs V_Rd = 194.2 kN/m (v_c at 910 mm²/m);
 punching v = 0.0909 MPa vs 0.3236 MPa.
 
@@ -117,7 +117,7 @@ def test_bs8110_check_matches_hand_calc():
     assert [r["key"] for r in out["results"]] == expected_keys
     # The flexure step shows the minimum governing over the bending steel.
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required bottom steel"))
-    assert math.isclose(steel_step["value"], 90.1, abs_tol=0.5)
+    assert math.isclose(steel_step["value"], 98.7, abs_tol=0.5)
     min_step = next(s for s in out["steps"] if s["label"].startswith("Minimum bottom steel"))
     assert math.isclose(min_step["value"], 910.0, abs_tol=0.5)
     face_step = next(s for s in out["steps"] if s["label"].startswith("Shear at the column face"))
@@ -249,7 +249,7 @@ def test_bs8110_design_matches_hand_calc():
     assert math.isclose(vals["v_Rd_punch"], 0.3236, abs_tol=0.001)
     assert math.isclose(vals["utilisation"], 0.992, abs_tol=0.002)
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required bottom steel"))
-    assert math.isclose(steel_step["value"], 670.4, abs_tol=0.5)
+    assert math.isclose(steel_step["value"], 734.2, abs_tol=0.5)
     assert _checks(out)["bearing_adequate"] is True
     assert "steel_adequate" not in _checks(out), "design mode sizes the steel — there is nothing provided to check it against"
 
@@ -408,12 +408,12 @@ def test_design_over_balanced_is_flagged():
 
 def test_bs8110_min_steel_needs_overall_depth():
     """Without h the Table 3.25 check cannot run: the check still succeeds
-    on the flexure steel (90.1 mm²/m), but a limitation says why the
+    on the flexure steel (98.7 mm²/m), but a limitation says why the
     minimum was not evaluated — the engine must not invent A_s,min."""
     out = _result({k: v for k, v in CHECK.items() if k != "h"} | {"fyk": 460.0})
     assert out["status"] == "ok"
     vals = _vals(out)
-    assert math.isclose(vals["A_s_req"], 90.1, abs_tol=0.5)
+    assert math.isclose(vals["A_s_req"], 98.7, abs_tol=0.5)
     assert any("overall depth h" in lim for lim in out.get("limitations", []))
     assert "minimum_reinforcement" not in _checks(out)
 

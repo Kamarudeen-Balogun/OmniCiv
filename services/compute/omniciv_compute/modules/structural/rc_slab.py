@@ -19,7 +19,8 @@ Code
   one-way shear §3.5.5.2 (v_c from Table 3.8); deflection §3.5.7
   (Table 3.9 basic ratios modified by Table 3.10); punching §3.7.7
   (flat slabs, 1.5d perimeter); minimum/distribution steel Table 3.25.
-  fck is read as the cube strength f_cu.
+  fck is read as the cube strength f_cu. Target edition: the final amended
+  BS 8110-1:1997 (Amendment 3, 2005).
 * **EC2** (BS EN 1992-1-1) — bending §6.1, one-way shear §6.2.2
   (v_Rd,c with C_Rd,c = 0.18/γ_c), punching §6.4 (control perimeter at 2d,
   β = 1.15 for an interior column, face limit v_Rd,max = 0.5·ν·f_cd),
@@ -244,7 +245,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         ))
     elif code == "BS8110":
         fcd = 0.67 * fck / 1.5
-        fyd = fyk / 1.05
+        fyd = fyk / 1.15
         sigma = fcd
         beta = 0.9
         eps_cu = 0.0035
@@ -257,8 +258,8 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         ))
         steps.append(_step(
             "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-            r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.05",
-            f"f_yd = {fyk:g}/1.05 = {fyd:.3f} {_MPA}  (0.95 f_y)",
+            r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.15",
+            f"f_yd = {fyk:g}/1.15 = {fyd:.3f} {_MPA}  (0.87 f_y)",
             round(fyd, 3), _MPA, "bs8110_fyd", cite,
         ))
     else:  # ACI 318
@@ -689,7 +690,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
             if as_f is None:
                 return None
             as_p = as_prov if solve_for == "check" else max(as_f, as_min) if as_min is not None else as_f
-            f_s = (2.0 / 3.0) * fyk * as_f / as_p
+            f_s = (5.0 / 8.0) * fyk * as_f / as_p
             mbd2 = m_defl * 1.0e6 / (1000.0 * d_try * d_try)
             return min(0.55 + (477.0 - f_s) / (120.0 * (0.9 + mbd2)), 2.0), f_s, mbd2
 
@@ -702,7 +703,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Deflection — span/effective-depth ratio (BS 8110-1 §3.5.7, Tables 3.9/3.10)",
                 r"\dfrac{L}{d} \le \text{basic} \times MF,\quad MF = 0.55 + \dfrac{477 - f_s}{120\,(0.9 + M/bd^{2})} \le 2.0",
-                f"basic ratio = {basic:g} ({_SUPPORT_LABEL[support]}); f_s = (2/3)·{fyk:g}·(A_s,req/A_s,prov) = {f_s:.1f} MPa; "
+                f"basic ratio = {basic:g} ({_SUPPORT_LABEL[support]}); f_s = (5/8)·{fyk:g}·(A_s,req/A_s,prov) = {f_s:.1f} MPa; "
                 f"M/bd² = {mbd2:.4f} N/mm² → MF = {mf:.4f} → allowable L/d = {ld_allow:.2f} vs actual {ld_actual:.2f}",
                 round(ld_allow, 2), None, "slab_bs8110_deflection", cite,
             ))

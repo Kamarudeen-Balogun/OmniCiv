@@ -92,7 +92,10 @@ def test_result_labels_override_shared_result_meta():
     assert _labels(aci)["c"] == "Neutral-axis depth"
     # values unchanged by the label-only change
     assert math.isclose(_vals(_result())["c"], EXPECTED_C_BAL, abs_tol=0.5)
-    assert math.isclose(_vals(_result_bs8110())["c"], EXPECTED_BS_C_BAL, abs_tol=0.5)
+    # c at N_Ed = 981.69 stays 276.78: both steels yielded there, so the
+    # neutral-axis depth at that demand does not move with γ_m — only the
+    # balanced point (EXPECTED_BS_C_BAL = 286.36) does.
+    assert math.isclose(_vals(_result_bs8110())["c"], 276.78, abs_tol=0.5)
 
 
 def test_worked_calculation_and_plot_present():
@@ -226,18 +229,18 @@ RECT_BS = {
 }
 
 # Hand calc (independent kernel, same section as the EC2 golden):
-#   σ = 0.67·30/1.5 = 13.4 MPa; f_yd = 460/1.05 = 438.095 MPa
-#   N_0 = 13.4·(150000 − 2940) + 438.095·2940 = 3258.60 kN
-#   N_t = −438.095·2940 = −1288.00 kN
-#   c_bal = 0.0035/(0.0035+0.0021905)·450 = 276.78 mm
-#   (N_bal, M_bal) = (981.69 kN, 379.28 kN·m)
-#   eq 38 (no significant moment): N ≤ 0.4·30·150000 + 0.8·2940·460 = 2881.92 kN
-EXPECTED_BS_N0 = 3258.60
-EXPECTED_BS_NT = -1288.00
-EXPECTED_BS_N_BAL = 981.69
-EXPECTED_BS_M_BAL = 379.28
-EXPECTED_BS_C_BAL = 276.78
-EXPECTED_BS_N38 = 2881.92
+#   σ = 0.67·30/1.5 = 13.4 MPa; f_yd = 460/1.15 = 400.0 MPa
+#   N_0 = 13.4·(150000 − 2940) + 400.0·2940 = 3146.60 kN
+#   N_t = −400.0·2940 = −1176.00 kN
+#   c_bal = 0.0035/(0.0035+0.002)·450 = 286.36 mm
+#   (N_bal, M_bal) = (1016.37 kN, 356.77 kN·m)
+#   eq 38 (no significant moment): N ≤ 0.4·30·150000 + 0.75·2940·460 = 2814.30 kN
+EXPECTED_BS_N0 = 3146.60
+EXPECTED_BS_NT = -1176.00
+EXPECTED_BS_N_BAL = 1016.37
+EXPECTED_BS_M_BAL = 356.77
+EXPECTED_BS_C_BAL = 286.36
+EXPECTED_BS_N38 = 2814.30
 
 
 def _result_bs8110(inputs=None):
@@ -259,7 +262,7 @@ def test_bs8110_anchors_match_hand_calc():
 
 def test_bs8110_capacity_at_balanced_axial():
     # N_Ed sits exactly on the balanced point, so M_Rd = M_bal and c = c_bal.
-    out = _result_bs8110()
+    out = _result_bs8110({**RECT_BS, "N_Ed": EXPECTED_BS_N_BAL})
     v = _vals(out)
     assert math.isclose(v["M_Rd"], EXPECTED_BS_M_BAL, abs_tol=0.5)
     assert math.isclose(v["c"], EXPECTED_BS_C_BAL, abs_tol=0.5)
@@ -271,8 +274,9 @@ def test_bs8110_capacity_at_balanced_axial():
 def test_capacity_substituted_line_matches_step_value_2dp():
     # The moment-capacity substituted line must print M_Rd at the same
     # 2-decimal precision as the step value and the headline result
-    # (was 1dp: "379.3"/"408.0" vs 379.28/408.04).
-    for run, expected in ((_result, "408.04"), (_result_bs8110, "379.28")):
+    # (was 1dp: "379.3"/"408.0" vs 379.28/408.04; the BS golden is now
+    # 356.88 after the γ_m = 1.15 correction).
+    for run, expected in ((_result, "408.04"), (_result_bs8110, "356.88")):
         out = run()
         cap = next(s for s in out["steps"] if s["label"] == "Moment capacity at the axial demand")
         assert cap["value"] == float(expected)
@@ -286,21 +290,21 @@ def test_bs8110_min_steel_and_eq38_reported():
     assert checks["minimum_reinforcement"] is True  # A_st = 2940 ≥ 0.4%·150000 = 600
     squash = next(s for s in out["steps"] if s["label"] == "Squash load and pure-tension anchors")
     assert "eq 38" in squash["substituted"]
-    assert "2881.92" in squash["substituted"] or "2881.9" in squash["substituted"]
+    assert "2814.30" in squash["substituted"] or "2814.3" in squash["substituted"]
     assert any(p["symbol"] == "f_{cu}" for p in out["parameters"])
     assert all("BS 8110" in s["citation"] for s in out["steps"])
     assert all("EC2" not in a and "BS EN" not in a and "ACI" not in a for a in out["assumptions"])
 
 
 def test_bs8110_check_mode_uses_adapted_section():
-    """Adapted section (As2 = 1000, N_Ed = 500): M_Rd = 329.21 kN·m, so a
-    150 kN·m demand sits at util 0.456 (hand calc via the independent kernel)."""
+    """Adapted section (As2 = 1000, N_Ed = 500): M_Rd = 309.08 kN·m, so a
+    150 kN·m demand sits at util 0.485 (hand calc via the independent kernel)."""
     out = _result_bs8110({**RECT_BS, "As2": 1000.0, "N_Ed": 500.0,
                           "solve_for": "check", "M_Ed": 150.0})
     assert out["status"] == "ok"
     v = _vals(out)
-    assert math.isclose(v["M_Rd"], 329.21, abs_tol=0.5)
-    assert math.isclose(v["utilization"], 150.0 / 329.21, abs_tol=0.002)
+    assert math.isclose(v["M_Rd"], 309.08, abs_tol=0.5)
+    assert math.isclose(v["utilization"], 150.0 / 309.08, abs_tol=0.002)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["demand_inside_envelope"] is True
     assert checks["minimum_reinforcement"] is True
@@ -330,20 +334,21 @@ def test_bs8110_circular_too_few_bars_is_flagged():
 
 # ── BS 8110-1:1997 §3.8.4.5 biaxial bending (equivalent uniaxial moment) ─────
 # Golden section = the BS 8110 golden above (300 × 500, cover 50,
-# As1 = As2 = 1470, f_cu = 30, f_y = 460, N_Ed = 981.69 on the balanced point).
+# As1 = As2 = 1470, f_cu = 30, f_y = 460, N_Ed = 981.69 — below the balanced
+# point N_bal = 1016.37 after the γ_m = 1.15 correction).
 # Hand calc for the biaxial rule (independent of the engine):
 #   N/(b·h·f_cu) = 981.69·10³/(300·500·30) = 0.21815
 #   β (Table 3.22, linear interpolation 0.2 → 0.3) = 0.77 − 0.1815·0.12 = 0.748
 #   h' = 500 − 50 = 450 mm;  b' = 300 − 50 = 250 mm
-#   M_Rx = 379.28 kN·m (the existing BS 8110 golden, at the balanced point)
-#   M_Ry = 197.29 kN·m (rotated 500 × 300 section — verified by the
+#   M_Rx = 356.88 kN·m (the BS 8110 golden at N_Ed = 981.69)
+#   M_Ry = 188.31 kN·m (rotated 500 × 300 section — verified by the
 #   independent equilibrium check in test_biaxial_mry_matches_hand_equilibrium)
 # Pass golden (x governs): M_x = 200, M_y = 100 → M_x/h' = 0.444 ≥ M_y/b' = 0.400
-#   M_x' = 200 + 0.748·(450/250)·100 = 334.68 kN·m (eq 40); util = 334.68/379.28 = 0.882
-# Fail golden (x governs): M_x = 280, M_y = 150 → M_x' = 482.02; util = 1.271
+#   M_x' = 200 + 0.748·(450/250)·100 = 334.68 kN·m (eq 40); util = 334.68/356.88 = 0.938
+# Fail golden (x governs): M_x = 280, M_y = 150 → M_x' = 482.02; util = 1.351
 # Pass golden (y governs): M_x = 60, M_y = 120 → M_y/b' = 0.480 > M_x/h' = 0.133
-#   M_y' = 120 + 0.748·(250/450)·60 = 144.94 kN·m (eq 41); util = 144.94/197.29 = 0.735
-# Fail golden (y governs): M_x = 100, M_y = 200 → M_y' = 241.57; util = 1.224
+#   M_y' = 120 + 0.748·(250/450)·60 = 144.94 kN·m (eq 41); util = 144.94/188.31 = 0.770
+# Fail golden (y governs): M_x = 100, M_y = 200 → M_y' = 241.57; util = 1.283
 
 BIAX = {**RECT_BS, "solve_for": "biaxial", "M_Edx": 200.0, "M_Edy": 100.0}
 
@@ -361,11 +366,11 @@ def test_biaxial_pass_x_governs():
     assert out["provenance"]["formula_id"] == "rc_col_biaxial"
     v = _vals(out)
     assert math.isclose(v["beta_biaxial"], 0.748, abs_tol=0.002)
-    assert math.isclose(v["M_Rx"], 379.28, abs_tol=0.5)
-    assert math.isclose(v["M_Ry"], 197.29, abs_tol=0.5)
-    assert math.isclose(v["c_y"], 158.23, abs_tol=0.5)
+    assert math.isclose(v["M_Rx"], 356.88, abs_tol=0.5)
+    assert math.isclose(v["M_Ry"], 188.31, abs_tol=0.5)
+    assert math.isclose(v["c_y"], 161.72, abs_tol=0.5)
     assert math.isclose(v["M_eq"], 334.68, abs_tol=0.5)
-    assert math.isclose(v["utilization"], 0.882, abs_tol=0.002)
+    assert math.isclose(v["utilization"], 0.938, abs_tol=0.002)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["biaxial_within_envelope"] is True
     assert out["plots"][0]["marker"] == {"M": 334.68, "N": 981.69, "label": "equivalent moment"}
@@ -373,47 +378,51 @@ def test_biaxial_pass_x_governs():
     assert any("eq 40" in s["substituted"] for s in out["steps"])
 
 
-def test_biaxial_pass_x_governs_wizard_defaults():
+def test_biaxial_fail_x_governs_wizard_defaults():
     """Same section/loads as the fck-30 golden, at the wizard's own
     BS 8110 default f_cu = 25 (Nigeria, standardStrengths) — the numbers
-    a live check with wizard defaults actually sees (live re-check
-    2026-12-04: U 0.965, M_eq 325.25, M_Rd 337.22, beta 0.696).
-    The fck-30 golden above (U 0.882, M_eq 334.68) is only reachable in
+    a live check with wizard defaults actually sees. With the superseded
+    γ_m = 1.05 steel factor this case passed (live re-check 2026-12-04:
+    U 0.965, M_eq 325.25, M_Rd 337.22, beta 0.696); with the corrected
+    γ_m = 1.15 it honestly FAILS (U 1.021, M_Rd 318.55) — the same loads
+    that pass at f_cu 30 exceed the section at f_cu 25 once the steel
+    is sized at 0.87·f_y. The test asserts the failure, not a pass.
+    The fck-30 golden above (U 0.938, M_eq 334.68) is only reachable in
     the wizard by setting f_cu to 30 by hand; neither golden is wrong,
     they are different inputs. Hand check of the difference: with
     f_cu 25, N/(b·h·f_cu) = 981.69·10³/(300·500·25) = 0.2618, so
     beta interpolates lower (0.696) and both axis capacities drop
-    (M_Rx 337.22, M_Ry 175.0), giving M_x' = 200 + 0.696·(450/250)·100
-    = 325.25 and util = 325.25/337.22 = 0.965."""
+    (M_Rx 318.55, M_Ry 165.76), giving M_x' = 200 + 0.696·(450/250)·100
+    = 325.25 and util = 325.25/318.55 = 1.021."""
     out = _result_biaxial({**BIAX, "fck": 25.0})
-    assert out["status"] == "ok"
+    assert out["status"] == "anomaly"
     assert out["provenance"]["module_version"] == "0.3.0"
     assert out["provenance"]["formula_id"] == "rc_col_biaxial"
     v = _vals(out)
     assert math.isclose(v["beta_biaxial"], 0.696, abs_tol=0.002)
-    assert math.isclose(v["M_Rx"], 337.22, abs_tol=0.5)
-    assert math.isclose(v["M_Ry"], 175.0, abs_tol=0.5)
-    assert math.isclose(v["M_Rd"], 337.22, abs_tol=0.5)
+    assert math.isclose(v["M_Rx"], 318.55, abs_tol=0.5)
+    assert math.isclose(v["M_Ry"], 165.76, abs_tol=0.5)
+    assert math.isclose(v["M_Rd"], 318.55, abs_tol=0.5)
     assert math.isclose(v["M_eq"], 325.25, abs_tol=0.5)
-    assert math.isclose(v["utilization"], 0.965, abs_tol=0.002)
+    assert math.isclose(v["utilization"], 1.021, abs_tol=0.002)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
-    assert checks["biaxial_within_envelope"] is True
+    assert checks["biaxial_within_envelope"] is False
     assert out["plots"][0]["marker"] == {"M": 325.25, "N": 981.69, "label": "equivalent moment"}
 
 
 def test_biaxial_mry_matches_hand_equilibrium():
     # Independent strain-compatibility equilibrium at the engine's c_y:
-    # rotated section 500 × 300, d = 250, σ = 13.4 MPa, f_yd = 438.095 MPa.
+    # rotated section 500 × 300, d = 250, σ = 13.4 MPa, f_yd = 400.0 MPa.
     out = _result_biaxial()
     v = _vals(out)
     c_y = v["c_y"]
     a = 0.9 * c_y
     f_c = 13.4 * 500.0 * a
     eps_sc = 0.0035 * (c_y - 50.0) / c_y
-    f_sc = min(438.095, 200000.0 * eps_sc)  # yielded in compression
+    f_sc = min(400.0, 200000.0 * eps_sc)  # yielded in compression
     f_st_force = 1470.0 * (f_sc - 13.4)     # inside the block: displaced concrete
     eps_st = 0.0035 * (c_y - 250.0) / c_y
-    f_st = max(-438.095, 200000.0 * eps_st)  # not quite yielded
+    f_st = max(-400.0, 200000.0 * eps_st)  # not quite yielded
     f_st_force = 1470.0 * f_st
     n_check = (f_c + 1470.0 * (f_sc - 13.4) + f_st_force) / 1e3
     m_check = (f_c * (150.0 - a / 2.0) + 1470.0 * (f_sc - 13.4) * 100.0
@@ -421,11 +430,11 @@ def test_biaxial_mry_matches_hand_equilibrium():
     assert math.isclose(n_check, 981.69, abs_tol=1.0)
     assert math.isclose(m_check, v["M_Ry"], abs_tol=0.5)
     # And the y-axis balanced point from the plot anchors, hand-checked:
-    # c_bal,y = 0.0035/(0.0035+0.00219)·250 = 153.79 mm → (N_bal, M_bal) ≈ (907.6, 201.8).
+    # c_bal,y = 0.0035/(0.0035+0.002)·250 = 159.09 mm → (N_bal, M_bal) ≈ (939.6, 190.9).
     out_y = _result_biaxial({**BIAX, "M_Edx": 60.0, "M_Edy": 120.0})
     anc_y = out_y["plots"][0]["anchors"]["balanced"]
-    assert math.isclose(anc_y["N"], 907.6, abs_tol=1.0)
-    assert math.isclose(anc_y["M"], 201.8, abs_tol=1.0)
+    assert math.isclose(anc_y["N"], 939.6, abs_tol=1.0)
+    assert math.isclose(anc_y["M"], 190.9, abs_tol=1.0)
 
 
 def test_biaxial_fail_x_governs():
@@ -433,7 +442,7 @@ def test_biaxial_fail_x_governs():
     assert out["status"] == "anomaly"
     v = _vals(out)
     assert math.isclose(v["M_eq"], 482.02, abs_tol=0.5)
-    assert math.isclose(v["utilization"], 1.271, abs_tol=0.002)
+    assert math.isclose(v["utilization"], 1.351, abs_tol=0.002)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["biaxial_within_envelope"] is False
 
@@ -443,12 +452,12 @@ def test_biaxial_pass_y_governs():
     assert out["status"] == "ok"
     v = _vals(out)
     assert math.isclose(v["M_eq"], 144.94, abs_tol=0.5)
-    assert math.isclose(v["utilization"], 0.735, abs_tol=0.002)
+    assert math.isclose(v["utilization"], 0.770, abs_tol=0.002)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["biaxial_within_envelope"] is True
     # The plot is the GOVERNING (y-axis) envelope: its balanced anchor is the
     # y-axis one, and the marker is the equivalent moment.
-    assert math.isclose(out["plots"][0]["anchors"]["balanced"]["M"], 201.75, abs_tol=0.5)
+    assert math.isclose(out["plots"][0]["anchors"]["balanced"]["M"], 190.85, abs_tol=0.5)
     assert out["plots"][0]["marker"] == {"M": 144.94, "N": 981.69, "label": "equivalent moment"}
     assert any("eq 41" in s["substituted"] for s in out["steps"])
 
@@ -458,7 +467,7 @@ def test_biaxial_fail_y_governs():
     assert out["status"] == "anomaly"
     v = _vals(out)
     assert math.isclose(v["M_eq"], 241.57, abs_tol=0.5)
-    assert math.isclose(v["utilization"], 1.224, abs_tol=0.002)
+    assert math.isclose(v["utilization"], 1.283, abs_tol=0.002)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["biaxial_within_envelope"] is False
 
@@ -472,7 +481,7 @@ def test_biaxial_beta_table_points():
     out_0 = _result_biaxial({**BIAX, "N_Ed": 0.0, "M_Edx": 100.0, "M_Edy": 50.0})
     assert math.isclose(_vals(out_0)["beta_biaxial"], 1.00, abs_tol=0.002)
     assert math.isclose(_vals(out_0)["M_eq"], 190.00, abs_tol=0.5)
-    assert math.isclose(_vals(out_0)["utilization"], 0.726, abs_tol=0.002)
+    assert math.isclose(_vals(out_0)["utilization"], 0.793, abs_tol=0.002)
     out_06 = _result_biaxial({**BIAX, "N_Ed": 2700.0, "M_Edx": 100.0, "M_Edy": 50.0})
     assert math.isclose(_vals(out_06)["beta_biaxial"], 0.30, abs_tol=0.002)
     assert math.isclose(_vals(out_06)["M_eq"], 127.00, abs_tol=0.5)

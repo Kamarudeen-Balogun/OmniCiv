@@ -311,15 +311,15 @@ def test_reproducible():
 # ── BS 8110-1:1997 composition ─────────────────────────────────────────────────
 
 # BS 8110 goldens pinned here (hand calc, f_cu = 30, f_y = 460):
-#   flexure (b=300, d=450, h=500, As=1470): M_Rd = 238.216 kN·m
+#   flexure (b=300, d=450, h=500, As=1470): M_Rd = 221.597 kN·m
 #   shear (Asw = 163.56 @ 200, d=450, Asl=1470):
-#     v_c = 0.6909, v_s = 1.1913 → V_Rd = 254.10 kN
-#   column (As2 = 1000, N_Ed = 500): M_Rd = 329.21, N_bal = 782.08, M_bal = 339.36
-EXPECTED_BS_FLEX_M_RD = 238.216
-EXPECTED_BS_SHEAR_V_RD = 254.10
-EXPECTED_BS_COL_M_RD = 329.21
-EXPECTED_BS_COL_N_BAL = 782.08
-EXPECTED_BS_COL_M_BAL = 339.36
+#     v_c = 0.6909, v_s = 1.0909 → V_Rd = 240.56 kN
+#   column (As2 = 1000, N_Ed = 500): M_Rd = 309.08, N_bal = 834.7, M_bal = 320.4
+EXPECTED_BS_FLEX_M_RD = 221.597
+EXPECTED_BS_SHEAR_V_RD = 240.56
+EXPECTED_BS_COL_M_RD = 309.08
+EXPECTED_BS_COL_N_BAL = 834.7
+EXPECTED_BS_COL_M_BAL = 320.4
 
 
 def test_bs8110_flexure_and_shear_goldens_match_submodules():

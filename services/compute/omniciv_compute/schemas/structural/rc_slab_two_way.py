@@ -29,10 +29,11 @@ Scope (v0.1.0)
   direction) means NO support moment in that direction.
 * Flexure steel per moment by the BS 8110 §3.4.4.4 K-method (the same
   stress block as ``struct.rc_slab``: 0.67f_cu/γ_m over 0.9x,
-  f_yd = f_y/1.05, K′ = 0.1558), with the Table 3.25 minimum per
+  f_yd = f_y/1.15, K′ = 0.1558), with the Table 3.25 minimum per
   direction when the overall depth ``h`` is supplied (Table 3.25
   tabulates f_y = 250 and 460 N/mm² only — for any other f_y the minimum
-  is not evaluated, exactly as in ``struct.rc_slab``).
+  is not evaluated, exactly as in ``struct.rc_slab``). Target edition: the
+  final amended BS 8110-1:1997 (Amendment 3, 2005).
 * Shear from Table 3.15 (``v_sx = β_vx·n·l_x``, ``v_sy = β_vy·n·l_x``,
   §3.5.3.7) for RESTRAINED panels only, checked against the Table 3.8
   concrete shear stress v_c — the simply-supported (Table 3.13) panel

@@ -12,8 +12,8 @@ side — a 180 kN/m wall line load on a 300 mm wall, allowable pressure
 
 Per code (all by hand):
 * BS 8110 (f_cu = 30, f_y = 460): σ = 0.67·30/1.5 = 13.4 MPa,
-  f_yd = 460/1.05 = 438.095 MPa; K = 0.0041 < K′ = 0.1558, z = 0.95d =
-  332.5 mm (cap governs), A_s,flex = M/(f_yd·z) = 104.3 mm²/m; minimum
+  f_yd = 460/1.15 = 400.0 MPa; K = 0.0041 < K′ = 0.1558, z = 0.95d =
+  332.5 mm (cap governs), A_s,flex = M/(f_yd·z) = 114.2 mm²/m; minimum
   Table 3.25: 0.13%·1000·450 = 585.0 mm²/m governs → A_s,req = 585.0.
   v_c (Table 3.8): 100A_s/(b_v d) = 0.167, (400/d)^(1/4) = 1.034,
   (30/25)^(1/3) = 1.063 → v_c = 0.3825 MPa → V_Rd = 133.9 kN.
@@ -77,7 +77,7 @@ def test_bs8110_design_matches_hand_calc():
     assert [r["key"] for r in out["results"]] == registry.get("struct.strip_footing").output_keys
     # The flexure step shows the minimum governing over the bending steel.
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required bottom steel"))
-    assert math.isclose(steel_step["value"], 104.3, abs_tol=0.5)
+    assert math.isclose(steel_step["value"], 114.2, abs_tol=0.5)
     min_step = next(s for s in out["steps"] if s["label"].startswith("Minimum bottom steel"))
     assert math.isclose(min_step["value"], 585.0, abs_tol=0.5)
     # With the BS 8110 citation passed, every step cites BS 8110 — never EC2/ACI.
@@ -292,14 +292,14 @@ def test_rejects_invalid_inputs():
 
 def test_bs8110_min_steel_needs_overall_depth():
     """Without h the Table 3.25 check cannot run: the design still succeeds
-    on the flexure steel (104.3 mm²/m), but a limitation says why the
+    on the flexure steel (114.2 mm²/m), but a limitation says why the
     minimum was not evaluated — the engine must not invent A_s,min."""
     out = _result({"N_Ed": 180.0, "q_allow": 150.0, "t": 300.0, "d": 350.0,
                    "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "ok"
     vals = _vals(out)
-    assert math.isclose(vals["A_s_req"], 104.3, abs_tol=0.5)
-    assert math.isclose(vals["V_Rd"], 75.3, abs_tol=0.5)
+    assert math.isclose(vals["A_s_req"], 114.2, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 77.7, abs_tol=0.5)
     assert any("overall depth h" in lim for lim in out.get("limitations", []))
     assert "minimum_reinforcement" not in {c["name"] for c in out["checks"]}
 

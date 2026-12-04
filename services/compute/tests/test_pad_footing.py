@@ -12,8 +12,8 @@ side — a 1200 kN column on a 400 × 400 mm column, allowable pressure
 
 Per code (all by hand):
 * BS 8110 (f_cu = 30, f_y = 460): σ = 0.67·30/1.5 = 13.4 MPa,
-  f_yd = 460/1.05 = 438.095 MPa; K = 0.0122 < K′ = 0.1558, z = 0.95d =
-  522.5 mm (cap governs), A_s,flex = M/(f_yd·z) = 484.3 mm²/m; minimum
+  f_yd = 460/1.15 = 400.0 MPa; K = 0.0122 < K′ = 0.1558, z = 0.95d =
+  522.5 mm (cap governs), A_s,flex = M/(f_yd·z) = 530.4 mm²/m; minimum
   Table 3.25: 0.13%·1000·650 = 845.0 mm²/m governs → A_s,req = 845.0.
   v_c (Table 3.8): 100A_s/(b_v d) = 0.154, (400/d)^(1/4) = 0.924,
   (30/25)^(1/3) = 1.063 → v_c = 0.3322 MPa → V_Rd = 520.7 kN.
@@ -80,7 +80,7 @@ def test_bs8110_design_matches_hand_calc():
     assert [r["key"] for r in out["results"]] == expected_keys
     # The flexure step shows the minimum governing over the bending steel.
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required bottom steel"))
-    assert math.isclose(steel_step["value"], 484.3, abs_tol=0.5)
+    assert math.isclose(steel_step["value"], 530.4, abs_tol=0.5)
     min_step = next(s for s in out["steps"] if s["label"].startswith("Minimum bottom steel"))
     assert math.isclose(min_step["value"], 845.0, abs_tol=0.5)
     # With the BS 8110 citation passed, every step cites BS 8110 — never EC2/ACI.
@@ -246,15 +246,15 @@ def test_design_over_balanced_is_flagged():
 
 def test_design_shallow_depth_fails_punching_honestly():
     """The same load on d = 250 mm sizes the plan fine but the punching
-    stress (0.874 MPa) exceeds v_c (0.573 MPa) — anomaly WITH results, so
+    stress (0.874 MPa) exceeds v_c (0.590 MPa) — anomaly WITH results, so
     the engineer can see which check fails and by how much."""
     out = _result({"N_Ed": 1200.0, "q_allow": 150.0, "bc": 400.0, "d": 250.0,
                    "h": 300.0, "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "anomaly"
     vals = _vals(out)
     assert math.isclose(vals["v_Ed_punch"], 0.8736, abs_tol=0.002)
-    assert math.isclose(vals["v_Rd_punch"], 0.5727, abs_tol=0.002)
-    assert math.isclose(vals["utilisation"], 1.525, abs_tol=0.005)
+    assert math.isclose(vals["v_Rd_punch"], 0.5903, abs_tol=0.002)
+    assert math.isclose(vals["utilisation"], 1.48, abs_tol=0.005)
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["punching_adequate"] is False
 
@@ -282,13 +282,13 @@ def test_rejects_invalid_inputs():
 
 def test_bs8110_min_steel_needs_overall_depth():
     """Without h the Table 3.25 check cannot run: the design still succeeds
-    on the flexure steel (484.3 mm²/m), but a limitation says why the
+    on the flexure steel (530.4 mm²/m), but a limitation says why the
     minimum was not evaluated — the engine must not invent A_s,min."""
     out = _result({"N_Ed": 1200.0, "q_allow": 150.0, "bc": 400.0, "d": 550.0,
                    "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "ok"
     vals = _vals(out)
-    assert math.isclose(vals["A_s_req"], 484.3, abs_tol=0.5)
+    assert math.isclose(vals["A_s_req"], 530.4, abs_tol=0.5)
     assert any("overall depth h" in lim for lim in out.get("limitations", []))
     assert "minimum_reinforcement" not in {c["name"] for c in out["checks"]}
 
@@ -418,7 +418,7 @@ def test_plot_h_echoes_supplied_h():
 def test_plot_h_null_when_not_supplied():
     """Design mode without h: the plot carries h = None (null) — the 3D
     view falls back to drawing the block to d, with the disclosure.
-    The run itself still succeeds (on the flexure steel, 484.3 mm²/m)."""
+    The run itself still succeeds (on the flexure steel, 530.4 mm²/m)."""
     out = _result({"N_Ed": 1200.0, "q_allow": 150.0, "bc": 400.0, "d": 550.0,
                    "fck": 30.0, "fyk": 460.0})
     assert out["status"] == "ok"
