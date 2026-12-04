@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
+import { fetchMyPracticeCategory } from "@/lib/db/profile";
+import { codeForPracticeCategory } from "@/lib/solve-from-photo/methods";
 import { dataUrlImageKind } from "@/lib/upload/verify-image";
 import { extractFromPhoto } from "@/lib/orchestrator/extract";
 
@@ -50,7 +52,18 @@ export async function POST(req: Request) {
   }
   try {
     const result = await extractFromPhoto(image.trim());
-    return NextResponse.json(result);
+    // The confirm form runs multi-code methods under the user's own code
+    // (Nigeria → BS 8110) — the same resolution the method-picker route
+    // uses — so a photo of a BS 8110 question solves under BS 8110, not
+    // the EC2 default. A profile read that fails keeps EC2 rather than
+    // failing the photo read.
+    let code = "EC2";
+    try {
+      code = codeForPracticeCategory(await fetchMyPracticeCategory());
+    } catch {
+      // keep the EC2 default
+    }
+    return NextResponse.json({ ...result, code });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "The photo couldn't be read.";
     const status = msg.includes("not set up yet") || msg.includes("couldn't be reached")

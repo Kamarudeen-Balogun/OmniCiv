@@ -43,6 +43,7 @@ import {
   photoStandard,
   valuesFromExtraction,
   missingRequired,
+  firstMissingParam,
   CODE_STRENGTHS,
   buildAssumedNote,
   codeLabel,
@@ -856,6 +857,9 @@ export function ChatThread({
           href: string | null;
           moduleKey: string | null;
         } | null;
+        /** The user's design code, resolved server-side from their
+         *  practice category — the confirm form runs under it. */
+        code?: string;
         error?: string;
       };
       if (!res.ok || !data.extraction) {
@@ -898,6 +902,15 @@ export function ChatThread({
         });
         return;
       }
+      // The photo confirm form runs under the user's own code (the
+      // route resolves it from their practice category) — so a photo of
+      // a BS 8110 question solves under BS 8110, with code-aware labels
+      // (f_cu / f_y), exactly like the picker path. An unknown value
+      // keeps the old behaviour (buildBody's EC2 default).
+      const photoCode =
+        data.code === "BS8110" || data.code === "ACI" || data.code === "EC2"
+          ? (data.code as DesignCode)
+          : undefined;
       appendTurn({
         id: uid(),
         kind: "assistant-confirm",
@@ -907,6 +920,7 @@ export function ChatThread({
         extraction: data.extraction,
         extractedBy: { provider: data.provider ?? "unknown", model: data.model ?? null },
         extraAssumptions: [],
+        ...(photoCode ? { code: photoCode } : {}),
       });
     } catch {
       appendTurn({
@@ -1094,9 +1108,11 @@ export function ChatThread({
       spec,
       Object.entries({ ...turn.known, ...assumed }).map(([name, value]) => ({ name, value })),
     );
-    const firstMissing = spec.params.find(
-      (p) => p.required && (values[p.name] === undefined || values[p.name] === ""),
-    );
+    // The first still-missing parameter, group-aware (a flexure section
+    // needs steel OR a design moment — the question points at the first
+    // of the pair, and the form shows both). Same order as
+    // missingRequired, so the question and the form never disagree.
+    const firstMissing = firstMissingParam(spec, values);
     setPicker((p) =>
       p
         ? {
@@ -1104,7 +1120,7 @@ export function ChatThread({
             methodKey: spec.key,
             known: { ...turn.known, ...assumed },
             choice: null,
-            question: firstMissing ? { param: firstMissing.name, question: "" } : null,
+            question: firstMissing ? { param: firstMissing, question: "" } : null,
             assumed,
           }
         : p,
@@ -1160,15 +1176,17 @@ export function ChatThread({
       spec,
       Object.entries({ ...carry, ...assumed }).map(([name, value]) => ({ name, value })),
     );
-    const firstMissing = spec.params.find(
-      (p) => p.required && (values[p.name] === undefined || values[p.name] === ""),
-    );
+    // The first still-missing parameter, group-aware (a flexure section
+    // needs steel OR a design moment — the question points at the first
+    // of the pair, and the form shows both). Same order as
+    // missingRequired, so the question and the form never disagree.
+    const firstMissing = firstMissingParam(spec, values);
     const session: PickerSession = {
       problem: base.example.title,
       methodKey: spec.key,
       known: { ...carry, ...assumed },
       asked: [],
-      question: firstMissing ? { param: firstMissing.name, question: "" } : null,
+      question: firstMissing ? { param: firstMissing, question: "" } : null,
       choice: null,
       code,
       region: base.region ?? picker?.region ?? null,
@@ -2837,6 +2855,10 @@ function ThreadTurn({
     const missing = missingRequired(spec, turn.values);
     const extra = spec.extraCheck?.(turn.values) ?? null;
     const canSolve = missing.length === 0 && extra === null;
+    // Dual-mode methods name the direction the inputs decide (design vs
+    // analysis) so the user sees what will be solved for before pressing
+    // Solve — a design photo never silently becomes an analysis.
+    const modeNote = spec.modeNote?.(turn.values) ?? null;
     const assumptions = [...(turn.extraction?.assumptions ?? []), ...turn.extraAssumptions];
     return (
       <AssistantBubble>
@@ -2948,6 +2970,7 @@ function ThreadTurn({
             <p className="mt-3 text-sm text-danger">Still needed before solving: {missing.join(", ")}.</p>
           ) : null}
           {extra ? <p className="mt-3 text-sm text-danger">{extra}</p> : null}
+          {modeNote ? <p className="mt-3 text-sm text-muted">{modeNote}</p> : null}
           <button
             type="button"
             onClick={() => onSolve(turn.id)}

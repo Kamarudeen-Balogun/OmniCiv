@@ -49,6 +49,11 @@ export type PhotoParam = {
   kind: PhotoParamKind;
   /** Text params only: the allowed words, shown as a select. */
   options?: string[];
+  /** Other names the extraction may return for this parameter (the
+   *  photo's own wording — "M" for the design moment M_Ed). The
+   *  vocabulary lists the canonical name, so this is a safety net, not
+   *  the primary match. */
+  aliases?: string[];
   /** Shown in the form when the photo did not give a value. */
   defaultValue?: number | string;
   hint?: string;
@@ -145,6 +150,10 @@ export type PhotoMethodSpec = {
   /** Groups where at least one parameter must be known (the method picker
    * asks them in order; answering "none" moves to the next, never loops). */
   needsOneOf?: string[][];
+  /** One-line note naming which direction this solve takes (design vs
+   *  analysis), shown on the confirm form when the inputs decide it —
+   *  set only on methods with two solve-for directions. */
+  modeNote?: (values: Record<string, number | string>) => string | null;
 };
 
 /** The standard each method's engine module cites — the wizard's default. */
@@ -346,34 +355,92 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "rc-beam-flexure",
     moduleKey: "struct.rc_beam_flexure",
     name: "RC beam in flexure",
-    blurb: "Moment capacity of a singly-reinforced rectangular section.",
+    blurb: "Moment capacity from given steel, or the steel required for a given design moment.",
     family: "beam",
     params: [
       { name: "b", label: "Section width b", unit: "mm", required: true, kind: "number" },
       { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
       { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
-      { name: "As", label: "Tension steel As", unit: "mm²", required: true, kind: "number" },
+      // Either the steel or the moment — never both demanded, never either
+      // invented. Steel given → analysis (moment capacity); moment given
+      // → design (steel required). The needsOneOf group is what enforces
+      // "at least one": the orchestrator's pick flow and missingRequired
+      // both honour it, so neither side asks for the answer as an input.
+      {
+        name: "As",
+        label: "Tension steel As",
+        unit: "mm²",
+        required: false,
+        kind: "number",
+        hint: "Leave blank when the question gives a design moment — the steel is then the answer.",
+      },
+      {
+        name: "M_Ed",
+        label: "Design moment M_Ed",
+        unit: "kN·m",
+        required: false,
+        kind: "number",
+        aliases: ["M"],
+        hint: "Fill this instead of A_s when the question gives a moment and asks for the steel required.",
+      },
     ],
+    needsOneOf: [["As", "M_Ed"]],
     buildBody: (v, standard, code) => {
       const b = num(v.b);
       const d = num(v.d);
       const fck = num(v.fck);
       const fyk = num(v.fyk);
+      if (!(b > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
       const As = num(v.As);
-      if (!(b > 0 && d > 0 && fck > 0 && fyk > 0 && As > 0)) return null;
-      return {
-        module: "rc-beam-flexure",
-        rcCode: code ?? "EC2",
-        rcShape: "rectangular",
-        rcSolveFor: "moment",
-        b,
-        d,
-        fck,
-        fyk,
-        As,
-        standard,
-      };
+      const mEd = num(v.M_Ed);
+      // Steel given → analysis (the steel is known, the capacity is the
+      // question). Moment given without steel → design (the steel is the
+      // question). Both given: analysis — discarding given steel to
+      // design would throw away what the question states.
+      if (As > 0) {
+        return {
+          module: "rc-beam-flexure",
+          rcCode: code ?? "EC2",
+          rcShape: "rectangular",
+          rcSolveFor: "moment",
+          b,
+          d,
+          fck,
+          fyk,
+          As,
+          standard,
+        };
+      }
+      if (mEd > 0) {
+        return {
+          module: "rc-beam-flexure",
+          rcCode: code ?? "EC2",
+          rcShape: "rectangular",
+          rcSolveFor: "steel",
+          rcMEd: mEd,
+          b,
+          d,
+          fck,
+          fyk,
+          standard,
+        };
+      }
+      return null;
+    },
+    modeNote: (v) => {
+      const As = num(v.As);
+      const mEd = num(v.M_Ed);
+      if (As > 0 && mEd > 0) {
+        return "Steel given — solving for the moment capacity M_Rd (analysis). Clear A_s to design for the steel instead.";
+      }
+      if (mEd > 0) {
+        return `Design mode — solving for the tension steel A_s required for M_Ed ${mEd} kN·m.`;
+      }
+      if (As > 0) {
+        return "Analysis — solving for the moment capacity M_Rd from the steel given.";
+      }
+      return null;
     },
   },
   {
@@ -1125,7 +1192,10 @@ export function valuesFromExtraction(
 ): Record<string, number | string> {
   const values: Record<string, number | string> = {};
   for (const p of spec.params) {
-    const found = parameters.find((x) => x.name === p.name);
+    // The canonical name first, then the photo's own wording ("M" for
+    // M_Ed) — the extraction lists the canonical name, so the alias is
+    // a safety net for a model that answers in the question's words.
+    const found = parameters.find((x) => x.name === p.name || (p.aliases ?? []).includes(x.name));
     if (found !== undefined) {
       values[p.name] = found.value;
     } else if (p.defaultValue !== undefined) {
@@ -1137,17 +1207,62 @@ export function valuesFromExtraction(
   return values;
 }
 
+function hasPhotoValue(values: Record<string, number | string>, p: PhotoParam): boolean {
+  const v = values[p.name];
+  if (p.kind === "text") return typeof v === "string" && !!v.trim();
+  return typeof v === "number" && Number.isFinite(v) && v > 0;
+}
+
+/** The parameters the form still needs, in spec order — the web mirror
+ *  of the orchestrator pick flow's `_missing_list`: required parameters
+ *  with no value, plus every member of a needsOneOf group when no option
+ *  in the group has a value (a beam needs a uniform load OR a point
+ *  load; a flexure section needs steel OR a design moment — neither
+ *  alone is "required", but a solve with neither cannot run). */
+export function missingParams(
+  spec: PhotoMethodSpec,
+  values: Record<string, number | string>,
+): PhotoParam[] {
+  const out: PhotoParam[] = [];
+  const seen = new Set<string>();
+  for (const p of spec.params) {
+    if (!p.required) continue;
+    if (hasPhotoValue(values, p)) continue;
+    out.push(p);
+    seen.add(p.name);
+  }
+  for (const group of spec.needsOneOf ?? []) {
+    if (group.some((name) => {
+      const p = spec.params.find((pp) => pp.name === name);
+      return p !== undefined && hasPhotoValue(values, p);
+    })) {
+      continue;
+    }
+    for (const name of group) {
+      if (seen.has(name)) continue;
+      const p = spec.params.find((pp) => pp.name === name);
+      if (p !== undefined) {
+        out.push(p);
+        seen.add(name);
+      }
+    }
+  }
+  return out;
+}
+
 /** Which required parameters are still empty — these block the solve. */
 export function missingRequired(
   spec: PhotoMethodSpec,
   values: Record<string, number | string>,
 ): string[] {
-  return spec.params
-    .filter((p) => p.required)
-    .filter((p) => {
-      const v = values[p.name];
-      if (p.kind === "text") return typeof v !== "string" || !v.trim();
-      return !(typeof v === "number" && Number.isFinite(v) && v > 0);
-    })
-    .map((p) => p.label);
+  return missingParams(spec, values).map((p) => p.label);
+}
+
+/** The first parameter the form still needs — what the picker's question
+ *  points at. Same order as missingRequired, so the two never disagree. */
+export function firstMissingParam(
+  spec: PhotoMethodSpec,
+  values: Record<string, number | string>,
+): string | null {
+  return missingParams(spec, values)[0]?.name ?? null;
 }
