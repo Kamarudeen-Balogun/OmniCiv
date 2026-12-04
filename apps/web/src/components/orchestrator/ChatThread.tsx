@@ -3203,7 +3203,24 @@ function ThreadTurn({
             </div>
           ) : null}
           {turn.answer.citations.length > 0 ? (
-            <p className="mt-2 text-xs text-faint">Sources: {turn.answer.citations.join(" · ")}</p>
+            <p className="mt-2 text-xs text-faint">
+              Sources:{" "}
+              {turn.answer.citations.map((c, i) => (
+                <span key={i}>
+                  {i > 0 ? " · " : null}
+                  {c.href ? (
+                    <Link
+                      href={c.href as Route}
+                      className="font-medium text-primary underline"
+                    >
+                      {c.text}
+                    </Link>
+                  ) : (
+                    c.text
+                  )}
+                </span>
+              ))}
+            </p>
           ) : null}
           {baseSaved ? (
             <p className="mt-2 text-sm">

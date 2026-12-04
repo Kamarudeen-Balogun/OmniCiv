@@ -9,6 +9,10 @@ import {
 } from "@/lib/compute/what-if";
 import { toEngineResult } from "@/lib/orchestrator/narrate";
 import { attemptWithOneRetry } from "@/lib/orchestrator/followup-retry";
+import {
+  resolveCitationHrefs,
+  type FollowUpCitation,
+} from "@/lib/orchestrator/citation-links";
 import { missingBeamDerivationParts } from "@/lib/orchestrator/on-screen-answer";
 import type { ThreadMemory } from "@/lib/orchestrator/thread-memory";
 import type { WorkedExample } from "@/lib/compute/types";
@@ -55,7 +59,10 @@ export type FollowUpAnswer = {
   provider: string;
   model: string | null;
   guarded: boolean;
-  citations: string[];
+  /** Sources as links, not plain text: each citation carries the
+   *  Knowledge href of the standard it names, or null when the code
+   *  is not catalogued (renders as plain text, never a broken link). */
+  citations: FollowUpCitation[];
   change: FollowUpChange | null;
   variant: WorkedExample | null;
   /** Key of the different calculation the question asks for — only on
@@ -344,9 +351,11 @@ async function postFollowUp(
           ? body.answered_by.model
           : null,
       guarded: body.guarded === true,
-      citations: Array.isArray(body.citations)
-        ? body.citations.filter((c): c is string => typeof c === "string")
-        : [],
+      citations: await resolveCitationHrefs(
+        Array.isArray(body.citations)
+          ? body.citations.filter((c): c is string => typeof c === "string")
+          : [],
+      ),
       change,
       variant,
       methodKey,

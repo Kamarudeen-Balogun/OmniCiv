@@ -8,6 +8,7 @@
  */
 
 import type { FollowUpAnswer } from "./followup";
+import type { FollowUpCitation } from "./citation-links";
 
 export type FollowUpReason = "unreachable" | "not-configured" | "other";
 
@@ -74,7 +75,18 @@ export async function postFollowUpQuestion(
     model: typeof data.model === "string" ? data.model : null,
     guarded: data.guarded === true,
     citations: Array.isArray(data.citations)
-      ? data.citations.filter((c): c is string => typeof c === "string")
+      ? data.citations
+          .map((c): FollowUpCitation | null => {
+            if (typeof c === "string") return { text: c, href: null };
+            if (isRecord(c) && typeof c.text === "string") {
+              return {
+                text: c.text,
+                href: typeof c.href === "string" ? c.href : null,
+              };
+            }
+            return null;
+          })
+          .filter((c): c is FollowUpCitation => c !== null)
       : [],
     change: isRecord(data.change)
       ? (data.change as FollowUpAnswer["change"])
