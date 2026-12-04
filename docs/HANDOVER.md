@@ -16347,3 +16347,797 @@ Live verification owed after deploy (parent's job):
   Note: no live browser render was possible from this coordinator — the
   phone-width claim rests on the `lg:`-scoped classes + built-CSS media
   query check above, so confirm on a real phone.
+
+## 2026-12-04 — Lesson ↔ knowledge-base link ("From the knowledge base")
+
+User request (2026-12-04 ~02:08 WAT): the knowledge base is the textbook —
+when a lesson is assigned in a class, the student viewing it should also
+see the knowledge-base entries that cover the same topic, for deeper
+understanding; UI compact and well-presented in the established language;
+add the missing knowledge-base materials where lessons have none.
+
+Inventory (measured, not assumed):
+
+- 37 courses, 157 lessons live in the database, 109 references in the
+  `standards` table. The bundle holds 151 lessons — the database has 6
+  more, in `bearing-capacity` (compaction-and-capacity,
+  settlement-screening, soil-characterization) and `slope-stability`
+  (effective-stress-slope, failure-mechanisms, slices-and-fs): stale rows
+  left by upsert-only Publish after those lessons were renamed in the
+  bundle. They still render when opened, so they are mapped like any other
+  lesson; deleting them is out of scope here (a cleanup candidate).
+- `lessons.standard_id` — the column the knowledge detail page used to
+  list "Taught in these lessons" — was populated on 0 of 157 lessons:
+  nothing ever set it. The reverse link existed in schema only.
+- 48 of 151 bundle lessons literally name a catalogued reference code in
+  their own text; the other 103 were matched by topic (lesson title,
+  summary, objectives, worked examples/checkpoints).
+- Bare lesson ids collide across courses (`hydraulic-jump` in
+  fluid-mechanics and open-channel; `field-decisions` in
+  levelling-reduction and traverse-surveying), so the mapping is keyed by
+  namespaced `course:lesson`.
+
+The mapping (`apps/web/src/lib/data/lesson-references.ts`, the authoring
+source — NOT hardcoded in any component):
+
+- 155 of 157 live lessons mapped to 1–4 references each, most specific
+  first (the code the lesson itself cites, then the governing code, then
+  the textbook). The four footing lessons (pad, strip, combined, rafts)
+  cite four codes in their own text, so they carry four; everything else
+  carries at most three.
+- 2 lessons deliberately unmapped — no genuine reference exists for them
+  in this library, so no section renders rather than a link that does not
+  cover the topic: `professional-practice:final-year-project` and
+  `professional-practice:career-cpd`.
+- New references added (6), every one verified against its issuer before
+  it was written — no edition, clause or page invented:
+  - BS 8666:2020, "Scheduling, dimensioning, bending and cutting of steel
+    reinforcement for concrete" (BSI) — the scheduling standard behind a
+    bar bending schedule; feeds `site-quantities:bar-bending-schedule`.
+  - CESMM4 (2012), "Civil Engineering Standard Method of Measurement"
+    (ICE Publishing) — feeds earthwork volumes and the design-project
+    drawings/report lesson.
+  - FIDIC Red Book, "Conditions of Contract for Construction", 2nd ed.
+    2017 (FIDIC) and NEC4 ECC, "Engineering and Construction Contract",
+    2017 (ICE) — feed `professional-practice:procurement-contracts`.
+  - CDM Regulations 2015 (SI 2015/51, HSE) — feeds
+    `professional-practice:site-practice`; its note points to the free
+    legislation.gov.uk text.
+  - ICE Code of Professional Conduct (ICE, no year asserted — it is
+    revised regularly) — feeds `professional-practice:ethics-profession`.
+  - New display family "Contracts & regulation" for the four practice
+    entries; publisher roots added for ICE Publishing, Institution of
+    Civil Engineers, FIDIC and HSE (WorldCat still locates anything
+    unmapped — no deep publisher URL invented).
+  - Catalog grows 109 → 115 references on Publish.
+
+How the link reaches the student:
+
+- New table `lesson_references` (lesson_id, standard_id, sort_order;
+  composite PK; RLS authenticated-read, writes service-role only, like
+  the other reference tables). Migration
+  `supabase/migrations/20261204030000_lesson_references.sql` — PARENT
+  APPLIES BEFORE THIS PUSH DEPLOYS: the lesson page queries the table.
+- `syncReferenceCatalog` seeds the table on Publish, after lessons and
+  standards exist (new codes have rows by then), replacing each lesson's
+  rows so a removed mapping disappears; fails fast naming the lesson and
+  code if a mapped code has no standards row. Stale DB-only lessons are
+  seeded on full publishes only. Report gains a `lesson_references` count.
+- `fetchLessonReferences(courseId, lessonId)` (`lib/db/knowledge.ts`)
+  returns the linked entries in mapping order (code, slug, title, family,
+  kind). The lesson page (`/learn/[courseId]/lessons/[lessonId]`) fetches
+  it alongside the course — the single route serves Learn browsing AND
+  class-assigned lessons (classes assign courses; students open them at
+  `/learn/<course>?class=<id>`), so the section appears on both paths.
+  The fetch is settled, not fatal: if the table is unseeded or the
+  migration has not landed, the lesson still renders, just without the
+  section — the same as an unmapped lesson.
+- Reverse direction: `fetchStandardDetail` now reads its lessons through
+  `lesson_references` instead of the never-populated
+  `lessons.standard_id`, so the knowledge detail page's "Taught in these
+  lessons" section finally populates. The unused `standard_id` column is
+  left in place.
+- UI (`components/learn/LessonReferences.tsx`): one slim card after the
+  lesson body, before the footer nav — collapsed by default behind a
+  chevron ("From the knowledge base", "N references"), `aria-expanded` /
+  `aria-controls`, book icon; expanded rows are links to
+  `/knowledge/[slug]` showing title, code · kind · family, 44px targets,
+  no nested scroll box, no layout shift (the card is always mounted; only
+  the list expands). Nothing renders for an unmapped lesson.
+
+Verification:
+
+- New smoke `~/workspace/omniciv-diagnosis/lesson-references-smoke.mts`
+  **52/52 PASS** (every mapped code exists; every key is a bundle lesson
+  or a documented stale row; max 4 refs, no dupes; the 2 unmapped lessons
+  resolve to []; colliding bare ids resolve per course; spot checks on
+  pad footing, Mohr–Coulomb, BBS, CESMM4, procurement, CDM, ethics; the
+  six new references with years/family; component contract; page wiring;
+  seed + migration shape; detail-page join-table read). Run: `npx tsx
+  --tsconfig ../omniciv/apps/web/tsconfig.json
+  lesson-references-smoke.mts` from `~/workspace/omniciv-diagnosis`.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, real tree): PENDING.
+- Full `pnpm build` in an isolated shadow copy
+  (`~/workspace/omniciv-shadow-lkb`, own `.next`, symlinked node_modules;
+  two other coordinators were building shadow copies at the same time):
+  PENDING.
+- No engine change, no existing reference content changed, no lesson or
+  class behaviour changed, no deletion.
+- Manifest `~/workspace/omniciv-diagnosis/lesson-knowledge-base-link-manifest.txt`
+  prepared but NOT pushed — parent pushes after the other coordinators
+  land. PARENT MUST APPLY migration
+  `20261204030000_lesson_references.sql` BEFORE the push deploys; the
+  auto-publish workflow's Publish step then seeds the rows (43/43-style
+  run expected; `lesson_references` count in the report should be 344:
+  155 lessons × their references).
+
+Live verification owed after deploy + Publish (parent's job):
+
+- Open a class-assigned lesson (e.g. the first 100-level mathematics
+  lesson from the TEST class, or any assigned course → lesson): the
+  "From the knowledge base" card sits after the lesson body, collapsed,
+  showing the count; expanding it lists the linked entries; tapping one
+  lands on its /knowledge detail page, which now lists the lesson under
+  "Taught in these lessons".
+- Spot-check a 4-reference lesson (deep-foundations pad footing) and a
+  1-reference lesson (materials-lab steel tensile → BS EN ISO 6892-1);
+  open professional-practice final-year-project and confirm NO section
+  renders (no broken empty card).
+- Phone width: card and rows wrap cleanly, chevron + rows are 44px, no
+  sideways scroll, footer nav still clears the bottom nav.
+- The 6 new references appear in /knowledge (BS 8666 under Structural;
+  CESMM4, FIDIC Red Book, NEC4 ECC, CDM Regulations 2015, ICE Code of
+  Professional Conduct under their families) with working "where to find
+  it" links.
+
+## 2026-12-04 — Why-answers explain from stored numbers; flexure carry fixed
+
+Live re-test on bb10e70a (2026-12-04 01:36–01:46 WAT, Windows Chrome
+extension, 546px, admin, thread "I need a simply supported beam for a 6 m
+span carrying 20 kN/m", last saved result the shear result V_Rd 118.78 kN,
+d 450 mm, Asl 1257 mm²): routing was correct (no d-question, no form, no
+stuck composer; the "no shear design has been run" decline holds; the d-550
+what-if works, V_Rd 118.78 → 139.34). Two defects remained, both fixed in
+this push, plus the Recent-chats modal, the fine print, the composer
+compaction, and the three decided small items (each in its own section
+below).
+
+### Defect 1 — the why answer was a generic fallback, not an explanation
+
+Both attempts (01:36 and a retry at 01:43 after a reload) returned
+byte-identical engine-written summaries: headline results only (link
+intensity 0.2288, shear resistance 118.78 kN), a generic method
+description, assumptions, the standard, and the notice "I couldn't check
+every number in the full answer against the engine, so here's the engine's
+own summary instead" + "Try the full answer again". No V_c 73.78 + V_s 45
+breakdown anywhere. Worse, the method paragraph ended with a
+worked-example sentence about a DIFFERENT beam: "Solving for the demand
+V_Ed = 400 kN on a 300 × 500 C30 section (d = 500 mm, f_yv = 460 MPa)" —
+not this beam (V_Ed 80 kN, b 250 mm, d 450 mm, f_cu 25 MPa).
+
+Root causes, both proven by a live probe (POSTed the exact live payload
+to the live orchestrator `/follow-up`; both runs returned `kind: explain,
+answered_by: template, guarded: True`):
+
+(a) SYSTEMATIC — the guard rejects clause/table citations the model is
+instructed to give. Run 1 rejected_numbers `[3.4, 3.4, 3.8, 3.8, 3.4]` —
+"§3.4.5" → 3.4, "Table 3.8" → 3.8. The model did what the prompt told it
+(cite the standard + clause) and the guard failed the draft for it.
+(b) INTERMITTENT — the model re-derives numbers instead of quoting the
+worked trace. Run 2 also rejected `47.36` (V_s recomputed as A_sw/s ×
+f_yv × d / 1000, dropping the 0.95 factor; real V_s is 45) and `121.14`
+(73.78 + 47.36).
+
+Wrong-beam sentence source, proven: the web's `mapEngine`
+(`apps/web/src/lib/compute/run.ts`) stamps EVERY real run with the
+fallback example's title/summary — for a BS 8110 shear "links" run, the
+BS 8110 example summary in
+`apps/web/src/lib/compute/rc-beam-shear-example.ts` line 533. The engine's
+`run()` returns NO summary. The summary is NOT rendered in the result UI
+— its consumers are the orchestrator prompts/templates and
+`template_simple_summary` (first sentence only).
+
+Fixes (orchestrator + web, belt and braces on both sides):
+
+- `services/orchestrator/src/guard.py`: `_CITATION_RE` + `_strip_citations()`
+  strips `§3.4.5`, `Section/Clause/Table/Fig./Figure/Eq./Equation N[.N]*`,
+  `BS EN 1992-1-1`, and standard designations (`BS 8110-1`, `ACI 318-19`,
+  `ASTM D4791`) before the number check — in `check_narrative_multi` and
+  `check_narrative_texts`. A bare "3.4 m" with a unit is still checked.
+  New `clean_summary(summary, result)`: drops summary sentences whose
+  measurement numbers this run did not produce (citations stripped first);
+  wired into `template_narrative` and `template_simple_summary`. The
+  filter's number extraction is deliberately STRICTER than the guard's
+  measurement test: it counts every number except small integers 1–10
+  (counts/step numbers) and years. The guard's `_MEASUREMENT_RE` only
+  matches decimals or 4+ digit integers, so bare 400/300/500 were
+  invisible to it — a worked-example sentence IS a list of 3-digit run
+  numbers. `_MEASUREMENT_RE` itself is unchanged (the guard's draft-check
+  behaviour is deliberate); only the summary filter is strict, where
+  over-strictness costs a dropped generic sentence, never a rejected good
+  draft.
+- `services/orchestrator/src/followup.py`: new
+  `explain_from_trace(question, baseline)` — a code-built explanation, no
+  LLM: finds the asked subscripted symbol among the computed results
+  (normalised, so live `V_{Rd}` matches question `V_Rd`); finds two other
+  result values summing to it within the guard's tolerance (73.78 + 45 =
+  118.78); renders "{symbol} is {value} {unit} — the {label}. It is made
+  up of {part1} and {part2}: 73.78 + 45 = 118.78." plus a verbatim quote
+  of each part's worked step (step whose substituted formula names the
+  part's symbol, else step whose value equals the part's value — a part
+  with no step is stated from its result row only, never with an invented
+  formula) plus the check line. Returns None when no computed symbol or
+  no contributor pair. Two live-payload lessons are baked in: the
+  contributors include `intermediate` rows (live V_c/V_s are intermediate,
+  only V_Rd is `result`), and the check symbol may live in the check's
+  detail, not its name (live check name is the snake_case key
+  `resists_design_shear`, detail "designed V_Rd = 118.78 kN ≥ demand
+  V_Ed = 80 kN"); snake_case names read with spaces, human names
+  ("V_Ed ≤ V_Rd") are left alone, and a detail's own trailing period is
+  not doubled. Live rows carry no human label — when there is none, the
+  answer says "V_Rd is 118.78 kN." and "V_c = 73.78 kN", never "the
+  v_rd" or "V_c V_c = …".
+- `services/orchestrator/src/prompts.py`: the explain block now tells the
+  model to quote the worked-calculation numbers verbatim and never
+  re-derive, re-add, or combine numbers into a value the trace does not
+  state. `build_user_message` prints `guard.clean_summary(...)` instead
+  of the raw summary, so a stale stored wrong-beam summary never reaches
+  the model.
+- `services/orchestrator/src/main.py`: the explain branch is now ONE
+  block in order: uncomputed-symbols decline → `explain_from_trace`
+  (`answered_by: {"provider": "code", "model": None}`, guarded False) →
+  LLM `_narrate(explain=True)`.
+- `apps/web/src/lib/compute/summary-sentences.ts` (new, pure): the same
+  sentence filter on the web side, wired into `run.ts` `runComputeInputs`
+  — a REAL run's stamped summary has foreign sentences stripped; the
+  fallback path (engine unreachable) keeps the example summary whole,
+  because there the numbers ARE the example's.
+
+Live-payload proof (local TestClient, the exact live 6-step trace):
+"V_Rd is 118.78 kN. It is made up of V_c = 73.78 kN and V_s = 45 kN:
+73.78 + 45 = 118.78." + the verbatim V_c step quote + "The check resists
+design shear passes: designed V_Rd = 118.78 kN ≥ demand V_Ed = 80 kN."
+— `kind: explain, answered_by: code, guarded: False`, no "400" anywhere.
+The template fallback on the same payload is now clean too (no 400
+sentence).
+
+Tests (orchestrator): 9 new, suite **187 passed** (baseline 178/178 at
+bb10e70a) — `test_guard_allows_clause_and_standard_citations`,
+`test_guard_still_rejects_bare_measurements_and_recomputed_totals`,
+`test_template_narrative_drops_foreign_example_sentence`,
+`test_template_simple_summary_uses_this_run`,
+`test_explain_from_trace_shear_composition`,
+`test_explain_from_trace_returns_none_without_composition`,
+`test_followup_explain_trace_beats_recomputed_draft` (LLM stubbed to
+return the recomputed 47.36/121.14 draft; asserts provider "code", LLM
+never called, "47.36"/"121.14" absent),
+`test_followup_explain_llm_path_still_works_without_composition`,
+`test_explain_prompt_tells_model_to_quote_verbatim`.
+Web smoke `~/workspace/omniciv-diagnosis/chat-why-flexure-modal-smoke.mts`
+§1: the wrong-beam sentence is dropped for the live shear run, the
+generic sentences survive, citations do not drop a sentence.
+
+### Defect 2 — flexure follow-up carries nothing
+
+"Now check the same beam in flexure" opened the RC beam flexure bulk form
+(routing fine, "I'll open it with this result's values carried over",
+"Assumed per BS 8110 for Nigeria — Concrete f_cu 25 MPa, Steel f_y 460
+MPa"), but Section width b, Effective depth d and Tension steel As were
+ALL EMPTY, Solve disabled. Thread memory held b 250 mm, d 450 mm, Asl
+1257 mm². The form also showed "Moment capacity of a singly-reinforced
+rectangular section (EC2)" while the thread is BS 8110 / Nigeria.
+
+Root causes, proven in code:
+
+(a) `apps/web/src/lib/orchestrator/carry.ts` `carryForNewCalculation`
+only supported the pair `beam → rc-beam-shear` — NO shear-result →
+rc-beam-flexure pair (and no beam → flexure pair), so the flexure carry
+returned {}.
+(b) The "(EC2)" is the STATIC blurb in
+`apps/web/src/lib/solve-from-photo/methods.ts` line 344, rendered in the
+form's Calculation dropdown (`{m.name} — {m.blurb}`) — the code itself was
+BS 8110 (assumed note said BS 8110; `switchToMethod` uses `base.code ??
+"EC2"` from the base result turn, and solveConfirm sets `resultCode =
+turn.code ?? spec.code ?? (spec.key === "rc-beam-flexure" ? "EC2" :
+"BS8110")`). Other blurbs hardcoded codes too (pad/strip/raft/combined/
+slab blurbs name BS 8110; pile BS 8004; steel-beam BS 5950-1).
+
+Fixes:
+
+- `carry.ts`: new pairs `rc-beam-shear → rc-beam-flexure` (memory: b, d,
+  As = Asl in mm, no conversion; turns: b from `body.b`, d from the
+  prefixed `body.rsD`, As from `body.rsAsl` — NOT `body.d`/`body.Asl`,
+  which do not exist on a shear body) and `beam → rc-beam-flexure`
+  (b in metres × 1000 → mm only; d is not h, As never existed). Reasons
+  name the carried values ("Flexure check on this beam — section carried
+  from the shear result (b 250 mm, d 450 mm, As 1257 mm²); fill in what
+  is still missing."). Memory wins over turns, so a what-if variation on
+  d carries the varied value. fck/fyk are never carried — the form
+  assumes them from the code. Docstring rules updated.
+- `methods.ts`: flexure blurb is now "Moment capacity of a
+  singly-reinforced rectangular section." (no code claim); the same sweep
+  drops the parenthetical code from pad/strip/raft/combined/one-way-slab/
+  pile/steel-beam blurbs. The two REAL scope limits stay: two-way slab
+  "(BS 8110 only)", DDM "(ACI 318 only, one direction per run)".
+
+Tests: carry smoke extended, **31 passed** (baseline 17/17) — flexure
+carry prefills b 250 / d 450 / As 1257 from memory and from turns, a
+varied d in memory wins over the base body, V_Ed/fck/fyk never carried,
+reason names b/d/As, the carried values open the flexure form under
+BS 8110 (`rcCode: "BS8110"`), the flexure blurb no longer claims EC2,
+beam → flexure carries only its width. Q4 shear carry, the V_Rd decline,
+same-method what-ifs and the other chat smokes are untouched and green
+(route-text 18/18, pick-contract 69/69, thread-memory 38/38, Send
+double-click 25/25).
+
+### Recent chats as a modal (user, 2026-12-04 ~01:51 WAT)
+
+Problem (user's words): "recent chat should open as a modal not drag the
+page down, it needs better styling and i dont think we whould put it there
+we should put in in a better place thats easily reachable so we dont have
+to scroll all to the top before we can use it, same as new chat button."
+
+Fix — placement: both controls live in a slim STICKY bar directly under
+the 56px app header (`sticky top-14 z-20`, solid `bg-surface`, full-bleed
+`-mx-4 px-4 sm:-mx-6 sm:px-6`, `border-b`), placed right after the title
+header: "Recent chats (N)" (clock icon, count when there are threads) +
+"New chat", both `btn btn-ghost h-11` (44px). The bar stays solid so
+content scrolling under it never shows through, and it never covers
+content (it is in flow, sticky — the thread padding is unchanged).
+
+Fix — modal (`apps/web/src/components/orchestrator/RecentChatsModal.tsx`,
+new): follows the LearnRewardsModal / ConfirmDialog pattern — portaled to
+`<body>`, `role="dialog"` + `aria-modal`, Escape closes, backdrop tap
+closes (pointerdown/mousedown/click on the backdrop + window-capture
+`isOutsideTap`), scroll lock while open, close button takes focus, focus
+returns to the Recent trigger on close (trigger ref in ChatThread, same
+pattern as LearnRewardsButton). Bottom sheet on phones (max-h ~88dvh,
+internal scroll, safe-area padding, bottom-flush — the round-6 lesson:
+a float off the bottom creates a dead zone the Android gesture bar
+swallows), centered card on desktop (`sm:max-w-2xl`). The TabBar hides
+while open (`body[data-chat-recent-open]` + globals.css rule, same as the
+Learn modal). Rows: title `line-clamp-2 break-words` (no mid-word cuts),
+relative time + message count, "Current" badge on the active thread, the
+EXISTING per-row delete affordance (44px tap target now, was 32px) — no
+new delete flow: delete closes the modal first, then the shared
+ConfirmDialog opens (never stacked under the modal). Tapping a thread
+opens it and closes the modal. The old in-page Recent section is REMOVED
+entirely — no duplicate. The mount auto-open is preserved: an empty
+active thread + stored threads still opens the modal (the resume flow).
+
+Tests: `chat-why-flexure-modal-smoke.mts` §3 — jsdom render: both rows
+listed with titles, Current badge, relative time + counts, dialog role,
+bottom-sheet + desktop-card classes, 2 delete buttons, tapping a thread
+selects it, delete asks with the thread id, Escape closes, backdrop tap
+closes, closed renders nothing. §4 — source: sticky bar, 44px Recent
+button, in-page section gone, modal rendered with the threads.
+
+### Fine print under the composer (user, 2026-12-04 ~01:52 WAT)
+
+A short honest disclaimer, small muted text, always visible inside the
+fixed composer bar below the input row — seen on every chat without
+taking space from the conversation: "The assistant is still in
+development — it can misunderstand a question or get a number wrong.
+Check important results before using them." (`text-[11px] leading-tight
+text-faint`, centered). It does not shift layout (it is part of the bar,
+not a conditional element) and the thread's bottom padding (`pb-48
+lg:pb-36`) still clears the bar + TabBar. Smoke §4 asserts the wording
+is present.
+
+### Composer compaction (user, 2026-12-04 ~02:04 WAT, with screenshot)
+
+"The down tab on the chat page is also too big it can be compacted a
+little, so its cool and better more like a real chat ai agent like
+claude and the rest." The composer (hint line + "Your answer..." input
+row with mic, upload, Send) is compacted: inner padding `pb-3 pt-2` →
+`pb-2 pt-1.5`, hint `mb-1.5 text-xs` → `mb-1 text-[11px] leading-tight`,
+recording line and photo note the same smaller size. The input row itself
+is unchanged — mic, upload and Send stay `h-11 w-11` (44px targets), the
+textarea stays `h-11`, and the nav-press Send pattern (pointerdown
+freeze, no layout shift under the finger — the round-4 fix) is untouched.
+The fine-print note stays visible below the input. Net: the bar WITH the
+fine print is about the same height as the bar WITHOUT it was, while
+reading slimmer (smaller hint, tighter padding). Bottom-nav clearance
+unchanged (thread padding still clears bar + TabBar). Smoke §4 asserts
+the compact classes, the 44px controls, and the nav-press handlers.
+
+### Three decided small items (user, 2026-12-04 ~01:54 WAT — decide-don't-wait)
+
+1. REPORT-CARD LINK — BUILD. The analysis-page report card (reporter
+side, "1 report on this calculation") was plain text with NO link to the
+report itself. Fix: the reason now links to `/settings/reports/{id}` in
+BOTH `components/collab/ReportCalculationCard.tsx` and
+`components/settings/MyCalculationReportsCard.tsx` (the analysis title
+still links to the analysis). The page
+`settings/reports/[reportId]/page.tsx` was admin-only — a bare link would
+have redirected a reporter to /settings — so the page now serves an
+admin the full detail and a reporter their OWN report, read-only: new
+`fetchReportDetailForReporter(reportId)` in
+`lib/db/calculation-reports.ts` (RLS reporter-own read + a reporter_id
+check as the second gate; anything else reads as absent and the page
+redirects to /settings). `CalculationReportDetail` takes an `isAdmin`
+prop (default true): reporters see the same snapshot, the status chip,
+the resolution note (already read-only in Meta), and the stored re-run
+verdict when the admin has run one — but no re-run button, no resolve
+form, and no next-open queue link. Hiding them is presentation, not the
+security boundary — the lib re-checks admin behind the server actions.
+The reporter path reports analysisState "live" when the analysis
+resolves through their own workspace access, else "elsewhere" — it never
+claims "deleted" without evidence. Smoke §5 asserts both links, the
+reporter fetch + gate, and the `isAdmin` gating.
+2. SPINNER RERUN FLASH — BUILD. In `NewAnalysisWizard.tsx` `run()`, the
+400 ms timer fired `setLoading(true)` + `setRan(false)` on a rerun whose
+compute lands just past 400 ms, briefly replacing the already-visible
+result (or failure panel) with the "Computing…" screen. The timer now
+only raises `setLoading(true)` — the old result stays visible until the
+new one lands. A fast first run still never flashes (the timer only fires
+after 400 ms, and `ran` is already false there). The failure panels
+already show their own "Rerunning…" state via `rerunning={loading}`; the
+success-result branch now also shows a "Re-running… the result below is
+from the previous run." banner while `loading`, so the numbers never sit
+silently stale. Smoke §6 asserts the timer body has no `setRan(false)`,
+still raises loading at 400 ms, and the banner exists.
+3. D/d WORDING — BUILD. The what-if variation heading called the depth
+"D" (`rsD` → "Rs D" via `prettifyInputKey`) while the form uses "d". New
+`VARYABLE_LABEL_OVERRIDES` in `lib/compute/what-if.ts`: `{rsD: "d",
+rsVEd: "V_Ed", rsAsl: "Asl"}`. Smoke §2 asserts all three (and that
+unprefixed keys still prettify).
+
+### Verification (this run)
+
+- Orchestrator pytest: **187 passed** (178 baseline + 9 new).
+- Node smokes: carry **31/31**, chat-why-flexure-modal **34/34** (new),
+  route-text 18/18, pick-contract 69/69, thread-memory 38/38, Send
+  double-click 25/25. (pick-contract needs its stub invocation: `npx tsx
+  --import ~/workspace/omniciv-diagnosis/stub-react-register.mjs
+  ~/workspace/omniciv-diagnosis/pick-contract-smoke.mts` from
+  `apps/web` — plain tsx fails on the `server-only` import.)
+- Typecheck: TODO.
+- Full build: TODO.
+- Push: TODO.
+
+### Live verification owed after deploy (parent's job)
+
+- "Why is V_Rd what it is?" after a real shear result explains V_Rd
+  118.78 with the V_c + V_s breakdown (73.78 + 45); the same question
+  with no shear run still declines; a what-if in answer-mode still runs
+  as a variation; Q4 still opens the shear form.
+- Flexure follow-up prefills b 250, d 450, As 1257 under BS 8110 (form
+  header/blurb no longer says EC2); f_cu 25 / f_y 460 still assumed
+  labelled.
+- Recent opens as a modal mid-scroll (no page drag), a thread opens from
+  it with its history, a new chat starts without scrolling up; the modal
+  closes from Escape, backdrop, and the X; deleting from the modal still
+  asks in the shared confirm.
+- Fine print visible under the composer on phone and desktop; composer
+  visibly slimmer; Send still works first-tap after typing; the last
+  message is never covered by the bar.
+- Report card: a reporter taps the reason and lands on their own report
+  (read-only, status + resolution + verdict visible, no re-run/resolve);
+  an admin still sees the full detail; another member's report id still
+  redirects to /settings.
+- Wizard: a rerun from the failure panel keeps the panel visible with
+  "Rerunning…" instead of flashing the Computing screen; a success
+  result shows the "Re-running…" banner while the new run lands.
+- What-if variation heading says "d", not "D".
+
+## Lesson complete-gate: invisible checks stranded 71 lessons (2026-12-04)
+
+User report (02:12 WAT, with screenshot): "Mark as complete" on the first
+100-level mathematics lesson (Engineering mathematics → Differentiation)
+errors "Could not complete — Complete the checks in this lesson first —
+they test the worked calculation above", although the lesson shows NO
+checks. The user added that other lessons may have the same issue. They
+did — 71 of them.
+
+### Root cause (proven with the live DB, not guessed)
+
+Two maps disagreed about which worked examples a reference names:
+
+- The checkpoint renderer (`lib/learn/checkpoints.ts`) resolves ~80 refs
+  (maths-*, som-*, fluid-*, deep-*, gi-*, site-*, steel-*, hydro-*,
+  water-*, ws-*, design-*, settlement-*, safety-*, …).
+- The lesson reader (`lib/db/courses.ts` `exampleByRef`) knew only the
+  36 publish refs (triaxial, beam, atterberg, …, frame, levelling).
+- The publisher (`lib/db/seed.ts` `exampleRef`/`plotRef`) knew the same
+  36, so worked blocks on the other refs were stored with
+  `exampleRef: null`.
+
+So for any lesson on an expansion ref, `deserializeBlock` dropped the
+checkpoint blocks AND the worked block at render — the student saw no
+checks and no worked calculation — while the completion gate in
+`completeLessonAction` counted the raw `lesson_blocks` rows (any row with
+kind "checkpoint" and a string key) and refused completion. The course
+mastery gates in `lib/db/learn-progress.ts`
+(`courseCheckpointsComplete`, `fetchCourseCheckpointsMap`,
+`fetchCheckpointsCompleteForUsers`) counted the same raw rows, so the
+course could never be mastery-passed either, and the class roster could
+never show it complete.
+
+Live proof — Engineering mathematics → Differentiation
+(`fc1c63a3-4d64-4757-8351-c36b54fcbff3`): 8 stored blocks, including a
+worked block with `exampleRef: null` and two checkpoint blocks
+(`diff-formula`, `diff-mmax`, both `exampleRef: "maths-calculus"`).
+The reader dropped all three; the gate counted the two keys and fired
+the exact toast the user saw.
+
+### Audit (live DB, 2026-12-04)
+
+- **71 lessons with unresolvable checkpoint blocks (~189 checks
+  invisible, completion + mastery both blocked):** deep-foundations 7
+  (combined-footing 5, pad-footing 6, pile-groups 2, rafts 4,
+  single-pile-capacity 3, strip-footing 5, when-shallow-fails 2);
+  design-project 3 (beam-column-design 2, foundations-drainage 2,
+  frame-analysis 2); engineering-mathematics 4 (beam-ode 2,
+  differentiation 2, integration 2, simultaneous-equations 2);
+  fluid-mechanics 5 (continuity-bernoulli 2, hydraulic-jump 2,
+  open-channel-manning 2, pressure 2, reynolds-pipe-flow 2);
+  foundation-settlement 3 (elastic-settlement 2, schmertmann-sands 2,
+  total-and-allowable 2); ground-investigation 5 (cbr-subgrade 4,
+  cpt-sounding 3, permeability 3, spt-correlations 3, why-investigate 2);
+  highway-operations 3 (highway-capacity-los 3, signal-timing-webster 3,
+  stopping-sight-distance 3); hydrology 5 (flood-frequency 2,
+  hydrographs 2, infiltration-losses 1, rainfall-runoff 2,
+  time-of-concentration 1); materials-lab 3 (aggregate-grading 3,
+  slump-workability 2, steel-tensile 3); pavement-design 3
+  (flexible-aashto 3, rigid-pavement 3, traffic-loading 2); rc-column 1
+  (codes-and-sections 1); reinforced-concrete-beam 1 (rc-slab-design
+  10); site-quantities 4 (bar-bending-schedule 2, beam-deflection 2,
+  concrete-mix-design 2, earthwork-volumes 2); soil-index-properties 4
+  (atterberg-limits 2, compaction 2, particle-size 2,
+  phase-relationships 2); steel-design 4 (beams-ltb 10,
+  compression-ec3 2, connections 4, tension-members 4);
+  strength-of-materials 5 (bending-stress 2, buckling 2, shear-stress 1,
+  stress-strain 2, torsion 2); structural-safety 5
+  (earthquake-base-shear 2, earthquake-eurocode 2, steel-column-bs5950 2,
+  wind-eurocode 2, wind-how-it-pushes 2); water-supply-drainage 3
+  (how-much-water 3, pumping-it-there 4, sewers-that-clean-themselves 3);
+  water-treatment 3 (distribution-wastewater 2,
+  filtration-disinfection 4, sedimentation 2).
+- **82 worked blocks stored with `exampleRef: null`** (invisible worked
+  calculations) across the same lessons: deep-foundations 14,
+  engineering-mathematics 4, fluid-mechanics 2, foundation-settlement 4,
+  ground-investigation 9, highway-operations 3, hydrology 5,
+  materials-lab 3, pavement-design 3, rc-column 1,
+  reinforced-concrete-beam 5, site-quantities 4, soil-index-properties 1,
+  steel-design 9, strength-of-materials 4, structural-safety 5,
+  water-supply-drainage 3, water-treatment 3.
+- **Figure blocks: none broken** (0 unresolvable plotRefs in the DB).
+- The 82 distinct unresolvable checkpoint refs are exactly the refs
+  `lib/learn/checkpoints.ts` already resolves — no new example objects
+  were needed for the checks themselves.
+
+### Fix (5 source files + smoke)
+
+1. `lib/learn/checkpoints.ts`: `exampleByRef` exported — the single
+   source of truth for checkpoint refs.
+2. `lib/db/courses.ts` `exampleByRef`: falls back to the checkpoint
+   map after its own 36 refs, plus explicit cases for the 10 per-code
+   variant worked examples (deep-pad/strip/combined/raft × EC2/ACI,
+   rc-slab × EC2/ACI), each with its own ref — the variants carry
+   different numbers, so collapsing them onto the base ref would show
+   the wrong code's values. New shared helper `visibleCheckpointKey`:
+   a stored checkpoint counts only when it survives the exact render
+   path (`deserializeBlock` AND `resolveCheckpoint`).
+3. `lib/db/seed.ts` `exampleRef`/`plotRef`: extended with the same
+   expansion examples (+ the 10 per-code variants), so the next Publish
+   stores real refs for the 82 worked blocks instead of null. The
+   auto-publish workflow triggers on `seed.ts`, and the sync upserts
+   lesson blocks per lesson, so the re-publish heals the stored rows;
+   checkpoint blocks already store their ref verbatim and render as
+   soon as this push lands (no re-publish needed for the checks).
+4. `app/(app)/learn/actions.ts` `lessonCheckpointKeys` and the three
+   mastery gates in `lib/db/learn-progress.ts` now use
+   `visibleCheckpointKey` — the gate can only block on checks the
+   student can actually see and pass. A lesson with no checks (or only
+   dropped ones) completes; a lesson with real unpassed checks still
+   blocks with the same toast; course mastery and the class roster use
+   the same rule. No change to how checks, points, streaks or
+   certificates are awarded; nothing deleted.
+
+### Verification
+
+- New smoke
+  `~/workspace/omniciv-diagnosis/lesson-complete-gate-smoke.mts`
+  (run with the stub-react import — `lib/db/courses.ts` pulls the
+  server context chain): **16/16 PASS** — gate helper on synthetic
+  rows (no checks → no keys; bogus ref / out-of-range step / bad type →
+  no keys; pick-formula with no distractors → null; the two real
+  differentiation checks → visible keys); the reported lesson end to
+  end (worked block publishes with `maths-calculus` and survives the
+  reader); catalog-wide round-trip — **202/202 checkpoints visible,
+  152 worked, 21 figures, 0 dropped**.
+- Course-build smoke (regression): **2031 checks, 0 failures**.
+- Typecheck: TODO (running solo at write time).
+- Full build: TODO (shadow copy, tree busy with other coordinators).
+- Push: TODO — manifest
+  `~/workspace/omniciv-diagnosis/lesson-complete-gate-fix-manifest.txt`.
+  NOTE: this manifest includes `actions.ts` and `learn-progress.ts`,
+  which the classes-dates fix (manifest
+  `classes-dates-fix-manifest.txt`) also touches — the parent must
+  sequence the two pushes from the current tree, not from stale
+  manifests.
+
+### Live verification owed after deploy (parent's job)
+
+- Differentiation lesson shows its worked calculation and its 2 checks;
+  "Mark as complete" completes it (and the footer counts 2 of 2).
+- A lesson with real unpassed checks still blocks with the same toast.
+- After the auto-publish re-publish lands, the worked calculations are
+  visible in the affected lessons (spot-check pad-footing EC2/ACI
+  variants — they must show their own code's numbers, not the BS 8110
+  ones).
+- Course mastery: a course whose lessons are all complete + test passed
+  flips to passed (was vetoed by the invisible checks).
+
+## Desktop header: search centred (2026-12-04)
+
+User request, following the just-pushed right-edge fix (9e30a91b): "now we
+can center that search tab on the header so everything feels clean."
+Three-zone desktop header: logo left, search truly centred, actions
+anchored right.
+
+Why the 9e30a91b layout was not centred: the search was a `flex-1`
+`sm:max-w-md` item sitting directly after the logo, and the cluster was
+`lg:flex-1`. The search's position therefore depended on the logo's width
+(~100px) versus the cluster's width (~313px) — with the cluster wider,
+the search sat left of the bar's centre. Flex-grow alone cannot centre a
+middle item between unequal sides.
+
+Technique (desktop `lg+` only, `apps/web/src/components/layout/AppShell.tsx`):
+
+- Three equal `lg:flex-1` zones in the header flex row: the logo link
+  (content stays left-aligned), a search wrapper (middle), and the actions
+  cluster (right, `justify-end`, unchanged from 9e30a91b).
+- The search wrapper is `display: contents` below desktop, so the trigger
+  is a direct child of the bar exactly as before — mobile/tablet are
+  byte-identical. At desktop the wrapper becomes `lg:flex lg:flex-1
+  lg:justify-center` and centres the trigger inside its zone.
+- The trigger keeps its `sm:max-w-md` 448px cap — it is NOT widened. At
+  1024px the zone is ~317px, so the search fills its zone at 317px; at
+  1440px and 1920px the zone is 456px / 509px, so the search is 448px,
+  centred on the bar in both cases. The 448px cap is kept because
+  widening the search was never the ask — centring was.
+- The trigger's `ml-4` is cancelled at desktop via an optional
+  `className` prop on `CommandTrigger` (`className="lg:ml-0"` from
+  AppShell). Without it the button's centre would sit 8px right of the
+  bar's centre (the margin is inside the centred box). The prop defaults
+  to `""` and the public `SiteHeader` does not pass it, so the site
+  header renders byte-identically.
+
+Centring arithmetic (measured component sizes: New analysis button ~140px
+— `.btn` padding 15px each side + 16px icon + 8px gap + ~84px text at
+14px/600; divider 17px; bell/theme/avatar 36px each; `lg:gap-3` 4x12px —
+cluster ≈ 313px; logo ≈ 100px). Content width is min(viewport, 1600) −
+48 (px-6); the three zones share content − 24 (two 12px gaps). Flex
+`min-width: auto` means a cluster wider than its zone share keeps its
+content width and the logo/search zones split the rest equally, so the
+centre offset is 0px for the nominal 313px cluster at all three widths,
+and 5.75px at 1024px even if fonts render the cluster 12px wider
+(325px) — still within a few px, and 0px at 1440px/1920px where the zone
+is wide enough. No overlap in any case: the search narrows to its zone
+instead of overflowing.
+
+What is unchanged: actions still anchor to the right edge (9e30a91b
+divider intact), ⌘K behaviour identical, no control removed, no new
+dependency, no new import. Every class token added is `lg:`-prefixed (or
+`contents` at base).
+
+Verification:
+
+- Smoke `~/workspace/omniciv-diagnosis/desktop-header-layout-smoke.mts`
+  extended for the centring (was 28/28 for the right-edge fix): **47/47
+  PASS** — logo left zone, wrapper `contents` below desktop + `lg:flex
+  lg:flex-1 lg:justify-center`, trigger receives `lg:ml-0`, `CommandTrigger`
+  optional `className` prop appended, SiteHeader still uses the bare
+  trigger, search still capped at 448px, header chrome unchanged,
+  three-zone simulation at 1024/1440/1920px (centre offset 0.00px
+  nominal, 5.75px pessimistic at 1024px, actions at the right edge),
+  header block carries exactly the 9 desktop tokens of the two changes.
+  Run: `npx tsx --tsconfig ../omniciv/apps/web/tsconfig.json
+  desktop-header-layout-smoke.mts` from `~/workspace/omniciv-diagnosis`.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo): TODO.
+- Full `pnpm build` in an isolated shadow copy
+  (`~/workspace/omniciv-shadow-centersearch`, own `.next`, symlinked
+  node_modules; other coordinators building at the same time): TODO.
+  Shadow copy removed after.
+- No engine change, no migration, no workflow run expected (no watched
+  path touched).
+- Manifest `~/workspace/omniciv-diagnosis/desktop-header-center-search-manifest.txt`
+  (files: `apps/web/src/components/layout/AppShell.tsx`,
+  `apps/web/src/components/layout/CommandTrigger.tsx`,
+  `docs/HANDOVER.md`) prepared but NOT pushed — parent pushes after the
+  other coordinators land. NOTE: the smoke file is a diagnosis script, not
+  part of the repo, so it is not in the manifest.
+
+Live verification owed after deploy (parent's job):
+
+- Desktop at 1024 / 1440 / 1920px: search visually centred in the bar
+  (measure its centre against the bar's centre), logo left, actions at
+  the far right edge with the divider, ⌘K opens the palette.
+- Phone width: header identical to before (search bar, bell, theme,
+  avatar, bottom TabBar all as they were); no overflow, no crowding.
+  Note: no live browser render was possible from this coordinator — the
+  phone-width claim rests on the `lg:`-scoped classes + `contents`
+  wrapper, so confirm on a real phone.
+
+## ⌘K palette top + project invite email box — one shared input treatment (2026-12-04)
+
+User request (2026-12-04 ~02:24 WAT, corrected ~02:25 WAT): BOTH the
+⌘K command palette's top (search input area) AND the project invite
+email box need a better design — not the old invite box copied onto ⌘K,
+but one improved input treatment applied to both, kept consistent.
+
+Recovery note: the first coordinator on this job was killed by a daemon
+restart (02:30 WAT) before finishing — no manifest, no report, no
+HANDOVER section. This re-do recovered its surviving work and verified
+it instead of redoing it blindly. What survived, kept as-is:
+
+- Both file edits, verified byte-for-byte against remote HEAD
+  (`9e30a91b`, via `get_file_contents` + diff): the ONLY differences
+  from remote in either file are the two input treatments below.
+- The smoke file `~/workspace/omniciv-diagnosis/cmdk-invite-input-design-smoke.mts`
+  (25 checks), written 02:27 WAT.
+
+The shared treatment is the app's own `.input` class
+(`apps/web/src/styles/globals.css`): rounded-md, border-border,
+bg-surface, hover → border-strong, focus-visible → border-primary +
+the 3px primary ring (`--ring`), placeholder text-faint — plus a leading
+icon inside the field (`relative` wrapper, icon `pointer-events-none
+absolute left-3`, input `pl-9`), which is the established field pattern
+(Explorer.tsx search, NewAnalysisWizard inputs). No new colour or token
+invented in either file; no new dependency.
+
+- Palette top (`apps/web/src/components/command/CommandPalette.tsx`):
+  was a bare transparent input (`h-14 bg-transparent outline-none`) in
+  a flex row with the search icon outside it. Now a padded top area
+  (`border-b border-border p-3`) holding a real field box: search icon
+  inside on the left, Esc kbd inside on the right (hidden below sm),
+  input `input h-12 min-w-0 flex-1 pl-11 pr-14 text-[0.95rem] sm:h-14`.
+- Invite email (`apps/web/src/components/projects/ProjectPeopleCard.tsx`):
+  was a hand-rolled flat input (`rounded-md border border-border
+  bg-surface px-3 … focus:border-primary`, no hover, no ring, no icon).
+  Now `input h-9 pl-9` in a relative wrapper with the `users` icon
+  inside (no `mail` icon exists in the Icon set). The role select next
+  to it was deliberately left alone (different control, out of scope).
+
+Behaviour is unchanged in both places: the palette still filters GO TO
+/ ACTIONS + the live index, arrow keys + Enter navigate, Escape closes,
+⌘K toggles; the invite box still takes an email and sends the invite
+through the same action with the same disabled rule.
+
+Verification:
+
+- Smoke `~/workspace/omniciv-diagnosis/cmdk-invite-input-design-smoke.mts`:
+  **25/25 PASS** — shared `.input` tokens in globals, palette top as a
+  real field box (icon + Esc kbd inside), invite email the same
+  treatment, behaviour wiring untouched in both files, exactly one
+  `.input` in each file, no hex colour invented. Run: `npx tsx
+  --tsconfig ../omniciv/apps/web/tsconfig.json
+  cmdk-invite-input-design-smoke.mts` from `~/workspace/omniciv-diagnosis`.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo): TODO.
+- Full `pnpm build` in an isolated shadow copy
+  (`~/workspace/omniciv-shadow-cmdk`, own `.next`, symlinked
+  node_modules; other coordinators building at the same time): TODO.
+  Shadow copy removed after.
+- No engine change, no migration, no workflow run expected (no watched
+  path touched).
+- Manifest `~/workspace/omniciv-diagnosis/cmdk-top-design-manifest.txt`
+  (files: `apps/web/src/components/command/CommandPalette.tsx`,
+  `apps/web/src/components/projects/ProjectPeopleCard.tsx`,
+  `docs/HANDOVER.md`) prepared but NOT pushed — parent pushes after the
+  other coordinators land. NOTE: the smoke file is a diagnosis script, not
+  part of the repo, so it is not in the manifest.
+
+Live verification owed after deploy (parent's job):
+
+- Open ⌘K (desktop + phone): the top is a real field box with the
+  search icon inside on the left and the Esc hint inside on the right;
+  typing filters, arrow keys + Enter navigate, Escape closes.
+- Project overview → People (owner): the invite email box shows the
+  same field treatment (icon inside, focus ring on focus); sending an
+  invite still works the same way.
+- Phone width: neither input overflows or clips.

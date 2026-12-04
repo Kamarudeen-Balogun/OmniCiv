@@ -140,18 +140,25 @@ export function CommentsCard({
 
   function remove(id: string) {
     startTransition(async () => {
-      const res = await deleteCommentAction(id);
-      setDeleteId(null);
-      if (!res.ok) {
-        toast.error("Could not delete the comment", res.error);
-        return;
+      try {
+        const res = await deleteCommentAction(id);
+        if (!res.ok) {
+          toast.error("Could not delete the comment", res.error);
+          return;
+        }
+        // Remove at once — the comment and its replies (the server cascades
+        // replies via parent_id, so the local list must drop them too) — and
+        // confirm with a toast instead of leaving the row until the refresh.
+        setLiveComments((cs) => cs.filter((c) => c.id !== id && c.parentId !== id));
+        toast.success("Comment deleted");
+        refresh();
+      } finally {
+        // Close the dialog only once the delete has settled — while the
+        // transition is pending the dialog shows "Deleting…" and blocks
+        // dismissal, so closing here keeps it visible through the wait
+        // (and still closes it on failure instead of leaving it stuck).
+        setDeleteId(null);
       }
-      // Remove at once — the comment and its replies (the server cascades
-      // replies via parent_id, so the local list must drop them too) — and
-      // confirm with a toast instead of leaving the row until the refresh.
-      setLiveComments((cs) => cs.filter((c) => c.id !== id && c.parentId !== id));
-      toast.success("Comment deleted");
-      refresh();
     });
   }
 

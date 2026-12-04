@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
@@ -72,6 +72,12 @@ export function SolveFromPhoto({
     | { kind: "saved"; projectSlug: string; analysisSlug: string }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
+  // Synchronous double-submit guard: the Save button's
+  // disabled={saveState.kind === "saving"} only takes effect after a
+  // re-render, so two clicks in the same tick could both fire save().
+  // The ref flips synchronously, so the second click returns before any
+  // work starts (ChatThread's sendingRef pattern).
+  const savingRef = useRef(false);
   const [saveProject, setSaveProject] = useState(projects[0]?.slug ?? "");
   const [newProjectName, setNewProjectName] = useState("");
 
@@ -188,17 +194,23 @@ export function SolveFromPhoto({
 
   const save = async () => {
     if (!spec || !result) return;
-    const body: ComputeBody | null = spec.buildBody(values, photoStandard(spec));
-    if (!body) return;
-    setSaveState({ kind: "saving" });
-    const res =
-      projects.length > 0
-        ? await saveAnalysisAction({ projectSlug: saveProject, body })
-        : await saveAnalysisToNewProjectAction({ name: newProjectName.trim(), body });
-    if (res.ok) {
-      setSaveState({ kind: "saved", projectSlug: res.projectSlug, analysisSlug: res.slug });
-    } else {
-      setSaveState({ kind: "error", message: res.error });
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      const body: ComputeBody | null = spec.buildBody(values, photoStandard(spec));
+      if (!body) return;
+      setSaveState({ kind: "saving" });
+      const res =
+        projects.length > 0
+          ? await saveAnalysisAction({ projectSlug: saveProject, body })
+          : await saveAnalysisToNewProjectAction({ name: newProjectName.trim(), body });
+      if (res.ok) {
+        setSaveState({ kind: "saved", projectSlug: res.projectSlug, analysisSlug: res.slug });
+      } else {
+        setSaveState({ kind: "error", message: res.error });
+      }
+    } finally {
+      savingRef.current = false;
     }
   };
 

@@ -277,7 +277,15 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
               disabled={running !== null}
               className="btn btn-primary min-h-10 disabled:opacity-60"
             >
-              <Icon name="beaker" size={15} /> Refresh my calculations
+              {running === "examples" ? (
+                <>
+                  <Icon name="activity" size={15} className="animate-spin" /> Refreshing calculations…
+                </>
+              ) : (
+                <>
+                  <Icon name="beaker" size={15} /> Refresh my calculations
+                </>
+              )}
             </button>
             <p className="text-xs leading-relaxed text-muted">
               Run the baseline and field examples with the current engine. Open the
@@ -291,7 +299,15 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
               disabled={running !== null}
               className="btn btn-ghost min-h-10 disabled:opacity-60"
             >
-              <Icon name="refresh" size={15} /> Publish reference content
+              {running === "catalog" ? (
+                <>
+                  <Icon name="activity" size={15} className="animate-spin" /> Publishing…
+                </>
+              ) : (
+                <>
+                  <Icon name="refresh" size={15} /> Publish reference content
+                </>
+              )}
             </button>
             <p className="text-xs leading-relaxed text-muted">
               Sync methods, lessons, materials and standards from this deployed

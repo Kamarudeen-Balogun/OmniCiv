@@ -290,8 +290,12 @@ export function DueDateEditButton({
   const [editing, setEditing] = useState(false);
   const [due, setDue] = useState(dueAt ? dueAt.slice(0, 10) : "");
   const [pending, start] = useTransition();
+  // Which button started the save — Save and Clear share one `pending`
+  // flag, so only the tapped button flips its label/spinner.
+  const [pendingAction, setPendingAction] = useState<"save" | "clear" | null>(null);
 
   function save(next: string | null) {
+    setPendingAction(next === null ? "clear" : "save");
     start(async () => {
       const res = await setAssignmentDueDateAction(classId, courseSlug, next);
       if (res.ok) {
@@ -300,6 +304,7 @@ export function DueDateEditButton({
       } else {
         toast.error("Could not change the due date", res.error);
       }
+      setPendingAction(null);
     });
   }
 
@@ -336,6 +341,10 @@ export function DueDateEditButton({
           className={field}
         />
       </label>
+      <p className="text-xs text-muted">
+        A due date is a deadline — after it passes the class test closes. Students keep their
+        best score; move the date to reopen it.
+      </p>
       <div className="flex gap-2">
         <button
           type="button"
@@ -343,7 +352,7 @@ export function DueDateEditButton({
           disabled={pending}
           className="btn btn-primary h-11 flex-1 disabled:opacity-60"
         >
-          {pending ? "Saving…" : "Save"}
+          {pending && pendingAction === "save" ? "Saving…" : "Save"}
         </button>
         {dueAt ? (
           <button
@@ -352,7 +361,13 @@ export function DueDateEditButton({
             disabled={pending}
             className="btn btn-ghost h-11 flex-1 disabled:opacity-60"
           >
-            Clear
+            {pending && pendingAction === "clear" ? (
+              <>
+                <Icon name="activity" size={16} className="animate-spin" /> Clearing…
+              </>
+            ) : (
+              "Clear"
+            )}
           </button>
         ) : null}
         <button
@@ -395,6 +410,9 @@ export function TrialsEditButton({
   const [editing, setEditing] = useState(false);
   const [trials, setTrials] = useState(String(maxTrials));
   const [pending, start] = useTransition();
+  // Which button started the save — Save and Default (3) share one
+  // `pending` flag, so only the tapped button flips its label/spinner.
+  const [pendingAction, setPendingAction] = useState<"save" | "reset" | null>(null);
 
   function save(next: number | null) {
     if (
@@ -409,6 +427,7 @@ export function TrialsEditButton({
       );
       return;
     }
+    setPendingAction(next === null ? "reset" : "save");
     start(async () => {
       const res = await setAssignmentTrialsAction(classId, courseSlug, next);
       if (res.ok) {
@@ -419,6 +438,7 @@ export function TrialsEditButton({
       } else {
         toast.error("Could not change the trials", res.error);
       }
+      setPendingAction(null);
     });
   }
 
@@ -467,7 +487,7 @@ export function TrialsEditButton({
           disabled={pending}
           className="btn btn-primary h-11 flex-1 disabled:opacity-60"
         >
-          {pending ? "Saving…" : "Save"}
+          {pending && pendingAction === "save" ? "Saving…" : "Save"}
         </button>
         <button
           type="button"
@@ -475,7 +495,13 @@ export function TrialsEditButton({
           disabled={pending}
           className="btn btn-ghost h-11 flex-1 disabled:opacity-60"
         >
-          Default (3)
+          {pending && pendingAction === "reset" ? (
+            <>
+              <Icon name="activity" size={16} className="animate-spin" /> Resetting…
+            </>
+          ) : (
+            "Default (3)"
+          )}
         </button>
         <button
           type="button"

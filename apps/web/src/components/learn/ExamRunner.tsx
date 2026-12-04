@@ -299,11 +299,17 @@ export function ExamRunner({
         ) : (
           <button
             type="button"
-            className="btn btn-primary h-11"
+            className="btn btn-primary h-11 disabled:cursor-not-allowed disabled:opacity-50"
             disabled={submitting}
             onClick={() => setConfirmOpen(true)}
           >
-            Submit exam
+            {submitting ? (
+              <>
+                <Icon name="activity" size={16} className="animate-spin" /> Submitting…
+              </>
+            ) : (
+              "Submit exam"
+            )}
           </button>
         )}
       </div>

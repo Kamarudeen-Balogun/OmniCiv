@@ -138,7 +138,13 @@ export function CalculationReportsAdminCard({ initialPage }: { initialPage: Admi
           className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm placeholder:truncate disabled:opacity-60"
         />
         <button type="submit" disabled={loading} className="btn btn-primary h-11 px-4 text-sm disabled:opacity-60">
-          Search
+          {loading ? (
+            <>
+              <Icon name="activity" size={15} className="animate-spin" /> Searching…
+            </>
+          ) : (
+            "Search"
+          )}
         </button>
         {appliedSearch ? (
           <button

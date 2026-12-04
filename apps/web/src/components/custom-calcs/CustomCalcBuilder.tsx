@@ -68,6 +68,11 @@ export function CustomCalcBuilder({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Synchronous double-submit guard: the Save button's disabled={saving}
+  // only takes effect after a re-render, so two clicks in the same tick
+  // could both fire save(). The ref flips synchronously, so the second
+  // click returns before any work starts (ChatThread's sendingRef pattern).
+  const savingRef = useRef(false);
   const [sampleConfirmOpen, setSampleConfirmOpen] = useState(false);
 
   /**
@@ -178,35 +183,41 @@ export function CustomCalcBuilder({
   }
 
   async function save() {
-    setError(null);
-    setSaved(false);
-    // Read the live field values (see readLive) and sync state to them, so
-    // the definition being validated and saved is the one on screen.
-    const live = readLive();
-    setName(live.name);
-    setDescription(live.description);
-    setDefinition(live.definition);
-    const problems = validateDefinition(live.definition);
-    if (!live.name.trim()) problems.unshift("Give the calculation a name.");
-    if (problems.length > 0) {
-      setError(problems[0]);
-      return;
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      setError(null);
+      setSaved(false);
+      // Read the live field values (see readLive) and sync state to them, so
+      // the definition being validated and saved is the one on screen.
+      const live = readLive();
+      setName(live.name);
+      setDescription(live.description);
+      setDefinition(live.definition);
+      const problems = validateDefinition(live.definition);
+      if (!live.name.trim()) problems.unshift("Give the calculation a name.");
+      if (problems.length > 0) {
+        setError(problems[0]);
+        return;
+      }
+      setSaving(true);
+      const res = await saveCustomCalcAction({
+        id: calcId,
+        name: live.name.trim(),
+        description: live.description.trim(),
+        definition: live.definition,
+      });
+      setSaving(false);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setSaved(true);
+      if (!calcId) router.push(`/custom-calcs/${res.id}`);
+      else router.refresh();
+    } finally {
+      savingRef.current = false;
     }
-    setSaving(true);
-    const res = await saveCustomCalcAction({
-      id: calcId,
-      name: live.name.trim(),
-      description: live.description.trim(),
-      definition: live.definition,
-    });
-    setSaving(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    setSaved(true);
-    if (!calcId) router.push(`/custom-calcs/${res.id}`);
-    else router.refresh();
   }
 
   return (
