@@ -18969,3 +18969,317 @@ sidebar checks + 5 stale checks fixed to the redesign's reality).
   (bar edge-to-edge, intro bubble surviving reload, typing/
   backspace paint timing, no formula overflow, §/§§ + symbols
   light + dark).
+
+## 2026-12-04 — Orchestrator smarts: retrieval routing, thread memory + compaction, evals scoreboard, bulk feeding (coordinator, NOT pushed)
+
+The owner's ask (2026-12-04 ~13:24 WAT): "the chat ai is still not
+smart enough to get things done, how do you plan to fix that?" Build
+order approved by the owner 2026-12-04 ~13:40 WAT ("Yes, build in this
+order"), from the dig report
+`~/workspace/research_notes/orchestrator-smarts-20261204/report.md`.
+Built on remote HEAD 8e04a397 (the verification-failures fix batch,
+pushed ~13:52 WAT). Do NOT push from this session — the parent pushes
+after verification. The fix batch explicitly excluded router.py +
+structured.py; those two files are in THIS batch.
+
+CORRECTION to the dig report (verified live 2026-12-04 by the build
+coordinator): the report's "36 methods" is the count of catalog
+batches in auto-publish (methods + library + 4 tracks + 30 courses),
+not methods. The catalog is 142 methods, 84 live. The vocabulary gap
+was 16 of 142 (84 live), not 16 of 36.
+
+### What changed
+
+**Step 1 — Routing (the live steel-beam failure, fixed structurally).**
+Retrieval-based routing over the live catalog; the chat's vocabulary
+is now the catalog, not the hardcoded 16.
+- Migration `supabase/migrations/20261204140000_method_routes.sql` —
+  APPLIED to the live DB 2026-12-04 (table `method_routes`:
+  method_key TEXT PK → method_catalog(id), route_text, route_hash,
+  embedding vector(768), updated_at; `match_method_routes` RPC,
+  cosine, mirrors `match_knowledge_chunks`). Table exists, 0 rows —
+  the index is built post-deploy via `POST /index-method-routes`
+  (auto-publish calls it; admin can trigger it).
+- `services/orchestrator/src/router.py` (new) — route text = name +
+  summary + standards + category + seed utterances (2–3 phrasings
+  each for the 16 photo methods + rc-column, bearing-capacity,
+  curve-setting-out, hydraulic-jump, do-sag; keyed by catalog slug);
+  sha256 route hash; `index_method_routes()` (upserts keeping
+  embeddings when the hash is unchanged — same resume pattern as
+  knowledge_chunks — deletes stale rows, embeds only the diff in
+  batches with pacing + 429 retries); `retrieve_methods(question,
+  k=5)` (embed → `match_method_routes` → lexical boost → keyword
+  fallback → full live catalog fallback). Lexical boost: a method
+  whose discriminating name words appear in the question scores
+  ≥0.95 (word matching allows flexure/flexural and footing/footings
+  via a shared 5-letter prefix; a word in two names names neither —
+  "beam" boosts nothing). Confidence threshold 0.30.
+- `services/orchestrator/src/structured.py` (new) — Pydantic-validated
+  JSON + one repair retry wrapping `llm.complete_with_fallback` (the
+  instructor mechanism hand-rolled: instructor cannot wrap the
+  5-provider fallback chain); raises `StructuredOutputFailed` after
+  two bad replies. Also carries `format_thread_memory()` (step 2).
+- `services/orchestrator/src/pick.py` — `PickClassifyOutput` +
+  `PickAnswerOutput` Pydantic models via `complete_validated` in
+  `classify()` and `answer()` (hand-rolled `_parse_json` removed);
+  route-only: a picked method with no parameters returns
+  `routeOnly: true` (never a fake complete with an empty missing
+  list); `routeOnly` on every `pick()` return shape. Pick cap
+  24 → 40 (interim fallback ceiling only; retrieval top-k is the
+  real fix).
+- `services/orchestrator/src/followup.py` — `FollowUpClassifyOutput`
+  via `complete_validated` in `classify()` (hand-rolled `_parse_json`
+  removed); built ON TOP of the fix coordinator's short-circuit —
+  its sections were never rewritten.
+- `services/orchestrator/src/main.py` — new `POST /route-methods`
+  ({question, k?} → {methods, topScore, confident, retrieval,
+  unavailable}) and `POST /index-method-routes` (→ {ok, counts});
+  `base_shape` gains `routeOnly: false`.
+- Web tier (child agent): `apps/web/src/lib/orchestrator/route-methods.ts`
+  (new) — `routeMethods(question)` client; `apps/web/src/lib/orchestrator/routed-methods.ts`
+  (new) — the shared join (moduleKey, never the slug; photo key kept
+  when a spec exists, catalog slug otherwise); `apps/web/src/lib/orchestrator/pick.ts`
+  (rewritten) — routes first, low confidence → route choice UI (no
+  /pick-method call), routing failure → photo fallback, turn N
+  re-routes deterministically (chosen method appended as a backstop
+  when the re-route drops it — the orchestrator's `answer()` raises
+  "Unknown method." otherwise), `threadMemory` forwarded,
+  `routeOnly` attaches `href` + `methodName`; `apps/web/src/app/api/chat/follow-up/route.ts`
+  + `apps/web/src/app/api/analyses/follow-up/route.ts` — slim list
+  from `routeMethods(question)` (photo key when a spec exists, else
+  catalog slug), fallback to `photoMethodsForFollowUp` on failure
+  (logged); `apps/web/src/app/api/method-picker/route.ts` — accepts
+  `threadMemory`. `apps/web/src/lib/solve-from-photo/methods.ts` —
+  docstrings narrowed ONLY (form-spec registry, not the vocabulary);
+  NOT deleted: it also holds the 16 parameter specs + families the
+  bulk forms and photo flow need. Deriving specs for the other 68 live
+  methods from the engine's `describe_all()` schemas is named
+  follow-up work.
+- KEY MAPPING RULE (load-bearing): in the slim methods list, key = the
+  photo spec key when a photo spec exists for the method's moduleKey,
+  else the catalog slug. currentMethodKey stays the photo key. This
+  preserves the follow-up "same method" comparison.
+- Design decisions recorded: (a) hand-roll the router over Gemini
+  embeddings — semantic-router's local encoders need a torch stack the
+  Render free tier cannot carry; the mechanism is the point, the
+  library is optional (the report itself allows this). (b) Hand-roll
+  instructor's mechanism for the same reason. (c) methods.ts NOT
+  deleted (see above).
+
+**Step 2 — Thread memory + compaction.**
+- `services/orchestrator/src/structured.py` — `format_thread_memory()`
+  renders the decided-facts block (method, code, region, last 5
+  decisions, summary, latest variation).
+- `followup.classify` + `pick.classify` + `pick.pick` gain
+  `thread_memory`; both classifier prompts gain a rule: a decided
+  method is not switched unless the question explicitly asks for a
+  different calculation. `main.py`: `thread_memory` on both request
+  models.
+- `services/orchestrator/src/summary.py` (new) + `POST
+  /summarise-thread` — at most 3 sentences, decisions + questions
+  only, NEVER a number (the prompt forbids them; any digit-containing
+  sentence is dropped in code; the fallback is `brief_from_memory`,
+  a deterministic brief from the record). The summary is kept
+  ALONGSIDE the structured record, never instead of it.
+- Web tier (child agent): `thread-memory.ts` gains `summary` +
+  `summaryTurnCount` + `briefFromMemory` (exact mirror of the
+  orchestrator's brief) + pure `shouldSummariseThread()`; new
+  `lib/orchestrator/summarise.ts` + `app/api/chat/summarise-thread/route.ts`
+  (per-user, rate-limited; answers 200 with the deterministic brief
+  when the orchestrator fails); `ChatThread.tsx` passes
+  `thread.memory` as `thread_memory` in submitProblem, submitAnswer
+  and askAboutResult (both bodies), fires the summary best-effort
+  past the threshold (12) when stale (6+ turns), and renders a
+  routeOnly pick result (method name + reason + "Open in the wizard"
+  link from `href`); `quote.ts` gains `methodName` on QuotableTurn.
+  Client-side compaction (`compactTurnsForStorage`) already existed —
+  proven by smoke, not rebuilt.
+- NOT adopted: mem0 / hindsight (only if multi-thread retrieval
+  proves necessary, on evals evidence). Letta / RAGFlow / mem0 Cloud
+  stay patterns.
+
+**Step 3 — Evals scoreboard.**
+- `services/orchestrator/evals/routing_cases.json` (14 cases;
+  steel-beam regressions first) + `services/orchestrator/evals/run_routing.py`
+  (three layers: /route-methods accuracy, /pick-method over the routed
+  top-k, /follow-up regressions against a stored beam fixture; gate
+  90% route accuracy + all regressions pass; writes
+  `results/routing-<timestamp>.json` + `routing-latest.json`; `--orchestrator`,
+  `--only`, `--no-record`; needs httpx, no API keys).
+- Runner mechanics PROVED by smoke (see below). Runner fix:
+  `httpx.Client(..., trust_env=False)` — the sandbox's NO_PROXY
+  carries bracketed IPv6 entries httpx cannot parse as URL patterns
+  (InvalidURL before any request); same pattern as
+  `compute_client.py`. NOTE: the older `evals/run.py:161` still uses
+  the default Client and would crash the same way in this VM —
+  pre-existing, not this batch's scope.
+- LIVE RUN OWED (see below): needs the deployed orchestrator + the
+  route index built; SUPABASE_DB_URL is not set locally.
+
+**Step 4 — Bulk feeding.**
+- `services/orchestrator/src/rag.py` — `retrieve()` fetches
+  RETRIEVE_K=20, the relevance gate runs on the pool (a relevant
+  passage ranked 6th–20th is no longer lost), then rerank to TOP_K=5.
+  FlashRank 0.2.10 MEASURED 2026-12-04: default model
+  ms-marco-TinyBERT-L-2-v2 (3.26 MB download), load 0.2 s cached,
+  rerank 20 in 0.02 s, ~96 MB RSS — free-tier safe. Any ranker
+  failure falls back to a deterministic lexical rerank (keyword
+  overlap, similarity tie-break); meta carries "rerank":
+  flashrank|lexical|none (+ rerank_fallback reason).
+  `requirements.txt` gains `flashrank>=0.2`.
+- `infra/scripts/auto-publish.cjs` — new `index-routes` mode (fatal —
+  fails loudly for manual re-runs) + `publish()` ends with
+  best-effort `indexMethodRoutes()` + `ingestKnowledge()` after the
+  catalog batches (a failed index warns and never fails a publish
+  that succeeded; 5 min timeout covers the orchestrator waking from
+  sleep). Dry-run prints the hook lines. No workflow file change
+  needed — the hooks live inside `publish()` (the GitHub connection
+  cannot write `.github/workflows/` via the connection anyway).
+  The 502-retry logic was not disturbed (additive, after the publish
+  step).
+- `apps/web/src/app/api/dev/seed/route.ts` — after a successful
+  `part === "methods"` batch, fire-and-forget POST to the
+  orchestrator's `/index-method-routes` (Next 14 has no
+  after()/waitUntil; runs un-awaited on the long-lived Render
+  server; failures logged, never thrown). Covers manual Settings
+  publishes; auto-publish covers workflow publishes.
+- PROMPT CACHING — VERIFIED, NO CODE CHANGE (Groq + Gemini docs,
+  2026-12-04): Groq caching is automatic, no code change, but only
+  for openai/gpt-oss-20b/120b/safeguard-20b — the Groq lane's default
+  IS gpt-oss-120b, so it engages where eligible. Gemini implicit
+  caching is automatic on 2.5+ (3.5 Flash-Lite is the lane default),
+  min prefix 1024–4096 tokens. OpenRouter passes through per
+  provider/model; NVIDIA llama-3.3-70b and Z.ai glm-4.7-flash have no
+  published caching. The catalog prefix (~2–3k tokens) is already
+  gone via top-k retrieval and the classifier prompts are short —
+  cache hits are unlikely anyway. Nothing to build; the win is
+  already banked.
+
+### Verification
+
+- Engine suite: **1,148 passed** (1 warning, unchanged).
+- Orchestrator suite: **231 passed** (196 baseline + 17 router +
+  9 memory + 5 rerank + 4 pre-existing pick-cap updates).
+- Smokes (all in `~/workspace/omniciv-diagnosis/`, NOT pushed):
+  `smarts-web-smoke.mts` **40/40** (re-run by the coordinator in the
+  final tree: route-methods client shape, join incl. beam →
+  beam-simply-supported, low-confidence → choice, thread_memory
+  passthrough, briefFromMemory, compaction trigger, route-text
+  default); `smarts-bulk-smoke.mts` **19/19** (stub web + stub
+  orchestrator: index-routes ok/unavailable/down, dry-run hook
+  lines, publish hooks run, publish survives a dead orchestrator);
+  `smarts-scoreboard-smoke.py` **11/11** (honest stub → exit 0,
+  14/14, gate PASS; sabotaged stub → exit 1, regression flagged;
+  recording writes valid files to a temp copy).
+- Typecheck solo (real run, 74 s): **0 errors**.
+  `./node_modules/.bin/tsc --noEmit --incremental false`.
+- Build (child agent, sequential after typecheck, tree unchanged
+  since): **exit 0** (~178 s). New route confirmed compiled at
+  `.next/server/app/api/chat/summarise-thread/route.js`.
+- Design doc updated: `~/workspace/omniciv-diagnosis/smarts-design.md`
+  (frozen API contract, step 2/3/4 status, prompt-caching verdict).
+
+### Files changed (30; manifests smarts-manifest-a/b)
+
+- Manifest A (orchestrator / scripts / migration first):
+  `services/orchestrator/src/router.py` (new),
+  `services/orchestrator/src/structured.py` (new),
+  `services/orchestrator/src/summary.py` (new),
+  `services/orchestrator/src/pick.py`,
+  `services/orchestrator/src/followup.py`,
+  `services/orchestrator/src/main.py`,
+  `services/orchestrator/src/rag.py`,
+  `services/orchestrator/requirements.txt`,
+  `services/orchestrator/evals/routing_cases.json` (new),
+  `services/orchestrator/evals/run_routing.py` (new),
+  `services/orchestrator/tests/test_router.py` (new),
+  `services/orchestrator/tests/test_memory.py` (new),
+  `services/orchestrator/tests/test_rerank.py` (new),
+  `services/orchestrator/tests/test_orchestrator.py`,
+  `supabase/migrations/20261204140000_method_routes.sql` (new,
+  already applied to the live DB),
+  `infra/scripts/auto-publish.cjs`
+- Manifest B (web wiring last, HANDOVER last):
+  `apps/web/src/lib/orchestrator/route-methods.ts` (new),
+  `apps/web/src/lib/orchestrator/routed-methods.ts` (new),
+  `apps/web/src/lib/orchestrator/summarise.ts` (new),
+  `apps/web/src/app/api/chat/summarise-thread/route.ts` (new),
+  `apps/web/src/lib/orchestrator/pick.ts`,
+  `apps/web/src/lib/orchestrator/followup.ts`,
+  `apps/web/src/lib/orchestrator/thread-memory.ts`,
+  `apps/web/src/lib/orchestrator/quote.ts`,
+  `apps/web/src/components/orchestrator/ChatThread.tsx`,
+  `apps/web/src/app/api/chat/follow-up/route.ts`,
+  `apps/web/src/app/api/analyses/follow-up/route.ts`,
+  `apps/web/src/app/api/method-picker/route.ts`,
+  `apps/web/src/lib/solve-from-photo/methods.ts`,
+  `apps/web/src/app/api/dev/seed/route.ts`,
+  `docs/HANDOVER.md` (this section)
+- NOT pushed: all `__pycache__` / `.pytest_cache` artifacts;
+  `verified-testing-examples.json` (engine unchanged, no regen);
+  diagnosis smokes + `smarts-design.md` + `stub-react-register.mjs`
+  (live in `~/workspace/omniciv-diagnosis/`).
+
+### Live verification owed after deploy (phone width + orchestrator)
+
+- Route index: after the deploy lands, `POST /index-method-routes`
+  (or the next auto-publish run) must report 84 live methods
+  embedded; `method_routes` must stop being 0 rows. Until then the
+  route layer falls back to the whole live catalog (confident False)
+  — routing still works, but the scoreboard reports "catalog
+  fallback", not routing accuracy.
+- Scoreboard live run: `python evals/run_routing.py --orchestrator
+  https://omniciv-orchestrator.onrender.com` — gate 90% + all
+  regressions pass. This is the proof the build made the chat
+  smarter; no orchestrator change ships without it staying green.
+- Chat (phone width): (1) a real `/route-methods` call returns the
+  top-k and a confident route opens the beam bulk form with the photo
+  key; (2) a low-confidence question shows the route choice; (3) a
+  catalog-only method (e.g. retaining wall) returns routeOnly with a
+  working wizard link; (4) a 13+ turn thread fires
+  `/api/chat/summarise-thread` once and stores the summary;
+  (5) `thread_memory` reaches the classifier (observable via
+  improved follow-up/pick behaviour on long threads).
+- Auto-publish: the next workflow run after this push exercises the
+  new hooks — watch the log for "Route index rebuilt" and
+  "Knowledge ingest" lines (or the WARNING lines if the orchestrator
+  was asleep; the publish itself must still succeed).
+
+### Deliberately left out / known leftovers
+
+- The standalone `MethodPicker.tsx` also calls `/api/method-picker`
+  but does not send `thread_memory` — left as-is (optional field,
+  route still works); wire it only if that surface should also carry
+  thread context.
+- The "unknown" decline text in `applyPick` still says "The chat
+  covers 16 calculations" — left as-is: it describes the 16 bulk-form
+  calculations, which is still true; the catalog's 84 live methods
+  are reachable via routing/wizard, not via chat forms.
+- Deriving bulk-form specs for the other 68 live methods from the
+  engine's `describe_all()` schemas is named follow-up work, not in
+  this batch.
+- `evals/run.py:161` (older harness) still uses the default
+  httpx.Client and would crash on the sandbox's NO_PROXY the way
+  `run_routing.py` did before the `trust_env=False` fix —
+  pre-existing, not this batch's scope.
+
+### queueCard TDZ — same class as the stale banner, no try/catch (fixed 2026-12-04 ~14:20 WAT, NOT pushed)
+
+The offline queue card ALSO called `buildBody()` during render, from
+~line 3890 — before `effectiveSupports` (~5785) and form state
+through ~6300 were initialized. An offline beam run therefore threw
+a TDZ ReferenceError ("Cannot access 'effectiveSupports' before
+initialization") and the WHOLE wizard render failed. Unlike the
+stale block there was no try/catch here, so the throw was a hard
+crash, not a swallowed one. The in-code comment claimed the call was
+safe because buildBody() is hoisted — wrong: hoisting saves the
+function, not the consts it reads.
+FIX: the queueCard block moved to after the stale block (same
+placement rule, "PLACEMENT IS LOAD-BEARING" comment), so every
+binding buildBody() reads is initialized before the call. Smoke
+`wizard-pad-footing-crash-smoke.mts` §14b pins the ordering (new
+check: queueCard call after the latest dependency the §14 audit
+found). VERIFICATION: wizard smoke 58/58 (was 57/57), real typecheck
+solo 0 errors. No DB changes. PUSH: with the next batch, AFTER the
+smarts batch (which pushes first); do not push while a live check
+runs.

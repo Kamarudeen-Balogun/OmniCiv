@@ -3,6 +3,9 @@ import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
 import { fetchMyPracticeCategory } from "@/lib/db/profile";
 import { askFollowUpDirect } from "@/lib/orchestrator/followup";
+import { routeMethods } from "@/lib/orchestrator/route-methods";
+import { slimRoutedMethods } from "@/lib/orchestrator/routed-methods";
+import type { ThreadMemory } from "@/lib/orchestrator/thread-memory";
 import { buildEngineInputs, type ComputeBody } from "@/lib/compute/run";
 import type { Json } from "@/lib/db/database.types";
 import { applyVaryValue, extractVaryableInputs } from "@/lib/compute/what-if";
@@ -53,6 +56,7 @@ export async function POST(req: Request) {
     quoted_context?: unknown;
     quoted_result?: unknown;
     vary?: unknown;
+    thread_memory?: unknown;
   };
   const question = typeof body.question === "string" ? body.question.trim() : "";
   if (!question) {
@@ -77,6 +81,11 @@ export async function POST(req: Request) {
   // the pinned result, so a why/how question that names no symbol
   // still claims the code-built explain path.
   const quotedResult = body.quoted_result === true;
+  // The thread's structured memory (decided method, code, decisions,
+  // summary) — the classifier reads decided facts, not raw history.
+  const threadMemory = isRecord(body.thread_memory)
+    ? (body.thread_memory as ThreadMemory)
+    : null;
   // A what-if variation as the anchor: the question is about the
   // VARIED inputs, so the varied value travels with the question and
   // is written back into the derived payload below. It comes from the
@@ -132,17 +141,33 @@ export async function POST(req: Request) {
     variedPayload = applyVaryValue({ ...inputPayload }, vary.key, vary.value);
   }
   try {
-    // The slim methods list is built server-side from the user's own
-    // practice category (same pattern as the method-picker route) — the
-    // browser never supplies it, so the classifier can only pick a key
-    // the web tier itself vouches for.
-    const practiceCategory = await fetchMyPracticeCategory();
-    const methods = photoMethodsForFollowUp(codeForPracticeCategory(practiceCategory));
+    // The slim methods list is built server-side from the live catalog
+    // (routed top-k for this question, joined to the photo specs by
+    // moduleKey) — the browser never supplies it, so the classifier can
+    // only pick a key the web tier itself vouches for. When routing
+    // cannot be reached, or routes nothing, the 16-spec list is the
+    // fallback — logged, so a silent catalog outage shows up.
+    let methods: ReturnType<typeof slimRoutedMethods>;
+    try {
+      const routed = await routeMethods(question);
+      if (routed.methods.length === 0) {
+        throw new Error("No live methods were routed.");
+      }
+      methods = slimRoutedMethods(routed.methods);
+    } catch (e) {
+      console.warn(
+        "[chat-follow-up] /route-methods failed, falling back to the photo methods:",
+        e instanceof Error ? e.message : e,
+      );
+      const practiceCategory = await fetchMyPracticeCategory();
+      methods = photoMethodsForFollowUp(codeForPracticeCategory(practiceCategory));
+    }
     const answer = await askFollowUpDirect(example as unknown as WorkedExample, variedPayload, question, {
       methods,
       currentMethodKey,
       ...(quotedContext ? { quotedContext } : {}),
       ...(quotedResult ? { quotedResult: true } : {}),
+      ...(threadMemory ? { threadMemory } : {}),
     });
     return NextResponse.json(answer);
   } catch (e) {

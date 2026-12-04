@@ -87,7 +87,12 @@ export type MemoryDecision = {
  * canonical form values (photo-method parameter names where the caller
  * has them); `baselineInputs` / `baselineHeadline` are the solved result
  * the variations vary, so the saved baseline is never lost to the latest
- * what-if.
+ * what-if. `summary` is the prose half (see below): a short LLM summary
+ * of decisions and questions kept ALONGSIDE this record, never instead
+ * of it — the record carries every number, so the summary can never
+ * drift one. `summaryTurnCount` is the thread length the summary was
+ * written at (0 when there is no summary); the chat re-summarises when
+ * the thread has grown 6 turns past it.
  */
 export type ThreadMemory = {
   methodKey: string | null;
@@ -102,6 +107,8 @@ export type ThreadMemory = {
   variations: MemoryVariation[];
   baselineInputs: Record<string, number | string>;
   baselineHeadline: MemoryHeadline[];
+  summary: string | null;
+  summaryTurnCount: number;
 };
 
 export function emptyThreadMemory(): ThreadMemory {
@@ -118,6 +125,8 @@ export function emptyThreadMemory(): ThreadMemory {
     variations: [],
     baselineInputs: {},
     baselineHeadline: [],
+    summary: null,
+    summaryTurnCount: 0,
   };
 }
 
@@ -277,6 +286,51 @@ export function recordMemoryDecision(
     ...memory,
     decisions: [...memory.decisions, decision].slice(-20),
   };
+}
+
+/**
+ * Deterministic brief from the structured record — the web mirror of
+ * the orchestrator's `brief_from_memory` (services/orchestrator/src/
+ * summary.py): the fallback when no LLM summary exists, or when the
+ * model's summary is rejected for carrying a digit. Built only from
+ * the method, the code and the last 3 decisions — plain words, no
+ * numbers invented. The method is the record's methodKey: the web
+ * record carries no display name, and the orchestrator falls back to
+ * the same key when no methodName is set, so the two briefs agree.
+ * The code name may contain digits (BS 8110) — that is fine; it is a
+ * name, not a value.
+ */
+export function briefFromMemory(memory: ThreadMemory | null | undefined): string {
+  if (!memory) return "Nothing decided yet in this thread.";
+  const parts: string[] = [];
+  const method = typeof memory.methodKey === "string" ? memory.methodKey.trim() : "";
+  if (method) parts.push(`Working on ${method}`);
+  const code = typeof memory.code === "string" ? memory.code.trim() : "";
+  if (code) parts.push(`under ${code}`);
+  const texts = (memory.decisions ?? [])
+    .map((d) => (d && typeof d.text === "string" ? d.text.trim() : ""))
+    .filter((t) => t);
+  if (texts.length > 0) parts.push(`Decided: ${texts.slice(-3).join("; ")}`);
+  if (parts.length === 0) return "Nothing decided yet in this thread.";
+  const out = parts.map((p) => p.replace(/\.+$/, "")).join(". ");
+  return out ? `${out}.` : "Nothing decided yet in this thread.";
+}
+
+/**
+ * Should this thread be summarised now? Past the compaction threshold,
+ * when there is no summary or the thread has grown 6 turns past the one
+ * the summary was written at. The ChatThread effect calls this before
+ * firing the best-effort /api/chat/summarise-thread call — kept pure
+ * here so the exact condition is provable in the smoke.
+ */
+export function shouldSummariseThread(
+  turnCount: number,
+  memory: ThreadMemory | null,
+): boolean {
+  if (turnCount <= THREAD_COMPACTION_THRESHOLD) return false;
+  const summaryTurnCount = memory?.summaryTurnCount ?? 0;
+  if (memory?.summary && summaryTurnCount >= turnCount - 6) return false;
+  return true;
 }
 
 /**

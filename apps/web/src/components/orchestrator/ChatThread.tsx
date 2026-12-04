@@ -68,8 +68,10 @@ import {
 } from "@/lib/orchestrator/carry";
 import {
   compactTurnsForStorage,
+  emptyThreadMemory,
   rebuildMemoryFromTurns,
   recordMemoryDecision,
+  shouldSummariseThread,
   updateMemoryFromFollowup,
   updateMemoryFromResult,
   type ThreadMemory,
@@ -266,6 +268,17 @@ type Turn = (
       quotedContext?: string | null;
     }
   | { id: string; kind: "assistant-declined"; text: string }
+  | {
+      id: string;
+      kind: "assistant-route-only";
+      /** The catalog key of the picked method (photo key when a spec
+       *  exists, else the catalog slug). */
+      methodKey: string;
+      methodName: string;
+      /** Wizard link from the catalog, null when the catalog has none. */
+      href: string | null;
+      reason?: string;
+    }
   | { id: string; kind: "assistant-report-picker"; reports: ChatReportRef[] }
   | {
       id: string;
@@ -621,6 +634,9 @@ export function ChatThread({
    *  fire twice before React re-renders. The ref closes that window — a
    *  second send while one is already leaving is dropped, not queued. */
   const sendingRef = useRef(false);
+  /** Guard for the lazy thread summary (below): one summarise call in
+   *  flight at a time, so a burst of turns cannot stack requests. */
+  const summariseInFlightRef = useRef(false);
 
   // Load all threads from this browser once, on mount; resume the active one.
   // A first visit (or a fresh device) starts with a new active id and the
@@ -665,6 +681,47 @@ export function ChatThread({
     if (!loaded) return;
     persistChats({ activeId, threads });
   }, [threads, activeId, loaded]);
+
+  // Lazily summarise a long thread (orchestrator-smarts, step 2): past
+  // the compaction threshold, when there is no summary or the thread
+  // has grown 6 turns past the one the summary was written at, ask the
+  // orchestrator for a short prose summary (decisions + questions,
+  // never a number) and store it alongside the structured memory.
+  // Best-effort and non-blocking: the in-flight guard stops duplicate
+  // fires, a failure is ignored, and the chat never waits on it.
+  useEffect(() => {
+    if (!loaded || !activeId) return;
+    if (!shouldSummariseThread(turns.length, memory)) return;
+    if (summariseInFlightRef.current) return;
+    summariseInFlightRef.current = true;
+    const turnCount = turns.length;
+    const recentQuestions = turns
+      .filter((t): t is Extract<Turn, { kind: "user-text" }> => t.kind === "user-text")
+      .slice(-3)
+      .map((t) => t.text);
+    const memoryForSummary = memory ?? emptyThreadMemory();
+    fetch("/api/chat/summarise-thread", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memory: memoryForSummary, recentQuestions }),
+    })
+      .then((res) => res.json().catch(() => ({})))
+      .then((data) => {
+        const summary = (data as { summary?: unknown }).summary;
+        if (typeof summary !== "string" || !summary.trim()) return;
+        setMemory((m) => ({
+          ...(m ?? emptyThreadMemory()),
+          summary: summary.trim(),
+          summaryTurnCount: turnCount,
+        }));
+      })
+      .catch(() => {
+        // Best-effort: the thread works fine without a summary.
+      })
+      .finally(() => {
+        summariseInFlightRef.current = false;
+      });
+  }, [turns, memory, loaded, activeId]);
 
   // Keep the latest turn in view.
   useEffect(() => {
@@ -854,6 +911,22 @@ export function ChatThread({
       return;
     }
     const spec = data.methodKey ? photoMethod(data.methodKey) : null;
+    // Routable but not formable: the catalog knows this method, the
+    // chat has no bulk-form spec for it — offer its wizard link
+    // instead of a form it cannot build. A routeOnly pick is never a
+    // fake complete: complete is false and missing is [] by contract.
+    if (data.routeOnly && data.methodKey) {
+      setPicker({ ...base, question: null, choice: null });
+      appendTurn({
+        id: uid(),
+        kind: "assistant-route-only",
+        methodKey: data.methodKey,
+        methodName: data.methodName ?? data.methodKey,
+        href: data.href ?? null,
+        reason: data.reason || undefined,
+      });
+      return;
+    }
     if (!spec) {
       // No question, not complete, not blocked: the orchestrator gave
       // nothing to act on — say so rather than stalling silently.
@@ -934,7 +1007,14 @@ export function ChatThread({
     const turn = turns.find((t) => t.id === turnId && t.kind === "assistant-choice");
     if (!turn || turn.kind !== "assistant-choice" || busy) return;
     const spec = photoMethod(methodKey);
-    if (!spec) return;
+    if (!spec) {
+      // A routed candidate with no bulk-form spec: open its wizard
+      // link instead of a form the chat cannot build. No link, no
+      // action — the choice stays open rather than failing silently.
+      const option = turn.choice.options.find((o) => o.methodKey === methodKey);
+      if (option?.href) router.push(option.href as Route);
+      return;
+    }
     const code = picker?.code ?? "EC2";
     const strengths = CODE_STRENGTHS[code];
     const assumed: Record<string, number | string> = {};
@@ -1059,7 +1139,10 @@ export function ChatThread({
       const res = await fetch("/api/method-picker", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ problem }),
+        body: JSON.stringify({
+          problem,
+          ...(memory ? { thread_memory: memory } : {}),
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as PickResponse & { error?: string };
       if (!res.ok || data.error) {
@@ -1108,6 +1191,7 @@ export function ChatThread({
           questionParam: q.param,
           answer,
           asked: picker.asked,
+          ...(memory ? { thread_memory: memory } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as PickResponse & { error?: string };
@@ -1303,6 +1387,7 @@ export function ChatThread({
         ...(quotedContext ? { quoted_context: quotedContext } : {}),
         ...(anchor.quotedResult ? { quoted_result: true } : {}),
         ...(anchor.vary ? { vary: anchor.vary } : {}),
+        ...(memory ? { thread_memory: memory } : {}),
       };
       if (anchor.isVariation) {
         // A variation on a saved result still answers on the direct
@@ -1325,6 +1410,7 @@ export function ChatThread({
             current_method_key: base.specKey,
             ...(quotedContext ? { quoted_context: quotedContext } : {}),
             ...(anchor.quotedResult ? { quoted_result: true } : {}),
+            ...(memory ? { thread_memory: memory } : {}),
           });
         } catch (e) {
           const msg = e instanceof Error ? e.message : "";
@@ -3266,6 +3352,30 @@ function ThreadTurn({
               ? " Found by keyword search — the search index has no embeddings yet."
               : ""}
           </p>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-route-only") {
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm">
+            This looks like a <span className="font-medium">{turn.methodName}</span>.
+          </p>
+          {turn.reason ? <p className="mt-1 text-sm text-muted">{turn.reason}</p> : null}
+          {turn.href ? (
+            <div className="mt-3">
+              <Link href={turn.href as Route} className="btn btn-primary h-10">
+                Open in the wizard <Icon name="arrow-right" size={16} />
+              </Link>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-muted">
+              The chat has no form for this one yet — open it from Methods.
+            </p>
+          )}
         </div>
       </AssistantBubble>
     );

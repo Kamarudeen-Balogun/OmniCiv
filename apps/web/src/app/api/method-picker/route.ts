@@ -3,6 +3,7 @@ import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
 import { fetchMyPracticeCategory } from "@/lib/db/profile";
 import { pickMethod } from "@/lib/orchestrator/pick";
+import type { ThreadMemory } from "@/lib/orchestrator/thread-memory";
 
 /**
  * Method picker proxy. Accepts a plain-words problem (turn 1) or an answer
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
     questionParam?: unknown;
     answer?: unknown;
     asked?: unknown;
+    threadMemory?: unknown;
   };
   const problem = typeof body.problem === "string" ? body.problem : "";
   if (!problem.trim()) {
@@ -68,6 +70,12 @@ export async function POST(req: Request) {
         : [],
       practiceCategory,
       regionName: regionNameFor(practiceCategory),
+      // The thread's structured memory (decided method, code, decisions,
+      // summary) — the classifier reads decided facts, not raw history.
+      threadMemory:
+        body.threadMemory && typeof body.threadMemory === "object" && !Array.isArray(body.threadMemory)
+          ? (body.threadMemory as ThreadMemory)
+          : null,
     });
     return NextResponse.json(result);
   } catch (e) {

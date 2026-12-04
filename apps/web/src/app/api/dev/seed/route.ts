@@ -11,6 +11,7 @@ import {
 } from "@/lib/db/testing-seed";
 import { METHODS } from "@/lib/data/methods";
 import { COURSES, TRACKS } from "@/lib/data/learn";
+import { orchestratorBaseUrl } from "@/lib/orchestrator/orchestrator-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -168,6 +169,43 @@ export async function POST(req: Request) {
               ? { trackIds: [track!] }
               : {},
     );
+    // A methods batch changed the live catalog, so the chat's routing
+    // vocabulary must be re-indexed from it — otherwise the chat keeps
+    // routing against yesterday's methods. Fire-and-forget: the index
+    // call is best-effort and never delays or fails this response (the
+    // orchestrator may be asleep; the auto-publish workflow re-indexes
+    // after its own publish too, and the index is idempotent, so a
+    // missed call is repaired by the next publish). Next 14 has no
+    // after()/waitUntil, so the fetch runs un-awaited on the long-lived
+    // Render server; a failure is logged, never thrown.
+    if (part === "methods") {
+      const base = orchestratorBaseUrl();
+      if (base) {
+        void fetch(`${base}/index-method-routes`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({}),
+        })
+          .then(async (res) => {
+            const body = (await res.json().catch(() => ({}))) as {
+              ok?: unknown;
+              unavailable?: unknown;
+            };
+            if (!res.ok || body.ok !== true) {
+              console.warn(
+                "[seed] route index rebuild failed:",
+                typeof body.unavailable === "string" ? body.unavailable : `HTTP ${res.status}`,
+              );
+            }
+          })
+          .catch((err) => {
+            console.warn(
+              "[seed] route index rebuild unreachable:",
+              err instanceof Error ? err.message : String(err),
+            );
+          });
+      }
+    }
     return NextResponse.json({ ok: true, scope, seeded });
   } catch (err) {
     return NextResponse.json(

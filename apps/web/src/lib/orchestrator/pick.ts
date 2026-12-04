@@ -3,9 +3,17 @@ import "server-only";
 import {
   codeForPracticeCategory,
   photoFamiliesForPick,
+  photoMethod,
   photoMethodsForPick,
   type DesignCode,
 } from "@/lib/solve-from-photo/methods";
+import { routeMethods, type RouteMethodsResult } from "@/lib/orchestrator/route-methods";
+import {
+  familiesForRoutedKeys,
+  joinRoutedMethods,
+  type RoutedPickMethod,
+} from "@/lib/orchestrator/routed-methods";
+import type { ThreadMemory } from "@/lib/orchestrator/thread-memory";
 
 /**
  * Method picker, via the orchestrator service.
@@ -26,10 +34,18 @@ import {
  * The completed inputs go to the normal engine run (the caller builds the
  * ComputeBody and solves it); the orchestrator never computes.
  *
- * The vocabulary is the same 16 flat-input methods as "Solve from a
- * photo", so the picker can hand completed inputs straight to the existing
- * mappers. A problem that needs a method outside those is declined
- * honestly, and the user is pointed at the wizard.
+ * The vocabulary is the LIVE CATALOG via /route-methods (142 methods,
+ * 84 live): the question is routed to the top-k first, and only those
+ * reach /pick-method. The 16 flat-input methods in
+ * lib/solve-from-photo/methods are the ones WITH bulk-form specs — a
+ * routed method with no spec gets parameters: [] and comes back
+ * routeOnly, with its wizard href attached, instead of a form the chat
+ * cannot build. When the route is not confident, the caller asks the
+ * user to choose among the routed candidates instead of routing
+ * silently. When routing cannot be reached at all, the picker falls
+ * back to the 16-spec vocabulary it always used. A problem that needs
+ * a method outside those 16 is declined honestly when unrouted, and
+ * routed to the wizard when the catalog knows it.
  *
  * Region: the caller's practice category maps to the design code
  * (Nigeria → BS 8110, Europe → EC2, US → ACI) and the code-standard
@@ -67,6 +83,9 @@ export type PickChoice = {
     code: string;
     recommended: boolean;
     reason: string;
+    /** Wizard link, when the option is a catalog method with no
+     *  bulk-form spec — the caller opens it instead of a form. */
+    href?: string | null;
   }[];
   factors: { name: string; label: string; unit: string; param?: string; value?: number | string }[];
 };
@@ -85,6 +104,14 @@ export type PickResponse = {
   choice: PickChoice | null;
   code: DesignCode;
   region: string | null;
+  /** True when the picked method is routable but has no bulk-form spec:
+   *  methodKey + reason are set, complete is false, missing is [] — a
+   *  picked method with no parameters, never a fake complete. */
+  routeOnly: boolean;
+  /** Wizard link for a routeOnly pick, from the routed methods list. */
+  href?: string | null;
+  /** Display name for a routeOnly pick, from the routed methods list. */
+  methodName?: string | null;
 };
 
 function orchestratorBaseUrl(): string | undefined {
@@ -92,40 +119,58 @@ function orchestratorBaseUrl(): string | undefined {
   return raw || undefined;
 }
 
-export async function pickMethod(input: {
-  problem: string;
-  methodKey?: string | null;
-  known?: Record<string, number | string>;
-  questionParam?: string | null;
-  answer?: string | null;
-  asked?: string[];
-  /** Practice category id from the profile ("nigeria" | "eurocode" | "us" | null). */
-  practiceCategory?: string | null;
-  /** Short region name for the assumed-values note ("Nigeria" | "Europe" | "US" | null). */
-  regionName?: string | null;
-}): Promise<PickResponse> {
-  const base = orchestratorBaseUrl();
-  if (!base) {
-    throw new Error(
-      "The method picker is not set up yet — the orchestrator service has no URL configured.",
-    );
-  }
-  const code: DesignCode = codeForPracticeCategory(input.practiceCategory);
+/** The low-confidence choice: the routed candidates, best match first,
+ *  for the existing choice UI — no /pick-method call is made. */
+function lowConfidenceChoice(
+  methods: RoutedPickMethod[],
+  code: DesignCode,
+  region: string | null,
+): PickResponse {
+  return {
+    methodKey: null,
+    known: {},
+    nextQuestion: null,
+    complete: false,
+    reason: "",
+    unclear: "",
+    blocked: false,
+    missing: [],
+    groups: [],
+    assumed: {},
+    choice: {
+      family: "route",
+      question: "Which calculation did you mean?",
+      options: methods.map((m, i) => ({
+        methodKey: m.key,
+        name: m.name,
+        blurb: m.blurb,
+        fits: m.blurb,
+        code: m.code,
+        recommended: i === 0,
+        reason:
+          i === 0
+            ? "Closest match to your description."
+            : "Also matches your description.",
+        href: m.href,
+      })),
+      factors: [],
+    },
+    code,
+    region,
+    routeOnly: false,
+  };
+}
+
+async function callPickMethod(
+  base: string,
+  payload: Record<string, unknown>,
+  code: DesignCode,
+  region: string | null,
+): Promise<PickResponse> {
   const res = await fetch(`${base}/pick-method`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      problem: input.problem,
-      methods: photoMethodsForPick(code),
-      families: photoFamiliesForPick(),
-      code,
-      region: input.regionName ?? null,
-      methodKey: input.methodKey ?? null,
-      known: input.known ?? {},
-      questionParam: input.questionParam ?? null,
-      answer: input.answer ?? null,
-      asked: input.asked ?? [],
-    }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(90_000),
   }).catch(() => {
     throw new Error(
@@ -144,6 +189,7 @@ export async function pickMethod(input: {
     groups?: unknown;
     assumed?: unknown;
     choice?: unknown;
+    routeOnly?: unknown;
     code?: unknown;
     region?: unknown;
     unavailable?: unknown;
@@ -180,6 +226,128 @@ export async function pickMethod(input: {
         ? (body.choice as PickChoice)
         : null,
     code,
-    region: input.regionName ?? null,
+    region,
+    routeOnly: body.routeOnly === true,
   };
+}
+
+export async function pickMethod(input: {
+  problem: string;
+  methodKey?: string | null;
+  known?: Record<string, number | string>;
+  questionParam?: string | null;
+  answer?: string | null;
+  asked?: string[];
+  /** Practice category id from the profile ("nigeria" | "eurocode" | "us" | null). */
+  practiceCategory?: string | null;
+  /** Short region name for the assumed-values note ("Nigeria" | "Europe" | "US" | null). */
+  regionName?: string | null;
+  /** The thread's structured memory (decided method, code, decisions,
+   *  summary) — the classifier reads decided facts, not raw history. */
+  threadMemory?: ThreadMemory | null;
+}): Promise<PickResponse> {
+  const base = orchestratorBaseUrl();
+  if (!base) {
+    throw new Error(
+      "The method picker is not set up yet — the orchestrator service has no URL configured.",
+    );
+  }
+  const code: DesignCode = codeForPracticeCategory(input.practiceCategory);
+  const region = input.regionName ?? null;
+  const threadMemory = input.threadMemory ?? null;
+
+  // Turn 1 and turn N alike: route the problem against the live catalog
+  // first, then build the pick vocabulary from the routed top-k joined
+  // to the photo specs by moduleKey. A routing failure falls back to
+  // the 16-spec vocabulary — the picker still works, just without the
+  // catalog's reach.
+  let routed: RouteMethodsResult | null = null;
+  let methods: RoutedPickMethod[] | null = null;
+  try {
+    routed = await routeMethods(input.problem);
+    if (routed.methods.length > 0) {
+      methods = joinRoutedMethods(routed.methods, code);
+    }
+  } catch {
+    routed = null;
+    methods = null;
+  }
+
+  // Turn 1, route not confident: ask the user to choose among the
+  // routed candidates instead of routing silently. No /pick-method
+  // call — the choice UI renders the candidates as-is.
+  if (!input.methodKey && routed && methods && !routed.confident) {
+    return lowConfidenceChoice(methods, code, region);
+  }
+
+  let families: ReturnType<typeof photoFamiliesForPick>;
+  if (methods) {
+    // Turn N: the already-chosen method must stay in the vocabulary
+    // even when the re-route drops it — /pick-method raises "Unknown
+    // method." for a methodKey outside the list it was sent. The
+    // re-route is deterministic for the same problem, so this append
+    // is a backstop, not the normal path.
+    if (input.methodKey && !methods.some((m) => m.key === input.methodKey)) {
+      const spec = photoMethod(input.methodKey);
+      if (spec) {
+        const fallback = photoMethodsForPick(code).find((s) => s.key === spec.key);
+        if (fallback) {
+          methods = [
+            ...methods,
+            {
+              key: fallback.key,
+              name: fallback.name,
+              blurb: fallback.blurb,
+              ...(fallback.family ? { family: fallback.family } : {}),
+              code: fallback.code,
+              parameters: fallback.parameters,
+              ...(fallback.needsOneOf ? { needsOneOf: fallback.needsOneOf } : {}),
+              href: null,
+              moduleKey: spec.moduleKey,
+            },
+          ];
+        }
+      }
+    }
+    families = familiesForRoutedKeys(methods.map((m) => m.key));
+  } else {
+    methods = photoMethodsForPick(code).map((m) => ({
+      ...m,
+      href: null as string | null,
+      moduleKey: null as string | null,
+    }));
+    families = photoFamiliesForPick();
+  }
+
+  const response = await callPickMethod(
+    base,
+    {
+      problem: input.problem,
+      methods,
+      families,
+      code,
+      region,
+      methodKey: input.methodKey ?? null,
+      known: input.known ?? {},
+      questionParam: input.questionParam ?? null,
+      answer: input.answer ?? null,
+      asked: input.asked ?? [],
+      ...(threadMemory ? { thread_memory: threadMemory } : {}),
+    },
+    code,
+    region,
+  );
+
+  // A routeOnly pick carries no form — attach the wizard link and the
+  // display name from the routed list, so the UI can offer the method's
+  // own page instead of a form it cannot build.
+  if (response.routeOnly && response.methodKey) {
+    const picked = methods.find((m) => m.key === response.methodKey);
+    return {
+      ...response,
+      href: picked?.href ?? null,
+      methodName: picked?.name ?? null,
+    };
+  }
+  return response;
 }

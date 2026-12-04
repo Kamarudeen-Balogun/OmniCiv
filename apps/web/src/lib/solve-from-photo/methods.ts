@@ -17,9 +17,14 @@ import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 
 /**
- * "Solve from a photo" — the v1 method vocabulary.
- *
- * Each spec is three things at once:
+ * "Solve from a photo" — the FORM-SPEC registry for the 16 bulk-form
+ * methods. This is NOT the chat's vocabulary any more: routing comes
+ * from the live catalog via the orchestrator's /route-methods, joined
+ * to these specs by engine moduleKey (see
+ * lib/orchestrator/routed-methods.ts) — a method the catalog knows but
+ * has no spec here is routable but not formable (routeOnly), and the
+ * caller offers its wizard link instead of a form. What these specs
+ * still own, for the 16 methods that have them:
  *   1. the vocabulary the vision model extracts into (sent to the
  *      orchestrator's /extract endpoint),
  *   2. the confirmation form the user reviews and edits before any solve,
@@ -984,7 +989,10 @@ export function photoMethod(key: string | null | undefined): PhotoMethodSpec | n
   return PHOTO_METHODS.find((m) => m.key === key) ?? null;
 }
 
-/** The method list as the orchestrator's /pick-method endpoint expects it.
+/** The form specs for the 16 bulk-form methods, as the orchestrator's
+ *  /pick-method endpoint expects them — the registry the routed top-k
+ *  is joined to (see lib/orchestrator/routed-methods.ts), NOT the pick
+ *  vocabulary itself: that is the live catalog via /route-methods.
  *  `code` is the user's design code (from their practice category):
  *  strength labels follow it (f_cu under BS 8110, f_ck under EC2, f′_c
  *  under ACI), and code-standard parameters carry their code default so
@@ -1042,7 +1050,11 @@ export function photoMethodsForPick(code: DesignCode = "EC2"): {
  *  else the distinctive words of its name. The classifier matches these
  *  in code before asking the model, so an explicit "check the beam in
  *  shear" routes even when the model would read it as a question about
- *  the shear force the result already reports (live failure 2026-12-04). */
+ *  the shear force the result already reports (live failure 2026-12-04).
+ *  Exported for the routed slim list (lib/orchestrator/routed-methods):
+ *  a routed method's keywords come from its photo key, so the code-first
+ *  switch sees the same words whether the list came from the catalog or
+ *  the 16-spec fallback. */
 function methodKeywords(key: string, name: string): string[] {
   for (const family of PHOTO_FAMILIES) {
     const option = family.options.find((o) => o.methodKey === key);
@@ -1054,11 +1066,19 @@ function methodKeywords(key: string, name: string): string[] {
     .filter((w) => w.length >= 3);
 }
 
-/** The method list as the orchestrator's /follow-up endpoint expects it:
- *  slim — key, name, blurb, family and keywords only, no parameters — so
- *  a follow-up asking for a different calculation can be routed to one of
- *  them. Built from the pick payload (same vocabulary, same code) and
- *  slimmed down, so the two lists can never drift apart. */
+export function keywordsForMethod(key: string, name: string): string[] {
+  return methodKeywords(key, name);
+}
+
+/** The slim list for the 16 bulk-form methods, as the orchestrator's
+ *  /follow-up endpoint expects it: key, name, blurb, family and
+ *  keywords only, no parameters — so a follow-up asking for a different
+ *  calculation can be routed to one of them. This is the FALLBACK
+ *  vocabulary (used when /route-methods cannot be reached); the live
+ *  vocabulary is the routed top-k (see
+ *  lib/orchestrator/routed-methods.slimRoutedMethods). Built from the
+ *  pick payload (same 16 specs, same code) and slimmed down, so the
+ *  two lists can never drift apart. */
 export function photoMethodsForFollowUp(code: DesignCode = "EC2"): {
   key: string;
   name: string;

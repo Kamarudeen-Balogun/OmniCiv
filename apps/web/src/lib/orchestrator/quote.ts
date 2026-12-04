@@ -63,6 +63,9 @@ export type QuotableTurn = {
   choice?: { question: string };
   example?: WorkedExample;
   specKey?: string;
+  /** Display name of a route-only turn (a catalog method with no
+   *  bulk-form spec) — its quote text. */
+  methodName?: string;
   baseTurnId?: string;
   /** The ComputeBody the result turn was solved with (result turns). */
   body?: ComputeBody;
@@ -116,6 +119,8 @@ function turnText(turn: QuotableTurn): string {
       return turn.choice?.question ?? "";
     case "assistant-confirm":
       return turn.specKey ? `Check the inputs — ${turn.specKey}` : "Check the inputs";
+    case "assistant-route-only":
+      return turn.methodName ? `Open in the wizard — ${turn.methodName}` : "Open in the wizard";
     case "assistant-narration":
     case "assistant-result-narration":
       return turn.title ? `Explained in plain language — ${turn.title}` : "Explained in plain language";

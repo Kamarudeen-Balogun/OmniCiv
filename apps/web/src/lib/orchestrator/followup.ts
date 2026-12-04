@@ -10,6 +10,7 @@ import {
 import { toEngineResult } from "@/lib/orchestrator/narrate";
 import { attemptWithOneRetry } from "@/lib/orchestrator/followup-retry";
 import { missingBeamDerivationParts } from "@/lib/orchestrator/on-screen-answer";
+import type { ThreadMemory } from "@/lib/orchestrator/thread-memory";
 import type { WorkedExample } from "@/lib/compute/types";
 
 /**
@@ -97,6 +98,10 @@ export type FollowUpOptions = {
    *  symbol still claims the code-built explain path. Sent as
    *  `quoted_result`; the orchestrator never infers it from the text. */
   quotedResult?: boolean;
+  /** The thread's structured memory (decided method, code, decisions,
+   *  summary) — the classifier reads decided facts, not raw history.
+   *  Sent as `thread_memory`; omitted when the thread has none. */
+  threadMemory?: ThreadMemory | null;
 };
 
 function orchestratorBaseUrl(): string | undefined {
@@ -259,6 +264,7 @@ async function postFollowUp(
         current_method_key: currentMethodKey,
         ...(options.quotedContext ? { quoted_context: options.quotedContext } : {}),
         ...(options.quotedResult ? { quoted_result: true } : {}),
+        ...(options.threadMemory ? { thread_memory: options.threadMemory } : {}),
       }),
       signal: AbortSignal.timeout(90_000),
     }).catch(() => {
