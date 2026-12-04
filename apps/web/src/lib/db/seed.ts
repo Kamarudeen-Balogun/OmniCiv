@@ -48,6 +48,118 @@ import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
+import {
+  MATHS_BEAM_CALCULUS_EXAMPLE,
+  MATHS_BEAM_ODE_EXAMPLE,
+  MATHS_MATRIX_EXAMPLE,
+} from "@/lib/compute/engineering-maths-examples";
+import {
+  SOM_AXIAL_EXAMPLE,
+  SOM_BENDING_EXAMPLE,
+  SOM_SHEAR_EXAMPLE,
+  SOM_TORSION_EXAMPLE,
+} from "@/lib/compute/strength-of-materials-examples";
+import {
+  FLUID_PRESSURE_EXAMPLE,
+  FLUID_VENTURI_EXAMPLE,
+} from "@/lib/compute/fluid-mechanics-examples";
+import { SOIL_PHASE_EXAMPLE } from "@/lib/compute/soil-index-examples";
+import { AGGREGATE_GRADING_EXAMPLE } from "@/lib/compute/aggregate-grading-example";
+import { STEEL_TENSILE_EXAMPLE } from "@/lib/compute/steel-tensile-example";
+import { SLUMP_EXAMPLE } from "@/lib/compute/slump-example";
+import {
+  HYDRO_FLOOD_EXAMPLE,
+  HYDRO_HYDROGRAPH_EXAMPLE,
+  HYDRO_INFILTRATION_EXAMPLE,
+  HYDRO_RATIONAL_EXAMPLE,
+} from "@/lib/compute/hydrology-examples";
+import {
+  STEEL_TENSION_AISC_EXAMPLE,
+  STEEL_TENSION_BS5950_EXAMPLE,
+  STEEL_TENSION_EXAMPLE,
+} from "@/lib/compute/steel-design-examples";
+import {
+  STEEL_CONNECTION_AISC_EXAMPLE,
+  STEEL_CONNECTION_BS5950_EXAMPLE,
+  STEEL_CONNECTION_EXAMPLE,
+} from "@/lib/compute/steel-design-examples";
+import {
+  STEEL_BEAM_AISC_EXAMPLE,
+  STEEL_BEAM_EC3_EXAMPLE,
+  STEEL_BEAM_EXAMPLE,
+} from "@/lib/compute/steel-beam-example";
+import {
+  PILE_EXAMPLE,
+  PILE_GROUP_EXAMPLE,
+  PAD_EXAMPLE,
+  PAD_EC2_EXAMPLE,
+  PAD_ACI_EXAMPLE,
+  STRIP_EXAMPLE,
+  STRIP_EC2_EXAMPLE,
+  STRIP_ACI_EXAMPLE,
+  RAFT_EXAMPLE,
+  RAFT_EC2_EXAMPLE,
+  RAFT_ACI_EXAMPLE,
+  COMBINED_EXAMPLE,
+  COMBINED_EC2_EXAMPLE,
+  COMBINED_ACI_EXAMPLE,
+} from "@/lib/compute/deep-foundations-examples";
+import {
+  SPT_CORRELATION_EXAMPLE,
+  CPT_SAND_EXAMPLE,
+  CPT_CLAY_EXAMPLE,
+} from "@/lib/compute/spt-cpt-correlation-example";
+import {
+  PERMEABILITY_CONSTANT_HEAD_EXAMPLE,
+  PERMEABILITY_FALLING_HEAD_EXAMPLE,
+  PERMEABILITY_HAZEN_EXAMPLE,
+} from "@/lib/compute/permeability-example";
+import {
+  CBR_EXAMPLE,
+  CBR_REPEAT_EXAMPLE,
+} from "@/lib/compute/cbr-example";
+import { BAR_BENDING_SCHEDULE_EXAMPLE } from "@/lib/compute/bar-bending-schedule-example";
+import { CONCRETE_MIX_DESIGN_EXAMPLE } from "@/lib/compute/concrete-mix-design-example";
+import { EARTHWORK_VOLUMES_EXAMPLE } from "@/lib/compute/earthwork-volumes-example";
+import { BEAM_DEFLECTION_EXAMPLE } from "@/lib/compute/beam-deflection-example";
+import {
+  RC_SLAB_EXAMPLE,
+  RC_SLAB_EC2_EXAMPLE,
+  RC_SLAB_ACI_EXAMPLE,
+} from "@/lib/compute/rc-slab-example";
+import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
+import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
+import {
+  PAVEMENT_FLEXIBLE_EXAMPLE,
+  PAVEMENT_RIGID_EXAMPLE,
+  PAVEMENT_TRAFFIC_EXAMPLE,
+} from "@/lib/compute/pavement-design-examples";
+import { SIGHT_DISTANCE_EXAMPLE } from "@/lib/compute/sight-distance-example";
+import { HIGHWAY_CAPACITY_EXAMPLE } from "@/lib/compute/highway-capacity-example";
+import { SIGNAL_TIMING_EXAMPLE } from "@/lib/compute/signal-timing-example";
+import {
+  WATER_DISINFECTION_EXAMPLE,
+  WATER_FILTRATION_EXAMPLE,
+} from "@/lib/compute/water-treatment-examples";
+import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
+import { PUMP_SIZING_EXAMPLE } from "@/lib/compute/pump-sizing-example";
+import { WATER_DEMAND_EXAMPLE } from "@/lib/compute/water-demand-example";
+import { SEWER_DESIGN_EXAMPLE } from "@/lib/compute/sewer-design-example";
+import {
+  SETTLEMENT_EXAMPLE,
+  SETTLEMENT_SCHMERTMANN_EXAMPLE,
+  SETTLEMENT_TOTAL_EXAMPLE,
+} from "@/lib/compute/settlement-example";
+import {
+  WIND_LOAD_EC1_EXAMPLE,
+  WIND_LOAD_EXAMPLE,
+} from "@/lib/compute/wind-load-example";
+import {
+  SEISMIC_BASE_SHEAR_EC8_EXAMPLE,
+  SEISMIC_BASE_SHEAR_EXAMPLE,
+} from "@/lib/compute/seismic-base-shear-example";
+import { STEEL_COLUMN_EXAMPLE } from "@/lib/compute/steel-column-example";
+import { RC_COLUMN_BS8110_BIAXIAL_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { runCompute, type ComputeBody } from "@/lib/compute/run";
 import { persistAnalysis } from "@/lib/db/analyses";
 
@@ -82,7 +194,7 @@ const REPORT_STATUS_DB = { Final: "approved", Draft: "draft", "In review": "in_r
 const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
 
 // ── Live-example reference tags (identity → stable string the DB stores) ──────
-function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | "truss-joints" | "frame" | null {
+function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | "truss-joints" | "frame" | "maths-calculus" | "maths-matrix" | "maths-ode" | "som-axial" | "som-bending" | "som-shear" | "som-torsion" | "fluid-pressure" | "fluid-venturi" | "soil-phase" | "mat-grading" | "mat-tensile" | "mat-slump" | "hydro-rational" | "hydro-hydrograph" | "hydro-flood" | "hydro-infiltration" | "steel-tension" | "steel-tension-bs5950" | "steel-tension-aisc" | "steel-connection" | "steel-connection-bs5950" | "steel-connection-aisc" | "steel-beam" | "steel-beam-ec3" | "steel-beam-aisc" | "deep-pile" | "deep-group" | "deep-pad" | "deep-strip" | "deep-raft" | "deep-combined" | "gi-spt" | "gi-cpt-sand" | "gi-cpt-clay" | "gi-perm-ch" | "gi-perm-fh" | "gi-perm-hazen" | "gi-cbr" | "gi-cbr-repeat" | "site-bbs" | "site-mix" | "site-earthwork" | "site-deflection" | "rc-slab" | "rc-slab-two-way" | "rc-slab-ddm" | "pavement-traffic" | "pavement-flexible" | "pavement-rigid" | "sight-distance" | "highway-capacity" | "signal-timing" | "water-filtration" | "water-disinfection" | "water-dosag" | "ws-pump" | "ws-demand" | "ws-sewer" | "settlement-elastic" | "settlement-schmertmann" | "settlement-total" | "safety-wind-asce" | "safety-wind-ec" | "safety-seis-asce" | "safety-seis-ec8" | "safety-steel" | "rc-column-biaxial" | "deep-pad-ec2" | "deep-pad-aci" | "deep-strip-ec2" | "deep-strip-aci" | "deep-combined-ec2" | "deep-combined-aci" | "deep-raft-ec2" | "deep-raft-aci" | "rc-slab-ec2" | "rc-slab-aci" | null {
   if (example === TRIAXIAL_EXAMPLE) return "triaxial";
   if (example === BEAM_EXAMPLE) return "beam";
   if (example === ATTERBERG_EXAMPLE) return "atterberg";
@@ -117,9 +229,94 @@ function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "comp
   if (example === TRUSS_EXAMPLE) return "truss-joints";
   if (example === FRAME_EXAMPLE) return "frame";
   if (example === LEVELLING_EXAMPLE) return "levelling";
+  // Expansion / gap-course examples — the same refs the checkpoint renderer
+  // resolves (lib/learn/checkpoints.ts). Without these, worked blocks on
+  // them publish with exampleRef null and the reader drops them (2026-12-04:
+  // 82 worked blocks invisible in the live lessons).
+  if (example === MATHS_BEAM_CALCULUS_EXAMPLE) return "maths-calculus";
+  if (example === MATHS_MATRIX_EXAMPLE) return "maths-matrix";
+  if (example === MATHS_BEAM_ODE_EXAMPLE) return "maths-ode";
+  if (example === SOM_AXIAL_EXAMPLE) return "som-axial";
+  if (example === SOM_BENDING_EXAMPLE) return "som-bending";
+  if (example === SOM_SHEAR_EXAMPLE) return "som-shear";
+  if (example === SOM_TORSION_EXAMPLE) return "som-torsion";
+  if (example === FLUID_PRESSURE_EXAMPLE) return "fluid-pressure";
+  if (example === FLUID_VENTURI_EXAMPLE) return "fluid-venturi";
+  if (example === SOIL_PHASE_EXAMPLE) return "soil-phase";
+  if (example === AGGREGATE_GRADING_EXAMPLE) return "mat-grading";
+  if (example === STEEL_TENSILE_EXAMPLE) return "mat-tensile";
+  if (example === SLUMP_EXAMPLE) return "mat-slump";
+  if (example === HYDRO_RATIONAL_EXAMPLE) return "hydro-rational";
+  if (example === HYDRO_HYDROGRAPH_EXAMPLE) return "hydro-hydrograph";
+  if (example === HYDRO_FLOOD_EXAMPLE) return "hydro-flood";
+  if (example === HYDRO_INFILTRATION_EXAMPLE) return "hydro-infiltration";
+  if (example === STEEL_TENSION_EXAMPLE) return "steel-tension";
+  if (example === STEEL_TENSION_BS5950_EXAMPLE) return "steel-tension-bs5950";
+  if (example === STEEL_TENSION_AISC_EXAMPLE) return "steel-tension-aisc";
+  if (example === STEEL_CONNECTION_EXAMPLE) return "steel-connection";
+  if (example === STEEL_CONNECTION_BS5950_EXAMPLE) return "steel-connection-bs5950";
+  if (example === STEEL_CONNECTION_AISC_EXAMPLE) return "steel-connection-aisc";
+  if (example === STEEL_BEAM_EXAMPLE) return "steel-beam";
+  if (example === STEEL_BEAM_EC3_EXAMPLE) return "steel-beam-ec3";
+  if (example === STEEL_BEAM_AISC_EXAMPLE) return "steel-beam-aisc";
+  if (example === PILE_EXAMPLE) return "deep-pile";
+  if (example === PILE_GROUP_EXAMPLE) return "deep-group";
+  if (example === PAD_EXAMPLE) return "deep-pad";
+  if (example === STRIP_EXAMPLE) return "deep-strip";
+  if (example === RAFT_EXAMPLE) return "deep-raft";
+  if (example === COMBINED_EXAMPLE) return "deep-combined";
+  if (example === SPT_CORRELATION_EXAMPLE) return "gi-spt";
+  if (example === CPT_SAND_EXAMPLE) return "gi-cpt-sand";
+  if (example === CPT_CLAY_EXAMPLE) return "gi-cpt-clay";
+  if (example === PERMEABILITY_CONSTANT_HEAD_EXAMPLE) return "gi-perm-ch";
+  if (example === PERMEABILITY_FALLING_HEAD_EXAMPLE) return "gi-perm-fh";
+  if (example === PERMEABILITY_HAZEN_EXAMPLE) return "gi-perm-hazen";
+  if (example === CBR_EXAMPLE) return "gi-cbr";
+  if (example === CBR_REPEAT_EXAMPLE) return "gi-cbr-repeat";
+  if (example === BAR_BENDING_SCHEDULE_EXAMPLE) return "site-bbs";
+  if (example === CONCRETE_MIX_DESIGN_EXAMPLE) return "site-mix";
+  if (example === EARTHWORK_VOLUMES_EXAMPLE) return "site-earthwork";
+  if (example === BEAM_DEFLECTION_EXAMPLE) return "site-deflection";
+  if (example === RC_SLAB_EXAMPLE) return "rc-slab";
+  if (example === RC_SLAB_TWO_WAY_EXAMPLE) return "rc-slab-two-way";
+  if (example === RC_SLAB_DDM_EXAMPLE) return "rc-slab-ddm";
+  if (example === PAVEMENT_TRAFFIC_EXAMPLE) return "pavement-traffic";
+  if (example === PAVEMENT_FLEXIBLE_EXAMPLE) return "pavement-flexible";
+  if (example === PAVEMENT_RIGID_EXAMPLE) return "pavement-rigid";
+  if (example === SIGHT_DISTANCE_EXAMPLE) return "sight-distance";
+  if (example === HIGHWAY_CAPACITY_EXAMPLE) return "highway-capacity";
+  if (example === SIGNAL_TIMING_EXAMPLE) return "signal-timing";
+  if (example === WATER_FILTRATION_EXAMPLE) return "water-filtration";
+  if (example === WATER_DISINFECTION_EXAMPLE) return "water-disinfection";
+  if (example === DO_SAG_EXAMPLE) return "water-dosag";
+  if (example === PUMP_SIZING_EXAMPLE) return "ws-pump";
+  if (example === WATER_DEMAND_EXAMPLE) return "ws-demand";
+  if (example === SEWER_DESIGN_EXAMPLE) return "ws-sewer";
+  if (example === SETTLEMENT_EXAMPLE) return "settlement-elastic";
+  if (example === SETTLEMENT_SCHMERTMANN_EXAMPLE) return "settlement-schmertmann";
+  if (example === SETTLEMENT_TOTAL_EXAMPLE) return "settlement-total";
+  if (example === WIND_LOAD_EXAMPLE) return "safety-wind-asce";
+  if (example === WIND_LOAD_EC1_EXAMPLE) return "safety-wind-ec";
+  if (example === SEISMIC_BASE_SHEAR_EXAMPLE) return "safety-seis-asce";
+  if (example === SEISMIC_BASE_SHEAR_EC8_EXAMPLE) return "safety-seis-ec8";
+  if (example === STEEL_COLUMN_EXAMPLE) return "safety-steel";
+  if (example === RC_COLUMN_BS8110_BIAXIAL_EXAMPLE) return "rc-column-biaxial";
+  // Per-code variants — same member under a different code, different
+  // numbers, so each needs its own ref (collapsing them onto the base ref
+  // would publish the wrong code's values under the base name).
+  if (example === PAD_EC2_EXAMPLE) return "deep-pad-ec2";
+  if (example === PAD_ACI_EXAMPLE) return "deep-pad-aci";
+  if (example === STRIP_EC2_EXAMPLE) return "deep-strip-ec2";
+  if (example === STRIP_ACI_EXAMPLE) return "deep-strip-aci";
+  if (example === COMBINED_EC2_EXAMPLE) return "deep-combined-ec2";
+  if (example === COMBINED_ACI_EXAMPLE) return "deep-combined-aci";
+  if (example === RAFT_EC2_EXAMPLE) return "deep-raft-ec2";
+  if (example === RAFT_ACI_EXAMPLE) return "deep-raft-aci";
+  if (example === RC_SLAB_EC2_EXAMPLE) return "rc-slab-ec2";
+  if (example === RC_SLAB_ACI_EXAMPLE) return "rc-slab-aci";
   return null;
 }
-function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | "truss-joints" | "frame" | null {
+function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | "truss-joints" | "frame" | "maths-calculus" | "maths-matrix" | "maths-ode" | "som-axial" | "som-bending" | "som-shear" | "som-torsion" | "fluid-pressure" | "fluid-venturi" | "soil-phase" | "mat-grading" | "mat-tensile" | "mat-slump" | "hydro-rational" | "hydro-hydrograph" | "hydro-flood" | "hydro-infiltration" | "steel-tension" | "steel-tension-bs5950" | "steel-tension-aisc" | "steel-connection" | "steel-connection-bs5950" | "steel-connection-aisc" | "steel-beam" | "steel-beam-ec3" | "steel-beam-aisc" | "deep-pile" | "deep-group" | "deep-pad" | "deep-strip" | "deep-raft" | "deep-combined" | "gi-spt" | "gi-cpt-sand" | "gi-cpt-clay" | "gi-perm-ch" | "gi-perm-fh" | "gi-perm-hazen" | "gi-cbr" | "gi-cbr-repeat" | "site-bbs" | "site-mix" | "site-earthwork" | "site-deflection" | "rc-slab" | "rc-slab-two-way" | "rc-slab-ddm" | "pavement-traffic" | "pavement-flexible" | "pavement-rigid" | "sight-distance" | "highway-capacity" | "signal-timing" | "water-filtration" | "water-disinfection" | "water-dosag" | "ws-pump" | "ws-demand" | "ws-sewer" | "settlement-elastic" | "settlement-schmertmann" | "settlement-total" | "safety-wind-asce" | "safety-wind-ec" | "safety-seis-asce" | "safety-seis-ec8" | "safety-steel" | "rc-column-biaxial" | "deep-pad-ec2" | "deep-pad-aci" | "deep-strip-ec2" | "deep-strip-aci" | "deep-combined-ec2" | "deep-combined-aci" | "deep-raft-ec2" | "deep-raft-aci" | "rc-slab-ec2" | "rc-slab-aci" | null {
   if (plot === TRIAXIAL_EXAMPLE.plot) return "triaxial";
   if (plot === BEAM_EXAMPLE.plot) return "beam";
   if (plot === ATTERBERG_EXAMPLE.plot) return "atterberg";
@@ -154,6 +351,86 @@ function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction
   if (plot === TRUSS_EXAMPLE.plot) return "truss-joints";
   if (plot === FRAME_EXAMPLE.plot) return "frame";
   if (plot === LEVELLING_EXAMPLE.plot) return "levelling";
+  // Same expansion set as exampleRef — a figure on one of these examples
+  // publishes with a real plotRef instead of null (see above).
+  if (plot === MATHS_BEAM_CALCULUS_EXAMPLE.plot) return "maths-calculus";
+  if (plot === MATHS_MATRIX_EXAMPLE.plot) return "maths-matrix";
+  if (plot === MATHS_BEAM_ODE_EXAMPLE.plot) return "maths-ode";
+  if (plot === SOM_AXIAL_EXAMPLE.plot) return "som-axial";
+  if (plot === SOM_BENDING_EXAMPLE.plot) return "som-bending";
+  if (plot === SOM_SHEAR_EXAMPLE.plot) return "som-shear";
+  if (plot === SOM_TORSION_EXAMPLE.plot) return "som-torsion";
+  if (plot === FLUID_PRESSURE_EXAMPLE.plot) return "fluid-pressure";
+  if (plot === FLUID_VENTURI_EXAMPLE.plot) return "fluid-venturi";
+  if (plot === SOIL_PHASE_EXAMPLE.plot) return "soil-phase";
+  if (plot === AGGREGATE_GRADING_EXAMPLE.plot) return "mat-grading";
+  if (plot === STEEL_TENSILE_EXAMPLE.plot) return "mat-tensile";
+  if (plot === SLUMP_EXAMPLE.plot) return "mat-slump";
+  if (plot === HYDRO_RATIONAL_EXAMPLE.plot) return "hydro-rational";
+  if (plot === HYDRO_HYDROGRAPH_EXAMPLE.plot) return "hydro-hydrograph";
+  if (plot === HYDRO_FLOOD_EXAMPLE.plot) return "hydro-flood";
+  if (plot === HYDRO_INFILTRATION_EXAMPLE.plot) return "hydro-infiltration";
+  if (plot === STEEL_TENSION_EXAMPLE.plot) return "steel-tension";
+  if (plot === STEEL_TENSION_BS5950_EXAMPLE.plot) return "steel-tension-bs5950";
+  if (plot === STEEL_TENSION_AISC_EXAMPLE.plot) return "steel-tension-aisc";
+  if (plot === STEEL_CONNECTION_EXAMPLE.plot) return "steel-connection";
+  if (plot === STEEL_CONNECTION_BS5950_EXAMPLE.plot) return "steel-connection-bs5950";
+  if (plot === STEEL_CONNECTION_AISC_EXAMPLE.plot) return "steel-connection-aisc";
+  if (plot === STEEL_BEAM_EXAMPLE.plot) return "steel-beam";
+  if (plot === STEEL_BEAM_EC3_EXAMPLE.plot) return "steel-beam-ec3";
+  if (plot === STEEL_BEAM_AISC_EXAMPLE.plot) return "steel-beam-aisc";
+  if (plot === PILE_EXAMPLE.plot) return "deep-pile";
+  if (plot === PILE_GROUP_EXAMPLE.plot) return "deep-group";
+  if (plot === PAD_EXAMPLE.plot) return "deep-pad";
+  if (plot === STRIP_EXAMPLE.plot) return "deep-strip";
+  if (plot === RAFT_EXAMPLE.plot) return "deep-raft";
+  if (plot === COMBINED_EXAMPLE.plot) return "deep-combined";
+  if (plot === SPT_CORRELATION_EXAMPLE.plot) return "gi-spt";
+  if (plot === CPT_SAND_EXAMPLE.plot) return "gi-cpt-sand";
+  if (plot === CPT_CLAY_EXAMPLE.plot) return "gi-cpt-clay";
+  if (plot === PERMEABILITY_CONSTANT_HEAD_EXAMPLE.plot) return "gi-perm-ch";
+  if (plot === PERMEABILITY_FALLING_HEAD_EXAMPLE.plot) return "gi-perm-fh";
+  if (plot === PERMEABILITY_HAZEN_EXAMPLE.plot) return "gi-perm-hazen";
+  if (plot === CBR_EXAMPLE.plot) return "gi-cbr";
+  if (plot === CBR_REPEAT_EXAMPLE.plot) return "gi-cbr-repeat";
+  if (plot === BAR_BENDING_SCHEDULE_EXAMPLE.plot) return "site-bbs";
+  if (plot === CONCRETE_MIX_DESIGN_EXAMPLE.plot) return "site-mix";
+  if (plot === EARTHWORK_VOLUMES_EXAMPLE.plot) return "site-earthwork";
+  if (plot === BEAM_DEFLECTION_EXAMPLE.plot) return "site-deflection";
+  if (plot === RC_SLAB_EXAMPLE.plot) return "rc-slab";
+  if (plot === RC_SLAB_TWO_WAY_EXAMPLE.plot) return "rc-slab-two-way";
+  if (plot === RC_SLAB_DDM_EXAMPLE.plot) return "rc-slab-ddm";
+  if (plot === PAVEMENT_TRAFFIC_EXAMPLE.plot) return "pavement-traffic";
+  if (plot === PAVEMENT_FLEXIBLE_EXAMPLE.plot) return "pavement-flexible";
+  if (plot === PAVEMENT_RIGID_EXAMPLE.plot) return "pavement-rigid";
+  if (plot === SIGHT_DISTANCE_EXAMPLE.plot) return "sight-distance";
+  if (plot === HIGHWAY_CAPACITY_EXAMPLE.plot) return "highway-capacity";
+  if (plot === SIGNAL_TIMING_EXAMPLE.plot) return "signal-timing";
+  if (plot === WATER_FILTRATION_EXAMPLE.plot) return "water-filtration";
+  if (plot === WATER_DISINFECTION_EXAMPLE.plot) return "water-disinfection";
+  if (plot === DO_SAG_EXAMPLE.plot) return "water-dosag";
+  if (plot === PUMP_SIZING_EXAMPLE.plot) return "ws-pump";
+  if (plot === WATER_DEMAND_EXAMPLE.plot) return "ws-demand";
+  if (plot === SEWER_DESIGN_EXAMPLE.plot) return "ws-sewer";
+  if (plot === SETTLEMENT_EXAMPLE.plot) return "settlement-elastic";
+  if (plot === SETTLEMENT_SCHMERTMANN_EXAMPLE.plot) return "settlement-schmertmann";
+  if (plot === SETTLEMENT_TOTAL_EXAMPLE.plot) return "settlement-total";
+  if (plot === WIND_LOAD_EXAMPLE.plot) return "safety-wind-asce";
+  if (plot === WIND_LOAD_EC1_EXAMPLE.plot) return "safety-wind-ec";
+  if (plot === SEISMIC_BASE_SHEAR_EXAMPLE.plot) return "safety-seis-asce";
+  if (plot === SEISMIC_BASE_SHEAR_EC8_EXAMPLE.plot) return "safety-seis-ec8";
+  if (plot === STEEL_COLUMN_EXAMPLE.plot) return "safety-steel";
+  if (plot === RC_COLUMN_BS8110_BIAXIAL_EXAMPLE.plot) return "rc-column-biaxial";
+  if (plot === PAD_EC2_EXAMPLE.plot) return "deep-pad-ec2";
+  if (plot === PAD_ACI_EXAMPLE.plot) return "deep-pad-aci";
+  if (plot === STRIP_EC2_EXAMPLE.plot) return "deep-strip-ec2";
+  if (plot === STRIP_ACI_EXAMPLE.plot) return "deep-strip-aci";
+  if (plot === COMBINED_EC2_EXAMPLE.plot) return "deep-combined-ec2";
+  if (plot === COMBINED_ACI_EXAMPLE.plot) return "deep-combined-aci";
+  if (plot === RAFT_EC2_EXAMPLE.plot) return "deep-raft-ec2";
+  if (plot === RAFT_ACI_EXAMPLE.plot) return "deep-raft-aci";
+  if (plot === RC_SLAB_EC2_EXAMPLE.plot) return "rc-slab-ec2";
+  if (plot === RC_SLAB_ACI_EXAMPLE.plot) return "rc-slab-aci";
   return null;
 }
 

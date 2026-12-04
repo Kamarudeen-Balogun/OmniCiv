@@ -23,6 +23,10 @@ import type {
 } from "@/lib/data/learn";
 import { courseStatusOf } from "@/lib/classes/course-status";
 import { getCourse, quizAskCount, quizAskPoints } from "@/lib/data/learn";
+import {
+  exampleByRef as checkpointExampleByRef,
+  resolveCheckpoint,
+} from "@/lib/learn/checkpoints";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
@@ -49,6 +53,20 @@ import {
   COLUMN_BUCKLING_AISC_EXAMPLE,
 } from "@/lib/compute/column-buckling-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import {
+  PAD_EC2_EXAMPLE,
+  PAD_ACI_EXAMPLE,
+  STRIP_EC2_EXAMPLE,
+  STRIP_ACI_EXAMPLE,
+  RAFT_EC2_EXAMPLE,
+  RAFT_ACI_EXAMPLE,
+  COMBINED_EC2_EXAMPLE,
+  COMBINED_ACI_EXAMPLE,
+} from "@/lib/compute/deep-foundations-examples";
+import {
+  RC_SLAB_EC2_EXAMPLE,
+  RC_SLAB_ACI_EXAMPLE,
+} from "@/lib/compute/rc-slab-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
 import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
@@ -120,7 +138,26 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "truss-joints") return TRUSS_EXAMPLE;
   if (ref === "frame") return FRAME_EXAMPLE;
   if (ref === "levelling") return LEVELLING_EXAMPLE;
-  return undefined;
+  // Per-code variants of the footing/slab worked examples — same member
+  // under a different code, different numbers, so each has its own ref.
+  if (ref === "deep-pad-ec2") return PAD_EC2_EXAMPLE;
+  if (ref === "deep-pad-aci") return PAD_ACI_EXAMPLE;
+  if (ref === "deep-strip-ec2") return STRIP_EC2_EXAMPLE;
+  if (ref === "deep-strip-aci") return STRIP_ACI_EXAMPLE;
+  if (ref === "deep-combined-ec2") return COMBINED_EC2_EXAMPLE;
+  if (ref === "deep-combined-aci") return COMBINED_ACI_EXAMPLE;
+  if (ref === "deep-raft-ec2") return RAFT_EC2_EXAMPLE;
+  if (ref === "deep-raft-aci") return RAFT_ACI_EXAMPLE;
+  if (ref === "rc-slab-ec2") return RC_SLAB_EC2_EXAMPLE;
+  if (ref === "rc-slab-aci") return RC_SLAB_ACI_EXAMPLE;
+  // Checkpoint references (maths-*, som-*, fluid-*, deep-*, gi-*, site-*,
+  // steel-*, hydro-*, water-*, ws-*, design-*, settlement-*, safety-*, …)
+  // resolve through the same map the checkpoint renderer uses — the lesson
+  // reader and the checkpoint path must never disagree about which example
+  // a ref names (2026-12-04: the reader knew only the 36 publish refs, so
+  // every checkpoint on those refs was dropped at render while the
+  // completion gate still counted it, stranding 71 lessons).
+  return checkpointExampleByRef(ref as CheckpointExampleRef);
 }
 function plotByRef(ref: unknown): PlotSpec | undefined {
   const ex = exampleByRef(ref);
@@ -223,6 +260,21 @@ export function deserializeBlock(row: Tables<"lesson_blocks">): LessonBlock | nu
     default:
       return null;
   }
+}
+
+/** The key of a checkpoint block the student can actually see and pass, or
+ *  null. A stored checkpoint only counts when it survives the exact render
+ *  path — deserializeBlock (known example ref, valid step) AND
+ *  resolveCheckpoint (a fillable value, or enough formula choices). The
+ *  lesson-completion gate and the course-mastery gates must use this, never
+ *  the raw lesson_blocks rows: a dropped block is invisible in the lesson,
+ *  so no student can ever pass it, and counting it strands the lesson — and
+ *  the course — uncompletable (2026-12-04: 71 lessons, ~189 checks, all on
+ *  refs the reader used to drop). */
+export function visibleCheckpointKey(row: { kind: string; content: unknown }): string | null {
+  const block = deserializeBlock(row as Tables<"lesson_blocks">);
+  if (!block || block.kind !== "checkpoint") return null;
+  return resolveCheckpoint(block) ? block.key : null;
 }
 
 function toCourseMeta(

@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/db/database.types";
 import type { CourseProgress } from "@/lib/data/learn";
 import { EMPTY_PROGRESS } from "@/lib/data/learn";
+import { visibleCheckpointKey } from "@/lib/db/courses";
 
 /**
  * Live reads for Learn-mode progress. The authoritative store is
@@ -212,8 +213,11 @@ export async function courseCheckpointsComplete(
   if (bErr) throw new Error(`courseCheckpointsComplete blocks: ${bErr.message}`);
   const allKeys: string[] = [];
   for (const row of blocks ?? []) {
-    const c = (row.content ?? {}) as Record<string, unknown>;
-    if (typeof c.key === "string") allKeys.push(`${row.lesson_id}:${c.key}`);
+    // Visible checks only — a stored checkpoint the reader drops is
+    // invisible, so no student can ever pass it; counting it here vetoed
+    // the course pass forever (same defect as the lesson gate, 2026-12-04).
+    const key = visibleCheckpointKey(row);
+    if (key) allKeys.push(`${row.lesson_id}:${key}`);
   }
   if (allKeys.length === 0) return true;
 
@@ -259,12 +263,12 @@ async function fetchCourseCheckpointsMap(
   if (bErr) throw new Error(`fetchCourseCheckpointsMap blocks: ${bErr.message}`);
   const keysByPath = new Map<string, string[]>();
   for (const row of blocks ?? []) {
-    const c = (row.content ?? {}) as Record<string, unknown>;
-    if (typeof c.key !== "string") continue;
+    const key = visibleCheckpointKey({ kind: "checkpoint", content: row.content });
+    if (!key) continue;
     const pid = pathByLesson.get(row.lesson_id);
     if (!pid) continue;
     const arr = keysByPath.get(pid) ?? [];
-    arr.push(`${row.lesson_id}:${c.key}`);
+    arr.push(`${row.lesson_id}:${key}`);
     keysByPath.set(pid, arr);
   }
   if ([...keysByPath.values()].every((a) => a.length === 0)) return result;
@@ -333,12 +337,12 @@ export async function fetchCheckpointsCompleteForUsers(
   if (bErr) throw new Error(`fetchCheckpointsCompleteForUsers blocks: ${bErr.message}`);
   const keysByPath = new Map<string, string[]>();
   for (const row of blocks ?? []) {
-    const c = (row.content ?? {}) as Record<string, unknown>;
-    if (typeof c.key !== "string") continue;
+    const key = visibleCheckpointKey({ kind: "checkpoint", content: row.content });
+    if (!key) continue;
     const pid = pathByLesson.get(row.lesson_id);
     if (!pid) continue;
     const arr = keysByPath.get(pid) ?? [];
-    arr.push(`${row.lesson_id}:${c.key}`);
+    arr.push(`${row.lesson_id}:${key}`);
     keysByPath.set(pid, arr);
   }
   // A path with no checkpoint blocks is vacuously complete for everyone.

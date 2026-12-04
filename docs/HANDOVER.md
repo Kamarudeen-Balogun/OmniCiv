@@ -17141,3 +17141,104 @@ Live verification owed after deploy (parent's job):
   same field treatment (icon inside, focus ring on focus); sending an
   invite still works the same way.
 - Phone width: neither input overflows or clips.
+
+## Navigation speed — ~4 s per click, site-wide (2026-12-04)
+
+User report (2026-12-04 ~02:15 WAT): every page navigation takes about
+4 seconds from click to response, on all pages — NOT the Render free-tier
+cold start (~1 min after ~15 min idle); every click, all the time.
+
+Measured baseline (full detail in
+`~/workspace/omniciv-diagnosis/navigation-speed-baseline.md`, live site,
+Dec 4 00:25 production build; this VM's egress is slow, so keep-alive
+numbers are the server-time signal): `/` TTFB 1.09 s with no auth/DB at
+all (pure server render ~1.1 s); `/dashboard` and `/methods` 307s
+(middleware only) 0.86–2.2 s; Supabase REST/Auth from this VM ~1.3 s
+fresh. Per-navigation server work, code-counted: middleware
+`updateSession` ran `auth.getUser()` (Auth round trip, Render US →
+Supabase eu-central-1, ~150–300 ms) on EVERY request incl. RSC
+payloads, and the render paid for `getUser()` again via
+`getSessionUser()`; dashboard render runs ~35–40 PostgREST queries in
+~4 sequential waves; `staleTimes: { dynamic: 0, static: 0 }` (Dec 3
+gated-404 fix) means every client navigation refetches the full RSC
+payload; default prefetch on all links meant every in-viewport link
+cost a middleware + layout render and bought nothing (prefetch
+discarded on arrival), worst on MethodCard (3 links × ~84 cards);
+First Load JS: wizard 3,818 KB / 26 chunks, learn 2,441 KB, chat
+1,661 KB — `plot-figures.tsx` (4,951 lines) statically imports ALL
+diagram components and the wizard statically imported the
+result panels (rendered only AFTER a run) plus ~30 example files.
+Breakdown of the ~4 s: RTT/TLS 0.2–0.4 s + middleware getUser
+0.15–0.35 s + render auth/membership/layout 0.4–0.6 s + page queries
+0.4–0.8 s + React render/RSC on throttled free-tier CPU 0.5–1.5 s +
+RSC download/parse/hydration on a weak phone 0.5–2 s + prefetch
+contention. Total ~3–5 s, matching the report.
+
+Fixes (three, in measured order):
+A. **Middleware fast path** (`lib/supabase/middleware.ts`): a present,
+fresh access token (outside the 90 s refresh margin) skips `getUser()`
+— the stored user (string id, refresh token present) is trusted for
+gating only. The render still re-verifies server-side via
+`getSessionUser()` (memoized per request) and the (app) layout now
+redirects to `/login` when the render finds no user, so a forged or
+revoked token still lands on /login exactly as the getUser() path did.
+The stale-token refresh flow (single-flight, refresh-coordinator) is
+untouched; the session fix (97d67743) stays correct, just faster.
+B. **Prefetch off** (`prefetch={false}` on every `<Link>`): nav chrome
+(SideNav, TabBar, UserMenu) + the big lists (MethodsCatalog,
+MethodCard, RecentMethodsList, CourseCatalog, dashboard — 29 links in
+the first pass; extended in the re-dispatch to QuizRunner,
+project overview, analysis detail, reference page, material page —
+35 more, 64 total). Deliberately NOT touched: AppShell (center-search
+coordinator owns it), ChatThread + NewAnalysisWizard (chat
+coordinator), CourseOverview + learn test page + classes pages
+(classes/complete-gate coordinators), LessonReferences (lesson-KB
+coordinator). `staleTimes` stays `{ dynamic: 0, static: 0 }` — the
+Dec 3 gated-404 fix chose it deliberately; with a 0 s cache prefetch
+can never pay, so it is turned off instead of made useful.
+C. **Lazy result panels**: the wizard loads VerifiablePanel +
+GuidedSolvePanel via `next/dynamic` (warmed with a `void import` when
+a run starts) and chat loads VerifiablePanel the same way (warmed when
+a message is sent). Both still render the panels exactly as before;
+the diagram bundle + KaTeX leave first paint.
+
+History: the first two coordinators on this task were killed by daemon
+restarts (02:30 and 02:36 WAT) before finishing — but their code was
+already in the tree and coherent, and their baseline doc + smoke
+survived in `~/workspace/omniciv-diagnosis/`. The re-dispatch
+(8b200717) verified the tree against the smoke (36/36), extended the
+prefetch fix to the five remaining high-count lists, and re-ran the
+smoke (41/41).
+
+Verification:
+- New smoke
+  `~/workspace/omniciv-diagnosis/navigation-speed-smoke.mts`:
+  **41/41 PASS** (fast-path helpers + cookie round-trip, layout
+  redirect, staleTimes guard, prefetch={false} on all 64 links across
+  13 files, dynamic panels + warming in wizard and chat).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, in isolated shadow copy
+  `~/workspace/omniciv-shadow-navspeed`): TODO — running at time of
+  writing; NOTE the live tree carries pre-existing errors in
+  `lib/data/knowledge.ts` from the lesson-KB coordinator's in-progress
+  work (not this fix).
+- Full `pnpm build` in the same isolated shadow copy (own `.next`,
+  symlinked node_modules; other coordinators building at the same
+  time): TODO. First Load JS after the fix (wizard / learn / chat)
+  to be compared against the baseline (3,818 / 2,441 / 1,661 KB).
+- No engine change, no migration, no workflow run expected (no
+  watched path touched).
+- Manifest
+  `~/workspace/omniciv-diagnosis/navigation-speed-fix-manifest.txt`
+  (18 files, NUL-separated with exactly one trailing NUL) prepared
+  but NOT pushed — parent pushes after the other coordinators land.
+  NOTE: `NewAnalysisWizard.tsx` and `ChatThread.tsx` are also being
+  edited by the still-running chat coordinator — the parent must check
+  their mtimes before pushing. The smoke file is a diagnosis script,
+  not part of the repo, so it is not in the manifest.
+
+Live verification owed after deploy (parent's job): re-time the same
+routes warm and signed-in (dashboard → methods → a project → learn →
+chat) and compare against the ~4 s baseline; a warm navigation should
+be well under 1 s. The live numbers are the real proof — the local
+build only proves the code compiles and the First Load JS shrinks.

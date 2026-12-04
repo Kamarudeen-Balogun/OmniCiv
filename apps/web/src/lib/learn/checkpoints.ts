@@ -171,8 +171,12 @@ export function notifyCheckpointPassed(lessonId: string, key: string): void {
 }
 
 /** The worked example a checkpoint checks against. Triaxial first, frame
- *  second — extend this map when another course grows checkpoints. */
-function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
+ *  second — extend this map when another course grows checkpoints.
+ *
+ *  Exported: the lesson reader (lib/db/courses.ts) resolves worked/figure/
+ *  checkpoint references through this same map, so the render path and the
+ *  checkpoint path can never disagree about which example a ref names. */
+export function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "triaxial") return TRIAXIAL_EXAMPLE;
   if (ref === "frame") return FRAME_EXAMPLE;
   if (ref === "maths-calculus") return MATHS_BEAM_CALCULUS_EXAMPLE;
