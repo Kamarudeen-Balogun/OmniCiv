@@ -8,6 +8,7 @@ import {
   type VaryableInput,
 } from "@/lib/compute/what-if";
 import { toEngineResult } from "@/lib/orchestrator/narrate";
+import { attemptWithOneRetry } from "@/lib/orchestrator/followup-retry";
 import { missingBeamDerivationParts } from "@/lib/orchestrator/on-screen-answer";
 import type { WorkedExample } from "@/lib/compute/types";
 
@@ -245,43 +246,53 @@ async function postFollowUp(
     methods.some((m) => m.key === options.currentMethodKey)
       ? options.currentMethodKey
       : null;
-  const res = await fetch(`${base}/follow-up`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      question,
-      compute_result: computeResult,
-      input_payload: inputPayload,
-      varyable,
-      methods,
-      current_method_key: currentMethodKey,
-      ...(options.quotedContext ? { quoted_context: options.quotedContext } : {}),
-      ...(options.quotedResult ? { quoted_result: true } : {}),
-    }),
-    signal: AbortSignal.timeout(90_000),
-  }).catch(() => {
-    throw new Error(
-      "The follow-up service couldn't be reached — it may be waking up after idle. Try again in a minute.",
-    );
+  const res = await attemptWithOneRetry(async () => {
+    const attempt = await fetch(`${base}/follow-up`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        question,
+        compute_result: computeResult,
+        input_payload: inputPayload,
+        varyable,
+        methods,
+        current_method_key: currentMethodKey,
+        ...(options.quotedContext ? { quoted_context: options.quotedContext } : {}),
+        ...(options.quotedResult ? { quoted_result: true } : {}),
+      }),
+      signal: AbortSignal.timeout(90_000),
+    }).catch(() => {
+      throw new Error(
+        "The follow-up service couldn't be reached — it may be waking up after idle. Try again in a minute.",
+      );
+    });
+    const attemptBody = (await attempt.json().catch(() => ({}))) as {
+      kind?: unknown;
+      answer?: unknown;
+      answered_by?: { provider?: unknown; model?: unknown };
+      guarded?: unknown;
+      citations?: unknown;
+      change?: unknown;
+      variant?: unknown;
+      methodKey?: unknown;
+      reason?: unknown;
+      unavailable?: unknown;
+    };
+    if (!attempt.ok || typeof attemptBody.answer !== "string") {
+      throw new Error(
+        typeof attemptBody.unavailable === "string" && attemptBody.unavailable
+          ? attemptBody.unavailable
+          : "The follow-up service could not answer this question.",
+      );
+    }
+    return { res: attempt, body: attemptBody };
   });
-  const body = (await res.json().catch(() => ({}))) as {
-    kind?: unknown;
-    answer?: unknown;
-    answered_by?: { provider?: unknown; model?: unknown };
-    guarded?: unknown;
-    citations?: unknown;
-    change?: unknown;
-    variant?: unknown;
-    methodKey?: unknown;
-    reason?: unknown;
-    unavailable?: unknown;
-  };
-  if (!res.ok || typeof body.answer !== "string") {
-    throw new Error(
-      typeof body.unavailable === "string" && body.unavailable
-        ? body.unavailable
-        : "The follow-up service could not answer this question.",
-    );
+  const body = res.body;
+  // The attempt already proved the answer is a string (it throws
+  // otherwise); this re-states it so the type narrows below — the
+  // throw is unreachable, never a second failure mode.
+  if (typeof body.answer !== "string") {
+    throw new Error("The follow-up service could not answer this question.");
   }
   const kind =
     body.kind === "whatif" ||

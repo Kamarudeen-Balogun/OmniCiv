@@ -3707,19 +3707,25 @@ export function NewAnalysisWizard({
   // Inputs step is one object build per render while a result exists.
   // The serialisation is guarded (pad-footing crash, 2026-12-04): this
   // runs DURING RENDER, so a buildBody() throw here would take the whole
-  // page down to the error boundary — a body that cannot be built is
-  // treated as "not stale" and the result stays as-is; the Run button
-  // is still there to try.
+  // page down to the error boundary. A body that cannot be built is
+  // treated as STALE, not fresh: buildBody() built fine when the result
+  // ran, so a throw now means the inputs changed into a state the
+  // builder cannot serialise — the displayed result cannot be proven
+  // current. (It used to be treated as "not stale", which hid the
+  // banner exactly when the inputs were most suspect — live check
+  // 2026-12-04, "Edit inputs" round-trip.)
   let currentBodyJson: string | null = null;
+  let bodyUnbuildable = false;
   if ((step === 3 || step === 4 || step === 5) && ran && result != null && ranBody != null) {
     try {
       currentBodyJson = JSON.stringify(buildBody());
     } catch {
-      currentBodyJson = null;
+      bodyUnbuildable = true;
     }
   }
   const inputsStale =
-    currentBodyJson !== null && currentBodyJson !== JSON.stringify(ranBody);
+    bodyUnbuildable ||
+    (currentBodyJson !== null && currentBodyJson !== JSON.stringify(ranBody));
 
   // Step landings must put the content above the sticky Back/Continue bar.
   // The landing position used to depend on prior scroll (the browser keeps
@@ -3729,6 +3735,9 @@ export function NewAnalysisWizard({
   // the content, never on the bar.
   const stepCardRef = useRef<HTMLDivElement>(null);
   const runButtonRef = useRef<HTMLButtonElement>(null);
+  // The stale-result banner on the Run step: the step-5 landing scrolls to
+  // it when the result is stale, so the banner is the first thing seen.
+  const staleBannerRef = useRef<HTMLDivElement>(null);
   const initialStepRef = useRef(step);
   // First paint only: a ?try=1 / preselected-method landing opens straight
   // on Inputs (step 3) — put the card top (code row) in view, clear of the
@@ -3749,10 +3758,23 @@ export function NewAnalysisWizard({
       return;
     }
     if (step === 5) {
-      runButtonRef.current?.scrollIntoView({ behavior: "auto", block: "nearest" });
+      // A stale result lands on its banner, not on the Run button at the
+      // bottom of a long panel: the banner is the thing the user must see
+      // first. The landing used to scroll to the Run button, so a user
+      // returning via "Edit inputs" saw the old numbers with the banner
+      // scrolled above the viewport (live check 2026-12-04: q_allow
+      // 150 → 120, no banner seen). Fresh results still land on the Run
+      // button. inputsStale is read at landing time only — deliberately
+      // not a dep, so a re-run landing does not re-scroll.
+      if (inputsStale && staleBannerRef.current) {
+        staleBannerRef.current.scrollIntoView({ behavior: "auto", block: "start" });
+      } else {
+        runButtonRef.current?.scrollIntoView({ behavior: "auto", block: "nearest" });
+      }
     } else {
       stepCardRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
   // Save-to-project state.
@@ -26192,7 +26214,10 @@ export function NewAnalysisWizard({
                     run is in flight the "Re-running…" banner above owns
                     the slot instead. */}
                 {inputsStale && !loading ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2">
+                  <div
+                    ref={staleBannerRef}
+                    className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2"
+                  >
                     <Icon name="alert-triangle" size={16} className="shrink-0 text-warning" />
                     <p className="min-w-0 flex-1 text-sm text-text">
                       <span className="font-medium">Inputs changed — this result is stale.</span>{" "}

@@ -66,6 +66,7 @@ import { postFollowUpQuestion, type FollowUpReason } from "@/lib/orchestrator/fo
 import {
   carryForNewCalculation,
   carryReasonForNewCalculation,
+  type CarryBase,
   type CarryFollowupTurn,
 } from "@/lib/orchestrator/carry";
 import {
@@ -1355,11 +1356,22 @@ export function ChatThread({
             .slice(turns.findIndex((t) => t.id === base.id) + 1)
             .filter((t): t is Extract<Turn, { kind: "assistant-followup" }> => t.kind === "assistant-followup" && t.baseTurnId === base.id);
           const carryMemory = base.id === lastResult?.id ? memory : null;
+          // Earlier results in the thread, in thread order, NOT including
+          // the base — the flexure → shear pair reads the thread's latest
+          // shear demand on the quoted beam from these (a beam result's
+          // V_max, or a shear result's V_Ed input). Only results up to
+          // the base count: a later result's demand must never stand in
+          // for the quoted beam's own (the item-8 rule, other direction).
+          const priorResults: CarryBase[] = turns
+            .slice(0, turns.findIndex((t) => t.id === base.id))
+            .filter((t): t is Extract<Turn, { kind: "assistant-result" }> => t.kind === "assistant-result")
+            .map((t) => ({ body: t.body, example: t.example, specKey: t.specKey }));
           const carry = carryForNewCalculation(
             { body: base.body, example: base.example, specKey: base.specKey },
             target.key,
             followupTurns,
             carryMemory,
+            priorResults,
           );
           const reason =
             carryReasonForNewCalculation(
@@ -1368,6 +1380,7 @@ export function ChatThread({
               followupTurns,
               carry,
               carryMemory,
+              priorResults,
             ) ?? answer.answer;
           switchToMethod(base.id, target.key, carry, reason);
           return;

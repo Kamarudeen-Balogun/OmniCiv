@@ -373,6 +373,34 @@ def test_biaxial_pass_x_governs():
     assert any("eq 40" in s["substituted"] for s in out["steps"])
 
 
+def test_biaxial_pass_x_governs_wizard_defaults():
+    """Same section/loads as the fck-30 golden, at the wizard's own
+    BS 8110 default f_cu = 25 (Nigeria, standardStrengths) — the numbers
+    a live check with wizard defaults actually sees (live re-check
+    2026-12-04: U 0.965, M_eq 325.25, M_Rd 337.22, beta 0.696).
+    The fck-30 golden above (U 0.882, M_eq 334.68) is only reachable in
+    the wizard by setting f_cu to 30 by hand; neither golden is wrong,
+    they are different inputs. Hand check of the difference: with
+    f_cu 25, N/(b·h·f_cu) = 981.69·10³/(300·500·25) = 0.2618, so
+    beta interpolates lower (0.696) and both axis capacities drop
+    (M_Rx 337.22, M_Ry 175.0), giving M_x' = 200 + 0.696·(450/250)·100
+    = 325.25 and util = 325.25/337.22 = 0.965."""
+    out = _result_biaxial({**BIAX, "fck": 25.0})
+    assert out["status"] == "ok"
+    assert out["provenance"]["module_version"] == "0.3.0"
+    assert out["provenance"]["formula_id"] == "rc_col_biaxial"
+    v = _vals(out)
+    assert math.isclose(v["beta_biaxial"], 0.696, abs_tol=0.002)
+    assert math.isclose(v["M_Rx"], 337.22, abs_tol=0.5)
+    assert math.isclose(v["M_Ry"], 175.0, abs_tol=0.5)
+    assert math.isclose(v["M_Rd"], 337.22, abs_tol=0.5)
+    assert math.isclose(v["M_eq"], 325.25, abs_tol=0.5)
+    assert math.isclose(v["utilization"], 0.965, abs_tol=0.002)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["biaxial_within_envelope"] is True
+    assert out["plots"][0]["marker"] == {"M": 325.25, "N": 981.69, "label": "equivalent moment"}
+
+
 def test_biaxial_mry_matches_hand_equilibrium():
     # Independent strain-compatibility equilibrium at the engine's c_y:
     # rotated section 500 × 300, d = 250, σ = 13.4 MPa, f_yd = 438.095 MPa.

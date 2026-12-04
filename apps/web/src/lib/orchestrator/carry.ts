@@ -51,6 +51,24 @@
  *     d, As are NOT carried (d is not h; the thread never had As).
  *     fck/fyk are NOT carried — the form assumes them from the code.
  *
+ *   rc-beam-flexure → rc-beam-shear
+ *     b    = the flexure result's own section width (mm already).
+ *     V_Ed = the thread's latest shear demand on THIS beam — the
+ *            newest earlier result that states one: a beam result's
+ *            V_max headline, or a shear result's V_Ed input. The
+ *            flexure result itself states no demand, so without an
+ *            earlier result in the thread V_Ed is simply not carried
+ *            and the form asks for it — never invented. Only a prior
+ *            result on the SAME section counts (its width must equal
+ *            the flexure result's b); a demand from another beam in
+ *            the thread never crosses over.
+ *     d, Asl are NOT carried — the shear form asks for them; the
+ *            section comes from the flexure result only as its width.
+ *     fck/fyk are NOT carried — the form assumes them from the code.
+ *     (Live defect 2026-12-04: quoting a flexure result and asking
+ *     for the shear check opened the shear form with NOTHING carried
+ *     — the pair did not exist in the map at all.)
+ *
  * Nothing here computes anything the engine did not produce: V_Ed comes
  * from the engine's own V_max result, b is a unit conversion of a stated
  * input, and As is the stated longitudinal steel carried across by name.
@@ -202,11 +220,93 @@ function carryBeamToFlexureFromTurns(base: CarryBase): Record<string, number | s
   return carry;
 }
 
+/** An earlier result turn in the thread, in thread order — the pool the
+ *  flexure → shear demand is read from. Only results BEFORE the quoted
+ *  base count: a later result's demand must never stand in for the
+ *  quoted beam's own (the item-8 rule, applied in the other direction). */
+export type CarryPriorResult = CarryBase;
+
+/** The thread's latest shear demand on one beam: the newest earlier
+ *  result that states one — a beam result's V_max headline, or a shear
+ *  result's V_Ed input. Returns the value plus the words the reason
+ *  names it by, or null when no earlier result on this beam states a
+ *  demand. The same-beam guard is the honesty rule: the prior result's
+ *  section width must equal the base's width (mm); a demand from a
+ *  different beam in the thread never crosses over, and an unknown
+ *  width on either side carries nothing. */
+function latestShearDemand(
+  priorResults: readonly CarryPriorResult[],
+  baseWidthMm: number | null,
+): { value: number; source: "beam" | "shear"; spanText: string | null } | null {
+  if (baseWidthMm === null || !(baseWidthMm > 0)) return null;
+  for (let i = priorResults.length - 1; i >= 0; i--) {
+    const prior = priorResults[i];
+    if (prior.specKey === "beam") {
+      const section = prior.body.beamSection;
+      const bMetres =
+        section && typeof section.b === "number" && Number.isFinite(section.b)
+          ? section.b
+          : null;
+      if (bMetres === null) continue;
+      if (Math.round(bMetres * 1000 * 1000) / 1000 !== baseWidthMm) continue;
+      const vMax = resultValue(prior.example, "V_max");
+      if (vMax === null || !(vMax > 0)) continue;
+      const row = (prior.example.inputs ?? []).find(
+        (r) => r.label.trim().toLowerCase() === "span",
+      );
+      return { value: vMax, source: "beam", spanText: row && row.value ? row.value : null };
+    }
+    if (prior.specKey === "rc-beam-shear") {
+      const b = bodyNumber(prior.body, "b");
+      if (b === null || b !== baseWidthMm) continue;
+      const vEd = bodyNumber(prior.body, "rsVEd") ?? bodyNumber(prior.body, "V_Ed");
+      if (vEd === null || !(vEd > 0)) continue;
+      return { value: vEd, source: "shear", spanText: null };
+    }
+  }
+  return null;
+}
+
+/** rc-beam-flexure → rc-beam-shear, from the thread memory: the width
+ *  from the SAVED flexure result's own inputs (mm already), the demand
+ *  from the thread's latest shear demand on this beam. d and Asl are
+ *  NOT carried — the shear form asks for them. */
+function carryFlexureToShearFromMemory(
+  memory: ThreadMemory,
+  priorResults: readonly CarryPriorResult[],
+): Record<string, number | string> {
+  const carry: Record<string, number | string> = {};
+  const b = memory.baselineInputs.b;
+  const widthMm =
+    typeof b === "number" && Number.isFinite(b) && b > 0 ? b : null;
+  if (widthMm !== null) carry.b = widthMm;
+  const demand = latestShearDemand(priorResults, widthMm);
+  if (demand) carry.V_Ed = demand.value;
+  return carry;
+}
+
+/** rc-beam-flexure → rc-beam-shear, from turns: the width from the
+ *  base body's top-level b (the flexure form works in mm), the demand
+ *  from the thread's latest shear demand on this beam. */
+function carryFlexureToShearFromTurns(
+  base: CarryBase,
+  priorResults: readonly CarryPriorResult[],
+): Record<string, number | string> {
+  const carry: Record<string, number | string> = {};
+  const b = bodyNumber(base.body, "b");
+  const widthMm = b !== null && b > 0 ? b : null;
+  if (widthMm !== null) carry.b = widthMm;
+  const demand = latestShearDemand(priorResults, widthMm);
+  if (demand) carry.V_Ed = demand.value;
+  return carry;
+}
+
 /** The carry for one supported pair, from the thread memory. Unknown
  *  pairs return an empty carry and the form asks everything. */
 export function carryFromMemory(
   memory: ThreadMemory,
   targetMethodKey: string,
+  priorResults: readonly CarryPriorResult[] = [],
 ): Record<string, number | string> {
   if (memory.methodKey === "beam" && targetMethodKey === "rc-beam-shear") {
     return carryBeamToShearFromMemory(memory);
@@ -217,6 +317,9 @@ export function carryFromMemory(
   if (memory.methodKey === "beam" && targetMethodKey === "rc-beam-flexure") {
     return carryBeamToFlexureFromMemory(memory);
   }
+  if (memory.methodKey === "rc-beam-flexure" && targetMethodKey === "rc-beam-shear") {
+    return carryFlexureToShearFromMemory(memory, priorResults);
+  }
   return {};
 }
 
@@ -226,6 +329,7 @@ function carryFromTurns(
   base: CarryBase,
   targetMethodKey: string,
   followupTurns: readonly CarryFollowupTurn[],
+  priorResults: readonly CarryPriorResult[] = [],
 ): Record<string, number | string> {
   if (base.specKey === "beam" && targetMethodKey === "rc-beam-shear") {
     return carryBeamToShearFromTurns(base, followupTurns);
@@ -236,6 +340,9 @@ function carryFromTurns(
   if (base.specKey === "beam" && targetMethodKey === "rc-beam-flexure") {
     return carryBeamToFlexureFromTurns(base);
   }
+  if (base.specKey === "rc-beam-flexure" && targetMethodKey === "rc-beam-shear") {
+    return carryFlexureToShearFromTurns(base, priorResults);
+  }
   return {};
 }
 
@@ -245,17 +352,24 @@ function carryFromTurns(
  * saved result's own inputs (baselineInputs), never an unsaved what-if
  * variation; turns fill any gap the memory does not cover (legacy
  * threads). Unknown pairs return an empty carry.
+ *
+ * `priorResults` — the thread's earlier result turns, in thread order,
+ * NOT including the base — is read only by the flexure → shear pair,
+ * for the thread's latest shear demand on the quoted beam (a beam
+ * result's V_max, or a shear result's V_Ed input). Without it that
+ * pair carries the width only.
  */
 export function carryForNewCalculation(
   base: CarryBase,
   targetMethodKey: string,
   followupTurns: readonly CarryFollowupTurn[],
   memory?: ThreadMemory | null,
+  priorResults: readonly CarryPriorResult[] = [],
 ): Record<string, number | string> {
-  const fromTurns = carryFromTurns(base, targetMethodKey, followupTurns);
+  const fromTurns = carryFromTurns(base, targetMethodKey, followupTurns, priorResults);
   if (!memory) return fromTurns;
   // Memory is the latest truth; turns only fill gaps it does not cover.
-  return { ...fromTurns, ...carryFromMemory(memory, targetMethodKey) };
+  return { ...fromTurns, ...carryFromMemory(memory, targetMethodKey, priorResults) };
 }
 
 /** The span the latest result was solved at, as the user reads it
@@ -293,6 +407,7 @@ export function carryReasonForNewCalculation(
   followupTurns: readonly CarryFollowupTurn[],
   carry: Record<string, number | string>,
   memory?: ThreadMemory | null,
+  priorResults: readonly CarryPriorResult[] = [],
 ): string | null {
   if (base.specKey === "beam" && targetMethodKey === "rc-beam-shear") {
     const parts: string[] = [];
@@ -319,6 +434,31 @@ export function carryReasonForNewCalculation(
   if (base.specKey === "beam" && targetMethodKey === "rc-beam-flexure") {
     if (typeof carry.b !== "number") return null;
     return `Flexure check on this beam — width carried from the section (${fmt(carry.b)} mm); fill in what is still missing.`;
+  }
+  if (base.specKey === "rc-beam-flexure" && targetMethodKey === "rc-beam-shear") {
+    const parts: string[] = [];
+    if (typeof carry.b === "number") {
+      parts.push(`width carried from the flexure result (${fmt(carry.b)} mm)`);
+    }
+    if (typeof carry.V_Ed === "number") {
+      const widthMm =
+        typeof carry.b === "number"
+          ? carry.b
+          : (bodyNumber(base.body, "b") ?? null);
+      const demand =
+        widthMm !== null ? latestShearDemand(priorResults, widthMm) : null;
+      if (demand?.source === "beam") {
+        parts.push(
+          `the design shear from the beam result (V_max ${fmt(carry.V_Ed)} kN${demand.spanText ? ` at ${demand.spanText}` : ""})`,
+        );
+      } else if (demand?.source === "shear") {
+        parts.push(`the design shear from the earlier shear check (V_Ed ${fmt(carry.V_Ed)} kN)`);
+      } else {
+        parts.push(`the design shear (V_Ed ${fmt(carry.V_Ed)} kN)`);
+      }
+    }
+    if (parts.length === 0) return null;
+    return `Shear check on this beam — ${parts.join(" and ")}; fill in what is still missing.`;
   }
   return null;
 }
