@@ -90,6 +90,12 @@ export type FollowUpOptions = {
    *  orchestrator's code-first routing rules see only the question
    *  itself, never the quoted words. */
   quotedContext?: string | null;
+  /** True when the question was sent with a quote on a result turn
+   *  (or on a what-if variation of one): the question is demonstrably
+   *  about the pinned result, so a why/how question that names no
+   *  symbol still claims the code-built explain path. Sent as
+   *  `quoted_result`; the orchestrator never infers it from the text. */
+  quotedResult?: boolean;
 };
 
 function orchestratorBaseUrl(): string | undefined {
@@ -250,6 +256,7 @@ async function postFollowUp(
       methods,
       current_method_key: currentMethodKey,
       ...(options.quotedContext ? { quoted_context: options.quotedContext } : {}),
+      ...(options.quotedResult ? { quoted_result: true } : {}),
     }),
     signal: AbortSignal.timeout(90_000),
   }).catch(() => {

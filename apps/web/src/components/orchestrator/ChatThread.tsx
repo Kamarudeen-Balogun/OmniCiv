@@ -9,15 +9,21 @@ import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import dynamic from "next/dynamic";
+import { loadChunk } from "@/lib/compute/chunk-loader";
 // Result panel loads on demand (navigation-speed fix, 2026-12-04): it only
 // renders on a turn that carries a computed result, but statically importing
 // it pulled the whole diagram bundle + KaTeX into the chat's first paint
 // (1.7 MB First Load). dynamic() splits it into a chunk that loads when a
 // result turn renders; sendText() warms it while the orchestrator answers,
-// so the result paints the moment the turn lands.
+// so the result paints the moment the turn lands. The load goes through
+// loadChunk (pad-footing wizard crash, 2026-12-04): a chunk from the deploy
+// the page loaded under is gone after the next deploy lands, so a failed
+// load reloads the page once instead of throwing into the error page.
 const VerifiablePanel = dynamic(
   () =>
-    import("@/components/compute/VerifiablePanel").then((m) => m.VerifiablePanel),
+    loadChunk("verifiable-panel", () =>
+      import("@/components/compute/VerifiablePanel").then((m) => m.VerifiablePanel),
+    ),
   { loading: () => <p className="text-sm text-muted">Loading result…</p> },
 );
 import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
@@ -71,6 +77,7 @@ import {
 import {
   quoteContextForOrchestrator,
   quoteFromTurn,
+  resolveFollowUpAnchor,
   resolveQuoteBase,
   type QuotedTurn,
 } from "@/lib/orchestrator/quote";
@@ -562,6 +569,11 @@ export function ChatThread({
    *  survives compaction when the stored turns shrink. */
   const [memory, setMemory] = useState<ThreadMemory | null>(null);
   const [showRecent, setShowRecent] = useState(false);
+  /** Fine-print disclosure (user, 2026-12-04): on phones the 3-line
+   *  development note under the composer is hidden behind an info icon
+   *  — tap to reveal it inline above the composer. Desktop keeps the
+   *  full text always visible, exactly as before. */
+  const [finePrintOpen, setFinePrintOpen] = useState(false);
   /** The Recent button in the sticky bar — focus returns here when the
    *  modal closes, so keyboard and screen-reader users land back where
    *  they were (same pattern as LearnRewardsButton). */
@@ -1248,19 +1260,42 @@ export function ChatThread({
       quotedContext?: string | null;
     } = {},
   ) => {
-    const base =
-      (opts.baseTurnId
-        ? turns.find((t) => t.id === opts.baseTurnId && t.kind === "assistant-result")
-        : null) ??
-      (opts.quote ? resolveQuoteBase(turns, opts.quote) : null) ??
-      lastResult;
-    if (!base || base.kind !== "assistant-result") return;
+    // The anchor is the numbers the question is ABOUT: the latest
+    // what-if variation when the thread's newest numbers are a
+    // variation, else the latest result — unless a quote or a retry
+    // names another one (resolveFollowUpAnchor). The result turn stays
+    // the thread link and the switch base; the EXAMPLE and BODY are
+    // the anchor's, so a why-question after a d-500 variation explains
+    // V_Rd 129.15, not the base 118.78 — and a quoted old result
+    // explains THAT result, not the latest one.
+    const anchor = resolveFollowUpAnchor(turns, {
+      quote: opts.quote ?? null,
+      baseTurnId: opts.baseTurnId,
+    });
+    const base = anchor
+      ? turns.find((t) => t.id === anchor.resultTurn.id && t.kind === "assistant-result") ?? null
+      : null;
+    if (!anchor || !base || base.kind !== "assistant-result") return;
     const quotedContext =
       opts.quotedContext ?? quoteContextForOrchestrator(opts.quote ?? null);
     setBusy({ label: "Asking the orchestrator…" });
     try {
       let answer: FollowUpAnswer;
-      if (base.saved) {
+      const directBody = {
+        compute_result: anchor.example,
+        body: anchor.body,
+        question,
+        current_method_key: base.specKey,
+        ...(quotedContext ? { quoted_context: quotedContext } : {}),
+        ...(anchor.quotedResult ? { quoted_result: true } : {}),
+        ...(anchor.vary ? { vary: anchor.vary } : {}),
+      };
+      if (anchor.isVariation) {
+        // A variation on a saved result still answers on the direct
+        // route: the saved route re-fetches the stored analysis and
+        // would answer about the base, not the variation.
+        answer = await postFollowUpQuestion("/api/chat/follow-up", directBody);
+      } else if (base.saved) {
         try {
           // Saved results answer through the stored analysis — but a
           // saved link can go stale (the analysis was deleted, or saved
@@ -1275,44 +1310,42 @@ export function ChatThread({
             question,
             current_method_key: base.specKey,
             ...(quotedContext ? { quoted_context: quotedContext } : {}),
+            ...(anchor.quotedResult ? { quoted_result: true } : {}),
           });
         } catch (e) {
           const msg = e instanceof Error ? e.message : "";
           if (!msg.toLowerCase().includes("not found")) throw e;
-          answer = await postFollowUpQuestion("/api/chat/follow-up", {
-            compute_result: base.example,
-            body: base.body,
-            question,
-            current_method_key: base.specKey,
-            ...(quotedContext ? { quoted_context: quotedContext } : {}),
-          });
+          answer = await postFollowUpQuestion("/api/chat/follow-up", directBody);
         }
       } else {
-        answer = await postFollowUpQuestion("/api/chat/follow-up", {
-          compute_result: base.example,
-          body: base.body,
-          question,
-          current_method_key: base.specKey,
-          ...(quotedContext ? { quoted_context: quotedContext } : {}),
-        });
+        answer = await postFollowUpQuestion("/api/chat/follow-up", directBody);
       }
       // A follow-up that asks for a DIFFERENT calculation opens that
       // calculation's bulk form with the thread's values carried over —
       // it is not an answer turn. The carry reads the thread memory
       // first (the saved result's own inputs for the section, the
       // latest headline for the demand) and falls back to the turns
-      // after the base result.
+      // after the base result. Two scopes keep it honest:
+      //   - only follow-ups ON this base are its variations: a
+      //     variation on a LATER result (the d-500 shear variation
+      //     after a quoted beam result) must not shadow the base's own
+      //     numbers when the carry reads the latest example;
+      //   - the memory describes the LATEST result, so for a quoted
+      //     older base the carry reads the base's own turns only —
+      //     the latest result's headline (a shear V_Rd, no V_max)
+      //     must not stand in for the quoted beam's V_max 60.
       if (answer.kind === "new_calculation") {
         const target = photoMethod(answer.methodKey);
         if (target) {
           const followupTurns: CarryFollowupTurn[] = turns
             .slice(turns.findIndex((t) => t.id === base.id) + 1)
-            .filter((t): t is Extract<Turn, { kind: "assistant-followup" }> => t.kind === "assistant-followup");
+            .filter((t): t is Extract<Turn, { kind: "assistant-followup" }> => t.kind === "assistant-followup" && t.baseTurnId === base.id);
+          const carryMemory = base.id === lastResult?.id ? memory : null;
           const carry = carryForNewCalculation(
             { body: base.body, example: base.example, specKey: base.specKey },
             target.key,
             followupTurns,
-            memory,
+            carryMemory,
           );
           const reason =
             carryReasonForNewCalculation(
@@ -1320,7 +1353,7 @@ export function ChatThread({
               target.key,
               followupTurns,
               carry,
-              memory,
+              carryMemory,
             ) ?? answer.answer;
           switchToMethod(base.id, target.key, carry, reason);
           return;
@@ -1351,8 +1384,10 @@ export function ChatThread({
       // Last resort: answer from the result already on screen, using
       // the engine's own worked step — no orchestrator, no re-run, no
       // invented numbers. Only when the question names a result in this
-      // calculation; otherwise the error below stands, honestly.
-      const onScreen = answerFromOnScreenResult(question, base.example);
+      // calculation; otherwise the error below stands, honestly. The
+      // on-screen numbers are the ANCHOR's (a variation's, when the
+      // question was about one), not the base result's.
+      const onScreen = answerFromOnScreenResult(question, anchor.example);
       if (onScreen) {
         const fallbackAnswer: FollowUpAnswer = {
           kind: "explain",
@@ -1780,7 +1815,9 @@ export function ChatThread({
     setInput("");
     // Warm the result panel's chunk while the orchestrator answers (see the
     // dynamic() import above): a result turn renders the moment it lands.
-    void import("@/components/compute/VerifiablePanel");
+    // Through loadChunk (pad-footing wizard crash, 2026-12-04) so a stale
+    // chunk recovers with one reload instead of an unhandled rejection.
+    void loadChunk("verifiable-panel", () => import("@/components/compute/VerifiablePanel"));
     // The quote applies to this send only: the sent turn keeps its own
     // copy (threaded display above the bubble, survives reload), and
     // the composer clears it the moment the message leaves — the next
@@ -2002,6 +2039,13 @@ export function ChatThread({
         : lastResult
           ? "Asking about the last result — ask why, change an input, or ask for a different check on it."
           : "Describe a problem, or snap a photo of one.";
+  /** Phones show only the form hint shortened to one line (user,
+   *  2026-12-04) — the other hints are already short enough. Desktop
+   *  keeps the full wording above. */
+  const composerHintShort =
+    lastTurn?.kind === "assistant-confirm" && !picker?.choice
+      ? "Fill in the form above — or type a value here."
+      : composerHint;
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6">
@@ -2243,7 +2287,10 @@ export function ChatThread({
               </button>
             </p>
           ) : (
-            <p className="mb-1 text-[11px] leading-tight text-faint">{composerHint}</p>
+            <>
+              <p className="mb-1 text-[11px] leading-tight text-faint sm:hidden">{composerHintShort}</p>
+              <p className="mb-1 hidden text-[11px] leading-tight text-faint sm:block">{composerHint}</p>
+            </>
           )}
           {/* Quoted message (user, 2026-12-04): the message the next
               send is asked about. Compact — one truncated line, author,
@@ -2346,13 +2393,35 @@ export function ChatThread({
             </button>
           </div>
           {/* Fine print (user, 2026-12-04): the orchestrator is still in
-              development — always visible under the composer, small and
-              muted, never in a menu. Inside the fixed bar so it is seen
-              on every chat without taking space from the conversation. */}
-          <p className="mt-1 text-center text-[11px] leading-tight text-faint">
+              development. Desktop keeps the full note always visible
+              under the composer, small and muted. On phones the note
+              is hidden behind a small info icon instead (user,
+              2026-12-04) — tap to reveal the exact wording inline
+              below the composer; tap again to hide it. Mic / upload /
+              Send stay 44px targets. */}
+          <p className="mt-1 hidden text-center text-[11px] leading-tight text-faint sm:block">
             The assistant is still in development — it can misunderstand a question or get a
             number wrong. Check important results before using them.
           </p>
+          <div className="sm:hidden">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setFinePrintOpen((o) => !o)}
+                aria-label="About this assistant"
+                aria-expanded={finePrintOpen}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-faint hover:text-text"
+              >
+                <Icon name="info" size={16} />
+              </button>
+            </div>
+            {finePrintOpen ? (
+              <p className="mt-1 text-center text-[11px] leading-tight text-faint">
+                The assistant is still in development — it can misunderstand a question or get a
+                number wrong. Check important results before using them.
+              </p>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

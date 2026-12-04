@@ -4,6 +4,8 @@ import { getSessionUser } from "@/lib/supabase/server";
 import { fetchMyPracticeCategory } from "@/lib/db/profile";
 import { askFollowUpDirect } from "@/lib/orchestrator/followup";
 import { buildEngineInputs, type ComputeBody } from "@/lib/compute/run";
+import type { Json } from "@/lib/db/database.types";
+import { applyVaryValue, extractVaryableInputs } from "@/lib/compute/what-if";
 import type { WorkedExample } from "@/lib/compute/types";
 import {
   codeForPracticeCategory,
@@ -49,6 +51,8 @@ export async function POST(req: Request) {
     question?: unknown;
     current_method_key?: unknown;
     quoted_context?: unknown;
+    quoted_result?: unknown;
+    vary?: unknown;
   };
   const question = typeof body.question === "string" ? body.question.trim() : "";
   if (!question) {
@@ -67,6 +71,24 @@ export async function POST(req: Request) {
   const quotedContext =
     typeof body.quoted_context === "string" && body.quoted_context.trim()
       ? body.quoted_context
+      : null;
+  // True when the question was sent with a quote on a result turn (or
+  // on a what-if variation of one): the question is demonstrably about
+  // the pinned result, so a why/how question that names no symbol
+  // still claims the code-built explain path.
+  const quotedResult = body.quoted_result === true;
+  // A what-if variation as the anchor: the question is about the
+  // VARIED inputs, so the varied value travels with the question and
+  // is written back into the derived payload below. It comes from the
+  // orchestrator's own what-if answer (the stored change), never from
+  // a fresh user value — and the key is validated against the derived
+  // payload's own varyable inputs before anything is applied.
+  const vary =
+    isRecord(body.vary) &&
+    typeof body.vary.key === "string" &&
+    typeof body.vary.value === "number" &&
+    Number.isFinite(body.vary.value)
+      ? { key: body.vary.key as string, value: body.vary.value as number }
       : null;
   const example = isRecord(body.compute_result) ? body.compute_result : null;
   const provenance = example && isRecord(example.provenance) ? example.provenance : null;
@@ -93,6 +115,22 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
+  // The variation's inputs, when the anchor is a what-if variation:
+  // the varied value is written back with the same machinery the vary
+  // action uses — quantity shape kept, span dependents moved — so the
+  // orchestrator's varyable list reflects the variation (d 500, not
+  // the base d 450) and a second what-if chains from the varied value.
+  let variedPayload = inputPayload;
+  if (vary) {
+    const varyable = extractVaryableInputs(inputPayload as unknown as Json);
+    if (!varyable.some((v) => v.key === vary.key)) {
+      return NextResponse.json(
+        { error: "That input cannot be varied on this result." },
+        { status: 400 },
+      );
+    }
+    variedPayload = applyVaryValue({ ...inputPayload }, vary.key, vary.value);
+  }
   try {
     // The slim methods list is built server-side from the user's own
     // practice category (same pattern as the method-picker route) — the
@@ -100,10 +138,11 @@ export async function POST(req: Request) {
     // the web tier itself vouches for.
     const practiceCategory = await fetchMyPracticeCategory();
     const methods = photoMethodsForFollowUp(codeForPracticeCategory(practiceCategory));
-    const answer = await askFollowUpDirect(example as unknown as WorkedExample, inputPayload, question, {
+    const answer = await askFollowUpDirect(example as unknown as WorkedExample, variedPayload, question, {
       methods,
       currentMethodKey,
       ...(quotedContext ? { quotedContext } : {}),
+      ...(quotedResult ? { quotedResult: true } : {}),
     });
     return NextResponse.json(answer);
   } catch (e) {

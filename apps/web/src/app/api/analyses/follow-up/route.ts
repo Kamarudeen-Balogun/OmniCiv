@@ -30,6 +30,7 @@ export async function POST(req: Request) {
     question?: unknown;
     current_method_key?: unknown;
     quoted_context?: unknown;
+    quoted_result?: unknown;
   };
   const projectSlug = typeof body.projectSlug === "string" ? body.projectSlug : "";
   const analysisSlug = typeof body.analysisSlug === "string" ? body.analysisSlug : "";
@@ -53,6 +54,9 @@ export async function POST(req: Request) {
     typeof body.quoted_context === "string" && body.quoted_context.trim()
       ? body.quoted_context
       : null;
+  // True when the question was sent with a quote on a result turn (or
+  // on a what-if variation of one) — see the chat route.
+  const quotedResult = body.quoted_result === true;
   try {
     // Slim methods list, built server-side from the signed-in user's
     // practice category — same pattern as the method-picker route.
@@ -62,6 +66,7 @@ export async function POST(req: Request) {
       methods,
       currentMethodKey,
       ...(quotedContext ? { quotedContext } : {}),
+      ...(quotedResult ? { quotedResult: true } : {}),
     });
     return NextResponse.json(answer);
   } catch (e) {

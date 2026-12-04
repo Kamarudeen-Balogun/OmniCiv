@@ -1137,6 +1137,30 @@ export function mapPlot(e: EngineResponse): PlotSpec | null {
       forceUnit: (p.force_unit as string) ?? "kN",
     };
   }
+  if (p.kind === "shear_stirrups") {
+    return {
+      kind: "shear_stirrups",
+      code: (p.code as string) ?? "BS8110",
+      shape: (p.shape as string) ?? "rectangular",
+      bw: p.bw as number,
+      d: p.d as number,
+      VRd: (p.V_Rd as number | null) ?? null,
+      VEd: (p.V_Ed as number | null) ?? null,
+      aswS: (p.asw_s as number | null) ?? null,
+      vc: (p.vc as number | null) ?? null,
+      Vc: (p.V_c as number | null) ?? null,
+      Vs: (p.V_s as number | null) ?? null,
+      VRdMax: (p.V_Rd_max as number | null) ?? null,
+      s: (p.s as number | null) ?? null,
+      sSource: (p.s_source as string) ?? "display",
+      asw: (p.asw as number | null) ?? null,
+      sMax: p.s_max as number,
+      sExceedsMax: p.s_exceeds_max === true,
+      mode: (p.mode as string) ?? "capacity",
+      lengthUnit: (p.length_unit as string) ?? "mm",
+      forceUnit: (p.force_unit as string) ?? "kN",
+    };
+  }
   if (p.kind === "channel_section") {
     return {
       kind: "channel_section",

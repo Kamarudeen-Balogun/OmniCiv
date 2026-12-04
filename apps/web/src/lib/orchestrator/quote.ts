@@ -32,6 +32,7 @@
  */
 
 import type { WorkedExample } from "@/lib/compute/types";
+import type { ComputeBody } from "@/lib/compute/run";
 
 /** A quoted message, as stored on the user-text turn that sent it. */
 export type QuotedTurn = {
@@ -63,11 +64,17 @@ export type QuotableTurn = {
   example?: WorkedExample;
   specKey?: string;
   baseTurnId?: string;
+  /** The ComputeBody the result turn was solved with (result turns). */
+  body?: ComputeBody;
+  /** The stored analysis ref, when the result turn was saved. */
+  saved?: { projectSlug: string; analysisSlug: string } | null;
   answer?: {
     kind: string;
     answer: string;
     /** Present on follow-up answers; absent on a standards answer. */
     variant?: WorkedExample | null;
+    /** Present on a what-if answer: the engine input key + new value. */
+    change?: { key: string; label: string; oldValue: number; newValue: number } | null;
   };
   ts?: number;
 };
@@ -201,4 +208,134 @@ export function quoteContextForOrchestrator(quote: QuotedTurn | null): string | 
   if (!quote || quote.kind === "result") return null;
   const text = quote.contextText.trim();
   return text ? text : null;
+}
+
+/** What a follow-up question anchors on: the result turn it belongs
+ *  to (for the thread link, the switch and the saved route), the
+ *  example to send as compute_result, and the body to send — plus,
+ *  when the anchor is a what-if variation, the change that turns the
+ *  base body into the variation's inputs (the caller sends it as
+ *  `vary`, and the route writes it back into the derived payload, so
+ *  the orchestrator's varyable list reflects the variation). */
+export type FollowUpAnchor = {
+  resultTurn: QuotableTurn;
+  example: WorkedExample;
+  body: ComputeBody;
+  vary: { key: string; value: number } | null;
+  /** True when the question was sent with a quote on the result (or
+   *  on a variation of it): the orchestrator's code-built explain path
+   *  claims a why/how question even when it names no symbol. */
+  quotedResult: boolean;
+  /** True when the anchor is a what-if variation: the caller must use
+   *  the direct route — the saved route would re-fetch the stored
+   *  analysis and answer about the base, not the variation. */
+  isVariation: boolean;
+};
+
+/**
+ * Resolve the anchor for a follow-up question: the numbers the
+ * question is ABOUT. The anchor is the latest turn carrying numbers —
+ * the newest what-if variation, else the newest result — unless a
+ * quote or a retry names another one:
+ *
+ *   - a retry names its base result outright;
+ *   - a result quote anchors on itself (quotedResult: true);
+ *   - a follow-up quote anchors on the quoted variation when the
+ *     quoted follow-up IS one (quotedResult: true), else on its base
+ *     result, with the quoted Q&A travelling as context;
+ *   - a text quote anchors on the latest result, as before.
+ *
+ * A variation BEFORE the latest result never anchors: scanning
+ * backwards hits the result first. A follow-up without a variant
+ * (explain / simplify / declined) carries no numbers and is skipped.
+ * A variation whose base result is gone anchors on nothing — the
+ * caller falls back to the problem path, never to a stale baseline.
+ */
+export function resolveFollowUpAnchor(
+  turns: readonly QuotableTurn[],
+  opts: { quote?: QuotedTurn | null; baseTurnId?: string } = {},
+): FollowUpAnchor | null {
+  const asResultAnchor = (
+    t: QuotableTurn,
+    extra: Partial<Pick<FollowUpAnchor, "quotedResult" | "isVariation" | "vary">> = {},
+  ): FollowUpAnchor | null => {
+    if (t.kind !== "assistant-result" || !t.example || !t.body) return null;
+    return {
+      resultTurn: t,
+      example: t.example,
+      body: t.body,
+      vary: null,
+      quotedResult: false,
+      isVariation: false,
+      ...extra,
+    };
+  };
+  const asVariationAnchor = (followup: QuotableTurn): FollowUpAnchor | null => {
+    const variant = followup.answer?.variant;
+    const change = followup.answer?.change;
+    if (!variant || !change || !followup.baseTurnId) return null;
+    const base = turns.find(
+      (t) => t.id === followup.baseTurnId && t.kind === "assistant-result",
+    );
+    if (!base || !base.example || !base.body) return null;
+    return {
+      resultTurn: base,
+      example: variant,
+      body: base.body,
+      vary: { key: change.key, value: change.newValue },
+      quotedResult: false,
+      isVariation: true,
+    };
+  };
+
+  // A retry names its base result outright — the anchor is that result.
+  if (opts.baseTurnId) {
+    const base = turns.find(
+      (t) => t.id === opts.baseTurnId && t.kind === "assistant-result",
+    );
+    return base ? asResultAnchor(base) : null;
+  }
+
+  if (opts.quote) {
+    const q = opts.quote;
+    if (q.kind === "result") {
+      const base = turns.find((t) => t.id === q.turnId && t.kind === "assistant-result");
+      return base ? asResultAnchor(base, { quotedResult: true }) : null;
+    }
+    if (q.kind === "followup") {
+      const quoted = turns.find(
+        (t) => t.id === q.turnId && t.kind === "assistant-followup",
+      );
+      if (!quoted) return null;
+      // A quoted variation anchors on the quoted variation itself.
+      const variation = asVariationAnchor(quoted);
+      if (variation) return { ...variation, quotedResult: true };
+      // Otherwise on its base result, with the quoted Q&A as context.
+      if (!q.baseTurnId) return null;
+      const base = turns.find(
+        (t) => t.id === q.baseTurnId && t.kind === "assistant-result",
+      );
+      return base ? asResultAnchor(base) : null;
+    }
+    // A text quote anchors on the latest result, as before.
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const anchored = asResultAnchor(turns[i]);
+      if (anchored) return anchored;
+    }
+    return null;
+  }
+
+  // No quote: the latest turn carrying numbers — the newest what-if
+  // variation, else the newest result.
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.kind === "assistant-followup") {
+      const variation = asVariationAnchor(t);
+      if (variation) return variation;
+      continue;
+    }
+    const anchored = asResultAnchor(t);
+    if (anchored) return anchored;
+  }
+  return null;
 }

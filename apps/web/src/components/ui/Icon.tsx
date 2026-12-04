@@ -57,6 +57,7 @@ export type IconName =
   | "bookmark"
   | "globe"
   | "chat"
+  | "info"
   | "reply"
   | "users"
   | "bell"
@@ -250,6 +251,13 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z" />
       <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5" />
+      <path d="M12 7.5h.01" />
     </>
   ),
   // Reply / quote: corner-up-left arrow (Feather's corner-up-left) —

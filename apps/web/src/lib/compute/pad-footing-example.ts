@@ -283,6 +283,7 @@ export const PAD_FOOTING_EC2_EXAMPLE: WorkedExample = {
     { key: "V_Rd", symbol: "V_{Rd}", label: "One-way shear resistance", value: 609.9, unit: "kN", classification: "result" },
     { key: "v_Ed_punch", symbol: "v_{Ed}", label: "Punching shear stress", value: 0.0494, unit: "MPa", classification: "result" },
     { key: "v_Rd_punch", symbol: "v_{Rd}", label: "Punching shear resistance", value: 0.3891, unit: "MPa", classification: "result" },
+    { key: "governing_punching_perimeter", symbol: "u_{gov}", label: "Governing punching perimeter (EC2 §6.4) — column face (u₀)", value: 0.0, unit: "mm", classification: "result" },
     { key: "utilisation", symbol: "U", label: "Governing utilisation", value: 0.985, unit: "", classification: "result" },
   ],
   assumptions: [
@@ -388,7 +389,7 @@ export const PAD_FOOTING_EC2_EXAMPLE: WorkedExample = {
     {
       label: "Governing utilisation",
       expression: "U = \\max\\!\\left(\\dfrac{q}{q_{allow}},\\ \\dfrac{V}{V_{Rd}},\\ \\dfrac{v_{Ed}}{v_{Rd}},\\ \\dfrac{A_{s,req}}{A_{s,prov}}\\right)",
-      substituted: "bearing 0.985;  one-way shear 0.466;  punching 0.127;  face shear 0.349  → governing: bearing (0.985)",
+      substituted: "bearing 0.985;  one-way shear 0.466;  punching 0.127;  face shear 0.349  → governing: bearing (0.985); governing punching perimeter (EC2 §6.4): column face (u₀)",
       value: 0.985,
       unit: null,
       formulaId: "pad_bearing_pressure",

@@ -89,6 +89,7 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   M_face: { symbol: "M", label: "Moment at the column face" },
   v_Ed_punch: { symbol: "v_{Ed}", label: "Punching shear stress" },
   v_Rd_punch: { symbol: "v_{Rd}", label: "Punching shear resistance" },
+  governing_punching_perimeter: { symbol: "u_{gov}", label: "Governing punching perimeter (EC2 §6.4)" },
   utilisation: { symbol: "U", label: "Governing utilisation" },
   // struct.rc_slab (one-way solid slab, BS 8110 / EC2 / ACI)
   M_Ed: { symbol: "M_Ed", label: "Design moment (governing)" },

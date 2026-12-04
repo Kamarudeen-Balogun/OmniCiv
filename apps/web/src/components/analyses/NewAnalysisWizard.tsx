@@ -11,21 +11,29 @@ import { recordRecentlyCreatedProject } from "@/lib/projects/recent-project";
 import { QueueRunCard } from "@/components/offline/QueueRunCard";
 import { Chip } from "@/components/ui/Chip";
 import dynamic from "next/dynamic";
+import { loadChunk } from "@/lib/compute/chunk-loader";
 // Result panels load on demand (navigation-speed fix, 2026-12-04): they
 // only render AFTER a run, but statically importing them pulled the whole
 // diagram bundle (plot-figures: every 2D/3D diagram for all 84 methods) +
 // KaTeX into the wizard's first paint — 3.8 MB First Load. dynamic()
 // splits them into a chunk that loads when the result renders; run() warms
 // it while the engine computes, so the numbers appear the moment the run
-// lands instead of waiting on a chunk download then.
+// lands instead of waiting on a chunk download then. The load goes through
+// loadChunk (pad-footing crash, 2026-12-04): a chunk from the deploy the
+// page loaded under is gone after the next deploy lands, so a failed load
+// reloads the page once instead of throwing into the error page.
 const VerifiablePanel = dynamic(
   () =>
-    import("@/components/compute/VerifiablePanel").then((m) => m.VerifiablePanel),
+    loadChunk("verifiable-panel", () =>
+      import("@/components/compute/VerifiablePanel").then((m) => m.VerifiablePanel),
+    ),
   { loading: () => <p className="text-sm text-muted">Loading result…</p> },
 );
 const GuidedSolvePanel = dynamic(
   () =>
-    import("@/components/compute/GuidedSolvePanel").then((m) => m.GuidedSolvePanel),
+    loadChunk("guided-solve-panel", () =>
+      import("@/components/compute/GuidedSolvePanel").then((m) => m.GuidedSolvePanel),
+    ),
   { loading: () => <p className="text-sm text-muted">Loading guided solve…</p> },
 );
 import { pickUnit, resolvedUnits, type UnitPreferences } from "@/lib/units";
@@ -2702,7 +2710,7 @@ export function NewAnalysisWizard({
   // 1470, cover 50, N_Ed = 1107.57 (the balanced point) → M_Rd = 408.0 kN·m.
   const [rcolCode, setRcolCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
   const [rcolShape, setRcolShape] = useState<"rectangular" | "circular">("rectangular");
-  const [rcolSolveFor, setRcolSolveFor] = useState<"moment" | "check">("moment");
+  const [rcolSolveFor, setRcolSolveFor] = useState<"moment" | "check" | "biaxial">("moment");
   const [rcolB, setRcolB] = useState<number | null>(300); // rectangular width b (mm)
   const [rcolH, setRcolH] = useState<number | null>(500); // rectangular depth h (mm)
   const [rcolD, setRcolD] = useState<number | null>(500); // circular diameter D (mm)
@@ -2713,6 +2721,8 @@ export function NewAnalysisWizard({
   const [rcolAsTotal, setRcolAsTotal] = useState<number | null>(3216); // total steel (mm², circular)
   const [rcolNEd, setRcolNEd] = useState<number | null>(1107.57); // factored axial load (kN)
   const [rcolMEd, setRcolMEd] = useState<number | null>(300); // factored moment (kN·m, check mode)
+  const [rcolMx, setRcolMx] = useState<number | null>(200); // moment about the x-axis M_Edx (kN·m, biaxial mode — BS 8110 golden)
+  const [rcolMy, setRcolMy] = useState<number | null>(100); // moment about the y-axis M_Edy (kN·m, biaxial mode — BS 8110 golden)
   const [rcolFck, setRcolFck] = useState<number | null>(standardStrengths(defaultRcCode).fck); // concrete strength f_ck / f'_c / f_cu (MPa)
   const [rcolFyk, setRcolFyk] = useState<number | null>(standardStrengths(defaultRcCode).fyk); // steel yield f_yk / f_y (MPa)
 
@@ -3678,13 +3688,21 @@ export function NewAnalysisWizard({
   // form state, so identical inputs stringify identically. Only
   // evaluated on the Run step with a result — buildBody() is pure
   // record construction, but there is no reason to pay for it on every
-  // keystroke elsewhere.
+  // keystroke elsewhere. The serialisation is guarded (pad-footing
+  // crash, 2026-12-04): this runs DURING RENDER, so a buildBody()
+  // throw here would take the whole page down to the error boundary —
+  // a body that cannot be built is treated as "not stale" and the
+  // result stays as-is; the Run button is still there to try.
+  let currentBodyJson: string | null = null;
+  if (step === 5 && ran && result != null && ranBody != null) {
+    try {
+      currentBodyJson = JSON.stringify(buildBody());
+    } catch {
+      currentBodyJson = null;
+    }
+  }
   const inputsStale =
-    step === 5 &&
-    ran &&
-    result != null &&
-    ranBody != null &&
-    JSON.stringify(buildBody()) !== JSON.stringify(ranBody);
+    currentBodyJson !== null && currentBodyJson !== JSON.stringify(ranBody);
 
   // Step landings must put the content above the sticky Back/Continue bar.
   // The landing position used to depend on prior scroll (the browser keeps
@@ -4841,7 +4859,7 @@ export function NewAnalysisWizard({
         oneOf(pick("shape", "rcolShape"), ["rectangular", "circular"] as const, "rectangular"),
       );
       setRcolSolveFor(
-        oneOf(pick("solve_for", "rcolSolveFor"), ["moment", "check"] as const, "moment"),
+        oneOf(pick("solve_for", "rcolSolveFor"), ["moment", "check", "biaxial"] as const, "moment"),
       );
       setRcolNEd(num(pick("N_Ed", "rcolNEd"), 1107.57));
       setRcolFck(num(pick("fck", "fck"), standardStrengths(rcolCodePrefill).fck));
@@ -4856,6 +4874,8 @@ export function NewAnalysisWizard({
       setRcolNBars(num(pick("n_bars", "rcolNBars"), 8));
       setRcolAsTotal(num(pick("As_total", "rcolAsTotal"), 3216));
       setRcolMEd(num(pick("M_Ed", "rcolMEd"), 300));
+      setRcolMx(num(pick("M_Edx", "rcolMx"), 200));
+      setRcolMy(num(pick("M_Edy", "rcolMy"), 100));
     } else if (targetMethod === "rc-section") {
       const rcSecCodePrefill = oneOf(pick("code", "rcCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
       setRcSecCode(rcSecCodePrefill);
@@ -6163,6 +6183,18 @@ export function NewAnalysisWizard({
           : isPos(rcolD) && numGte(rcolNBars, 4) && isPos(rcolAsTotal) && (rcolCover ?? 0) < rcolD / 2;
       if (!(matOk && sectionOk)) return false;
       // Capacity mode needs the axial load; check mode also needs the demand moment.
+      // Biaxial mode (BS 8110-1 §3.8.4.5 only — the engine refuses other codes,
+      // circular sections and tensile axial load) needs both moments and a
+      // compressive axial load.
+      if (rcolSolveFor === "biaxial") {
+        return (
+          rcolCode === "BS8110" &&
+          rcolShape === "rectangular" &&
+          isNonNeg(rcolNEd) &&
+          isNonNeg(rcolMx) &&
+          isNonNeg(rcolMy)
+        );
+      }
       const demandOk = rcolSolveFor === "check" ? isNonZero(rcolNEd) && isNonNeg(rcolMEd) : isFiniteNum(rcolNEd);
       return demandOk;
     }
@@ -6720,7 +6752,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolCode, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, rcolMx, rcolMy, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -7403,6 +7435,11 @@ export function NewAnalysisWizard({
       }
       // Check mode also carries the demand moment.
       if (rcolSolveFor === "check") body.rcolMEd = rcolMEd;
+      // Biaxial mode also carries both moments (BS 8110 §3.8.4.5 only).
+      if (rcolSolveFor === "biaxial") {
+        body.rcolMx = rcolMx;
+        body.rcolMy = rcolMy;
+      }
       return body;
     }
     if (method === "rc-section") {
@@ -8249,11 +8286,19 @@ export function NewAnalysisWizard({
     setShowExample(false);
     // Warm the result panels' chunk while the engine computes (see the
     // dynamic() imports above): by the time the run lands, the chunk is
-    // already here and the result paints at once.
-    void import("@/components/compute/VerifiablePanel");
-    void import("@/components/compute/GuidedSolvePanel");
-    const payload = buildBody();
+    // already here and the result paints at once. Through loadChunk
+    // (pad-footing crash, 2026-12-04) so a stale chunk recovers with one
+    // reload instead of an unhandled rejection.
+    void loadChunk("verifiable-panel", () => import("@/components/compute/VerifiablePanel"));
+    void loadChunk("guided-solve-panel", () => import("@/components/compute/GuidedSolvePanel"));
+    // buildBody() sits INSIDE the try (pad-footing crash, 2026-12-04):
+    // it used to run before it, so a throw escaped as an unhandled
+    // rejection and the run died silently with no result and no honest
+    // failure panel. Now a body that cannot be built lands on the same
+    // "couldn't reach OmniCiv" panel as any other failed run.
+    let payload: ComputeBody | null = null;
     try {
+      payload = buildBody();
       const res = await fetch("/api/compute", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -8292,7 +8337,7 @@ export function NewAnalysisWizard({
         window.clearTimeout(loadingTimerRef.current);
         loadingTimerRef.current = null;
       }
-      setRanBody(payload);
+      if (payload) setRanBody(payload);
       setLoading(false);
       setRan(true);
     }
@@ -15841,13 +15886,17 @@ export function NewAnalysisWizard({
                 <strong className="font-semibold text-text">Moment capacity</strong>: give the factored axial load
                 N_Ed, read back the moment of resistance M_Rd at that load (where it sits on the interaction
                 envelope). <strong className="font-semibold text-text">Check a demand</strong>: give a pair (N_Ed,
-                M_Ed) and read back the utilisation against the envelope.
+                M_Ed) and read back the utilisation against the envelope.{" "}
+                <strong className="font-semibold text-text">Biaxial check</strong>: give a triple (N_Ed, M_Edx,
+                M_Edy) and read back the utilisation of the equivalent uniaxial moment — BS 8110 §3.8.4.5
+                only, rectangular sections, compressive axial load.
               </p>
               <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
                 {(
                   [
                     ["moment", "Moment capacity"],
                     ["check", "Check a demand"],
+                    ["biaxial", "Biaxial check"],
                   ] as const
                 ).map(([mode, label]) => (
                   <button
@@ -15882,6 +15931,30 @@ export function NewAnalysisWizard({
                     />
                   </label>
                 )}
+                {rcolSolveFor === "biaxial" && (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Moment demand M_Edx (kN·m, x-axis)</span>
+                      <NumberField
+                        step="10"
+                        value={rcolMx}
+                        min={0}
+                        onChange={setRcolMx}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Moment demand M_Edy (kN·m, y-axis)</span>
+                      <NumberField
+                        step="10"
+                        value={rcolMy}
+                        min={0}
+                        onChange={setRcolMy}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             </div>
 
@@ -15889,14 +15962,20 @@ export function NewAnalysisWizard({
               <p className="flex items-start gap-2 text-xs text-danger">
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
                 Give a valid section (dimensions + steel), positive material strengths, an axial load
-                {rcolSolveFor === "check" ? ", and a moment demand." : "."}
+                {rcolSolveFor === "check"
+                  ? ", and a moment demand."
+                  : rcolSolveFor === "biaxial"
+                    ? ", both moments — and pick BS 8110 with a rectangular section (biaxial is §3.8.4.5 only)."
+                    : "."}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
                 {rcolSolveFor === "moment"
                   ? "The interaction anchors (squash N₀, balanced point, pure bending M₀, pure tension N_t) and the moment capacity M_Rd at N_Ed — plus the N–M interaction diagram with this column's point marked"
-                  : "The interaction envelope and the utilisation of the demand pair (N_Ed, M_Ed) against it — plus the N–M diagram with the demand point marked"}{" "}
+                  : rcolSolveFor === "biaxial"
+                    ? "The equivalent uniaxial moment (BS 8110 §3.8.4.5 eq 40/41) and its utilisation against the governing axis capacity — plus the N–M diagram with the demand point marked"
+                    : "The interaction envelope and the utilisation of the demand pair (N_Ed, M_Ed) against it — plus the N–M diagram with the demand point marked"}{" "}
                 are computed inside the sandboxed engine — not here in the browser.
               </p>
             )}
@@ -24741,7 +24820,7 @@ export function NewAnalysisWizard({
                                         ["Standard", rcolCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
                                         [
                                           "Code · solve for",
-                                          `${rcCodeLabel(rcolCode)} · ${rcolSolveFor === "check" ? "check demand (utilisation)" : "moment capacity at N_Ed"}`,
+                                          `${rcCodeLabel(rcolCode)} · ${rcolSolveFor === "check" ? "check demand (utilisation)" : rcolSolveFor === "biaxial" ? "biaxial check (BS 8110 §3.8.4.5, utilisation)" : "moment capacity at N_Ed"}`,
                                         ],
                                         [
                                           "Section",
@@ -24751,10 +24830,12 @@ export function NewAnalysisWizard({
                                         ],
                                         ["Cover", `${rcolCover} mm to bar centre`],
                                         [
-                                          rcolSolveFor === "check" ? "Demand" : "Axial load",
+                                          rcolSolveFor === "check" ? "Demand" : rcolSolveFor === "biaxial" ? "Demand" : "Axial load",
                                           rcolSolveFor === "check"
                                             ? `N_Ed ${rcolNEd} kN · M_Ed ${rcolMEd} kN·m`
-                                            : `N_Ed ${rcolNEd} kN`,
+                                            : rcolSolveFor === "biaxial"
+                                              ? `N_Ed ${rcolNEd} kN · M_Edx ${rcolMx} kN·m · M_Edy ${rcolMy} kN·m`
+                                              : `N_Ed ${rcolNEd} kN`,
                                         ],
                                         [
                                           "Materials",
@@ -24768,7 +24849,9 @@ export function NewAnalysisWizard({
                                           "Result",
                                           rcolSolveFor === "check"
                                             ? "utilisation of (N_Ed, M_Ed) against the N–M envelope"
-                                            : "moment capacity M_Rd at N_Ed + interaction anchors (N₀, balanced, M₀, N_t)",
+                                            : rcolSolveFor === "biaxial"
+                                              ? "utilisation of the equivalent uniaxial moment M′_eq against the governing axis capacity (BS 8110 §3.8.4.5)"
+                                              : "moment capacity M_Rd at N_Ed + interaction anchors (N₀, balanced, M₀, N_t)",
                                         ],
                                       ]
                                     : method === "rc-section"

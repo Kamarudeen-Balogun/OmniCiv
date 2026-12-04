@@ -230,6 +230,42 @@ export type ShearTrussPlot = {
 };
 
 /**
+ * Stirrup arrangement for struct.rc_beam_shear under BS 8110 §3.4.5.
+ * BS 8110 has no truss — no strut angle θ, no lever arm z — so the
+ * renderer draws the beam elevation with vertical links at spacing s
+ * over the effective depth d, the concrete carrying v_c (Table 3.8)
+ * and the links V_s. `s` is the spacing drawn: the input spacing in
+ * capacity mode (sSource "input"), or a display spacing in design
+ * mode (sSource "display": 2-leg H10 links, A_sw 157 mm², at
+ * s = 157 / (A_sw/s) — the design solves only A_sw/s, so no spacing
+ * exists to draw, and the caption must say the link size is a display
+ * choice). sMax is the §3.4.5.5 maximum 0.75d; sExceedsMax flags a
+ * display spacing wider than it.
+ */
+export type ShearStirrupsPlot = {
+  kind: "shear_stirrups";
+  code: string; // "BS8110"
+  shape: string; // "rectangular" | "T" | "L"
+  bw: number; // web width (governs shear)
+  d: number; // effective depth
+  VRd?: number | null; // shear resistance (kN)
+  VEd?: number | null; // design shear demand (kN; design mode)
+  aswS?: number | null; // link intensity A_sw/s (mm²/mm)
+  vc?: number | null; // design concrete shear stress v_c (N/mm², Table 3.8)
+  Vc?: number | null; // concrete shear contribution V_c (kN)
+  Vs?: number | null; // link shear contribution V_s (kN)
+  VRdMax?: number | null; // shear-stress limit V_Rd,max (kN)
+  s?: number | null; // link spacing drawn (mm)
+  sSource: string; // "input" (capacity) | "display" (design)
+  asw?: number | null; // link area per set A_sw (mm²)
+  sMax: number; // maximum spacing 0.75d (mm)
+  sExceedsMax: boolean;
+  mode: string; // solve_for: "capacity" (analysis) | "links" (design)
+  lengthUnit: string; // "mm"
+  forceUnit: string; // "kN"
+};
+
+/**
  * Open-channel cross-section for hyd.manning. Carries the section shape and its
  * geometry — a trapezoidal family (bottom width b, flow depth y, side slope z)
  * or a circular pipe of given diameter running part-full — plus the solved
@@ -1965,6 +2001,7 @@ export type PlotSpec =
   | ShearEnvelopePlot
   | RcSectionPlot
   | ShearTrussPlot
+  | ShearStirrupsPlot
   | ChannelSectionPlot
   | ConcreteStrengthPlot
   | TraversePlot

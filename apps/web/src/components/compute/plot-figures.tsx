@@ -8,6 +8,7 @@ import { GradingCurve } from "./GradingCurve";
 import { ShearEnvelope } from "./ShearEnvelope";
 import { RcSection } from "./RcSection";
 import { ShearTruss } from "./ShearTruss";
+import { ShearStirrups } from "./ShearStirrups";
 import { ChannelSection } from "./ChannelSection";
 import { ConcreteStrengthBar } from "./ConcreteStrengthBar";
 import { TraversePlot } from "./TraversePlot";
@@ -34,6 +35,7 @@ import { FrameDiagram } from "./FrameDiagram";
 import { Frame3DView } from "./Frame3DView";
 import { RcSection3D } from "./RcSection3D";
 import { ShearTruss3D } from "./ShearTruss3D";
+import { ShearStirrups3D } from "./ShearStirrups3D";
 import { RcColumn3D } from "./RcColumn3D";
 import { ChannelSection3D } from "./ChannelSection3D";
 import { Wall3D } from "./Wall3D";
@@ -1097,6 +1099,101 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               // The truss is ~6:1 long-to-tall; a 640×420 frame leaves it a
               // small strip in a tall white card. A 640×280 frame fits the
               // truss and keeps its labels legible.
+              width={640}
+              height={280}
+            />
+          ),
+        },
+      ];
+
+    case "shear_stirrups":
+      return [
+        {
+          id: "shear-stirrups",
+          // BS 8110 has no strut-and-tie truss (no θ, no z): the diagram
+          // is the stirrup arrangement — vertical links at spacing s
+          // over the effective depth d, the concrete carrying v_c
+          // (Table 3.8) and the links V_s. The spacing is the engine's:
+          // the input spacing in capacity mode, or a display spacing in
+          // design mode (2-leg H10 links at s = 157 / (A_sw/s) — the
+          // design solves only A_sw/s, so the caption says the link size
+          // is a display choice, and flags a spacing over the 0.75d
+          // maximum instead of silently drawing it).
+          title: "Shear model — stirrup arrangement (BS 8110)",
+          group: "shear-stirrups",
+          view: "2d",
+          caption: (
+            <>
+              Shear is carried by the concrete and the vertical links over the effective depth d: the
+              concrete alone resists the design shear stress <Sci>v_c</Sci> = {plot.vc != null ? plot.vc.toFixed(4) : "—"} N/mm² (Table 3.8), giving <Sci>V_c</Sci> = {plot.Vc != null ? plot.Vc.toFixed(2) : "—"} {plot.forceUnit}, and the links supply <Sci>V_s</Sci> = {plot.Vs != null ? plot.Vs.toFixed(2) : "—"} {plot.forceUnit}, so <Sci>V_Rd</Sci> = {plot.VRd != null ? plot.VRd.toFixed(2) : "—"} {plot.forceUnit}
+              {plot.VRdMax != null ? <> (capped at <Sci>V_Rd,max</Sci> = {plot.VRdMax.toFixed(2)} {plot.forceUnit})</> : null}. The links are drawn at s = {plot.s != null ? plot.s.toFixed(0) : "—"} {plot.lengthUnit}
+              {plot.sSource === "input" ? <> — the spacing supplied for this check</> : <> for 2-leg H10 links (A_sw = {plot.asw != null ? plot.asw.toFixed(0) : "?"} mm²) — a display choice; any link size giving A_sw/s = {plot.aswS != null ? plot.aswS.toFixed(4) : "—"} mm²/mm satisfies the design</>}
+              {plot.sExceedsMax ? <> — that spacing exceeds the 0.75d = {plot.sMax.toFixed(0)} {plot.lengthUnit} maximum for this link size; use a larger link area or closer spacing</> : null}. There is no strut angle in this model. A representative length; the payload carries no beam length.
+            </>
+          ),
+          node: (
+            <ShearStirrups
+              code={plot.code}
+              shape={plot.shape}
+              bw={plot.bw}
+              d={plot.d}
+              VRd={plot.VRd}
+              VEd={plot.VEd}
+              aswS={plot.aswS}
+              vc={plot.vc}
+              Vc={plot.Vc}
+              Vs={plot.Vs}
+              VRdMax={plot.VRdMax}
+              s={plot.s}
+              sSource={plot.sSource}
+              asw={plot.asw}
+              sMax={plot.sMax}
+              sExceedsMax={plot.sExceedsMax}
+              mode={plot.mode}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+        {
+          // The same stirrup cage in 3D: chords d apart, closed link
+          // frames at the true spacing s along a representative
+          // 4-spacing length — the spacing is to scale in 3D, the
+          // length is representative (the payload carries no beam
+          // length). No struts under BS 8110.
+          id: "shear-stirrups-3d",
+          title: "Shear model — stirrups, 3D view",
+          group: "shear-stirrups",
+          view: "3d",
+          caption: (
+            <>
+              The same stirrup arrangement in 3D — top compression chord and bottom tension chord d = {plot.d.toFixed(0)} {plot.lengthUnit} apart, closed links at s = {plot.s != null ? plot.s.toFixed(0) : "—"} {plot.lengthUnit}
+              {plot.sSource === "input" ? <> (as supplied)</> : <> (display: 2-leg H10 links)</>} along a representative 4-spacing length; drag to orbit, or use Front / Iso / Top / Side. No strut angle under BS 8110.
+            </>
+          ),
+          node: (
+            <ShearStirrups3D
+              code={plot.code}
+              shape={plot.shape}
+              bw={plot.bw}
+              d={plot.d}
+              VRd={plot.VRd}
+              VEd={plot.VEd}
+              aswS={plot.aswS}
+              vc={plot.vc}
+              Vc={plot.Vc}
+              Vs={plot.Vs}
+              VRdMax={plot.VRdMax}
+              s={plot.s}
+              sSource={plot.sSource}
+              asw={plot.asw}
+              sMax={plot.sMax}
+              sExceedsMax={plot.sExceedsMax}
+              mode={plot.mode}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+              // Same frame as the truss 3D so the two shear views sit
+              // the same size.
               width={640}
               height={280}
             />
