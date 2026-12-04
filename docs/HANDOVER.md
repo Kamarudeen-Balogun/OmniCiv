@@ -18647,3 +18647,325 @@ engine's own symbols, never invented ones).
 - § renders as a clean section sign (and §§ as a clean double) in
   references and step text, light and dark themes; each inventoried
   symbol renders correctly at phone width.
+
+## 2026-12-04 — Verification-failures fix batch, ec1dfc5d live check (coordinator, NOT pushed)
+
+Fixes for the eight failures found by the live verification of the
+ec1dfc5d deploy (2026-12-04 12:52–13:08 WAT, 720px, admin, deploy
+confirmed live), built on the redesign tree (remote HEAD 8315ea0b).
+Do NOT push from this session — the parent pushes after verification.
+Items 7 (auto-publish retry) and 8 (recent-chats sidebar) were added
+to this batch by the parent mid-build. Push manifest must EXCLUDE
+`services/orchestrator/src/router.py` and
+`services/orchestrator/src/structured.py` — the orchestrator-smarts
+build coordinator (approved 2026-12-04 ~13:40 WAT, pushes AFTER this
+batch) is editing those two files concurrently; they are not this
+batch's. Also exclude all `__pycache__` / `.pytest_cache` artifacts.
+Workflow #24's manual re-run went GREEN 2026-12-04 ~13:25 WAT
+(attempt #2, all 13 steps, Publish 43/43, Recalculate 88/88) —
+confirms the transient 502 cause in item 7; the retry is the durable
+prevention, and pushing this batch triggers a fresh workflow run that
+is its live test.
+
+### 1. Stale banner does not clear after Re-run — TDZ bug, fixed
+
+Live: pad footing (BS 8110, N_Ed 1200, q_allow 150→120) — banner
+appeared correctly on Edit-inputs return but stayed after Re-run
+(numbers updated, B = L = 3200, U 0.977) while banner + badge stayed;
+same after a column re-run; and the banner appeared falsely on a
+FRESH first column run. Dimming was not visibly applied.
+ROOT CAUSE (proven by source analysis): a JavaScript
+temporal-dead-zone bug in `NewAnalysisWizard.tsx` — the stale block
+sat at ~line 3721 and called `buildBody()` DURING RENDER, but
+`buildBody()` reads `const standard`, declared at ~line 3800 (after
+the block), so the call threw `ReferenceError: Cannot access
+'standard' before initialization` on EVERY render. The try/catch
+swallowed it as "unbuildable", which the 4a fix then read as STALE
+forever. Before 4a the same throw was swallowed as "not stale", so
+the banner never appeared at all (the 12:05 live FAIL) — both live
+symptoms are the same throw, read two ways. TypeScript does not catch
+this: the names are in scope, only the runtime order is wrong.
+FIX: the stale block (currentBodyJson/bodyUnbuildable/inputsStale)
+moved to AFTER `buildBody()` and after every binding it reads
+(between buildBody's close and `run()`), with a PLACEMENT IS
+LOAD-BEARING comment — do NOT move it back above buildBody(). With
+the throw gone the comparison is exact: fresh run → bodies equal →
+NO banner; edit → differ → banner; Re-run → `run()` records the new
+click-time payload as ranBody → equal again → banner, badge and
+dimming all clear together (all three key off the same inputsStale).
+The dimming the verifier "did not see" was the same always-stale
+flag: the panel WAS dimmed whenever a result existed, so there was
+no before/after contrast to notice. Latent note, NOT fixed here:
+`queueCard` calls `buildBody()` at ~line 3913 when offline — the
+beam branch reads `effectiveSupports` (~line 5805), so an offline
+beam run would throw the same TDZ; needs its own repro.
+VERIFICATION: wizard smoke §14 (TDZ audit: the render-time call
+sits after buildBody, after `standard`, after `effectiveSupports`,
+after every top-level binding buildBody reads; full round-trip chain
+proved) — `wizard-pad-footing-crash-smoke.mts` 57/57 (was 49/49).
+
+### 2. V_Ed carry — UNVERIFIED, now PROVED (no code change needed)
+
+The 12:52 verification's new chat had NO prior shear demand, so
+V_Ed blank was correct (never invent). The ORIGINAL failing setup
+(2026-12-04 11:27) had a prior shear calc with V_Ed 60 in the SAME
+thread, then a quoted flexure result → shear — b 250 and V_Ed 60
+both missing. At 11:27 the flexure→shear pair did not exist in the
+carry map at all (added by the re-check fix); this item proves the
+whole live chain end to end with REAL functions, not hand-built
+fixtures: real photo-spec bodies (shear b 250 / V_Ed 60, flexure
+b 250 / M_Rd 193.494), the real memory fold
+(`updateMemoryFromResult` with the form values, exactly as
+solveConfirm calls it), ChatThread's own collection expressions
+(priorResults slice, `base.id === lastResult?.id` memory gating),
+`carryForNewCalculation` + reason, and `switchToMethod`'s
+form-values step (`valuesFromExtraction`) — the prefill the user
+actually sees. RESULT: b 250 + V_Ed 60 carried, reason names the
+width and the earlier shear demand, the shear form prefills b 250
+and V_Ed 60, still asks for d and Asl, assumes fck 25 / fyk 460
+from BS 8110. Negative control (fresh thread, no prior demand):
+width only, V_Ed blank — never invented. No carry.ts change was
+needed; the gap was that no test proved the chain end to end.
+VERIFICATION: `carry-smoke.mts` 66/66 (was 54/54; +12 end-to-end
+checks in the new "exact 11:27 live thread" section).
+
+### 3. Old saved analyses show a stale assumptions snapshot — fixed
+
+The Testing analysis `testing-rc_beam_flexure-fa2943593f`
+(M_Rd 218.675) showed only its four generic assumption lines — no
+impact lines, no headroom, no "what would break it" — while fresh
+results show them. Its stored example predates the impact feature:
+Supabase confirms the row's `result_payload` has no
+`assumptionImpacts` key (method_key `struct.rc_beam_flexure`). Its
+stored f_ck 25 MPa / f_yk 420 MPa (EC2, L-section) are its own
+inputs, NOT a defect — only the missing impact lines are.
+FIX: the saved-analysis view recomputes the impacts from the stored
+inputs for the VIEW only — new `fetchAssumptionImpactsForSaved` in
+`lib/compute/run.ts` (same endpoint the solve path uses, 5 s
+timeout so a sleeping engine never stalls the page) and a
+`withImpactLines` helper in the analysis detail page, applied to
+BOTH the current view and the version view; `VerifiablePanel`
+already renders impact lines when present. The stored snapshot is
+never rewritten; a save that already carries impacts renders
+exactly as stored; a failed fetch falls back to the plain
+assumptions. PROVED LIVE (curl, no browser): the endpoint returns
+all four impacts for the Testing analysis's exact stored inputs —
+the tension-steel one HOLDS (ε_s 0.01822 vs 0.00183, headroom As
+4468.4 mm² +179.3% → M_Rd 535.284, and 6305.8 mm² +294.1%); the
+other three are honestly "stated, not checked".
+VERIFICATION: `saved-analysis-impacts-smoke.mts` (new) 18/18
+(wiring + live endpoint proof with the Testing inputs).
+
+### 4. Orchestrator mis-routes to steel beam — fixed in code
+
+Live 2026-12-04 12:59 and 01:01 WAT: in a thread with history,
+asking for a beam flexure check — even when explicitly told "Use
+the RC beam in flexure calculation (BS 8110)" — was routed twice
+to "Steel beam — bending, buckling & deflection". In a fresh chat
+it asked a clarification and the user chose RC flexure.
+ROOT CAUSE (reproduced 0/4 in `steel-beam-misroute-repro.py`):
+two holes in the orchestrator's code-first switch
+(`services/orchestrator/src/followup.py`, `_detect_new_calculation`):
+(a) the steel beam has no family keywords, so the web tier sends
+its NAME words (["steel", "beam"]) as its keywords — and "beam"
+sits in four method names, so "check this beam in flexure" matched
+steel through "beam" as well as flexure through "flexure": two
+matches, the switch declined, and the model picked steel;
+(b) "use" is not an action verb, so "Use the RC beam in flexure
+calculation (BS 8110)" never reached the code-first switch at all
+and went straight to the model. The orchestrator never sees thread
+history — the "override" was the model guessing after the code
+path declined.
+FIX: `_method_phrases` now drops any phrase that also appears in
+ANOTHER method's name (a family word discriminates no method — a
+bare "beam" never names the steel beam; "steel" still does), and
+"use", "open", "switch" joined `_ACTION_VERBS` as instruction
+verbs. An explicit module instruction is now decided in code
+before the model is consulted, so no wording or history can
+override it. The bigger semantic-router rebuild (dig report
+2026-12-04) is a separate approved batch that builds on top of
+this; this fix is the targeted repair, not that rebuild.
+VERIFICATION: repro now 4/4; orchestrator suite 200 passed
+(196 + 4 new regression tests with the live vocabulary, incl. the
+LLM mocked to must-not-run so the code path is what decides).
+
+### 5. Send / Continue need a second click — fixed in nav-press
+
+Live 2026-12-04 12:52: chat Send and wizard Continue
+intermittently needed a second click to submit (3+ times). Both
+buttons share `nav-press.ts`, and the swallow is in that module —
+not in `sendingRef` (chat-only) or `runInFlightRef` (wizard Run
+only), both checked and ruled out: `next`/`back` are bare setStep
+calls, and `busy` clears before `sendingRef` in the same microtask
+flush, so no race there.
+ROOT CAUSE, two holes: (1) the 500ms press guard was scope-blind —
+it swallowed a tap on the NEXT step within 500ms of the previous
+advance, which is a brisk user moving through the wizard, not a
+double-tap; (2) the 12px movement tolerance swallowed thumb taps —
+a tap's natural drift often exceeds 12px, and with pointerdown's
+preventDefault already killing the click, the tap had NO fallback
+at all. A canceled press also left `armed` set.
+FIX (all in the shared module, both buttons get it): the press
+guard is now scope-aware — it only applies in the SAME scope as
+the last advance (wizard passes `step`, chat passes its
+accepted-send count; a tap in a new scope is never a habitual
+double-tap); tolerance 12px → 24px (a real scroll moves far
+further, and the layout is frozen at press time); `navPressCancel`
+disarms explicitly, wired as `onPointerCancel` on Back, Continue
+and Send. Double-submit protection is NOT weakened: same-scope
+double-taps are still swallowed, the 1s click guard still stands,
+and `sendingRef` / the Run guard are untouched.
+VERIFICATION: `live-check-fixes-round4-smoke.mts` 77/77 (new §A1:
+scope change bypasses the guard, same-scope double-tap still
+swallowed, 18px drift advances, 60px drag does not, cancel
+disarms); `chat-send-double-click-fix-smoke.mts` 25/25 — its 12
+failures before this fix were pre-existing redesign staleness (the
+composer moved to ChatComposer.tsx; the checks read ChatThread),
+updated to the redesign's reality in this batch, not caused by it.
+
+### 6. UUID project URL 404 — slug-only BY DESIGN, no code fix
+
+`/projects/7ccd5679-e193-42de-84c7-158818ec2c8f/analyses` 404s
+while the slug route `/projects/testing/analyses/...` works.
+CONFIRMED BY DESIGN (read the route): `projects.ts` states "we
+route by `slug` (e.g. /projects/riverside), not by the raw uuid";
+`resolveAccessibleProjectId` matches the `slug` column only;
+`toProject` exposes `id: r.slug ?? r.id`, so every rendered link
+(`/projects/${p.id}`) is a slug link; the `[id]` layout and pages
+resolve the param as a slug. A uuid in the slot matches no slug
+and 404s, exactly as an unknown slug would. NO code fix — recorded
+here so a future "fix the 404" does not widen the resolver.
+VERIFICATION: `project-routes-slug-only-smoke.mts` (new) 5/5.
+
+### 7. Auto-publish publish retry — done (transient 502 cause)
+
+Both failed runs #23/#24 failed in "Publish reference content"
+(`node infra/scripts/auto-publish.cjs publish`, 43 catalog
+batches) with an HTTP 502 HTML page from the live site's seed
+endpoint — #24 on water-supply-drainage after 28 batches ok, #23
+on reinforced-concrete-beam after 34 ok. Same step, same 502,
+DIFFERENT batch each time = transient server-side failure (Render
+free tier under the publish load), NOT a content defect. The
+catalog is fine: neither push changed reference content, so the
+batches that did publish re-upserted identical content and the
+rest were already published by green run #22; the skipped
+Recalculate/regen steps had nothing new to do. FIX:
+`seedPostWithRetry` in `infra/scripts/auto-publish.cjs` — per-batch
+retry of transient 5xx (502/503/504) up to 3 attempts with backoff
+(delays [10s, 30s]; test override `PUBLISH_RETRY_DELAY_MS`,
+comma-separated ms); non-transient errors (401/403 token rejection,
+400, DB-registration) still fail fast, never retried; wired into
+`publish()` (refresh() already retries 5xx until its deadline).
+Pushing this change triggers a fresh workflow run — that run is
+the live test of the retry. (Workflow #24's manual re-run went
+GREEN ~13:25 WAT, attempt #2, all 13 steps — confirms the cause.)
+VERIFICATION: `auto-publish-retry-smoke.mts` 14/14 (real script
+against a local stub server: 502-twice-then-200 → exit 0;
+permanent 502 → non-zero after exactly 3 attempts; 401 → exactly
+1 attempt; dry-run regression passes).
+
+### 8. Recent chats sidebar — done (owner request 2026-12-04 ~13:19 WAT)
+
+Recent chats open as a SIDEBAR, not the bottom modal. Changed
+`RecentChatsModal.tsx` to a left side drawer: `h-dvh`,
+`w-[86vw] max-w-[380px]`, `rounded-r-2xl`, `drawer-in` slide-in
+keyframe (added to globals.css), plain full-screen backdrop (no
+centering flex), thread list in its own scroll container
+(`flex-1 min-h-0 overflow-y-auto`) so the page behind never
+scrolls, body scroll lock kept, focus returns to the clock button
+on close (existing `recentTriggerRef` pattern in ChatThread,
+untouched). Same rows/content, "Current" marking, delete flow via
+the shared ConfirmDialog, clock-icon trigger, dialog semantics
+(role=dialog, aria-modal, labelledby, id "recent-chats-dialog").
+Closes via X, backdrop tap, Escape. 44px touch targets, phone
+width, light + dark. Only Recent chats changed — the
+AboutAssistantModal (fine-print, info icon) stays a modal.
+VERIFICATION: `chat-why-flexure-modal-smoke.mts` 37/37 (4 new
+sidebar checks + 5 stale checks fixed to the redesign's reality).
+
+### Verification (whole batch)
+
+- Engine suite: **1,148 passed** (services/compute, 37 s).
+- Orchestrator suite: **200 passed** (196 + 4 new steel-beam
+  regression tests; re-run on the final tree incl. the smarts
+  coordinator's concurrent router.py/structured.py edits).
+- Smokes: wizard-pad-footing-crash 57/57, carry 66/66,
+  saved-analysis-impacts 18/18 (new), project-routes-slug-only 5/5
+  (new), live-check-fixes-round4 77/77, chat-send-double-click-fix
+  25/25, auto-publish-retry 14/14, chat-why-flexure-modal 37/37,
+  chat-result-view 40/40, chat-bottom-compaction 26/26,
+  chat-composer-perf 18/18. **All green, 0 failed.**
+- Typecheck (real `./node_modules/.bin/tsc --noEmit --incremental
+  false` from apps/web, solo, 73 s): **0 errors**.
+- Full build (`pnpm build`, sequential, ~3 min): **exit 0**,
+  service worker written, 161 files precached, 0 warnings.
+- Live endpoint proof (item 3, curl): the compute service returns
+  all four impacts for the Testing analysis's exact stored inputs.
+- No DB changes. No migrations. No secrets touched.
+
+### Files changed (next push batch — parent's job)
+
+- `apps/web/src/components/analyses/NewAnalysisWizard.tsx`
+  (item 1: stale block moved after buildBody; item 5: step scope +
+  pointercancel on Back/Continue)
+- `apps/web/src/components/analyses/nav-press.ts` (item 5:
+  scope-aware guard, 24px tolerance, navPressCancel)
+- `apps/web/src/components/orchestrator/ChatComposer.tsx`
+  (item 5: send-count scope + pointercancel on Send)
+- `apps/web/src/components/orchestrator/RecentChatsModal.tsx`
+  (item 8: left side drawer) + `apps/web/src/styles/globals.css`
+  (drawer-in keyframe)
+- `apps/web/src/lib/compute/run.ts` (item 3:
+  fetchAssumptionImpactsForSaved, 5 s read timeout)
+- `apps/web/src/app/(app)/projects/[id]/analyses/[analysisId]/page.tsx`
+  (item 3: withImpactLines on both views)
+- `services/orchestrator/src/followup.py` (item 4:
+  discriminating phrases + use/open/switch verbs)
+- `services/orchestrator/tests/test_orchestrator.py` (item 4:
+  4 regression tests + live-vocabulary fixture)
+- `infra/scripts/auto-publish.cjs` (item 7: seedPostWithRetry)
+- `docs/HANDOVER.md` (this section)
+- Smokes (NOT pushed — live in `~/workspace/omniciv-diagnosis/`):
+  `wizard-pad-footing-crash-smoke.mts` (§14 TDZ audit),
+  `carry-smoke.mts` (end-to-end 11:27 section),
+  `saved-analysis-impacts-smoke.mts` (new),
+  `project-routes-slug-only-smoke.mts` (new),
+  `live-check-fixes-round4-smoke.mts` (§A1 second-click),
+  `chat-send-double-click-fix-smoke.mts` (redesign update),
+  `auto-publish-retry-smoke.mts`, `chat-why-flexure-modal-smoke.mts`,
+  `steel-beam-misroute-repro.py` (item 4 repro, 0/4 → 4/4)
+- EXCLUDED from this push (concurrent smarts batch, pushes after):
+  `services/orchestrator/src/router.py`,
+  `services/orchestrator/src/structured.py`, all `__pycache__` /
+  `.pytest_cache` artifacts.
+
+### Live verification owed after deploy (phone width, owner + parent)
+
+- Item 1: pad footing BS 8110 (N_Ed 1200, q_allow 150→120) —
+  fresh run shows NO banner; Edit inputs → banner at top with
+  Re-run + badge, landing on it; Re-run → numbers update AND
+  banner + badge + dimming all clear. Same round-trip on a column.
+- Item 2: same thread — shear solve (V_Ed 60) then flexure solve,
+  quote the flexure result, "check this beam in shear" — the shear
+  form prefills b 250 AND V_Ed 60; d/Asl blank for the user.
+- Item 3: open the Testing analysis
+  (`/projects/testing/analyses/testing-rc_beam_flexure-fa2943593f`)
+  — the tension-steel line reads HOLDS with headroom (As 4468.4
+  mm² +179.3%), "What would break it" opens; the other three lines
+  read "stated, not checked". Stored f_ck 25 / f_yk 420 are the
+  analysis's own inputs — not a defect.
+- Item 4: in a thread with history, "Use the RC beam in flexure
+  calculation (BS 8110)" opens the RC flexure form directly — never
+  steel beam. "Check this steel beam" still opens steel beam.
+- Item 5: brisk successive Continue taps across wizard steps, and
+  Send taps after typing — first tap submits every time; a fast
+  double-tap on the SAME step still advances only once.
+- Item 7: the fresh workflow run triggered by this push is the
+  live test of the publish retry (watch for a 502 surviving it).
+- Item 8: clock icon opens recent chats as a left sidebar; a long
+  list scrolls inside it; the page behind does not move or scroll;
+  X / backdrop / Escape close it; focus returns to the clock.
+- Redesign phone-width proof still owed from the previous section
+  (bar edge-to-edge, intro bubble surviving reload, typing/
+  backspace paint timing, no formula overflow, §/§§ + symbols
+  light + dark).
