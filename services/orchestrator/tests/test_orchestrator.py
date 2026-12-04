@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src import guard, llm, main, rag, transcribe
+from src import extract, guard, llm, main, rag, router, transcribe
 
 client = TestClient(main.app)
 
@@ -340,6 +340,7 @@ BEAM_METHODS = [
     {
         "key": "struct.beam_simply_supported",
         "name": "Simply-supported beam",
+        "moduleKey": "struct.beam_simply_supported",
         "parameters": [
             {"name": "span", "unit": "m"},
             {"name": "udl", "unit": "kN/m"},
@@ -347,6 +348,34 @@ BEAM_METHODS = [
         ],
     }
 ]
+
+# The live-catalog route for the beam question: the catalog slug and
+# the photo key name the same method differently, joined by moduleKey.
+BEAM_ROUTED = [
+    {
+        "key": "beam-simply-supported",
+        "name": "Simply-supported beam",
+        "blurb": "Simply-supported beam analysis.",
+        "href": "/analyses/new?method=beam-simply-supported",
+        "moduleKey": "struct.beam_simply_supported",
+        "score": 0.9,
+    },
+]
+
+WALL_ROUTED = [
+    {
+        "key": "retaining-wall-stability",
+        "name": "Retaining wall stability",
+        "blurb": "Retaining wall stability check.",
+        "href": "/analyses/new?method=retaining-wall-stability",
+        "moduleKey": "struct.retaining_wall",
+        "score": 0.85,
+    },
+]
+
+BEAM_TRANSCRIPTION = (
+    "Simply supported beam. Span 8 m. UDL 10 kN/m. Point load 40 kN."
+)
 
 TINY_PNG = (
     "data:image/png;base64,"
@@ -366,20 +395,61 @@ CLEAN_EXTRACTION = {
 }
 
 
-def _clean_vision(monkeypatch):
+def _scripted_vision(monkeypatch, replies):
+    """complete_vision answers each call with the next reply in order.
+
+    The photo flow makes two vision calls (transcribe, then extract),
+    so a fixed single reply would answer the transcription with
+    extraction JSON. Returns the list of message payloads received.
+    """
+    calls = []
+    it = iter(replies)
+
+    def fake(messages):
+        calls.append(messages)
+        return next(it)
+
+    monkeypatch.setattr(llm, "complete_vision", fake)
+    return calls
+
+
+def _mock_route(monkeypatch, routed, retrieval="vector"):
+    """Route the transcribed text to a fixed live-catalog shortlist —
+    no DB, no embeddings. The route index itself is covered by
+    test_router.py and the live evals."""
     monkeypatch.setattr(
-        llm,
-        "complete_vision",
-        lambda messages: (
-            "gemini",
-            "gemini-3.5-flash-lite",
-            '{"methodKey": "struct.beam_simply_supported", "parameters": '
-            '[{"name": "span", "value": 8, "unit": "m"}, '
-            '{"name": "udl", "value": 10, "unit": "kN/m"}, '
-            '{"name": "pointLoad", "value": 40, "unit": "kN"}], '
-            '"assumptions": ["Simply-supported beam, pin + roller."], '
-            '"unclear": [], "missing": []}',
+        router,
+        "retrieve_methods",
+        lambda question, k=5: (
+            routed,
+            {
+                "retrieval": retrieval,
+                "top_score": 0.9,
+                "second_score": 0.5,
+                "margin": 0.4,
+                "confident": True,
+            },
         ),
+    )
+
+
+def _clean_vision(monkeypatch):
+    _mock_route(monkeypatch, BEAM_ROUTED)
+    return _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", BEAM_TRANSCRIPTION),
+            (
+                "gemini",
+                "gemini-3.5-flash-lite",
+                '{"methodKey": "struct.beam_simply_supported", "parameters": '
+                '[{"name": "span", "value": 8, "unit": "m"}, '
+                '{"name": "udl", "value": 10, "unit": "kN/m"}, '
+                '{"name": "pointLoad", "value": 40, "unit": "kN"}], '
+                '"assumptions": ["Simply-supported beam, pin + roller."], '
+                '"unclear": [], "missing": []}',
+            ),
+        ],
     )
 
 
@@ -391,19 +461,24 @@ def test_extract_clean(monkeypatch):
     assert body["unavailable"] is None
     assert body["extracted_by"]["provider"] == "gemini"
     assert body["extraction"] == CLEAN_EXTRACTION
+    assert body["route_only"] is False
+    assert body["routed_method"] is None
 
 
 def test_extract_unknown_method_becomes_unknown(monkeypatch):
-    monkeypatch.setattr(
-        llm,
-        "complete_vision",
-        lambda messages: (
-            "zai",
-            "glm-4.6v-flash",
-            '{"methodKey": "struct.nope", "parameters": [], '
-            '"assumptions": [], "unclear": ["Cannot tell what this is."], '
-            '"missing": ["span"]}',
-        ),
+    _mock_route(monkeypatch, BEAM_ROUTED)
+    _scripted_vision(
+        monkeypatch,
+        [
+            ("zai", "glm-4.6v-flash", "Some beam with a span."),
+            (
+                "zai",
+                "glm-4.6v-flash",
+                '{"methodKey": "struct.nope", "parameters": [], '
+                '"assumptions": [], "unclear": ["Cannot tell what this is."], '
+                '"missing": ["span"]}',
+            ),
+        ],
     )
     res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
     body = res.json()
@@ -428,10 +503,13 @@ def test_extract_rejects_no_methods():
 
 
 def test_extract_bad_json_declines(monkeypatch):
-    monkeypatch.setattr(
-        llm,
-        "complete_vision",
-        lambda messages: ("gemini", "gemini-3.5-flash-lite", "not json at all"),
+    _mock_route(monkeypatch, BEAM_ROUTED)
+    _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", BEAM_TRANSCRIPTION),
+            ("gemini", "gemini-3.5-flash-lite", "not json at all"),
+        ],
     )
     res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
     body = res.json()
@@ -449,6 +527,253 @@ def test_extract_no_vision_provider_declines(monkeypatch):
     body = res.json()
     assert body["extraction"] is None
     assert body["unavailable"] is not None
+
+
+def _extract_user_text(call_messages):
+    """The text part of a vision call's user message."""
+    for m in call_messages:
+        if m.get("role") == "user":
+            for part in m.get("content") or []:
+                if isinstance(part, dict) and part.get("type") == "text":
+                    return part.get("text", "")
+    return ""
+
+
+THREE_SPECS = BEAM_METHODS + [
+    {
+        "key": "rc-beam-flexure",
+        "name": "RC beam flexure",
+        "moduleKey": "struct.rc_beam_flexure",
+        "parameters": [{"name": "b", "unit": "mm"}],
+    },
+    {
+        "key": "manning",
+        "name": "Manning",
+        "moduleKey": "hyd.manning",
+        "parameters": [{"name": "n", "unit": ""}],
+    },
+]
+
+
+def test_extract_vocabulary_is_the_routed_top_k(monkeypatch):
+    # The caller sends 3 specs; the live route shortlists 2 (a spec'd
+    # beam + a spec-less wall). Only those 2 reach the vision model —
+    # the old shape sent all 16 specs, which the 12-cap rejected.
+    _mock_route(monkeypatch, BEAM_ROUTED + WALL_ROUTED)
+    calls = _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", BEAM_TRANSCRIPTION),
+            (
+                "gemini",
+                "gemini-3.5-flash-lite",
+                '{"methodKey": "struct.beam_simply_supported", "parameters": '
+                '[{"name": "span", "value": 8, "unit": "m"}], '
+                '"assumptions": [], "unclear": [], "missing": []}',
+            ),
+        ],
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": THREE_SPECS})
+    assert res.json()["extraction"]["methodKey"] == "struct.beam_simply_supported"
+    assert len(calls) == 2
+    vocab_text = _extract_user_text(calls[1])
+    assert "struct.beam_simply_supported" in vocab_text
+    assert "retaining-wall-stability" in vocab_text
+    assert "rc-beam-flexure" not in vocab_text
+    assert "manning" not in vocab_text
+
+
+def test_extract_route_only_for_catalog_method_without_spec(monkeypatch):
+    # The photo routes to a live method the chat has no bulk-form spec
+    # for: the extraction names it with no parameters, and the response
+    # carries the wizard link instead of a form.
+    _mock_route(monkeypatch, WALL_ROUTED)
+    _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", "Retaining wall, height 3 m."),
+            (
+                "gemini",
+                "gemini-3.5-flash-lite",
+                '{"methodKey": "retaining-wall-stability", "parameters": [], '
+                '"assumptions": [], "unclear": [], "missing": ["height"]}',
+            ),
+        ],
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    body = res.json()
+    assert body["unavailable"] is None
+    assert body["extraction"]["methodKey"] == "retaining-wall-stability"
+    assert body["extraction"]["parameters"] == []
+    assert body["route_only"] is True
+    assert body["routed_method"] == {
+        "key": "retaining-wall-stability",
+        "name": "Retaining wall stability",
+        "href": "/analyses/new?method=retaining-wall-stability",
+        "moduleKey": "struct.retaining_wall",
+    }
+
+
+def test_extract_too_many_methods_is_honest():
+    # The old cap rejected 16 specs with "No supported methods were
+    # given" — the message blamed an empty list for a too-long one.
+    # The cap now guards the extraction vocabulary (40); the two
+    # failures say different things.
+    many = [
+        {"key": f"m{i}", "name": f"Method {i}", "parameters": []}
+        for i in range(41)
+    ]
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": many})
+    body = res.json()
+    assert body["extraction"] is None
+    assert "Too many" in body["unavailable"]
+    assert "No supported methods" not in body["unavailable"]
+
+
+def test_extract_falls_back_to_caller_specs_when_routing_unavailable(monkeypatch):
+    # The route index is unreachable (DB down): the photo still extracts
+    # against the caller specs instead of dying — the old path's
+    # behaviour, kept as the fallback.
+    monkeypatch.setattr(
+        router,
+        "retrieve_methods",
+        lambda question, k=5: (_ for _ in ()).throw(
+            rag.RetrievalFailed("The method routes could not be searched: db down")
+        ),
+    )
+    calls = _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", BEAM_TRANSCRIPTION),
+            (
+                "gemini",
+                "gemini-3.5-flash-lite",
+                '{"methodKey": "struct.beam_simply_supported", "parameters": '
+                '[{"name": "span", "value": 8, "unit": "m"}], '
+                '"assumptions": [], "unclear": [], "missing": []}',
+            ),
+        ],
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    body = res.json()
+    assert body["unavailable"] is None
+    assert body["extraction"]["methodKey"] == "struct.beam_simply_supported"
+    assert body["route_only"] is False
+    vocab_text = _extract_user_text(calls[1])
+    assert "struct.beam_simply_supported" in vocab_text
+
+
+def test_extract_no_readable_text_returns_unknown_without_second_call(monkeypatch):
+    # A photo with no readable text: one vision call (the transcription),
+    # an "unknown" extraction, and no wasted extraction call.
+    _mock_route(monkeypatch, BEAM_ROUTED)
+    calls = _scripted_vision(
+        monkeypatch,
+        [("gemini", "gemini-3.5-flash-lite", "NONE")],
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    body = res.json()
+    assert len(calls) == 1
+    assert body["unavailable"] is None
+    assert body["extraction"]["methodKey"] == "unknown"
+    assert body["extraction"]["unclear"] == ["The photo shows no readable text."]
+
+
+def test_extract_catalog_fallback_uses_caller_specs(monkeypatch):
+    # No route index built yet: retrieve_methods returns the whole
+    # catalog unscored. That is not a shortlist, so the photo falls
+    # back to the caller specs instead of routing on sort order.
+    _mock_route(monkeypatch, BEAM_ROUTED + WALL_ROUTED, retrieval="catalog")
+    calls = _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", BEAM_TRANSCRIPTION),
+            (
+                "gemini",
+                "gemini-3.5-flash-lite",
+                '{"methodKey": "struct.beam_simply_supported", "parameters": '
+                '[{"name": "span", "value": 8, "unit": "m"}], '
+                '"assumptions": [], "unclear": [], "missing": []}',
+            ),
+        ],
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    body = res.json()
+    assert body["extraction"]["methodKey"] == "struct.beam_simply_supported"
+    assert body["route_only"] is False
+    vocab_text = _extract_user_text(calls[1])
+    assert "struct.beam_simply_supported" in vocab_text
+    assert "retaining-wall-stability" not in vocab_text
+
+
+def test_build_extract_vocabulary_joins_by_module_key():
+    # Catalog slug and photo key differ ("beam" vs
+    # "beam-simply-supported") — the join is the moduleKey, and the
+    # vocabulary keeps the photo key so the confirm form still works.
+    routed = [
+        {
+            "key": "beam-simply-supported",
+            "name": "Simply-supported beam",
+            "href": "/analyses/new?method=beam-simply-supported",
+            "moduleKey": "struct.beam_simply_supported",
+            "score": 0.9,
+        },
+    ]
+    specs = [
+        {
+            "key": "beam",
+            "name": "Simply-supported beam",
+            "moduleKey": "struct.beam_simply_supported",
+            "parameters": [{"name": "span", "unit": "m"}],
+        }
+    ]
+    vocab = extract.build_extract_vocabulary(routed, specs)
+    assert len(vocab) == 1
+    assert vocab[0]["key"] == "beam"
+    assert vocab[0]["parameters"] == [{"name": "span", "unit": "m"}]
+    assert vocab[0]["has_spec"] is True
+    assert vocab[0]["catalogKey"] == "beam-simply-supported"
+
+
+def test_build_extract_vocabulary_no_spec_gets_empty_parameters():
+    routed = [
+        {
+            "key": "retaining-wall-stability",
+            "name": "Retaining wall stability",
+            "href": "/analyses/new?method=retaining-wall-stability",
+            "moduleKey": "struct.retaining_wall",
+            "score": 0.85,
+        },
+    ]
+    vocab = extract.build_extract_vocabulary(routed, BEAM_METHODS)
+    assert len(vocab) == 1
+    assert vocab[0]["key"] == "retaining-wall-stability"
+    assert vocab[0]["parameters"] == []
+    assert vocab[0]["has_spec"] is False
+
+
+def test_build_extract_vocabulary_key_fallback_when_no_module_key():
+    # Older callers send specs without moduleKey: a photo key equal to
+    # the catalog slug is the same method.
+    routed = [
+        {
+            "key": "rc-beam-flexure",
+            "name": "RC beam flexure",
+            "href": "/analyses/new?method=rc-beam-flexure",
+            "moduleKey": "struct.rc_beam_flexure",
+            "score": 0.9,
+        },
+    ]
+    specs = [
+        {
+            "key": "rc-beam-flexure",
+            "name": "RC beam flexure",
+            "parameters": [{"name": "b", "unit": "mm"}],
+        }
+    ]
+    vocab = extract.build_extract_vocabulary(routed, specs)
+    assert vocab[0]["key"] == "rc-beam-flexure"
+    assert vocab[0]["has_spec"] is True
 
 
 def test_vision_fallback_gemini_then_zai(monkeypatch):

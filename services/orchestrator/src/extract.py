@@ -18,11 +18,23 @@ from __future__ import annotations
 import json
 import re
 
-from . import llm
+from . import llm, rag, router
 
 MAX_IMAGE_BYTES = 6 * 1024 * 1024  # 6 MB decoded — a phone photo, downscaled client-side
 
 SUPPORTED_MIME = ("image/jpeg", "image/png", "image/webp")
+
+# The extraction vocabulary actually sent to the vision model is the
+# routed top-k (5) — or the caller specs on the routing fallback. The
+# cap guards the prompt against an unbounded caller list; it mirrors
+# the pick cap (40) and is deliberately NOT 12: the old 12-cap was
+# applied to the caller-supplied spec list, so the web tier's 16 specs
+# were rejected before any photo was read (live 2026-12-04 — every
+# photo failed). The spec list is data, not the prompt; only the
+# vocabulary built from it is capped.
+EXTRACT_VOCABULARY_CAP = 40
+# Routed top-k for the extraction vocabulary (router.ROUTE_TOP_K).
+EXTRACT_ROUTE_K = 5
 
 SYSTEM_PROMPT = (
     "You extract the engineering question from a photo so it can be solved by a "
@@ -40,6 +52,23 @@ SYSTEM_PROMPT = (
     "section shape, code), put it in `assumptions` as a plain statement of what "
     "the question says — do not add your own assumption to fill the gap.\n"
     "6. Answer with JSON only — no prose outside the JSON object."
+)
+
+TRANSCRIBE_SYSTEM_PROMPT = (
+    "You transcribe the engineering question in a photo into plain text. "
+    "You are a reader, not a calculator.\n\n"
+    "RULES — never break these:\n"
+    "1. Copy every visible word, number, unit, symbol and label exactly as "
+    "written, in reading order. Keep the values and units together.\n"
+    "2. Never solve, never summarise, never add anything the photo does "
+    "not show, never omit anything it does show.\n"
+    "3. If the photo shows no readable text at all, reply with the single "
+    "word NONE and nothing else."
+)
+
+TRANSCRIBE_USER_TEXT = (
+    "Transcribe all visible text in this photo exactly as written, in "
+    "reading order. Plain text only — no JSON, no commentary."
 )
 
 _DATA_URL_RE = re.compile(
@@ -93,7 +122,17 @@ def build_extract_messages(image_data_url: str, methods: list[dict]) -> list[dic
             f"{p['name']} ({p.get('unit') or 'no unit'})"
             for p in m.get("parameters", [])
         )
-        method_lines.append(f"- {m['key']}: {m.get('name', '')} — parameters: {params}")
+        if params:
+            method_lines.append(f"- {m['key']}: {m.get('name', '')} — parameters: {params}")
+        else:
+            # A routed catalog method with no parameter spec: the model
+            # may name it, but must not invent parameter names for it —
+            # its inputs are collected in the wizard (routeOnly).
+            method_lines.append(
+                f"- {m['key']}: {m.get('name', '')} — parameters: none listed "
+                "(return this methodKey with an empty parameters list; "
+                "its inputs are collected in the wizard)"
+            )
     methods_text = "\n".join(method_lines)
     user_text = (
         "Read this photo of an engineering question and extract it as JSON.\n\n"
@@ -205,3 +244,215 @@ def extract_from_image(image_data_url: str, methods: list[dict]) -> tuple[dict, 
         raise ExtractionFailed(str(exc)) from exc
     parsed = _parse_extraction_json(text)
     return validate_extraction(parsed, methods), {"provider": provider, "model": model}
+
+
+def build_transcribe_messages(image_data_url: str) -> list[dict]:
+    """The multimodal message for transcription: the photo plus a
+    copy-it-exactly instruction. No method vocabulary — transcription
+    runs before routing, so the route index (not the vision model)
+    decides what the question is."""
+    return [
+        {"role": "system", "content": TRANSCRIBE_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": TRANSCRIBE_USER_TEXT},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": image_data_url},
+                },
+            ],
+        },
+    ]
+
+
+def transcribe_image(image_data_url: str) -> tuple[str, str, str]:
+    """Copy the photo's visible text as plain words.
+
+    Returns (provider, model, text). Raises ExtractionFailed when no
+    vision provider could read the image. The text may be "NONE" — the
+    caller decides what that means; it is never treated as an answer.
+    """
+    messages = build_transcribe_messages(image_data_url)
+    try:
+        provider, model, text = llm.complete_vision(messages)
+    except llm.AllProvidersFailed as exc:
+        raise ExtractionFailed(str(exc)) from exc
+    return provider, model, (text or "").strip()
+
+
+def _unknown_extraction(unclear: str) -> dict:
+    """An extraction that names no method — the caller declines plainly
+    instead of guessing one. Same shape as a real extraction, so the
+    web tier's decline path handles it unchanged."""
+    return {
+        "methodKey": "unknown",
+        "parameters": [],
+        "assumptions": [],
+        "unclear": [unclear] if unclear else [],
+        "missing": [],
+    }
+
+
+def build_extract_vocabulary(
+    routed: list[dict], spec_methods: list[dict]
+) -> list[dict]:
+    """Join the routed live-catalog methods to the caller-supplied
+    parameter specs, by engine moduleKey (the same join as the web
+    tier's routed-methods.ts — the catalog slug and the photo key name
+    the same method differently).
+
+    A routed method WITH a spec keeps the photo key and the spec's
+    parameters, so the extraction can fill the confirm form. A routed
+    method WITHOUT a spec keeps the catalog slug with parameters []
+    (the prompt tells the model to return it with no parameters) — the
+    caller follows the routeOnly/wizard path for it, never a fake form.
+    The join falls back to key equality for callers that send no
+    moduleKey (older clients, tests): a photo key that equals the
+    catalog slug is the same method.
+    """
+    by_module: dict[str, dict] = {}
+    by_key: dict[str, dict] = {}
+    for spec in spec_methods or []:
+        if not isinstance(spec, dict):
+            continue
+        module_key = spec.get("moduleKey")
+        if isinstance(module_key, str) and module_key:
+            by_module.setdefault(module_key, spec)
+        key = spec.get("key")
+        if isinstance(key, str) and key:
+            by_key.setdefault(key, spec)
+    vocabulary: list[dict] = []
+    for r in routed or []:
+        if not isinstance(r, dict):
+            continue
+        module_key = r.get("moduleKey")
+        spec = by_module.get(module_key) if isinstance(module_key, str) else None
+        if spec is None:
+            spec = by_key.get(r.get("key")) if isinstance(r.get("key"), str) else None
+        if spec is not None:
+            vocabulary.append(
+                {
+                    "key": spec.get("key"),
+                    "name": spec.get("name") or r.get("name", ""),
+                    "parameters": list(spec.get("parameters") or []),
+                    "moduleKey": module_key,
+                    "href": r.get("href"),
+                    "catalogKey": r.get("key"),
+                    "has_spec": True,
+                }
+            )
+        else:
+            vocabulary.append(
+                {
+                    "key": r.get("key"),
+                    "name": r.get("name", ""),
+                    "parameters": [],
+                    "moduleKey": module_key,
+                    "href": r.get("href"),
+                    "catalogKey": r.get("key"),
+                    "has_spec": False,
+                }
+            )
+    return vocabulary
+
+
+def _vocabulary_from_specs(spec_methods: list[dict]) -> list[dict]:
+    """The caller specs as an extraction vocabulary (the old shape):
+    photo key + parameters, each marked as having a spec. Used only
+    when the live route index cannot be reached — the photo still
+    extracts against what the caller knows, instead of dying."""
+    vocabulary: list[dict] = []
+    for spec in spec_methods or []:
+        if not isinstance(spec, dict):
+            continue
+        key = spec.get("key")
+        if not isinstance(key, str) or not key:
+            continue
+        vocabulary.append(
+            {
+                "key": key,
+                "name": spec.get("name", ""),
+                "parameters": list(spec.get("parameters") or []),
+                "moduleKey": spec.get("moduleKey"),
+                "href": None,
+                "catalogKey": key,
+                "has_spec": True,
+            }
+        )
+    return vocabulary
+
+
+def extract_from_photo_live(image_data_url: str, spec_methods: list[dict]) -> dict:
+    """Photo extraction against the LIVE catalog: transcribe the photo,
+    route the text via the method route index, then extract parameters
+    for the routed top-k.
+
+    Returns {"extraction", "extracted_by", "route_only",
+    "routed_method"}: route_only is True (with routed_method carrying
+    the catalog key, name, wizard href and moduleKey) when the
+    extraction names a live method the chat has no bulk-form spec for —
+    the caller opens its wizard link instead of a form it cannot build.
+    Otherwise route_only is False and routed_method is None.
+
+    Raises ExtractionFailed when no vision provider could read the
+    image. A photo with no readable text, or a route index that cannot
+    be reached, degrades honestly: unreadable text returns an "unknown"
+    extraction (no second vision call); an unreachable index falls back
+    to extracting against the caller specs, the same vocabulary the
+    old single-call path used.
+    """
+    provider, model, text = transcribe_image(image_data_url)
+    if not text or text.strip().upper() == "NONE":
+        return {
+            "extraction": _unknown_extraction(
+                "The photo shows no readable text."
+            ),
+            "extracted_by": {"provider": provider, "model": model},
+            "route_only": False,
+            "routed_method": None,
+        }
+    routed: list[dict] = []
+    usable_route = False
+    try:
+        routed, meta = router.retrieve_methods(text, k=EXTRACT_ROUTE_K)
+        usable_route = bool(routed) and meta.get("retrieval") != "catalog"
+    except (rag.RetrievalUnavailable, rag.RetrievalFailed):
+        usable_route = False
+    if not usable_route:
+        # No usable route index (DB unreachable, or no index built yet):
+        # extract against the caller specs, as the old path did.
+        vocabulary = _vocabulary_from_specs(spec_methods)
+        if len(vocabulary) > EXTRACT_VOCABULARY_CAP:
+            vocabulary = vocabulary[:EXTRACT_VOCABULARY_CAP]
+        extraction, extracted_by = extract_from_image(image_data_url, vocabulary)
+        return {
+            "extraction": extraction,
+            "extracted_by": extracted_by,
+            "route_only": False,
+            "routed_method": None,
+        }
+    vocabulary = build_extract_vocabulary(routed, spec_methods)
+    extraction, extracted_by = extract_from_image(image_data_url, vocabulary)
+    matched = next(
+        (v for v in vocabulary if v.get("key") == extraction.get("methodKey")),
+        None,
+    )
+    if matched is not None and not matched.get("has_spec"):
+        return {
+            "extraction": extraction,
+            "extracted_by": extracted_by,
+            "route_only": True,
+            "routed_method": {
+                "key": matched.get("catalogKey"),
+                "name": matched.get("name", ""),
+                "href": matched.get("href"),
+                "moduleKey": matched.get("moduleKey"),
+            },
+        }
+    return {
+        "extraction": extraction,
+        "extracted_by": extracted_by,
+        "route_only": False,
+        "routed_method": None,
+    }

@@ -96,8 +96,12 @@ class ExtractRequest(BaseModel):
 
     The image is a data URL (JPEG/PNG/WebP). It is read for extraction
     only and never stored. `methods` is the caller's list of supported
-    methods with their parameter names, so the extraction can only name a
-    method the solver can actually run.
+    methods with their parameter names — the parameter-spec source the
+    extraction vocabulary is joined against, NOT the vocabulary itself:
+    the photo is transcribed first, the text is routed against the live
+    catalog, and only the routed top-k reach the vision model. The
+    caller list is capped only against abuse (see /extract); an empty
+    list is still declined.
     """
 
     image: str
@@ -356,18 +360,38 @@ def providers() -> dict:
 def extract_photo(req: ExtractRequest) -> dict:
     """Read a photo of an engineering question. Extraction only.
 
-    The vision model names the method, the parameters with values + units,
-    the stated assumptions, and what is unclear or missing. It never
+    The photo is transcribed first, the text is routed against the live
+    catalog (the same /route-methods index the text chat uses), and
+    parameters are extracted for the routed top-k — so a photo of any
+    live-catalog question extracts, not just the 16 bulk-form methods.
+    A routed method with no bulk-form spec comes back route_only with
+    its wizard href instead of a form the chat cannot build. The vision
+    model names the method, the parameters with values + units, the
+    stated assumptions, and what is unclear or missing. It never
     computes and never invents a value — a parameter the photo does not
-    show comes back in `missing`. The caller shows the extraction to the
-    user for review and editing before any solve; the solve itself runs
-    through the compute engine on the normal path.
+    show comes back in `missing`. The caller shows the extraction to
+    the user for review and editing before any solve; the solve itself
+    runs through the compute engine on the normal path.
     """
-    if not req.methods or len(req.methods) > 12:
+    if not req.methods:
         return {
             "extraction": None,
             "extracted_by": {"provider": "none", "model": None},
+            "route_only": False,
+            "routed_method": None,
             "unavailable": "No supported methods were given for the extraction.",
+        }
+    if len(req.methods) > extract.EXTRACT_VOCABULARY_CAP:
+        return {
+            "extraction": None,
+            "extracted_by": {"provider": "none", "model": None},
+            "route_only": False,
+            "routed_method": None,
+            "unavailable": (
+                f"Too many methods were given for the extraction "
+                f"({len(req.methods)} — the limit is "
+                f"{extract.EXTRACT_VOCABULARY_CAP})."
+            ),
         }
     try:
         extract.validate_image_data_url(req.image)
@@ -375,22 +399,26 @@ def extract_photo(req: ExtractRequest) -> dict:
         return {
             "extraction": None,
             "extracted_by": {"provider": "none", "model": None},
+            "route_only": False,
+            "routed_method": None,
             "unavailable": str(exc),
         }
     try:
-        extraction, extracted_by = extract.extract_from_image(req.image, req.methods)
+        result = extract.extract_from_photo_live(req.image, req.methods)
     except extract.ExtractionFailed:
         # Plain message only: the exception carries provider internals
         # (model names, LiteLLM errors) that must never reach the user.
         return {
             "extraction": None,
             "extracted_by": {"provider": "none", "model": None},
+            "route_only": False,
+            "routed_method": None,
             "unavailable": (
                 "The photo couldn't be read. Try a clearer photo, or type the "
                 "question in instead."
             ),
         }
-    return {"extraction": extraction, "extracted_by": extracted_by, "unavailable": None}
+    return {**result, "unavailable": None}
 
 
 class JudgeRequest(BaseModel):
