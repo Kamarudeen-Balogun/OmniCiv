@@ -44,6 +44,7 @@ import {
   createNavPressState,
   navClickAfterPress,
   navPressCancel,
+  navPressCapture,
   navPressDown,
   navPressUp,
 } from "./nav-press";
@@ -3884,26 +3885,9 @@ export function NewAnalysisWizard({
                   : cfg.standard
               : cfg.standard;
 
-  // Field-mode queue card — the same card on the Run step and in the
-  // unreachable-failure branch, shown only while the browser is offline.
-  // `buildBody()` is a hoisted function declaration, so calling it here is
-  // safe; it only builds the input record, it never computes.
-  const queueCard = !online ? (
-    <QueueRunCard
-      body={buildBody()}
-      method={method}
-      methodName={cfg.name}
-      projects={projects}
-      projectSlug={projectSlug}
-      onProjectChange={setProjectSlug}
-      material={
-        usedMaterial && methodsForMaterial(usedMaterial).includes(method as MaterialMethodKey)
-          ? { slug: usedMaterial.id, name: usedMaterial.name }
-          : null
-      }
-      datasetId={usedDataset?.id ?? null}
-    />
-  ) : null;
+  // Field-mode queue card lives after the stale block below: it calls
+  // buildBody(), which reads bindings declared through ~line 6300, so
+  // it cannot sit here (TDZ — same class as the stale-banner bug).
 
   // Selecting a method clears any prior run so the result panel always matches
   // the currently-chosen test.
@@ -6812,8 +6796,17 @@ export function NewAnalysisWizard({
     clientX: number;
     clientY: number;
     preventDefault: () => void;
+    currentTarget?: { setPointerCapture?: (pointerId: number) => void } | null;
+    pointerId?: number;
   }) => {
-    if (navPressDown(navPressRef.current, e, undefined, step)) e.preventDefault();
+    if (navPressDown(navPressRef.current, e, undefined, step)) {
+      e.preventDefault();
+      // Pointer capture (live 2026-12-04 15:04, chat Send): if the
+      // freeze does not hold and the layout shifts, the bar moves out
+      // from under the finger before pointerup — capture retargets
+      // pointerup to the button so the tap still advances.
+      navPressCapture(e);
+    }
   };
   const navPressCancelHandler = () => {
     navPressCancel(navPressRef.current);
@@ -8355,6 +8348,35 @@ export function NewAnalysisWizard({
   const inputsStale =
     bodyUnbuildable ||
     (currentBodyJson !== null && currentBodyJson !== JSON.stringify(ranBody));
+
+  // PLACEMENT IS LOAD-BEARING — this block MUST stay after buildBody()
+  // and after every binding buildBody() reads. It used to sit near the
+  // top of the component (~line 3890) and called buildBody() during
+  // render — but buildBody() reads `effectiveSupports` (~line 5785)
+  // and form state declared through ~line 6300, so an offline beam run
+  // threw a TDZ ReferenceError ("Cannot access 'effectiveSupports'
+  // before initialization") and the whole wizard render failed. Unlike
+  // the stale block there was no try/catch here, so the throw was a
+  // hard crash, not a swallowed one. Do NOT move this block above
+  // buildBody() or above any binding buildBody() reads.
+  // Field-mode queue card — the same card on the Run step and in the
+  // unreachable-failure branch, shown only while the browser is offline.
+  const queueCard = !online ? (
+    <QueueRunCard
+      body={buildBody()}
+      method={method}
+      methodName={cfg.name}
+      projects={projects}
+      projectSlug={projectSlug}
+      onProjectChange={setProjectSlug}
+      material={
+        usedMaterial && methodsForMaterial(usedMaterial).includes(method as MaterialMethodKey)
+          ? { slug: usedMaterial.id, name: usedMaterial.name }
+          : null
+      }
+      datasetId={usedDataset?.id ?? null}
+    />
+  ) : null;
 
   async function run() {
     // Synchronous double-submit guard: a second tap in the first 400 ms
@@ -26251,7 +26273,15 @@ export function NewAnalysisWizard({
                 {inputsStale && !loading ? (
                   <div
                     ref={staleBannerRef}
-                    className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2"
+                    // scroll-mt-16 (live check 2026-12-04): the step-5
+                    // landing scrolls this banner to the top of the
+                    // viewport, and the AppShell header is sticky h-14
+                    // (57px with its border) — without the same 64px
+                    // scroll margin the step card carries, the header
+                    // covered the ~40px banner entirely and it sat above
+                    // the fold on arrival. The margin puts the banner
+                    // fully in view under the header.
+                    className="flex scroll-mt-16 flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2"
                   >
                     <Icon name="alert-triangle" size={16} className="shrink-0 text-warning" />
                     <p className="min-w-0 flex-1 text-sm text-text">

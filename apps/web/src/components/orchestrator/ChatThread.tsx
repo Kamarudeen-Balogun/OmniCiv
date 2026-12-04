@@ -752,8 +752,29 @@ export function ChatThread({
   // a new active id and a thread opened with the intro message.
   const newChat = () => {
     setConfirm(null);
-    setActiveId(uid());
-    setTurns([introTurn()]);
+    const id = uid();
+    const thread: StoredThread = {
+      id,
+      title: "New chat",
+      updatedAt: Date.now(),
+      turns: [introTurn()],
+      picker: null,
+      memory: null,
+    };
+    // Create the thread synchronously — in state AND in storage — not
+    // only in the upsert effect: newChat used to set only the active id
+    // and the turns, leaving the thread itself to the upsert effect
+    // (passive: runs after paint). A navigation away before that flush
+    // — browser back, fast automation — unmounts with the thread never
+    // added to the list and never persisted, so on return the greeting
+    // is gone (live 2026-12-04 14:34: present on first open, gone after
+    // navigating away and back). The upsert/persist effects still
+    // re-write the same data on the next render; this write is idempotent.
+    const next = [thread, ...threads].slice(0, MAX_THREADS);
+    setThreads(next);
+    persistChats({ activeId: id, threads: next });
+    setActiveId(id);
+    setTurns(thread.turns);
     setPicker(null);
     setMemory(null);
     setShowRecent(false);
@@ -764,6 +785,10 @@ export function ChatThread({
     const target = threads.find((t) => t.id === id);
     if (!target || id === activeId) return;
     setActiveId(id);
+    // Persist the switch synchronously (same hole as newChat): the
+    // persist effect alone would lose the new active id to a fast
+    // navigation away, and the return would open the previous thread.
+    persistChats({ activeId: id, threads });
     // A legacy thread with no turns yet opens with the intro, like any
     // new chat — the empty-chat panel is gone, so nothing else would show.
     setTurns(target.turns.length > 0 ? target.turns : [introTurn()]);
@@ -775,11 +800,29 @@ export function ChatThread({
 
   const deleteThread = (id: string) => {
     setConfirm(null);
-    setThreads((prev) => prev.filter((t) => t.id !== id));
+    const next = threads.filter((t) => t.id !== id);
     if (id === activeId) {
-      setActiveId(uid());
-      setTurns([introTurn()]);
+      // Deleting the active thread opens a fresh intro thread — create
+      // it synchronously, like newChat, so a fast navigation away does
+      // not resurrect the deleted thread and lose the greeting.
+      const freshId = uid();
+      const fresh: StoredThread = {
+        id: freshId,
+        title: "New chat",
+        updatedAt: Date.now(),
+        turns: [introTurn()],
+        picker: null,
+        memory: null,
+      };
+      const withFresh = [fresh, ...next].slice(0, MAX_THREADS);
+      setThreads(withFresh);
+      persistChats({ activeId: freshId, threads: withFresh });
+      setActiveId(freshId);
+      setTurns(fresh.turns);
       setPicker(null);
+    } else {
+      setThreads(next);
+      persistChats({ activeId, threads: next });
     }
   };
 
@@ -3161,6 +3204,16 @@ function ThreadTurn({
           ) : null}
           {turn.answer.citations.length > 0 ? (
             <p className="mt-2 text-xs text-faint">Sources: {turn.answer.citations.join(" · ")}</p>
+          ) : null}
+          {baseSaved ? (
+            <p className="mt-2 text-sm">
+              <Link
+                href={`/projects/${baseSaved.projectSlug}/analyses/${baseSaved.analysisSlug}`}
+                className="font-medium text-primary underline"
+              >
+                Full worked calculation
+              </Link>
+            </p>
           ) : null}
           <p className="mt-2 text-xs text-faint">
             {turn.answer.provider === "template"

@@ -28,6 +28,20 @@
  *      a message that is not a bare value goes to the follow-up path
  *      (anchored on the quoted/latest result) and abandons any pending
  *      question — it is never swallowed as a form answer.
+ *   4. A calculation request that cites its code is a calculation, not
+ *      a standards question (live 2026-12-04 15:04: "Use the RC beam
+ *      in flexure calculation (BS 8110)" was answered from the
+ *      standards library although the router itself returned
+ *      rc-beam-flexure 0.84): an action verb + a method phrase beats
+ *      wantsStandards, unless the message asks what the standard
+ *      says/requires ("Check what BS 8110 says about minimum steel"
+ *      stays standards).
+ *   5. With no result yet — only an open form — a message naming a
+ *      different method than the session's is a topic change, not an
+ *      answer for the pending question (live 2026-12-04 15:00:
+ *      "retaining wall" and "now check this beam in shear" were both
+ *      swallowed as the span answer and the thread stuck). A message
+ *      carrying a number still answers.
  *
  * The orchestrator's classifier decides the follow-up kind (explain /
  * what-if / new calculation) once the message reaches it; this module
@@ -67,7 +81,11 @@ export type ChatRoute =
   | { kind: "choice"; abandonQuestion: false }
   | { kind: "answer"; param: string; abandonQuestion: false }
   | { kind: "followup"; abandonQuestion: boolean }
-  | { kind: "problem"; abandonQuestion: false };
+  // "problem" usually keeps the question (false) — but the no-result
+  // topic escape abandons it (true), so the old question is cleared
+  // before the new calculation starts (ChatThread clears it for any
+  // route with abandonQuestion true).
+  | { kind: "problem"; abandonQuestion: boolean };
 
 /** "Explain the report in plain language" — a compiled report, not a
  *  single result. Takes precedence over a follow-up when the user names
@@ -88,11 +106,25 @@ export const wantsStandards = (text: string): boolean =>
   /\bEurocode\s*\d/.test(text);
 
 // Action words that ask for a calculation to be RUN, not explained —
-// the orchestrator's list, kept in step with it.
+// the orchestrator's list, kept in step with it (followup.py's
+// instruction verbs: "use", "open", "switch" were added there in the
+// fix batch and were missing here, so "Use the RC beam in flexure
+// calculation (BS 8110)" named no action verb and fell through to the
+// standards route — live 2026-12-04 15:04).
 const ACTION_VERBS = [
   "check", "design", "size", "run", "calculate", "verify",
   "analyse", "analyze", "solve", "work out", "carry out", "perform",
+  "use", "open", "switch",
 ];
+
+// A message that asks what a standard SAYS / requires / specifies —
+// a question about the standard's content, not a request to run a
+// calculation. "Check what BS 8110 says about minimum steel" cites a
+// code AND carries the verb "check", so the calculation test alone
+// would misroute it; the says-marker keeps genuine standards
+// questions on the standards route.
+const ASKS_STANDARD_CONTENT_RE =
+  /\b(says?|requires?|specif(?:y|ies)|states?)\b/i;
 
 // A why/how question about the stored result — the orchestrator's
 // pattern, kept in step with it.
@@ -134,6 +166,28 @@ function methodPhrases(method: RouteMethod, currentNameWords: Set<string>): stri
   return [...nameWords(method.name)].filter((w) => !currentNameWords.has(w)).sort();
 }
 
+/** True when the message names a method other than the current one
+ *  by one of its phrases (keywords, or name words minus the current
+ *  method's own name words). No action verb required — while a
+ *  question is pending, ANY non-answer naming another method is a
+ *  topic change ("retaining wall" has no verb, and was still swallowed
+ *  as the span answer — live 2026-12-04 15:00). */
+function namesMethodOtherThan(
+  text: string,
+  methods: RouteMethod[],
+  currentMethodKey: string | null,
+): boolean {
+  const q = text.toLowerCase();
+  const current = methods.find((m) => m.key === currentMethodKey);
+  const currentWords = current ? nameWords(current.name) : new Set<string>();
+  return methods.some((m) => {
+    if (m.key === currentMethodKey) return false;
+    return methodPhrases(m, currentWords).some(
+      (p) => p && new RegExp(`\\b${escapeRegExp(p)}\\b`).test(q),
+    );
+  });
+}
+
 /** True when the message asks for another calculation to be run: an
  *  action verb plus a phrase naming a method other than the current
  *  one. A why/how phrasing that also asks to run a check ("How do I
@@ -145,14 +199,35 @@ function namesOtherMethodToRun(
 ): boolean {
   const q = text.toLowerCase();
   if (!ACTION_VERBS.some((v) => new RegExp(`\\b${escapeRegExp(v)}\\b`).test(q))) return false;
-  const current = methods.find((m) => m.key === currentMethodKey);
-  const currentWords = current ? nameWords(current.name) : new Set<string>();
-  return methods.some((m) => {
-    if (m.key === currentMethodKey) return false;
-    return methodPhrases(m, currentWords).some(
-      (p) => p && new RegExp(`\\b${escapeRegExp(p)}\\b`).test(q),
-    );
-  });
+  return namesMethodOtherThan(text, methods, currentMethodKey);
+}
+
+/** True when the message asks for a calculation to be RUN naming any
+ *  method (currentMethodKey null: every method counts, including the
+ *  open session's own — a same-method request is still a calculation,
+ *  never a standards question). A message that asks what a standard
+ *  says/requires is NOT a calculation request even when it carries an
+ *  action verb ("Check what BS 8110 says about minimum steel"). */
+function asksCalculation(
+  text: string,
+  methods: RouteMethod[],
+  currentMethodKey: string | null,
+): boolean {
+  if (ASKS_STANDARD_CONTENT_RE.test(text)) return false;
+  return namesOtherMethodToRun(text, methods, currentMethodKey);
+}
+
+/** True when the message is a question ABOUT the stored result (a
+ *  why/how question, or a what-if naming one of its inputs) — not a
+ *  question about the standard itself. Such a message keeps its
+ *  follow-up even when it cites a code ("Why is V_Rd 118 to BS
+ *  8110?"), because the answer comes from the result on screen, not
+ *  the standards library. */
+function asksAboutResult(text: string, state: RouteTextState): boolean {
+  if (!state.lastResultMethodKey) return false;
+  if (EXPLAIN_LEAD_RE.test(text)) return true;
+  if (WHAT_IF_RE.test(text) && namesLastResultParam(text, state.lastResultParams)) return true;
+  return false;
 }
 
 function paramWords(p: RouteParam): string[] {
@@ -185,13 +260,52 @@ function namesLastResultParam(text: string, params: RouteParam[]): boolean {
  *  different calculation. A what-if that names nothing in the last
  *  result ("What if d was 500?" while the beam result has no d) is
  *  NOT a follow-up — with no value to vary from, it is an answer for
- *  the open form, and the picker reads the number out of it. */
+ *  the open form, and the picker reads the number out of it. Needs a
+ *  stored result: with no result yet the escape below handles the
+ *  topic change instead (follow-up with no base silently does
+ *  nothing — askAboutResult returns early — so it must never be the
+ *  target there). */
 function isFollowupStyle(text: string, state: RouteTextState): boolean {
   if (!state.lastResultMethodKey) return false;
   if (WHAT_IF_RE.test(text) && namesLastResultParam(text, state.lastResultParams)) return true;
   if (EXPLAIN_LEAD_RE.test(text)) return true;
   if (namesOtherMethodToRun(text, state.methods, state.lastResultMethodKey)) return true;
   return false;
+}
+
+/** True when the message is a NEW TOPIC while a question is pending
+ *  and no result exists yet — it cannot be the answer the question
+ *  asks for, so the thread must not swallow it as one (live
+ *  2026-12-04 15:00: "retaining wall" and "now check this beam in
+ *  shear" were both fed to the picker as the span answer and the
+ *  thread stuck). The target is "problem": /pick-method routes a real
+ *  topic to its wizard link, and a message it cannot route shows the
+ *  choice UI — either way the thread does not stick, and the question
+ *  is abandoned with it.
+ *
+ *  A message escapes when it names a different method than the
+ *  session's ("now check this beam in shear") — or when it carries no
+ *  digit at all ("retaining wall"): the pending question asks for a
+ *  numeric value, so a digit-less message that is not a question
+ *  cannot be its answer. The phrase list only covers the 16 photo
+ *  methods, so a catalog method the list does not know (retaining
+ *  wall is not a photo form) is caught by the shape alone. A digit
+ *  ("the span is 6 m", "use 450 for d") still answers, and a pure
+ *  why/how question with no action verb stays on the old path (the
+ *  picker re-asks) — "How do I design a retaining wall?" carries the
+ *  verb "design", so it escapes as the new calculation it is. */
+function isNewTopicWhilePending(text: string, state: RouteTextState): boolean {
+  if (state.lastResultMethodKey) return false;
+  if (BARE_VALUE_RE.test(text)) return false;
+  if (WHAT_IF_RE.test(text)) return false;
+  if (
+    EXPLAIN_LEAD_RE.test(text) &&
+    !ACTION_VERBS.some((v) => new RegExp(`\\b${escapeRegExp(v)}\\b`).test(text.toLowerCase()))
+  ) {
+    return false;
+  }
+  if (namesMethodOtherThan(text, state.methods, state.openSessionMethodKey)) return true;
+  return !/\d/.test(text);
 }
 
 /** One input, four kinds of turn — the ChatThread.routeText decision.
@@ -209,7 +323,15 @@ export function routeChatText(text: string, state: RouteTextState): ChatRoute {
   const pending = state.pendingParam;
   if (wantsNarration(text) && !pending) return { kind: "narration", abandonQuestion: false };
   if (state.standardsMode) return { kind: "standards", abandonQuestion: false };
-  if (wantsStandards(text) && !pending && !state.lastResultMethodKey) {
+  // A calculation request that cites its code ("Use the RC beam in
+  // flexure calculation (BS 8110)") is a calculation, not a standards
+  // question — the standards route must not hijack it (live
+  // 2026-12-04 15:04: the router itself returned rc-beam-flexure 0.84
+  // for this text, but the chat answered from the standards library).
+  // And a question ABOUT the stored result keeps its follow-up even
+  // when it cites a code ("Why is V_Rd 118 to BS 8110?") — only a
+  // genuine question about the standard itself takes this route.
+  if (wantsStandards(text) && !pending && !asksCalculation(text, state.methods, null) && !asksAboutResult(text, state)) {
     return { kind: "standards", abandonQuestion: false };
   }
   if (
@@ -222,8 +344,18 @@ export function routeChatText(text: string, state: RouteTextState): ChatRoute {
   if (state.choiceOpen) return { kind: "choice", abandonQuestion: false };
   if (pending) {
     if (wantsNarration(text)) return { kind: "narration", abandonQuestion: true };
-    if (wantsStandards(text) && !state.lastResultMethodKey) {
+    // Same hijack guard as above, measured against the open session:
+    // a calculation request while a question is pending abandons the
+    // question (via isFollowupStyle below), it never becomes a
+    // standards answer.
+    if (wantsStandards(text) && !state.lastResultMethodKey && !asksCalculation(text, state.methods, null)) {
       return { kind: "standards", abandonQuestion: true };
+    }
+    // No result yet: a new topic is a new problem, not an answer for
+    // the pending question — and never a follow-up, which with no base
+    // result silently does nothing (askAboutResult returns early).
+    if (!state.lastResultMethodKey && isNewTopicWhilePending(text, state)) {
+      return { kind: "problem", abandonQuestion: true };
     }
     if (isFollowupStyle(text, state)) return { kind: "followup", abandonQuestion: true };
     return { kind: "answer", param: pending, abandonQuestion: false };

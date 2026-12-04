@@ -63,6 +63,22 @@
  *      tolerance is now 24px; a real scroll moves far further.
  * A canceled press (pointercancel) now also disarms explicitly, so a
  * taken-over touch never leaves a stale armed press behind.
+ *
+ * THIRD HOLE (live, 2026-12-04 15:04, chat Send on the owner's phone,
+ * both fresh threads): the first tap after typing did not submit, the
+ * second did — AFTER the two fixes above were already live. The freeze
+ * holds only while preventDefault holds: if the keyboard still dismisses
+ * (or the layout still shifts for any reason) the button moves out from
+ * under the finger between pointerdown and pointerup, so pointerup
+ * lands on a different element, send() never runs — and the click was
+ * already suppressed by preventDefault, so the tap is lost entirely.
+ * The second tap works because the layout is stable by then. The fix
+ * is pointer capture (navPressCapture, called by the caller right after
+ * a handled navPressDown): setPointerCapture retargets every later
+ * event in this press to the button, so pointerup reaches it even if
+ * the layout shifts. Capture does not stop a scroll: the browser still
+ * fires pointercancel when it takes the touch over, and navPressCancel
+ * disarms as before.
  */
 
 export type NavPressState = {
@@ -182,4 +198,30 @@ export function navClickAfterPress(
   now: number = Date.now(),
 ): boolean {
   return now - state.lastAdvance < NAV_PRESS_CLICK_GUARD_MS;
+}
+
+/**
+ * Pointer capture for a handled press: retarget every later event in
+ * this press to the button, so pointerup reaches it even if the layout
+ * shifts under the finger (keyboard dismissing despite the freeze).
+ * The caller calls this right after a handled navPressDown, before
+ * preventDefault returns — capture is a hardening, not the advance:
+ * a browser that refuses it (or a test double without it) must not
+ * break the tap, so this never throws. Capture does not stop a scroll
+ * — the browser still fires pointercancel, and navPressCancel disarms.
+ */
+export function navPressCapture(
+  e: {
+    currentTarget?: { setPointerCapture?: (pointerId: number) => void } | null;
+    pointerId?: number;
+  },
+): void {
+  try {
+    if (typeof e.pointerId === "number") {
+      e.currentTarget?.setPointerCapture?.(e.pointerId);
+    }
+  } catch {
+    // Capture refused — the press still advances on pointerup if the
+    // layout holds; never let the hardening break the tap.
+  }
 }

@@ -4,6 +4,7 @@ import {
   createNavPressState,
   navClickAfterPress,
   navPressCancel,
+  navPressCapture,
   navPressDown,
   navPressUp,
 } from "@/components/analyses/nav-press";
@@ -127,8 +128,22 @@ export const ChatComposer = memo(
     // The press guard is scoped to the accepted-send count: a tap after
     // a send has landed is a new message, never a habitual double-tap.
     const sendPressDownHandler = useCallback(
-      (e: { pointerType: string; clientX: number; clientY: number; preventDefault: () => void }) => {
-        if (navPressDown(sendPressRef.current, e, undefined, sendCountRef.current)) e.preventDefault();
+      (e: {
+        pointerType: string;
+        clientX: number;
+        clientY: number;
+        preventDefault: () => void;
+        currentTarget?: { setPointerCapture?: (pointerId: number) => void } | null;
+        pointerId?: number;
+      }) => {
+        if (navPressDown(sendPressRef.current, e, undefined, sendCountRef.current)) {
+          e.preventDefault();
+          // Pointer capture (live 2026-12-04 15:04, both fresh threads):
+          // if the freeze does not hold and the layout shifts, the
+          // button moves out from under the finger before pointerup —
+          // capture retargets pointerup to the button so the tap sends.
+          navPressCapture(e);
+        }
       },
       [],
     );
