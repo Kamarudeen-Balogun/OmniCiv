@@ -19283,3 +19283,371 @@ found). VERIFICATION: wizard smoke 58/58 (was 57/57), real typecheck
 solo 0 errors. No DB changes. PUSH: with the next batch, AFTER the
 smarts batch (which pushes first); do not push while a live check
 runs.
+
+## 2026-12-04 — Fix-batch follow-up: stale-banner landing, intro survival, routing gaps (items 3–6), conciseness (coordinator, NOT pushed)
+
+Seven items, one batch, built on the queueCard TDZ fix above (same
+NewAnalysisWizard.tsx — do NOT push the tdz-queuecard manifest
+separately; this batch's manifest 2 carries the file whole, TDZ fix
+included). Remote HEAD is d13c74cd (orchestrator-smarts batch).
+NOT pushed — manifests are in ~/workspace/omniciv-diagnosis/
+(fix-batch-followup-orchestrator-manifest.txt, engine first;
+fix-batch-followup-web-manifest.txt, wiring + HANDOVER last).
+Do not push while a live check runs.
+
+### Item 1 — Stale banner not in view on Run-step landing (live 14:34, narrow FAIL)
+
+Everything else about the banner worked live (banner/badge/dimming/
+Re-run, verified on pad footing N_Ed 1200 q 150→120 AND on RC
+column) — only the landing missed: on arrival at the Run step the
+banner sat above the fold (viewport showed the "Computed live" chip
+row + result card), verified twice, both methods.
+ROOT CAUSE (proven by code read): the step-change effect DOES scroll
+to staleBannerRef with scrollIntoView({behavior:"auto", block:"start"})
+— and it fires (if it never fired the banner would sit ~20px below
+the card top and be visible) — but the banner lands flush at viewport
+top with NO scroll margin while the AppShell header is sticky top-0
+z-40, h-14 (56px) + border = 57px, covering the ~40–56px banner
+entirely. The step card carries scroll-mt-16 (64px) for exactly this
+header; the banner was the only landing target without one.
+FIX: scroll-mt-16 on the banner div in NewAnalysisWizard.tsx, with a
+comment. VERIFICATION: wizard smoke 59/59 (new §14c pins the banner
+div + step card scroll-mt-16 + sticky h-14 header).
+LIVE OWED: landing on the banner at true 720px on the owner's phone
+(pad footing + RC column, same inputs as the 14:34 check).
+
+### Item 2 — Intro bubble does not survive navigation (redesign FAIL, live 14:34)
+
+Greeting "Hi, I'm OmniCiv…" present on first open of a new chat,
+GONE after navigating away and back.
+ROOT CAUSE (proven by code read + a real render): newChat() set only
+the active id and the turns — the thread itself entered the `threads`
+list only through the upsert EFFECT (passive: runs after paint), and
+storage only through the persist EFFECT after that. The greeting
+showed (in-memory turns), but a navigation away before those effects
+flushed — browser back, fast automation — unmounted with the thread
+never added to the list and never persisted, so on return the mount
+effect loaded the old threads and the greeting was gone. The
+persist/load chain itself is SOUND: the jsdom harness renders the
+REAL ChatThread (real React) through the exact live flow — mount-seed
+and New-chat→confirm, unmount/remount — 8/8 pass. The hole was only
+the passive-effect timing, which act() hides and a real browser does
+not. (The live failure itself was NOT reproduced in the normal flow;
+the timing hole is the only mechanism consistent with all the
+evidence, and the fix closes it regardless of the trigger.)
+FIX: newChat() — and the same hole in switchThread() (active-id
+switch) and deleteThread() (deletion, and the fresh intro thread it
+opens) — now writes the new list to state AND to storage
+synchronously, in the event handler. The upsert/persist effects still
+re-write the same data on the next render; the sync write is
+idempotent. The thread therefore exists the moment the user sees its
+greeting, whatever the navigation timing.
+VERIFICATION: jsdom harness intro-repro/harness.mts 8/8 (run: bash
+intro-repro/run.sh from ~/workspace/omniciv-diagnosis); new source-pin
+smoke chat-intro-persist-smoke.mts 9/9. The harness lives in the
+diagnosis dir (durable), not /tmp.
+LIVE OWED: new chat → navigate away fast → back → greeting still
+there, on the owner's phone; same for a thread switch + fast back.
+
+### Item 3 — Standards hijack (smarts live test 0/4, decisive re-test 15:04–15:07)
+
+"Use the RC beam in flexure calculation (BS 8110)" → "From the
+standards library" text answer, no form — while the router itself
+returned rc-beam-flexure 0.84 confident.
+ROOT CAUSE (proven by code read): wantsStandards matches
+/\b(?:BS|ACI|ASTM|AASHTO|IS|NIS|SON)\s*\d/ so "BS 8110" fires it, and
+routeChatText returned kind "standards" when !pending &&
+!lastResultMethodKey — BEFORE the problem route. A calculation
+request that cites its code never reached the picker.
+FIX (route-text.ts): (a) "use", "open", "switch" added to
+ACTION_VERBS (followup.py already had them as instruction verbs; the
+web list was out of step, so "Use the RC beam…" named no action verb);
+(b) ASKS_STANDARD_CONTENT_RE (says?|requires?|specif(y|ies)|states?)
++ asksCalculation() helper (action verb + method phrase naming any
+method, unless the message asks what the standard says — "Check what
+BS 8110 says about minimum steel" stays standards); both standards
+returns now guarded with !asksCalculation(...); (c) asksAboutResult()
+guard so a question ABOUT the stored result keeps its follow-up even
+when it cites a code ("Why is V_Rd 118 to BS 8110?" → follow-up, not
+standards). NOTE for later: the follow-up classifier (followup.py
+CLASSIFY_PROMPT) has NO "standards" kind — a standards question with
+a result on screen previously went to follow-up and would be
+declined; the asksAboutResult guard now routes genuine standards
+questions to standards instead.
+VERIFICATION: chat-route-text smoke 29/29 (was 17) — pins "Use the
+RC beam in flexure calculation (BS 8110)" → problem; "What does BS
+8110 say about minimum steel?" → standards (fresh AND with a result
+on screen); "Design a beam to BS 8110" → problem; "Why is V_Rd 118
+to BS 8110?" with a result → follow-up.
+LIVE OWED: Thread B's exact message on the owner's phone → wizard
+form, not a standards answer.
+
+### Item 4 — Router confidence ignores the margin (smarts live test 0/4)
+
+Bare "beam" returns top THREE tied at 0.61 (simply-supported, steel,
+deflection) yet confident=true because the threshold is an absolute
+0.30 (ROUTE_CONFIDENCE_THRESHOLD = 0.30; retrieve_methods had no
+margin). The live chat therefore routed "beam" straight to one beam
+with no choice UI.
+FIX (router.py — the ban on it was lifted for this item only):
+ROUTE_CONFIDENCE_MARGIN = 0.05 (justification in the code comment:
+sits above embedding tie-noise — the live tie was 0.00 — and below a
+genuine lead, since an explicitly named method gets the 0.95 lexical
+floor while neighbours stay at vector scores, so a real request leads
+by ~0.1+; a single candidate has second 0.0 so its margin is its own
+score and it stays confident); confident now requires top ≥ 0.30 AND
+(top − second) ≥ 0.05; meta exposes second_score and margin (uniform
+across the none/catalog early returns too); /route-methods in main.py
+passes through secondScore + margin (additive, backward compatible).
+The web chain was already complete: pick.ts turns not-confident into
+the choice UI with no /pick-method call. Evals: beam-bare case added
+to routing_cases.json ("beam" → confident: false; 15 cases now). Only
+the layer-1 expectation was added — the pick-layer expect_choice was
+NOT added because the eval runner calls /pick-method directly
+(bypassing the web's pick.ts confident check) and the pick
+classifier's behaviour for "beam" is LLM-dependent and unverified.
+VERIFICATION: orchestrator suite 239/239 (231 baseline + 2 margin
+tests + 6 conciseness tests); the 2 new tests in test_router.py
+(tied 0.61/0.61/0.61 → confident False, margin 0.0; clear winner
+0.84 vs 0.61 → confident True, margin 0.23).
+LIVE OWED: re-run evals/run_routing.py after deploy (evals run
+against the live orchestrator, so beam-bare is only proven
+post-deploy); bare "beam" on the phone → choice UI, not one beam.
+
+### Item 5 — Pending-question escape needs no result (smarts live test 0/4)
+
+"retaining wall" + "now check this beam in shear" were both swallowed
+as answers to the pending span question, thread stuck (only an open
+form, NO result yet).
+ROOT CAUSE: isFollowupStyle returned false when lastResultMethodKey
+is null. Two further findings during the fix: (1) the web's methods
+list for the diversion decision is photoMethodsForFollowUp (16 photo
+methods) and contains NO retaining-wall method, so a phrase match
+alone cannot see "retaining wall" — the live vocabulary is the
+router's top-k, but ChatThread.routeText passes the 16-method list;
+(2) routing a no-result escape to "followup" would make the message
+VANISH — askAboutResult returns early when there is no base result.
+FIX (route-text.ts): namesMethodOtherThan() extracted from
+namesOtherMethodToRun (phrase match, no verb requirement); new
+isNewTopicWhilePending() — escapes when the message names a different
+method than the open session's OR carries no digit at all (the pending
+question asks for a numeric value, so a digit-less non-question cannot
+be its answer; this catches catalog methods the 16-list doesn't
+know); a digit still answers ("the span is 6 m", "use 450 for d"); a
+pure why/how question with no action verb stays on the old path
+(picker re-asks); "How do I design a retaining wall?" carries the
+verb "design" so it escapes. The escape returns { kind: "problem",
+abandonQuestion: true } (submitProblem → /pick-method routes a real
+topic to its wizard link, or shows the choice UI — either way the
+thread does not stick); the ChatRoute "problem" type was widened from
+abandonQuestion: false to boolean (ChatThread already clears the
+question generically for any route with abandonQuestion true).
+Verified safe: pending questions are always numeric — required text
+params (shape, edge, soil) all have defaults filled by
+valuesFromExtraction, so they are never asked; no method keyword is
+"span" (checked).
+VERIFICATION: same route-text smoke run, 29/29 — pins (state
+openBeam: pending span, open session "beam", no result): "retaining
+wall" → problem+abandon; "now check this beam in shear" →
+problem+abandon; "Use the RC beam in flexure calculation (BS 8110)"
+while pending → problem+abandon (never standards); "How do I design
+a retaining wall?" → problem+abandon; "the span is 6 m" → answer
+(span); "Why is the moment so high?" with no result → answer
+(pre-existing: nothing to explain yet).
+LIVE OWED: the 15:00 live test's Ch3/Ch4 exact messages on the phone
+→ new-topic routing, thread unstuck.
+
+### Item 6 — Send first-click regression (re-test 15:04–15:07, both fresh threads)
+
+The first click on Send after typing did not submit (text stayed in
+the box, no reply); a second click sent it. The fix batch's item-5
+first-click fix PASSED the 14:34 live check — but that check was the
+CLOUD browser (mouse events, 1440px), so the touch path was never
+proven live; the re-test was the owner's phone (touch).
+ROOT CAUSE (mechanism documented as suspected, not proven): first
+touch tap after typing — pointerdown preventDefault freezes the
+layout, but if the freeze does not hold (keyboard still dismisses /
+layout shifts), the button moves out from under the finger between
+pointerdown and pointerup, so pointerup lands on a different element
+and send() never runs, and the click was already suppressed by
+preventDefault → tap fully lost; second tap works (layout stable).
+Code facts verified by diff: ChatComposer.tsx, nav-press.ts and
+route-text.ts are UNCHANGED between 8e04a397 and now (empty diffs);
+only pick.ts changed (smarts routing). sendText's guard
+(!trimmed || busy || sendingRef.current) cannot block a first send
+from idle; the composer's draft clears only if onSend returns true,
+and text left in the box proves sendText never ran. The wizard's own
+comment at ~line 6776 describes this exact mechanism for Continue.
+FIX: pointer capture — new navPressCapture() helper in nav-press.ts
+(calls setPointerCapture(pointerId) in try/catch; never throws; does
+not stop scrolling — the browser still fires pointercancel and
+navPressCancel disarms); wired into ChatComposer.tsx
+sendPressDownHandler and the wizard's navPressDownHandler (both event
+types widened structurally to include currentTarget/pointerId; no new
+imports needed).
+VERIFICATION: chat-send smoke 29/29 — pins navPressCapture retargets
+(spy called with the pointer id); no-op/never throws without capture
+support; composer imports + calls it on a handled press; wizard
+Back/Continue calls it too. The round-4 smoke's preventDefault pin
+needed a shape update (the wizard handler is now a multi-line if with
+preventDefault + navPressCapture, not the old one-liner) — the
+behaviour is unchanged; round-4 is 77/77 after the pin update.
+LIVE OWED: one-tap Send on the owner's phone (touch keyboard) — the
+only proof that counts for this one.
+
+### Item 7 — Conciseness (owner 2026-12-04 ~15:13, refined ~15:14)
+
+"the chat should not bombard users with too much information because
+it can be tiring, it should only pick and talk about the necessary
+stuff related to what the user needs." Refinement: "Instead of talking
+too much it can give direction to the full stuff, etc. I just want
+something smart." Pattern: brief answer + a DIRECTION to the full
+material, one tap away. Scope: conversational replies ONLY
+(follow-up explain/what-if answers, standards-library answers,
+narrations/summaries, declines). The worked result panels stay
+complete — every number traceable is the platform's load-bearing rule;
+no steps, values or citations were stripped from results.
+CHANGES:
+- System prompt (prompts/orchestrator_system.md): new "Conversational
+  brevity" section — answer only what was asked, in as few words as
+  the answer needs; never restate the whole result or repeat numbers
+  already on screen; one point per reply; point at the full material
+  instead of repeating it. Covers every LLM path (all use it).
+- Explain (src/prompts.py, build_user_message explain=True): "Keep it
+  short: one short paragraph … do not restate the headline numbers
+  the user already sees, do not re-derive the worked calculation."
+- What-if (src/followup.py, build_comparison_message): "Keep it short:
+  a few short sentences — what moved, by how much, and why. No
+  background, no restating of results that did not change."
+- Standards (src/rag.py, build_rag_message): "no more than 3-6
+  sentences, and only what the question asks" (was "3-6 sentences
+  unless the question needs more").
+- Narration (src/report.py, build_report_message): "No more than
+  that — one short paragraph per section, no re-explaining the
+  method, no restating of numbers the report already shows."
+- Pointer (web, ChatThread.tsx follow-up render): the follow-up bubble
+  now carries a "Full worked calculation" link to the saved analysis
+  when the base result is saved (same href pattern as the
+  result-narration render). When unsaved, no link is invented — the
+  full result is the card directly above the answer. The other
+  pointers already existed and were verified present: standards
+  citations link to /knowledge/<slug> (the full clause), declined
+  standards offers "Browse the library", report narration links "Open
+  the report", result narration links "Open the saved analysis".
+- Honest-decline behaviour untouched (unknown → decline, never invent).
+CODE-SIDE LENGTH GUARD: deliberately NOT added, and here is why —
+prompt-only is the honest mechanism here. A length-based
+reject-and-template guard would not shorten replies: the templates
+are the LONG fallback by design (template_rag_answer quotes up to 5
+passages × 600 chars; template_narrative carries the full summary +
+all headline results + failed checks + assumptions) and only fire
+when the LLM draft fails the number guard or no provider is
+configured. Rejecting a long draft for an equally long template
+gains nothing and risks losing a good answer. The bound lives in the
+prompts and is pinned by tests (below).
+BEFORE (live, old code, 2026-12-04 — full answers in
+~/workspace/omniciv-diagnosis/conciseness-before-20261204.json):
+explain "Why is the moment so high?" (BS 8110 beam, M_Rd 238.216) —
+234 words / 6 paras (gemini); the same question on the first run was
+495 words / 27 paras (groq) — headings, blockquotes, bullet lists,
+restating the whole worked calculation. What-if "What if As were
+2000 mm²?" — 329 words / 7 paras. Narration (1-section report) —
+201 words / 2 paras. Standards "What does BS 8110 say about minimum
+steel?" — declined in 23 words (already short); "What is a simply
+supported beam?" — answered in 35 words (the 3-6 sentence bound was
+already working there). So the standards path needed only a modest
+tightening; the explain/what-if/narration paths had NO length bound
+at all and that is where the bombardment lived.
+AFTER: proven post-deploy — re-run the same live calls and compare
+word counts (same golden result, same questions):
+  explain: POST /follow-up {question:"Why is the moment so high?",
+    compute_result:<golden>, input_payload:{code:"BS8110",b:300,d:450,
+    h:500,As:1470,fck:30,fyk:460}, varyable:[{key:"As",label:
+    "Tension steel area",value:1470}], methods:[], current_method_key:
+    "struct.rc_beam_flexure"} — expect ≤ ~120 words, 1 short paragraph.
+  what-if: same with question "What if As were 2000 mm²?" — expect
+    ≤ ~120 words, a few short sentences.
+  narration: POST /narrate-report {title:"Test report", project_name:
+    "Test project", status:"Draft", sections:[{label:"RC beam flexure",
+    compute_result:<golden>}]} — expect ≤ ~120 words, 1 short paragraph.
+  standards: POST /ask-standards {question:"What does BS 8110 say
+    about minimum steel?"} — expect still declined in one sentence.
+  (The golden result: POST /compute/struct.rc_beam_flexure with the
+  inputs above → M_Rd 238.216.)
+VERIFICATION: orchestrator suite 239/239 (6 new tests in
+tests/test_conciseness.py — every prompt carries its bound, and
+template_simple_summary is < 60 words for the golden result);
+chat-conciseness smoke 11/11 (pins all four pointers + the bounds in
+source). The AFTER word counts above are the post-deploy proof, not
+yet run — the new prompts only reach the live service after this
+batch pushes.
+LIVE OWED: the four re-runs above after deploy, on the live service;
+plus the owner's own feel on the phone — short answers with the
+pointer one tap away.
+
+### Minor — lost keystroke (live 14:34, NOT reproduced, no fix)
+
+One keystroke lost in a rapid batch of 5 typed into the composer.
+Code read: ChatComposer.tsx onChange is synchronous (draftRef.current
+= e.target.value; setDraft(e.target.value);), draft is local state,
+resizeTextarea only touches style.height — no mechanism exists in the
+code to drop a keystroke. Verdict: most plausibly a cloud-browser
+automation artifact from the rapid batch; the owner's phone (real
+typing) is the arbiter on the live re-check. No change made.
+
+### Smoke-pin updates made during this batch (stale pins, NOT regressions)
+
+- live-check-fixes-round4-smoke.mts: the preventDefault pin matched
+  the old one-liner `if (...) e.preventDefault();` — the wizard handler
+  is now a multi-line if (preventDefault + navPressCapture, item 6).
+  Behaviour unchanged; pin updated to the two-line sequence. 77/77.
+- chat-3-fails-smoke.mts: two pins had gone stale when the stale
+  banner was reworked (before this batch — the banner + Re-run button
+  were live at 14:34): the staleness wording is now "Inputs changed —
+  this result is stale." (was "Your inputs changed since this result
+  was run"), and there are three onClick={run} in total (first-run,
+  banner Re-run, result-panel Run — was two). Pins updated to the
+  current live-verified banner. 26/26.
+
+### Verification (this batch, all green)
+
+- Wizard smoke 59/59 · chat-route-text smoke 29/29 · chat-send smoke
+  29/29 · chat-intro-persist smoke 9/9 · intro-repro harness 8/8 ·
+  chat-conciseness smoke 11/11 · round-4 smoke 77/77 ·
+  chat-composer-perf 18/18 · carry 66/66 · smarts-bulk 19/19 ·
+  thread-memory 38/38 · chat-3-fails 26/26 · chat-quote 71/71 ·
+  followup-retry 7/7 · f2-followup-compact 21/21 ·
+  what-if-compare-pct 16/16 · smarts-web 40/40.
+- Orchestrator suite 239/239 (231 baseline + 2 router-margin tests +
+  6 conciseness tests). Real typecheck solo (./node_modules/.bin/tsc
+  --noEmit --incremental false) 0 errors. Full sequential build
+  (./node_modules/.bin/next build) exit 0. pnpm is not on PATH in this
+  shell — the build ran via ./node_modules/.bin/next build directly.
+- No DB changes. No password-reset test (owner tests it himself).
+- The wizard smoke and smarts-web/f2 smokes must be run by their
+  documented commands (esbuild bundle route / stub-react-register),
+  not bare npx tsx — bare tsx fails on server-only / react cache.
+  (Two runs in this batch were first attempted bare and failed for
+  that harness reason, not a product reason.)
+
+### Files changed (this batch)
+
+Web: apps/web/src/components/analyses/NewAnalysisWizard.tsx (items 1
++ 6 — builds on the TDZ fix above, which it does not touch);
+apps/web/src/components/analyses/nav-press.ts (item 6);
+apps/web/src/components/orchestrator/ChatComposer.tsx (item 6);
+apps/web/src/components/orchestrator/ChatThread.tsx (items 2 + 7);
+apps/web/src/lib/orchestrator/route-text.ts (items 3 + 5).
+Orchestrator: services/orchestrator/src/router.py + src/main.py
+(item 4); src/followup.py + src/prompts.py + src/rag.py +
+src/report.py + prompts/orchestrator_system.md (item 7);
+tests/test_router.py (item 4); tests/test_conciseness.py (item 7,
+new); evals/routing_cases.json (item 4, beam-bare case).
+Smokes/evidence (diagnosis dir, not pushed):
+wizard-pad-footing-crash-smoke.mts (§14c);
+chat-route-text-smoke.mts; chat-send-double-click-fix-smoke.mts;
+chat-intro-persist-smoke.mts (new); intro-repro/ (new harness dir);
+chat-conciseness-smoke.mts (new);
+live-check-fixes-round4-smoke.mts + chat-3-fails-smoke.mts (pin
+updates); conciseness-before-20261204.json +
+conciseness-standards-before-20261204.json (live BEFORE evidence).
