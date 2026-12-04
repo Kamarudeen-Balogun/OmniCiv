@@ -455,6 +455,15 @@ body[data-chat-recent-open="true"] nav[aria-label="Primary"] {
   display: none;
 }
 
+/* ── About-assistant modal open: hide the fixed bottom TabBar ──────────
+   Same as the Recent chats modal above — while the modal is open the
+   nav is inert behind the backdrop, so hide it and leave the strip
+   below the sheet unambiguous backdrop. Set by the AboutAssistantModal
+   in ChatThread.tsx. */
+body[data-chat-about-open="true"] nav[aria-label="Primary"] {
+  display: none;
+}
+
 /* ── Print (guide PDF, shutdown re-run improvement, Amara) ────────────────
    The app chrome (header, sidebars, TabBar, footer) is hidden with
    print:hidden utilities on the components themselves; this block handles

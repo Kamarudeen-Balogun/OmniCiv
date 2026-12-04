@@ -3606,10 +3606,24 @@ export function NewAnalysisWizard({
   // assumption is mode-independent. The code half is handled above:
   // fallbackExample is already the ACI example on an ACI run, so its
   // assumptions name ACI 318, never the EC2 truss.
+  //
+  // Same rule for the slab: the fallback example's assumptions describe
+  // the EXAMPLE, which carries no column load — so they say punching is
+  // not evaluated. When the user HAS supplied a column load and width,
+  // that static line contradicts the inputs summary on the same step
+  // ("Column load N_Ed, kN 500" — live 2026-12-04), so drop it and say
+  // punching IS evaluated, naming the load, the column and the code's
+  // control perimeter. The GOVERNING perimeter (face vs 2d) is a post-run
+  // result and stays in the result, not here.
   const reviewAssumptions =
     method === "rc-beam-shear" && rsSolveFor === "capacity"
       ? fallbackExample.assumptions.filter((a) => !a.startsWith("design mode:"))
-      : fallbackExample.assumptions;
+      : method === "rc-slab" && isPos(slNEd) && isPos(slBc)
+        ? [
+            ...fallbackExample.assumptions.filter((a) => !a.startsWith("punching shear not evaluated")),
+            `punching shear is evaluated for the internal column — column load N_Ed = ${slNEd} kN on a ${slBc} × ${isPos(slHc) ? slHc : slBc} mm column (${slCode === "EC2" ? "EC2 §6.4, control perimeter at 2d" : slCode === "BS8110" ? "BS 8110-1 §3.7.7, first perimeter at 1.5d" : "ACI 318 §22.6, critical perimeter at d/2"})`,
+          ]
+        : fallbackExample.assumptions;
 
   // Truss / frame unit selectors default to the preference, clamped to what
   // each control offers AND what the engine understands. The truss labels
@@ -3682,19 +3696,22 @@ export function NewAnalysisWizard({
     result.results.length === 0;
 
   // Whether the inputs on screen have changed since the result was
-  // run — the result below is then the PREVIOUS run's, and the Run step
-  // offers a re-run instead of the "Ready to compute" screen. Compared
-  // on the serialised bodies: buildBody() is deterministic for a given
-  // form state, so identical inputs stringify identically. Only
-  // evaluated on the Run step with a result — buildBody() is pure
-  // record construction, but there is no reason to pay for it on every
-  // keystroke elsewhere. The serialisation is guarded (pad-footing
-  // crash, 2026-12-04): this runs DURING RENDER, so a buildBody()
-  // throw here would take the whole page down to the error boundary —
-  // a body that cannot be built is treated as "not stale" and the
-  // result stays as-is; the Run button is still there to try.
+  // run — the result is then the PREVIOUS run's. Compared on the
+  // serialised bodies: buildBody() is deterministic for a given form
+  // state, so identical inputs stringify identically. Evaluated on the
+  // Inputs, Review and Run steps whenever a result exists, so the stale
+  // banner is visible wherever the user is after editing — it used to
+  // fire on the Run step only, and the note sat below the whole worked
+  // calculation and the save card, so a live check (2026-12-04) never
+  // saw it. buildBody() is pure record construction, so the cost on the
+  // Inputs step is one object build per render while a result exists.
+  // The serialisation is guarded (pad-footing crash, 2026-12-04): this
+  // runs DURING RENDER, so a buildBody() throw here would take the whole
+  // page down to the error boundary — a body that cannot be built is
+  // treated as "not stale" and the result stays as-is; the Run button
+  // is still there to try.
   let currentBodyJson: string | null = null;
-  if (step === 5 && ran && result != null && ranBody != null) {
+  if ((step === 3 || step === 4 || step === 5) && ran && result != null && ranBody != null) {
     try {
       currentBodyJson = JSON.stringify(buildBody());
     } catch {
@@ -5965,11 +5982,16 @@ export function NewAnalysisWizard({
       // Span, load and depth plus both material strengths are always
       // required; check mode additionally needs the provided steel. The
       // punching check needs both the column load and the column width, or
-      // neither (the engine enforces both-or-neither).
+      // neither (the engine enforces both-or-neither). Overall depth, when
+      // given, must exceed the effective depth — the engine schema refuses
+      // h ≤ d, and the two-way/DDM siblings already refuse it here; without
+      // this a Design run with h ≤ d reaches the engine and dies on its
+      // bare "Value error" with no field named (live 2026-12-04).
       const baseOk = isPos(slL) && isPos(slWEd) && isPos(slD) && isPos(slFck) && isPos(slFyk);
       const checkOk = slSolveFor === "check" ? isPos(slAsProv) : true;
       const punchOk = (isPos(slNEd)) === (isPos(slBc));
-      return baseOk && checkOk && punchOk;
+      const depthOk = slH == null || slH <= 0 || slH > (slD ?? 0);
+      return baseOk && checkOk && punchOk && depthOk;
     }
     if (method === "rc-slab-ddm") {
       // Geometry, load, section and materials must be positive; D must be
@@ -6761,7 +6783,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolCode, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, rcolMx, rcolMy, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slH, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolCode, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, rcolMx, rcolMy, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -8686,6 +8708,19 @@ export function NewAnalysisWizard({
         )}
 
         {/* Step 4 — Inputs */}
+        {/* Stale-result note — shows the moment any input changes after
+            a run, so the previous result is never mistaken for current
+            while the user is still editing. Same inputsStale signal as
+            the Run step's banner; it clears on re-run. */}
+        {step === 3 && inputsStale ? (
+          <p className="mb-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-text">
+            <Icon name="alert-triangle" size={16} className="mt-px shrink-0 text-warning" />
+            <span>
+              <span className="font-medium">Inputs changed — your previous result is out of date.</span>{" "}
+              Re-run to update it.
+            </span>
+          </p>
+        ) : null}
         {/* Typical values, shared by every method: the worked example's own
             input rows, so the user sees what ordinary values look like
             without anything invented — the form's defaults come from the
@@ -13569,6 +13604,9 @@ export function NewAnalysisWizard({
                 Give a positive span, load and depth, and both material strengths
                 {slSolveFor === "check" ? ", plus the provided steel" : ""}
                 {isPos(slNEd) || isPos(slBc) ? "; the punching check needs both the column load and the column width." : "."}
+                {isPos(slH) && isPos(slD) && slH <= slD
+                  ? ` Overall depth h (${slH} mm) must exceed the effective depth d (${slD} mm) — the cover and the bar sit inside h.`
+                  : ""}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
@@ -23865,6 +23903,19 @@ export function NewAnalysisWizard({
         {/* Step 5 — Review */}
         {step === 4 && (
           <div className="space-y-4">
+            {/* Stale-result note — the previous result is out of date
+                once any input changed; the Run step's banner marks the
+                numbers themselves, this one catches the user here, on
+                the way to re-running. */}
+            {inputsStale ? (
+              <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-text">
+                <Icon name="alert-triangle" size={16} className="mt-px shrink-0 text-warning" />
+                <span>
+                  <span className="font-medium">Inputs changed — the previous result is out of date.</span>{" "}
+                  Re-run on the next step to update it.
+                </span>
+              </p>
+            ) : null}
             <dl className="divide-y divide-border rounded-lg border border-border">
               {(method === "triaxial"
                 ? [
@@ -26132,7 +26183,35 @@ export function NewAnalysisWizard({
                     Re-running… the result below is from the previous run.
                   </p>
                 ) : null}
-                <Chip variant="verified" icon="cpu">Computed live by the Python engine</Chip>
+                {/* Stale-result banner — the old note sat below the whole
+                    worked calculation and the save card, so it was never
+                    seen on a phone (live check 2026-12-04). This one sits
+                    at the top of the result, marks the numbers stale, and
+                    offers the re-run where the user is looking. It clears
+                    the moment a re-run lands (ranBody updates). While a
+                    run is in flight the "Re-running…" banner above owns
+                    the slot instead. */}
+                {inputsStale && !loading ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2">
+                    <Icon name="alert-triangle" size={16} className="shrink-0 text-warning" />
+                    <p className="min-w-0 flex-1 text-sm text-text">
+                      <span className="font-medium">Inputs changed — this result is stale.</span>{" "}
+                      Re-run to update it; the numbers below are from the previous run.
+                    </p>
+                    <button type="button" onClick={run} className="btn btn-primary h-9 shrink-0">
+                      Re-run
+                    </button>
+                  </div>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Chip variant="verified" icon="cpu">Computed live by the Python engine</Chip>
+                  {inputsStale ? (
+                    <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">
+                      Stale — previous run
+                    </span>
+                  ) : null}
+                </div>
+                <div className={inputsStale ? "opacity-60" : undefined}>
                 {guided ? (
                   <GuidedSolvePanel example={result} onExit={() => setGuided(false)} />
                 ) : (
@@ -26154,6 +26233,7 @@ export function NewAnalysisWizard({
                     <VerifiablePanel example={result} unitPreferences={unitPreferences} />
                   </>
                 )}
+                </div>
 
                 {/* Save to project — persists the analysis + all its provenance */}
                 <SaveToProject
@@ -26173,17 +26253,10 @@ export function NewAnalysisWizard({
                     shows this previous result — with a re-run button —
                     instead of the "Ready to compute" screen, and the
                     "Re-running…" banner above shows while the new run
-                    lands. The note names the staleness honestly: the
-                    numbers below are the previous run's while the
-                    inputs on screen differ from the ones they were
-                    computed with. */}
-                {inputsStale ? (
-                  <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-sm text-muted">
-                    <Icon name="activity" size={16} className="mt-px shrink-0 text-accent" />
-                    Your inputs changed since this result was run — run again to update it. The
-                    numbers below are from the previous run.
-                  </p>
-                ) : null}
+                    lands. Staleness is now marked at the top of the
+                    result (banner + Stale badge + dimmed panel), not
+                    down here — the note that used to sit here was never
+                    seen on a phone (live check 2026-12-04). */}
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"

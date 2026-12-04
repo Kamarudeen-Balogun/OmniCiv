@@ -27,6 +27,8 @@ const VerifiablePanel = dynamic(
   { loading: () => <p className="text-sm text-muted">Loading result…</p> },
 );
 import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
+import { createPortal } from "react-dom";
+import { isOutsideTap } from "@/components/learn/modal-dismiss";
 import { RecentChatsModal, type RecentChatRow } from "@/components/orchestrator/RecentChatsModal";
 import { PhotoPicker } from "@/components/solve-from-photo/PhotoPicker";
 import {
@@ -569,11 +571,23 @@ export function ChatThread({
    *  survives compaction when the stored turns shrink. */
   const [memory, setMemory] = useState<ThreadMemory | null>(null);
   const [showRecent, setShowRecent] = useState(false);
-  /** Fine-print disclosure (user, 2026-12-04): on phones the 3-line
-   *  development note under the composer is hidden behind an info icon
-   *  — tap to reveal it inline above the composer. Desktop keeps the
-   *  full text always visible, exactly as before. */
-  const [finePrintOpen, setFinePrintOpen] = useState(false);
+  /** About modal (user, 2026-12-04): the development disclaimer lives
+   *  behind an info icon in the sticky chat top bar and opens as a
+   *  modal — it appears nowhere else in the chat. The trigger ref
+   *  returns focus here when the modal closes (same pattern as the
+   *  Recent button / LearnRewardsButton). */
+  const [showAbout, setShowAbout] = useState(false);
+  const aboutTriggerRef = useRef<HTMLButtonElement>(null);
+  const aboutWasOpenRef = useRef(false);
+  useEffect(() => {
+    if (aboutWasOpenRef.current && !showAbout) aboutTriggerRef.current?.focus();
+    aboutWasOpenRef.current = showAbout;
+  }, [showAbout]);
+  /** Mobile "+" sheet (user, 2026-12-04): mic and photo attach live
+   *  behind one "+" button so the phone composer is a single input +
+   *  Send row. Desktop never opens it — mic / upload stay as their
+   *  own buttons there. */
+  const [moreOpen, setMoreOpen] = useState(false);
   /** The Recent button in the sticky bar — focus returns here when the
    *  modal closes, so keyboard and screen-reader users land back where
    *  they were (same pattern as LearnRewardsButton). */
@@ -1813,6 +1827,8 @@ export function ChatThread({
     if (!text || busy || sendingRef.current) return;
     sendingRef.current = true;
     setInput("");
+    // A send dismisses the "+" sheet — the new turn lands under it.
+    setMoreOpen(false);
     // Warm the result panel's chunk while the orchestrator answers (see the
     // dynamic() import above): a result turn renders the moment it lands.
     // Through loadChunk (pad-footing wizard crash, 2026-12-04) so a stale
@@ -2039,14 +2055,6 @@ export function ChatThread({
         : lastResult
           ? "Asking about the last result — ask why, change an input, or ask for a different check on it."
           : "Describe a problem, or snap a photo of one.";
-  /** Phones show only the form hint shortened to one line (user,
-   *  2026-12-04) — the other hints are already short enough. Desktop
-   *  keeps the full wording above. */
-  const composerHintShort =
-    lastTurn?.kind === "assistant-confirm" && !picker?.choice
-      ? "Fill in the form above — or type a value here."
-      : composerHint;
-
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6">
       <header className="mb-4">
@@ -2057,10 +2065,12 @@ export function ChatThread({
           The engine does every calculation; the chat just talks.
         </p>
       </header>
-      {/* Sticky controls — Recent chats and New chat stay reachable from
-          anywhere in the conversation, without scrolling to the top
-          (user, 2026-12-04). Slim bar, flush under the 56px app header,
-          solid so content scrolling under it never shows through. */}
+      {/* Sticky controls — Recent chats, New chat and the info icon stay
+          reachable from anywhere in the conversation, without scrolling
+          to the top (user, 2026-12-04). Slim bar, flush under the 56px
+          app header, solid so content scrolling under it never shows
+          through. The info icon opens the development disclaimer as a
+          modal; its 44px target matches the other bar buttons. */}
       <div className="sticky top-14 z-20 -mx-4 mb-5 border-b border-border bg-surface px-4 py-2 sm:-mx-6 sm:px-6">
         <div className="flex gap-2">
           <button
@@ -2084,6 +2094,18 @@ export function ChatThread({
           >
             New chat
           </button>
+          <button
+            ref={aboutTriggerRef}
+            type="button"
+            onClick={() => setShowAbout(true)}
+            className="btn btn-ghost ml-auto grid h-11 w-11 shrink-0 place-items-center !px-0"
+            aria-label="About this assistant"
+            aria-haspopup="dialog"
+            aria-expanded={showAbout}
+            aria-controls="about-assistant-dialog"
+          >
+            <Icon name="info" size={18} />
+          </button>
         </div>
       </div>
       <RecentChatsModal
@@ -2106,6 +2128,7 @@ export function ChatThread({
           setConfirm({ kind: "delete-thread", id, title });
         }}
       />
+      <AboutAssistantModal open={showAbout} onClose={() => setShowAbout(false)} />
       <ConfirmDialog
         open={confirm !== null}
         onClose={() => setConfirm(null)}
@@ -2125,7 +2148,7 @@ export function ChatThread({
       />
 
       {/* The thread — pb clears the fixed composer + TabBar below. */}
-      <div className="space-y-5 pb-48 lg:pb-36">
+      <div className="space-y-5 pb-40 lg:pb-36">
         {turns.length === 0 && loaded ? (
           <AssistantBubble>
             <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
@@ -2238,20 +2261,25 @@ export function ChatThread({
             viewport's bottom edge — exactly where the fixed composer + TabBar
             sit. Without the margin the latest turn (and the "working"
             bubble) slid UNDER the composer while the orchestrator worked
-            (2026-12-01); the pb-48 below protects only a manual scroll to
-            the page bottom. 208px clears the ~142px of fixed chrome with
-            slack for a wrapped composer hint. */}
-        <div ref={endRef} className="scroll-mb-52 lg:scroll-mb-40" />
+            (2026-12-01); the pb-40 below protects only a manual scroll to
+            the page bottom. 160px clears the ~114px of fixed chrome (58px
+            one-row composer + 56px TabBar) with slack for an attached quote
+            chip. */}
+        <div ref={endRef} className="scroll-mb-40" />
       </div>
 
       {/* Composer — fixed above the TabBar on phones, at the bottom on desktop.
-          Compact (user, 2026-12-04): tighter padding, a smaller muted hint,
-          the fine-print note below the input — the bar reads like a real
-          chat AI's, while mic / upload / Send stay 44px targets and the
-          nav-press Send pattern (pointerdown freeze, no layout shift under
-          the finger) is untouched. */}
+          One compact row on phones (user, 2026-12-04): input + Send only,
+          ~58px tall — the hint line is gone (the placeholder already says
+          what to do) and mic / photo live behind one "+" button that opens
+          a small sheet above the composer. The development disclaimer lives
+          behind the info icon in the sticky top bar (modal, 2026-12-04) —
+          it appears nowhere under the composer. Desktop keeps the hint and
+          the mic / upload buttons exactly as before. The nav-press Send
+          pattern (pointerdown freeze, no layout shift under the finger) is
+          untouched. */}
       <div className="fixed inset-x-0 z-30 border-t border-border bg-surface bottom-[calc(56px+env(safe-area-inset-bottom))] lg:bottom-0">
-        <div className="mx-auto w-full max-w-3xl px-4 pb-2 pt-1.5 sm:px-6">
+        <div className="relative mx-auto w-full max-w-3xl px-4 pb-2 pt-1.5 sm:px-6">
           {attachOpen ? (
             <div className="mb-1.5">
               <PhotoPicker
@@ -2287,10 +2315,7 @@ export function ChatThread({
               </button>
             </p>
           ) : (
-            <>
-              <p className="mb-1 text-[11px] leading-tight text-faint sm:hidden">{composerHintShort}</p>
-              <p className="mb-1 hidden text-[11px] leading-tight text-faint sm:block">{composerHint}</p>
-            </>
+            <p className="mb-1 hidden text-[11px] leading-tight text-faint sm:block">{composerHint}</p>
           )}
           {/* Quoted message (user, 2026-12-04): the message the next
               send is asked about. Compact — one truncated line, author,
@@ -2317,36 +2342,77 @@ export function ChatThread({
             </div>
           ) : null}
           <div className="flex items-end gap-2">
-            {recording ? (
+            {/* Desktop mic / upload stay as their own buttons (sm+).
+                Phones get the "+" sheet instead — see the mobile slot
+                below. */}
+            <div className="hidden items-end gap-2 sm:flex">
+              {recording ? (
+                <button
+                  type="button"
+                  onClick={() => stopRecording(false)}
+                  aria-label="Stop recording"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-danger text-white"
+                >
+                  <Icon name="square" size={16} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void startRecording()}
+                  disabled={busy !== null}
+                  aria-label="Ask by voice"
+                  className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
+                >
+                  <Icon name="mic" size={18} />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => stopRecording(false)}
-                aria-label="Stop recording"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-danger text-white"
-              >
-                <Icon name="square" size={16} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void startRecording()}
-                disabled={busy !== null}
-                aria-label="Ask by voice"
+                onClick={() => setAttachOpen((o) => !o)}
+                disabled={busy !== null || recording !== null}
+                aria-label={attachOpen ? "Close photo options" : "Attach a photo"}
+                aria-expanded={attachOpen}
                 className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
               >
-                <Icon name="mic" size={18} />
+                <Icon name="upload" size={18} />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setAttachOpen((o) => !o)}
-              disabled={busy !== null || recording !== null}
-              aria-label={attachOpen ? "Close photo options" : "Attach a photo"}
-              aria-expanded={attachOpen}
-              className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
-            >
-              <Icon name="upload" size={18} />
-            </button>
+            </div>
+            {/* Phones: one "+" affordance (user, 2026-12-04). While
+                recording it is the stop button; while the photo picker
+                is open it is an X that closes the picker. */}
+            <div className="sm:hidden">
+              {recording ? (
+                <button
+                  type="button"
+                  onClick={() => stopRecording(false)}
+                  aria-label="Stop recording"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-danger text-white"
+                >
+                  <Icon name="square" size={16} />
+                </button>
+              ) : attachOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setAttachOpen(false)}
+                  aria-label="Close photo options"
+                  className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0"
+                >
+                  <Icon name="x" size={18} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen((o) => !o)}
+                  disabled={busy !== null}
+                  aria-label="More options"
+                  aria-expanded={moreOpen}
+                  aria-haspopup="menu"
+                  className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
+                >
+                  <Icon name="plus" size={18} />
+                </button>
+              )}
+            </div>
             <textarea
               ref={inputRef}
               value={input}
@@ -2392,39 +2458,163 @@ export function ChatThread({
               <Icon name="arrow-right" size={18} />
             </button>
           </div>
-          {/* Fine print (user, 2026-12-04): the orchestrator is still in
-              development. Desktop keeps the full note always visible
-              under the composer, small and muted. On phones the note
-              is hidden behind a small info icon instead (user,
-              2026-12-04) — tap to reveal the exact wording inline
-              below the composer; tap again to hide it. Mic / upload /
-              Send stay 44px targets. */}
-          <p className="mt-1 hidden text-center text-[11px] leading-tight text-faint sm:block">
-            The assistant is still in development — it can misunderstand a question or get a
-            number wrong. Check important results before using them.
-          </p>
-          <div className="sm:hidden">
-            <div className="flex justify-end">
+          {/* Mobile "+" sheet (user, 2026-12-04): mic and photo attach
+              behind one button, so the phone composer is a single row.
+              The transparent backdrop closes the sheet on any tap
+              outside it; picking an action closes it too. */}
+          {moreOpen ? (
+            <>
               <button
                 type="button"
-                onClick={() => setFinePrintOpen((o) => !o)}
-                aria-label="About this assistant"
-                aria-expanded={finePrintOpen}
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-faint hover:text-text"
+                aria-label="Close options"
+                tabIndex={-1}
+                onClick={() => setMoreOpen(false)}
+                className="fixed inset-0 z-30 cursor-default sm:hidden"
+              />
+              <div
+                role="menu"
+                aria-label="Chat options"
+                className="absolute bottom-full left-4 z-40 mb-2 w-64 rounded-2xl border border-border bg-surface p-1.5 shadow-lg sm:hidden"
               >
-                <Icon name="info" size={16} />
-              </button>
-            </div>
-            {finePrintOpen ? (
-              <p className="mt-1 text-center text-[11px] leading-tight text-faint">
-                The assistant is still in development — it can misunderstand a question or get a
-                number wrong. Check important results before using them.
-              </p>
-            ) : null}
-          </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void startRecording();
+                  }}
+                  disabled={busy !== null}
+                  className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm text-text hover:bg-surface-2 disabled:opacity-40"
+                >
+                  <Icon name="mic" size={18} className="shrink-0 text-faint" />
+                  Ask by voice
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAttachOpen((o) => !o);
+                    setMoreOpen(false);
+                  }}
+                  disabled={busy !== null || recording !== null}
+                  className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm text-text hover:bg-surface-2 disabled:opacity-40"
+                >
+                  <Icon name="upload" size={18} className="shrink-0 text-faint" />
+                  {attachOpen ? "Close photo options" : "Attach a photo"}
+                </button>
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
     </div>
+  );
+}
+
+/* ---- About modal — the development disclaimer as a modal ---- */
+
+/**
+ * AboutAssistantModal — the disclaimer, behind the info icon in the
+ * sticky chat top bar (user, 2026-12-04). The words used to sit under
+ * the composer (desktop) and in the "+" sheet (phones); both copies
+ * are gone — this modal is the one place the text appears.
+ *
+ * Follows the RecentChatsModal / LearnRewardsModal pattern: portaled
+ * to <body>, Escape or a backdrop tap closes it, background scroll is
+ * locked while open, the close button takes focus, and focus returns
+ * to the trigger on close (the parent owns the trigger ref). On a
+ * phone it is a bottom sheet (max 88dvh, bottom-flush, safe-area
+ * padding so the last line stays reachable); on desktop a centered
+ * card. The TabBar is hidden while open (body `data-chat-about-open`
+ * + globals.css), same as the other modals.
+ */
+function AboutAssistantModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [mounted, setMounted] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (isOutsideTap(sheetRef.current, e.target)) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    document.body.dataset.chatAboutOpen = "true";
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusTimer = setTimeout(() => closeRef.current?.focus(), 0);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      delete document.body.dataset.chatAboutOpen;
+      document.body.style.overflow = prevOverflow;
+      clearTimeout(focusTimer);
+    };
+  }, [open, onClose]);
+
+  if (!mounted || !open) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70 px-3 pb-0 pt-3 backdrop-blur-sm sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="about-assistant-dialog-title"
+      id="about-assistant-dialog"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={sheetRef}
+        className="card flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl sm:max-w-md sm:rounded-2xl"
+      >
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+          <h2
+            id="about-assistant-dialog-title"
+            className="flex items-center gap-2 text-base font-semibold"
+          >
+            <Icon name="info" size={18} className="text-accent" /> About this assistant
+          </h2>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close about this assistant"
+            className="btn btn-ghost grid h-11 w-11 shrink-0 place-items-center rounded-full"
+          >
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+        <div className="overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:pb-5">
+          <p className="text-sm leading-relaxed text-muted">
+            The assistant is still in development — it can misunderstand a question or get a number wrong. Check important results before using them.
+          </p>
+        </div>
+        <div className="flex shrink-0 justify-end gap-2 border-t border-border bg-surface-2/40 px-4 py-3 sm:px-5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-primary h-11 px-4 text-sm font-medium"
+          >
+            Got it
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

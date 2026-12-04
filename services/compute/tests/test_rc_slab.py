@@ -256,6 +256,38 @@ def test_ec2_punching_matches_hand_calc():
     assert checks["face_shear_adequate"] is True
 
 
+def test_ec2_design_with_column_load_h_over_d():
+    """Live 2026-12-04: a Design run with h = 300 mm, d = 250 mm,
+    N_Ed = 500 kN on a 300 × 300 mm column was refused twice with
+    "overall depth h must exceed the effective depth d" even though
+    300 > 250, while Check mode with the same inputs passed (u_gov
+    500 mm, 2d, u₁ = 4342 mm, U 1.017). The engine path itself accepts
+    the inputs in both modes — the refusal came from the wizard session
+    carrying h ≤ d into the engine, which the wizard's rc-slab form did
+    not guard (its two-way/DDM siblings do). This test pins the engine
+    side: Design with the exact live inputs must run and name the 2d
+    governing perimeter, and the h ≤ d schema check itself must stay
+    (it is the guard, not the bug)."""
+    out = _result({"support": "simply_supported", "L": 4000.0, "w_Ed": 12.0,
+                   "code": "EC2", "solve_for": "design", "d": 250.0, "h": 300.0,
+                   "fck": 30.0, "fyk": 500.0, "N_Ed": 500.0, "bc": 300.0, "hc": 300.0},
+                  citation="BS EN 1992-1-1:2004, §9.3")
+    # "anomaly" only because punching utilisation is 1.017 (> 1) — the
+    # honest answer, matching the live Check run; the run itself succeeds.
+    assert out["status"] == "anomaly"
+    vals = _vals(out)
+    assert math.isclose(vals["A_s_req"], 376.5, abs_tol=0.5)
+    assert math.isclose(vals["v_Ed_punch"], 0.5083, abs_tol=0.002)
+    assert math.isclose(vals["v_Rd_punch"], 0.4999, abs_tol=0.002)
+    assert math.isclose(vals["utilisation"], 1.017, abs_tol=0.002)
+    assert math.isclose(vals["governing_punching_perimeter"], 500.0, abs_tol=0.1)
+    gov_row = next(r for r in out["results"] if r["key"] == "governing_punching_perimeter")
+    assert "control perimeter at 2d (u₁)" in gov_row["label"]
+    # Punching WAS evaluated: no "not evaluated" limitation or assumption.
+    assert not any("not evaluated" in (lim or "") for lim in out.get("limitations", []))
+    assert not any("not evaluated" in (a or "") for a in out.get("assumptions", []))
+
+
 def test_aci_punching_matches_hand_calc():
     out = _result({**PUNCH, "code": "ACI", "fck": 30.0, "fyk": 420.0},
                   citation="ACI 318-19, Ch. 7")
