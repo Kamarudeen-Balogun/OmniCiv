@@ -35,6 +35,7 @@ export const REFERENCE_FAMILIES = [
   "ISO",
   "ICAO / FAA",
   "Design manuals",
+  "Contracts & regulation",
   "Textbook",
   "OmniCiv manuals",
 ] as const;
@@ -86,6 +87,7 @@ export const REFERENCES: Reference[] = [
   { code: "BS 8110-1", title: "Structural use of concrete — Part 1: Code of practice for design and construction", family: "British Standards", domain: "structural", kind: "code", publisher: "BSI", region: "UK", year: 1997, note: "Withdrawn in the UK (superseded by BS EN 1992); catalogued because it remains the working concrete code in Nigerian practice." },
   { code: "BS 8110-2", title: "Structural use of concrete — Part 2: Code of practice for special circumstances", family: "British Standards", domain: "structural", kind: "code", publisher: "BSI", region: "UK", year: 1985, note: "Withdrawn in the UK (superseded by BS EN 1992); catalogued because it remains the working concrete code in Nigerian practice." },
   { code: "BS 8110-3", title: "Structural use of concrete — Part 3: Design charts for singly reinforced beams, doubly reinforced beams and rectangular columns", family: "British Standards", domain: "structural", kind: "code", publisher: "BSI", region: "UK", year: 1985, note: "Withdrawn in the UK (superseded by BS EN 1992); catalogued because it remains the working concrete code in Nigerian practice." },
+  { code: "BS 8666", title: "Scheduling, dimensioning, bending and cutting of steel reinforcement for concrete", family: "British Standards", domain: "structural", kind: "standard", publisher: "BSI", region: "UK", year: 2020, note: "The scheduling standard behind a bar bending schedule — shape codes, bending dimensions and cutting lengths." },
   { code: "BS 5950-1", title: "Structural use of steelwork in building — Part 1: Code of practice for design — Rolled and welded sections", family: "British Standards", domain: "structural", kind: "code", publisher: "BSI", region: "UK", year: 2000, note: "Withdrawn in the UK (superseded by BS EN 1993); catalogued because it remains the working steel code in Nigerian practice." },
   { code: "BS EN 1993-1-1", title: "Eurocode 3: Design of steel structures — General rules and rules for buildings", family: "Eurocode", domain: "structural", kind: "code", publisher: "CEN / BSI", region: "EU/UK" },
   { code: "BS EN 1993-1-8", title: "Eurocode 3: Design of steel structures — Design of joints", family: "Eurocode", domain: "structural", kind: "code", publisher: "CEN / BSI", region: "EU/UK" },
@@ -168,6 +170,13 @@ export const REFERENCES: Reference[] = [
   { code: "USEPA SWTR", title: "Surface Water Treatment Rules — CT tables for Giardia and virus inactivation", family: "US federal", domain: "environmental", kind: "standard", publisher: "U.S. Environmental Protection Agency", region: "US" },
   { code: "ISO 9613-2", title: "Acoustics — Attenuation of sound during propagation outdoors — General method of calculation", family: "ISO", domain: "environmental", kind: "standard", publisher: "ISO", region: "International" },
 
+  // ── Quantities, contracts & practice ────────────────────────────────────
+  { code: "CESMM4", title: "Civil Engineering Standard Method of Measurement", family: "Design manuals", domain: "general", kind: "manual", publisher: "ICE Publishing", region: "UK", year: 2012, note: "Fourth edition — the rules for measuring civil engineering work into a bill of quantities (26 work classes, A–Z)." },
+  { code: "FIDIC Red Book", title: "Conditions of Contract for Construction (Red Book)", family: "Contracts & regulation", domain: "general", kind: "guide", publisher: "FIDIC", region: "International", year: 2017, note: "Second edition (2017) — the standard form for construction where the employer provides the design." },
+  { code: "NEC4 ECC", title: "Engineering and Construction Contract (NEC4 ECC)", family: "Contracts & regulation", domain: "general", kind: "guide", publisher: "Institution of Civil Engineers", region: "UK", year: 2017, note: "Fourth edition of the NEC suite — the collaborative standard form for procuring construction work." },
+  { code: "CDM Regulations 2015", title: "Construction (Design and Management) Regulations 2015", family: "Contracts & regulation", domain: "general", kind: "standard", publisher: "Health and Safety Executive", region: "UK", year: 2015, note: "UK statutory instrument (SI 2015/51) — the health-and-safety duties for every construction project; the full text is freely available on legislation.gov.uk." },
+  { code: "ICE Code of Professional Conduct", title: "Code of Professional Conduct", family: "Contracts & regulation", domain: "general", kind: "guide", publisher: "Institution of Civil Engineers", region: "UK", note: "The rules of professional conduct and ethical behaviour for members of the Institution of Civil Engineers." },
+
   // ── OmniCiv manuals (tied to the live compute modules) ─────────────────────
   { code: "OMNICIV-GEO-01", title: "Mohr–Coulomb effective-stress strength (reference notes)", family: "OmniCiv manuals", domain: "geotechnical", kind: "manual", publisher: "OmniCiv", region: "global", year: 2025 },
   { code: "OMNICIV-STR-01", title: "Statics of simply supported beams (reference notes)", family: "OmniCiv manuals", domain: "structural", kind: "manual", publisher: "OmniCiv", region: "global", year: 2025 },
@@ -222,6 +231,10 @@ const PUBLISHER_SITES: Record<string, string> = {
   "US FAA": "https://www.faa.gov",
   "World Health Organization": "https://www.who.int",
   RICS: "https://www.rics.org",
+  "ICE Publishing": "https://www.ice.org.uk",
+  "Institution of Civil Engineers": "https://www.ice.org.uk",
+  FIDIC: "https://www.fidic.org",
+  "Health and Safety Executive": "https://www.hse.gov.uk",
   "CRC Press": "https://www.routledge.com",
   Cengage: "https://www.cengage.com",
   Wiley: "https://www.wiley.com",
@@ -240,6 +253,9 @@ const PUBLISHER_SHORT: Record<string, string> = {
   "World Health Organization": "WHO",
   "US FHWA": "FHWA",
   "US FAA": "FAA",
+  "Institution of Civil Engineers": "ICE",
+  "ICE Publishing": "ICE",
+  "Health and Safety Executive": "HSE",
 };
 
 // Publishers whose documents are genuinely free to download in full.

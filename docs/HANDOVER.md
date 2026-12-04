@@ -16829,7 +16829,28 @@ unprefixed keys still prettify).
   clean. Two earlier attempts were killed before that by runtime
   restarts and an OOM kill under a load average of 17.7 with three
   concurrent builds — the cell, not the code.
-- Push: TODO (two chunks — see below).
+- Push: two chunks (3,869 KB total exceeds the ~3 MB push limit), both
+  from the shadow copy as `--source-dir` — the real tree's
+  `ChatThread.tsx` / `NewAnalysisWizard.tsx` carry the slow-navigation
+  coordinator's unpushed dynamic-import edits layered on top of this
+  run's changes, so pushing from the real tree would have shipped their
+  half-done work. Chunk A (17 files, 2,374 KB: HANDOVER + orchestrator +
+  run/carry/methods/report files) → **125f82e2**; chunk B (3 files,
+  1,496 KB: RecentChatsModal + ChatThread + NewAnalysisWizard) →
+  **4c55a1fd** (final HEAD). Remote verified after the push:
+  `ChatThread.tsx` on main has the modal import, the fine print and the
+  sticky bar, and does NOT have the slow-nav dynamic import. A HANDOVER
+  fix-up push carrying this paragraph was rejected (non-fast-forward:
+  the center-search coordinator pushed 40425788 "Desktop header: search
+  centered in three equal zones" 45 s after chunk B) — the remote
+  HANDOVER.md still carries the "Push: TODO" line above; the hashes here
+  are the record. The next HANDOVER push corrects the line; no re-push
+  was attempted, to avoid a second deploy delaying the live re-test.
+  HEAD at the end of this run is 40425788 (center-search's AppShell
+  change on top of this run) — the live re-test runs against that
+  deploy. Render deploys from main; the orchestrator Docker build lags
+  the web deploy — confirm a new orchestrator build with a probe before
+  the live re-test.
 
 ### Live verification owed after deploy (parent's job)
 

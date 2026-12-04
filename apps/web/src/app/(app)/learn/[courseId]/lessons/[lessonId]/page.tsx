@@ -4,7 +4,9 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { LessonContent } from "@/components/learn/LessonContent";
 import { LessonFooterNav } from "@/components/learn/LessonFooterNav";
+import { LessonReferences } from "@/components/learn/LessonReferences";
 import { fetchCourse } from "@/lib/db/courses";
+import { fetchLessonReferences } from "@/lib/db/knowledge";
 import { fetchCourseProgress, fetchLessonCheckpointState } from "@/lib/db/learn-progress";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +16,18 @@ export default async function LessonPage({
 }: {
   params: { courseId: string; lessonId: string };
 }) {
-  const [course, progress, checkpointState] = await Promise.all([
+  const [course, progress, checkpointState, referencesResult] = await Promise.all([
     fetchCourse(params.courseId),
     fetchCourseProgress(params.courseId),
     fetchLessonCheckpointState(params.courseId, params.lessonId),
+    // Settled, not awaited strictly: the knowledge-base section is an
+    // enhancement — if its table is not seeded yet (or the migration has
+    // not landed), the lesson itself must still render, just without the
+    // section, the same as an unmapped lesson.
+    Promise.allSettled([fetchLessonReferences(params.courseId, params.lessonId)]),
   ]);
+  const references =
+    referencesResult[0].status === "fulfilled" ? referencesResult[0].value : [];
   if (!course || course.status !== "available") notFound();
 
   const index = course.lessons.findIndex((l) => l.id === params.lessonId);
@@ -95,6 +104,11 @@ export default async function LessonPage({
           lessonId={lesson.id}
         />
       </article>
+
+      {/* The textbook behind this lesson — the same route serves Learn
+          browsing and class-assigned lessons, so the section appears on
+          both paths. Renders nothing for an unmapped lesson. */}
+      <LessonReferences references={references} />
 
       <LessonFooterNav
         courseId={course.id}

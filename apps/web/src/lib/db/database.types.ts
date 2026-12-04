@@ -1525,6 +1525,39 @@ export type Database = {
           },
         ]
       }
+      lesson_references: {
+        Row: {
+          lesson_id: string
+          sort_order: number
+          standard_id: string
+        }
+        Insert: {
+          lesson_id: string
+          sort_order?: number
+          standard_id: string
+        }
+        Update: {
+          lesson_id?: string
+          sort_order?: number
+          standard_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_references_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_references_standard_id_fkey"
+            columns: ["standard_id"]
+            isOneToOne: false
+            referencedRelation: "standards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       materials: {
         Row: {
           category: string

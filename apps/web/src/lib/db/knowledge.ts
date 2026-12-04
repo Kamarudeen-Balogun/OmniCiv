@@ -112,10 +112,68 @@ export async function fetchReferenceLibrary(): Promise<ReferenceLibrary> {
 // ── Single-document detail ───────────────────────────────────────────────────
 // Everything on a Knowledge detail page is assembled here from real rows: the
 // citation itself, the methods that cite it (method_catalog.standards @> [code]),
-// the lessons tied to it (lessons.standard_id), the formulas grounded in it
+// the lessons tied to it (lesson_references), the formulas grounded in it
 // (formulas.standard_id, with their engine LaTeX), and its siblings (same family
 // or department). No clause text is stored yet, so the page links out to the
 // real source instead of fabricating document body — see referenceSourceLinks.
+
+// ── Lesson → knowledge-base links ──────────────────────────────────────────
+// One lesson's linked references, in the mapping's own order. An unmapped
+// lesson returns [] and the lesson page renders no section.
+
+export type LessonReference = {
+  code: string;
+  slug: string;
+  title: string;
+  family: string;
+  kind: ReferenceKind;
+  kindLabel: string;
+};
+
+export async function fetchLessonReferences(
+  courseId: string,
+  lessonId: string,
+): Promise<LessonReference[]> {
+  const { db } = await getDbContext();
+  const lesson = await db
+    .from("lessons")
+    .select("id")
+    .eq("slug", `${courseId}:${lessonId}`)
+    .maybeSingle();
+  if (lesson.error) throw new Error(`fetchLessonReferences(lesson): ${lesson.error.message}`);
+  if (!lesson.data) return [];
+  const links = await db
+    .from("lesson_references")
+    .select("standard_id,sort_order")
+    .eq("lesson_id", lesson.data.id)
+    .order("sort_order");
+  if (links.error) throw new Error(`fetchLessonReferences(links): ${links.error.message}`);
+  const standardIds = (links.data ?? []).map((l) => l.standard_id);
+  if (standardIds.length === 0) return [];
+  const standards = await db
+    .from("standards")
+    .select("id,code,slug,title,family,kind")
+    .in("id", standardIds);
+  if (standards.error) throw new Error(`fetchLessonReferences(standards): ${standards.error.message}`);
+  const byId = new Map((standards.data ?? []).map((s) => [s.id, s]));
+  // The .in() read does not preserve link order, so re-order by sort_order.
+  const order = new Map(standardIds.map((id, i) => [id, i]));
+  return (links.data ?? [])
+    .map((l) => byId.get(l.standard_id))
+    .filter((s): s is NonNullable<typeof s> => !!s)
+    .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+    .map((s) => {
+      const kind = (s.kind ?? "standard") as ReferenceKind;
+      return {
+        code: s.code,
+        slug: s.slug ?? slugify(s.code),
+        title: s.title ?? s.code,
+        family: s.family,
+        kind,
+        kindLabel: REFERENCE_KINDS[kind] ?? "Reference",
+      };
+    });
+}
 
 export type DetailMethod = {
   id: string;
@@ -185,13 +243,15 @@ export async function fetchStandardDetail(slug: string): Promise<StandardDetail 
   const { code, id, family, domain } = row;
 
   // Fan out the dependent reads — they're independent, so run them together.
-  const [methodsRes, lessonsRes, formulasRes, famRes, domRes] = await Promise.all([
+  // Lessons are NOT in this fan-out: they resolve through lesson_references
+  // (the mapping table), which needs the standard's id first and its own
+  // ordering — see the lesson-links read below.
+  const [methodsRes, formulasRes, famRes, domRes] = await Promise.all([
     db
       .from("method_catalog")
       .select("id,name,abbrev,status,href,category,summary,sort_order")
       .contains("standards", [code])
       .order("sort_order"),
-    db.from("lessons").select("id,title,slug,minutes,path_id").eq("standard_id", id).order("order"),
     db.from("formulas").select("id,name,latex,module_key,notes").eq("standard_id", id).order("id"),
     db.from("standards").select("code,slug,title,family,kind").eq("family", family).neq("id", id).order("sort_order"),
     domain
@@ -200,10 +260,32 @@ export async function fetchStandardDetail(slug: string): Promise<StandardDetail 
   ]);
 
   if (methodsRes.error) throw new Error(`fetchStandardDetail(methods): ${methodsRes.error.message}`);
-  if (lessonsRes.error) throw new Error(`fetchStandardDetail(lessons): ${lessonsRes.error.message}`);
   if (formulasRes.error) throw new Error(`fetchStandardDetail(formulas): ${formulasRes.error.message}`);
   if (famRes.error) throw new Error(`fetchStandardDetail(related): ${famRes.error.message}`);
   if (domRes.error) throw new Error(`fetchStandardDetail(related): ${domRes.error.message}`);
+
+  // Lessons linked to this standard through lesson_references, in the
+  // mapping's own order. (The old lessons.standard_id column was never
+  // populated, so the previous read returned nothing.)
+  const linkRes = await db
+    .from("lesson_references")
+    .select("lesson_id,sort_order")
+    .eq("standard_id", id)
+    .order("sort_order");
+  if (linkRes.error) throw new Error(`fetchStandardDetail(lesson-links): ${linkRes.error.message}`);
+  const linkedLessonIds = (linkRes.data ?? []).map((l) => l.lesson_id);
+  let lessonRows: { id: string; title: string; slug: string | null; minutes: number | null; path_id: string | null }[] = [];
+  if (linkedLessonIds.length > 0) {
+    const lessonsRes = await db
+      .from("lessons")
+      .select("id,title,slug,minutes,path_id")
+      .in("id", linkedLessonIds);
+    if (lessonsRes.error) throw new Error(`fetchStandardDetail(lessons): ${lessonsRes.error.message}`);
+    const order = new Map(linkedLessonIds.map((lid, i) => [lid, i]));
+    lessonRows = (lessonsRes.data ?? []).sort(
+      (a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0),
+    );
+  }
 
   // Methods: live ones first (they're runnable), then by catalogue order.
   const methods: DetailMethod[] = (methodsRes.data ?? [])
@@ -220,7 +302,6 @@ export async function fetchStandardDetail(slug: string): Promise<StandardDetail 
   const liveMethodCount = methods.filter((m) => m.status === "live").length;
 
   // Lessons: resolve each lesson's course (learning path) for a real deep link.
-  const lessonRows = lessonsRes.data ?? [];
   const pathIds = [...new Set(lessonRows.map((l) => l.path_id).filter((p): p is string => !!p))];
   const pathMap = new Map<string, { slug: string | null; title: string }>();
   if (pathIds.length) {

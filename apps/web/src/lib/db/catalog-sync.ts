@@ -2,6 +2,7 @@ import "server-only";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
 import { COURSES, TRACKS } from "@/lib/data/learn";
+import { LESSON_REFERENCES, STALE_LESSON_KEYS } from "@/lib/data/lesson-references";
 import { EXAM_CALC, EXAM_THEORY } from "@/lib/data/exam-questions";
 import { REFERENCES } from "@/lib/data/references";
 import { MATERIALS } from "@/lib/data/materials";
@@ -249,5 +250,61 @@ export async function syncReferenceCatalog(
     }
     report.materials = materials.length;
   }
+
+  // Lesson → knowledge-base links (lib/data/lesson-references.ts). Runs
+  // AFTER lessons and standards exist in this publish — the standards
+  // upsert above runs first on a full publish, so new reference codes have
+  // rows by now. A targeted course publish re-seeds only those courses;
+  // a methods-only targeted publish skips this entirely. The table is kept
+  // exactly in sync with the mapping: each lesson's rows are replaced, so
+  // a removed mapping disappears instead of lingering.
+  const refCourses =
+    targeted && options.courseIds !== undefined
+      ? COURSES.filter((c) => options.courseIds?.includes(c.id))
+      : targeted
+        ? []
+        : COURSES;
+  // Stale database-only lessons (renamed out of the bundle) are seeded on
+  // full publishes only — a targeted course publish never touches them.
+  const refKeys = [
+    ...refCourses.flatMap((c) => c.lessons.map((l) => `${c.id}:${l.id}`)),
+    ...(targeted ? [] : STALE_LESSON_KEYS),
+  ];
+  if (refKeys.length) {
+    const { data: stdRows, error: stdError } = await db.from("standards").select("id,code");
+    if (stdError) throw new Error(stdError.message);
+    const stdByCode = new Map((stdRows ?? []).map((s) => [s.code, s.id]));
+    let refRows = 0;
+    for (const key of refKeys) {
+      const codes = LESSON_REFERENCES[key] ?? [];
+      const { data: lessonRow, error: lessonError } = await db
+        .from("lessons")
+        .select("id")
+        .eq("slug", key)
+        .maybeSingle();
+      if (lessonError) throw new Error(lessonError.message);
+      if (!lessonRow) throw new Error(`Lesson ${key} has no row — publish the course first.`);
+      const rows = codes.map((code, i) => {
+        const standardId = stdByCode.get(code);
+        if (!standardId)
+          throw new Error(`Lesson ${key} maps to unknown standard ${code} — publish the library first.`);
+        return { lesson_id: lessonRow.id, standard_id: standardId, sort_order: i };
+      });
+      const { error: delError } = await db
+        .from("lesson_references")
+        .delete()
+        .eq("lesson_id", lessonRow.id);
+      if (delError) throw new Error(delError.message);
+      if (rows.length) {
+        const { error: insError } = await db
+          .from("lesson_references")
+          .upsert(rows, { onConflict: "lesson_id,standard_id" });
+        if (insError) throw new Error(insError.message);
+        refRows += rows.length;
+      }
+    }
+    report.lesson_references = refRows;
+  }
+
   return report;
 }
