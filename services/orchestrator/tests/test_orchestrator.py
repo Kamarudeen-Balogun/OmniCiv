@@ -2878,6 +2878,70 @@ def test_filter_relevant_keeps_codeless_chunk_naming_the_code():
     assert kept == [MINSTEEL_LESSON]
 
 
+def test_retrieve_merges_keyword_pool_when_vector_index_misses(monkeypatch):
+    # Live failure 2026-12-04: the IVFFlat index (lists=100 over 627
+    # rows) returned a top-20 with no minimum-steel passage at all, so
+    # the run declined with retrieved 0 although the one-way-slabs
+    # lesson states the Table 3.25 rule (0.13% for f_y = 460). The
+    # keyword search is exact, so merging it into the pool surfaces the
+    # lesson for the gate and the reranker. The vector pool here is the
+    # four coded strangers — the code-less EC2/ACI fixture is left out
+    # because the fixtures share the id "chunk-no-code" and the merge
+    # dedups by id (real rows carry unique UUIDs).
+    rows = {
+        "vector": [
+            dict(c, similarity=0.6)
+            for c in IRRELEVANT_CHUNKS[:2] + IRRELEVANT_CHUNKS[3:]
+        ],
+        "keyword": [dict(MINSTEEL_LESSON, similarity=3)],
+        "codes": [("BS 8110-1",), ("BS EN 1992-1-1",)],
+    }
+    monkeypatch.setattr(rag, "_connect", lambda: _RetrieveFakeConn(rows))
+    monkeypatch.setattr(
+        rag, "embed_texts", lambda texts, retries=0: [[0.0] * 768])
+    chunks, meta = rag.retrieve(MINSTEEL_QUESTION)
+    assert [c["id"] for c in chunks] == [MINSTEEL_LESSON["id"]]
+    assert chunks[0]["content"] == MINSTEEL_LESSON["content"]
+    assert meta["retrieval"] == "vector"
+    assert meta["keyword_merged"] == 1
+    assert "no_relevant" not in meta
+
+
+def test_retrieve_keyword_merge_dedups_vector_hits(monkeypatch):
+    # The lesson is already in the vector pool: the keyword hit for the
+    # same chunk must not duplicate it in the pool.
+    rows = {
+        "vector": [dict(MINSTEEL_LESSON, similarity=0.68)],
+        "keyword": [dict(MINSTEEL_LESSON, similarity=3)],
+        "codes": [("BS 8110-1",)],
+    }
+    monkeypatch.setattr(rag, "_connect", lambda: _RetrieveFakeConn(rows))
+    monkeypatch.setattr(
+        rag, "embed_texts", lambda texts, retries=0: [[0.0] * 768])
+    chunks, meta = rag.retrieve(MINSTEEL_QUESTION)
+    assert [c["id"] for c in chunks] == [MINSTEEL_LESSON["id"]]
+    assert meta["keyword_merged"] == 0
+
+
+def test_retrieve_keyword_fallback_does_not_merge_twice(monkeypatch):
+    # Embedding failure falls back to keyword search alone — the merge
+    # must not run a second keyword search on top of it.
+    def _no_embedding(texts, retries=0):
+        raise rag.EmbeddingFailed("No embedding provider is configured.")
+
+    rows = {
+        "vector": [],
+        "keyword": [dict(MINSTEEL_LESSON, similarity=3)],
+        "codes": [("BS 8110-1",)],
+    }
+    monkeypatch.setattr(rag, "_connect", lambda: _RetrieveFakeConn(rows))
+    monkeypatch.setattr(rag, "embed_texts", _no_embedding)
+    chunks, meta = rag.retrieve(MINSTEEL_QUESTION)
+    assert [c["id"] for c in chunks] == [MINSTEEL_LESSON["id"]]
+    assert meta["retrieval"] == "keyword"
+    assert meta["keyword_merged"] == 0
+
+
 def test_ask_standards_declines_named_code_not_held(monkeypatch):
     monkeypatch.setattr(
         rag, "retrieve",
@@ -2984,6 +3048,8 @@ class _RetrieveFakeCursor:
     def fetchall(self):
         if "match_knowledge_chunks" in self.sql:
             return list(self.rows["vector"])
+        if "content ilike" in self.sql:
+            return list(self.rows.get("keyword", []))
         if "from standards" in self.sql:
             return list(self.rows["codes"])
         return []

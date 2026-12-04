@@ -1,0 +1,15 @@
+-- Drop the IVFFlat index on knowledge_chunks.embedding.
+--
+-- Live failure 2026-12-04: the index was built with lists=100 over 627
+-- rows (~6 rows per list). An index-assisted top-k then scans a single
+-- Voronoi cell and returns its nearest rows instead of the true nearest
+-- neighbours — "What does BS 8110 say about minimum steel?" came back
+-- with Eurocode/geotech chunks (sims 0.52–0.60) while the exact scan
+-- ranks the one-way-slabs lesson 7th (0.685), so the ask-standards run
+-- declined with retrieved 0. The orchestrator now also merges an exact
+-- keyword search into the candidate pool (rag.py), so the question is
+-- answered with or without this migration; dropping the index makes the
+-- vector path itself exact again. At this corpus size a sequential scan
+-- over 627 x 768-dim vectors is a few milliseconds. Re-add an IVFFlat
+-- index with lists ≈ rows/1000 once the corpus passes ~10k rows.
+drop index if exists public.idx_chunks_embedding;

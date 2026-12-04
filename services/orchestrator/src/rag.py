@@ -443,11 +443,62 @@ def _lexical_score(question: str, content: str) -> int:
     return sum(1 for t in terms if t in hay)
 
 
+def _best_window(question: str, content: str, width: int = 2000) -> str:
+    """The passage window the reranker sees: the width-char span holding
+    the most of the question's keywords, not just the head.
+
+    A lesson chunk is one 3000-char block, and the sentence that answers
+    a question can sit at its tail — the one-way-slabs lesson states the
+    Table 3.25 minimum at char 2788, so a head-only slice hid the rule
+    from the cross-encoder entirely (live failure 2026-12-04: the lesson
+    reached the pool but the rerank cut it). Short content and a question
+    with no keywords keep the head slice, as before. Scored by distinct
+    terms first, then total hits, so a window that merely repeats one
+    word cannot beat a window that covers the whole question.
+    """
+    text = content or ""
+    if len(text) <= width:
+        return text
+    terms = _keywords(question)
+    if not terms:
+        return text[:width]
+    hay = text.lower()
+    step = max(50, len(text) // 100)
+    best_start, best_key = 0, None
+    for start in range(0, len(text), step):
+        window = hay[start:start + width]
+        key = (
+            sum(1 for t in terms if t in window),
+            sum(window.count(t) for t in terms),
+        )
+        if best_key is None or key > best_key:
+            best_key, best_start = key, start
+    return text[best_start:best_start + width]
+
+
+def _window_hits(question: str, content: str) -> tuple[int, int]:
+    """(distinct question terms, total hits) in the passage's best
+    window — the relevance signal both rerank paths share."""
+    window = _best_window(question, content or "").lower()
+    terms = _keywords(question)
+    return (
+        sum(1 for t in terms if t in window),
+        sum(window.count(t) for t in terms),
+    )
+
+
 def _rerank_lexical(question: str, chunks: list[dict], k: int) -> list[dict]:
+    """Deterministic relevance: how many of the question's keywords the
+    passage's best window contains. The rerank fallback when the
+    cross-encoder cannot load — no model, no download, no extra
+    dependency. Scored on the window, not the whole chunk, so a long
+    lesson whose answer sits at its tail is not buried under short
+    passages that merely repeat one keyword (live failure 2026-12-04:
+    ten chunks tied at 3 distinct terms and the lesson ranked 10th)."""
     scored = sorted(
         chunks,
         key=lambda c: (
-            _lexical_score(question, c.get("content", "")),
+            *_window_hits(question, c.get("content", "")),
             c.get("similarity") or 0,
         ),
         reverse=True,
@@ -474,11 +525,37 @@ def _flashranker():
     return _RANKER
 
 
+def _rrf_fuse(*orders: list[dict], k_rrf: int = 60) -> list[dict]:
+    """Reciprocal-rank fusion of several full orders of the same chunks:
+    each chunk scores the sum of 1/(k_rrf + rank) across the orders
+    (ranks 1-based), highest first. The standard parameter-light way to
+    combine rankers without calibrating their scores against each other —
+    here the cross-encoder's scores and the lexical hit counts live on
+    unrelated scales, so a score-weighted blend would be arbitrary. The
+    sort is stable, so a chunk ranked the same in every order keeps its
+    input order."""
+    scores: dict[int, float] = {}
+    for order in orders:
+        for rank, chunk in enumerate(order, 1):
+            scores[id(chunk)] = scores.get(id(chunk), 0.0) + 1.0 / (k_rrf + rank)
+    by_id = {id(c): c for order in orders for c in order}
+    return sorted(by_id.values(), key=lambda c: scores.get(id(c), 0.0), reverse=True)
+
+
 def _rerank(question: str, chunks: list[dict], k: int) -> tuple[list[dict], str, str | None]:
     """Rerank the candidate pool down to k. Returns (chunks, method,
-    fallback_reason). FlashRank first; the deterministic lexical rerank
-    when the model cannot load. Never raises — a failed rerank must not
-    fail the answer; the vector order is the last resort."""
+    fallback_reason). The final order is the reciprocal-rank fusion of
+    the FlashRank cross-encoder order and the lexical window order:
+    FlashRank is strong on topical relevance but saturates — short
+    method summaries all score ~0.999 while a long lesson passage
+    scores anywhere from 0.001 to 0.989 for the same question, so the
+    passage that actually states the rule can fall out of the cut
+    entirely (live failure 2026-12-04: "minimum steel" — the lesson
+    stating Table 3.25 / 0.13% ranked 13th of 14). The lexical order
+    rewards the passage whose best window most densely contains the
+    question's terms. When the model cannot load, the lexical rerank
+    alone is used. Never raises — a failed rerank must not fail the
+    answer; the vector order is the last resort."""
     if len(chunks) <= k:
         return chunks, "none", None
     try:
@@ -487,18 +564,19 @@ def _rerank(question: str, chunks: list[dict], k: int) -> tuple[list[dict], str,
 
         by_id = {str(c.get("id")): c for c in chunks}
         passages = [
-            {"id": str(c.get("id")), "text": (c.get("content") or "")[:2000]}
+            {"id": str(c.get("id")), "text": _best_window(question, c.get("content") or "")}
             for c in chunks
         ]
         ranked = ranker.rerank(RerankRequest(query=question, passages=passages))
-        out = [by_id[str(r["id"])] for r in ranked if str(r["id"]) in by_id]
+        flash_order = [by_id[str(r["id"])] for r in ranked if str(r["id"]) in by_id]
         # The reranker returns every passage it was given; keep the
         # originals for any it drops (it should not, but never lose a
         # passage to a library quirk).
-        if len(out) < len(chunks):
-            seen = {id(c) for c in out}
-            out += [c for c in chunks if id(c) not in seen]
-        return out[:k], "flashrank", None
+        if len(flash_order) < len(chunks):
+            seen = {id(c) for c in flash_order}
+            flash_order += [c for c in chunks if id(c) not in seen]
+        lexical_order = _rerank_lexical(question, chunks, len(chunks))
+        return _rrf_fuse(flash_order, lexical_order)[:k], "hybrid", None
     except Exception as exc:  # noqa: BLE001 — rerank must never fail retrieval
         return (
             _rerank_lexical(question, chunks, k),
@@ -533,6 +611,7 @@ def retrieve(question: str, standard_code: str | None = None,
         if standard_code and standard_id is None:
             return [], {"retrieval": "none", "standard_not_found": standard_code}
         pool_k = max(k, RETRIEVE_K)
+        keyword_only = False
         try:
             vec = embed_texts([q])[0]
             chunks = _vector_search(conn, vec, pool_k, standard_id, domain)
@@ -540,7 +619,32 @@ def retrieve(question: str, standard_code: str | None = None,
         except EmbeddingFailed:
             chunks = _keyword_search(conn, q, pool_k, standard_id, domain)
             retrieval = "keyword"
+            keyword_only = True
         meta: dict = {"retrieval": retrieval}
+        # Hybrid recall (live failure 2026-12-04): the vector index is
+        # IVFFlat with lists=100 over 627 rows, so an index-assisted
+        # top-k scans a single Voronoi cell and can miss the true
+        # neighbours entirely — "What does BS 8110 say about minimum
+        # steel?" returned Eurocode/geotech chunks (sims 0.52–0.60)
+        # while the exact scan ranks the one-way-slabs lesson 7th
+        # (0.685). Merge the exact keyword search into the pool
+        # (dedup by id) so a passage the index fumbled still reaches
+        # the gate and the reranker — which, not the keyword match,
+        # decides what answers. The gate still enforces standard
+        # separation on the merged pool, and a failed keyword search
+        # never fails the answer.
+        merged = 0
+        if not keyword_only:
+            try:
+                seen = {c.get("id") for c in chunks}
+                for extra in _keyword_search(conn, q, pool_k, standard_id, domain):
+                    if extra.get("id") not in seen:
+                        seen.add(extra.get("id"))
+                        chunks.append(extra)
+                        merged += 1
+            except Exception:  # noqa: BLE001 — keyword merge is recall insurance
+                pass
+        meta["keyword_merged"] = merged
         # Relevance gate (live failure 2026-12-01): "What does BS 8110 say
         # about concrete cover?" retrieved five passages — BS EN 1994-1-1,
         # BS 8500-1, an EC2 lesson, BS EN 1996-1-1, Mosley — none from
