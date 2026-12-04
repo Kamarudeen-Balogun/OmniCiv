@@ -18354,3 +18354,154 @@ continuation reports. Do NOT push while it is running.
   backdrop and Escape, and the TabBar is hidden while it is open.
 - Desktop: same icon in the top bar, same modal, no note under the
   composer.
+
+## 2026-12-04 — Re-check failures: column biaxial, quoted carry, Testing fixture 404, stale-banner round-trip (coordinator, NOT pushed)
+
+Four live failures from the 11:27–11:57 WAT re-check continuation plus the
+12:05–12:13 WAT deploy check, fixed in one batch. Do NOT push yet — this is
+the NEXT push batch, held while the 3a9f9612 deploy is verified. Single
+writer on `NewAnalysisWizard.tsx` throughout (item 4).
+
+### 1. Column biaxial — NOT a bug in engine or display: the golden and the wizard used different f_cu
+
+Live: N_Ed 981.69, Mx 200, My 100, 300×500, As 1470/1470 → U 0.965,
+M_eq 325.25, M_Rd 337.22, beta 0.696. Expected (next-batch golden) U 0.882 /
+M_eq 334.68. The golden is the f_cu 30 engine test; the wizard's Nigeria
+BS 8110 default is f_cu 25, and at f_cu 25 the engine gives exactly the
+live numbers (beta 0.696, M_Rx 337.22, M_Ry 175.0, M_eq 325.25, util
+0.965, M_Rd 337.22, c_y 168.86). Engine and display agree exactly at each
+f_cu — the re-check compared a f_cu-25 run against a f_cu-30 golden.
+
+Fix (no engine/display change, the golden is now pinned at both inputs):
+`services/compute/tests/test_rc_column.py` — new
+`test_biaxial_pass_x_governs_wizard_defaults` (fck 25 golden above);
+`~/workspace/omniciv-diagnosis/column-biaxial-wizard-smoke.mts` extended
+with the wizard-default golden (f_cu 25 default pinned, wizard-default
+body maps to the f_cu-25 payload). Engine suite now **1,148 passed**
+(column tests 33 passed); smoke **15/15** (was 12).
+
+Live re-check after deploy: wizard defaults → U 0.965 / M_eq 325.25;
+f_cu set to 30 by hand → U 0.882 / M_eq 334.68.
+
+### 2. Quoted carry flexure → shear — no such carry pair existed
+
+Live: quoted a fresh flexure result (b 250, d 450, M_Rd 193.494) and asked
+"check this beam in shear" — the shear form carried NOTHING (b, d, V_Ed,
+Asl blank, Solve disabled). Root cause: `carry.ts` had no
+flexure→shear pair at all (the 41/41 carry smoke never covered it).
+
+Fix: new pair in `apps/web/src/lib/orchestrator/carry.ts` — b from the
+flexure section + V_Ed from the thread's latest shear demand on the SAME
+beam (a prior beam result's V_max headline, or a prior shear result's
+V_Ed input; section-width guard; no earlier demand → V_Ed not carried,
+never invented). d/Asl never carried by design. Wired via a new optional
+`priorResults` param on `carryForNewCalculation` /
+`carryReasonForNewCalculation` / `carryFromMemory` / `carryFromTurns`;
+ChatThread's `new_calculation` branch builds `priorResults` from result
+turns before the base.
+
+First-attempt follow-up failure ("The follow-up service could not answer
+this question. Try again"): no retry existed anywhere in the follow-up
+path. Fix: `apps/web/src/lib/orchestrator/followup-retry.ts` (new) —
+`attemptWithOneRetry`, one retry, 3 s delay, side-effect-free POST —
+wired into `postFollowUp` in `followup.ts` (covers both
+`/api/chat/follow-up` and `/api/analyses/follow-up`). A retry-step bug
+(TypeScript: the `typeof body.answer !== "string"` narrowing lived
+inside the attempt closure, so the outer `body.answer` stayed `unknown`
+at the return — `followup.ts(325,7)` TS2322) was fixed by re-stating the
+guard after `const body = res.body` (unreachable throw, restores
+narrowing).
+
+Verification: carry smoke **54/54** (was 41, +13 new);
+`followup-retry-smoke.mts` (new) **7/7**; orchestrator suite 196 passed.
+
+### 3. Testing fixture 404s — project in mide's workspace, no membership row for the admin
+
+Project "Testing" (`7ccd5679-…`, slug `testing`) and analysis
+`testing-rc_beam_flexure-fa2943593f` (`47e9c84f-ac15-…` — the DB says
+`ac15`, old records wrote `ae15`; the slug is the reliable key) both
+exist in the DB but 404'd in the app for the admin: the project is in
+mide's workspace and the admin had no `project_members` row, so RLS hid
+it by design (see `lib/db/project-access.ts`).
+
+Fix (DB, parent applied): inserted `project_members` row
+`7dda15b0-a18a-459f-a511-c8513692ca1c` (project `7ccd5679…`, user
+`8c98acce…`, role `viewer`, created 2026-12-04 11:08:47Z). No code change.
+Live verification as admin in the phone browser still owed: the Testing
+project opens and the 218.675 analysis shows its impact lines.
+
+### 4. Stale-result banner on the "Edit inputs" round-trip — two gaps, both closed
+
+Deploy check 12:05–12:13 WAT, build 3a9f9612: pad footing BS 8110,
+N_Ed 1200, q_allow 150 → run (B = L = 2850, q 147.74, U 0.985) →
+"Edit inputs" → q_allow 150 → 120 → back to the Run step. Old numbers
+showed with NO banner, badge, Re-run or dimming; "Stale"/"Re-run" not
+found. The 42/42 smoke only proved the banner EXISTS, never that the
+round-trip fires it.
+
+Investigation (all in `NewAnalysisWizard.tsx`): the render-time
+comparison itself is correct for this repro — `buildBody()` carries
+`pdQAllow`, `ranBody` is the run payload, `NumberField` commits on
+input, "Edit inputs" clears neither `ran` nor `ranBody`, and Continue
+never re-runs. Two genuine gaps remained, and the check ran across the
+deploy cutover (the check itself noted a transient "engine didn't
+recognise this module yet"), so a stale-asset race is the most likely
+live trigger. Both gaps are fixed regardless:
+
+- (a) The throw-guard defaulted an unbuildable body to "not stale",
+  hiding the banner exactly when the inputs were most suspect. Now
+  STALE: `bodyUnbuildable` in the `inputsStale` expression — buildBody
+  built fine when the result ran, so a throw now proves the inputs
+  changed.
+- (b) The step-5 landing scrolled to the Run button at the bottom of a
+  long panel, leaving the banner above the viewport. A stale landing
+  now scrolls to the banner itself (`staleBannerRef` on the banner
+  div); fresh landings still go to the Run button; a re-run landing
+  does not re-scroll (`inputsStale` read at landing time only).
+
+Smoke: `wizard-pad-footing-crash-smoke.mts` section 13 (new) proves the
+round-trip — the live repro's two bodies differ ONLY in q_allow and
+serialise differently, the wizard's pad-footing body carries q_allow,
+the throw default is stale, the stale landing scrolls to the banner,
+the banner carries the ref, and the engine payload also changes.
+Smoke **49/49 PASS** (was 42).
+
+### Verification (whole batch)
+
+- Engine suite: **1,148 passed** (column tests 33 passed).
+- Orchestrator suite: 196 passed.
+- Smokes: carry 54/54, column-biaxial-wizard 15/15, followup-retry 7/7,
+  wizard-pad-footing-crash 49/49.
+- Typecheck (real `./node_modules/.bin/tsc --noEmit --incremental
+  false`, solo): **0 errors** (after the followup.ts narrowing fix).
+- Full build (`pnpm build`, sequential): **exit 0**, service worker
+  written, 160 files precached, 0 warnings.
+
+### Files changed (next push batch — parent's job)
+
+- `services/compute/tests/test_rc_column.py` (new wizard-defaults golden)
+- `apps/web/src/lib/orchestrator/carry.ts` (flexure→shear pair)
+- `apps/web/src/lib/orchestrator/followup.ts` (retry wiring + narrowing fix)
+- `apps/web/src/lib/orchestrator/followup-retry.ts` (new)
+- `apps/web/src/components/analyses/NewAnalysisWizard.tsx` (items 4a/4b)
+- `apps/web/src/components/orchestrator/ChatThread.tsx` (priorResults wiring)
+- `docs/HANDOVER.md` (this section)
+- Smokes: `~/workspace/omniciv-diagnosis/column-biaxial-wizard-smoke.mts`,
+  `carry-smoke.mts`, `followup-retry-smoke.mts` (new),
+  `wizard-pad-footing-crash-smoke.mts`
+- DB: `project_members` row for the Testing project (applied, see §3)
+
+Check manifest-file mtimes before pushing (cross-coordinator edits on
+`NewAnalysisWizard.tsx` / `ChatThread.tsx` caused a deploy failure
+before). Do NOT push while a live check runs.
+
+### Live verification owed after deploy
+
+- Column biaxial: wizard defaults → U 0.965 / M_eq 325.25; f_cu 30 by
+  hand → U 0.882 / M_eq 334.68.
+- Quoted flexure → shear: b 250 + V_Ed 60 prefilled, Solve enabled once
+  d/Asl given; follow-up answers on first attempt.
+- Testing project opens as admin; the 218.675 analysis shows impact lines.
+- Stale banner: pad-footing "Edit inputs" q_allow 150 → 120 → Run step
+  shows the amber banner + badge + Re-run + dimming, landing on the
+  banner itself.
