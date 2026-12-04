@@ -20144,3 +20144,133 @@ persistChats empty-write guard, exports for the harness).
 - No behaviour change in normal flow: new chat still greets,
   switching/deleting threads still works, first visit still seeds
   the intro.
+
+## 2026-12-04 — BS 8110 steel factor corrected 1.05 → 1.15 (S1+S2, engine + web; coordinator, pushed)
+
+The engine followed the SUPERSEDED BS 8110-1:1997 original text
+(γ_ms = 1.05) instead of the final amended text (Amendment 3,
+2005; γ_ms = 1.15, design steel 0.87·f_y) used by ETABS, Mosley
+and Arya — found by the owner asking which approach is correct
+(2026-12-04 ~20:06 WAT), then confirmed by a full read-only
+engine audit (report
+`~/workspace/omniciv-diagnosis/engine-audit-20261204.md`, 17
+safety-critical findings S1–S17). The platform now declares its
+target edition — final amended BS 8110-1:1997, Amd 3 — in every
+touched module header. The `rc_slab_two_way` docstring that had
+the amendment claim backwards is fixed too.
+
+### Fix (S1: 9 sites; S2: dependent constants)
+
+- S1: γ_ms 1.05 → 1.15 in `rc_beam_flexure.py:217`,
+  `rc_column.py:272`, `rc_slab.py:247`,
+  `rc_slab_two_way.py:278`, `pad_footing.py:196`,
+  `strip_footing.py:192`, `raft_foundation.py:216`,
+  `combined_footing.py:248`, `pile_capacity.py:170`, plus
+  every docstring / comment / worked-step citation
+  ("(0.95 f_y)" render text is gone; steps now print
+  γ_m = 1.15, 0.87·f_y). Post-edit grep: zero BS 8110 steel
+  1.05s remain. EC2 (`model.gamma_s` = 1.15, verified) and ACI
+  untouched; legitimate 1.05s (SPT borehole correction, pipe
+  diameter) left alone.
+- S2: shear/punching link steel 0.95·f_yv → 0.87·f_yv
+  (`rc_beam_shear.py:408,414,487,497,503–504`); Table 3.10
+  service-stress factor 2/3 → 5/8 (`rc_slab.py`,
+  `rc_slab_two_way.py`); column eq 38 steel coefficient
+  0.8 → 0.75 (`rc_column.py`, reported N₀ only — eq 38 is not
+  applied as capacity). Two audit claims checked and found not
+  to exist in this tree: footing/pile-cap punching 0.95 A_sv
+  formulas (punching is check-only) and a pile docstring
+  figure (800.9/877.2 never in it).
+- Module VERSIONs NOT bumped (still 0.3.0/0.1.0); provenance
+  assertions pass as-is, so no registration migration was
+  needed.
+
+### Goldens — all re-verified against independent hand calcs, not copied from the engine
+
+- Exam case (b 250, d 450, M_Ed 180, f_cu 25, f_y 460):
+  **A_s_req 1,139.4 → 1,247.9 mm²** (z 360.596, x/d 0.4415,
+  M_Rd 180.0). 1,244 is the K-method shortcut; the engine's
+  exact-equilibrium value is 1,247.9 and its round-trip
+  recovers exactly — solver method unchanged by decision.
+  Parent confirmed 1,247.9 on the fixed local engine.
+- Flexure M_Rd 238.216 → **221.597**; column N0 3258.6 →
+  **3146.6**, N_bal 981.69 → **1016.37**, M_bal 379.28 →
+  **356.77**; slab A_s 311.7 → **341.4**, V_Rd 83.2 → **85.8**,
+  d_req 154.5 → **148.7**, util 0.753 → **0.704**; two-way
+  248.3/256.3 → **271.9/280.7**, V_Rd 70.7 → **72.9**,
+  d_req 130.3 → **127.2**, MF 1.8168 → **1.7765** (the
+  simply-supported panel now matches the published worked
+  example, 285.6/197.6); shear A_sw/s 1.3727 → **1.4989**,
+  V_Rd 247.65 → **234.65**; pad flexure 484.3 → **530.4**;
+  combined long 2078.2 → **2276.1**. Full old→new table is in
+  the evidence note.
+- **Honest failure (not a bug): the biaxial fck25
+  wizard-defaults golden now FAILS (util 1.021, status
+  anomaly)** — the same column inputs that passed at U 0.965
+  under the wrong steel now fail under the correct one. The
+  test was renamed to assert the failure; the live fallback
+  will show the same honest failure after re-publish.
+- Two corrections found while verifying: two-way interior MF
+  is 1.7765, not 1.7766 (test docstring fixed), and the shear
+  v_c floor explains the 0.6909 value (engine right).
+
+### Web tier
+
+9 example files regenerated (incl. the 50-point BS
+interaction curve), `verified-testing-examples.json`
+regenerated (88 examples, `--check` passes), plus learn.ts,
+guides.ts, both exam-question files,
+deep-foundations-course.ts, and NewAnalysisWizard comments.
+Final sweep: zero old BS numbers remain in `apps/web/src`
+(parent spot-checked 238.216 / 1,139.4: no hits).
+
+### Verification (this batch, all green)
+
+- Engine suite re-run by the parent: **1,148 passed**.
+- Workflow tests (testing-sync, citations, levelling-examples):
+  **17/17 pass**.
+- Typecheck 0 errors; `pnpm build` exit 0 (sequential).
+- Refresh-testing-account PLAN (no --apply): project
+  fdphksquwusmblpiumwp, 88 examples, exit 0. The --apply is
+  still owed after the live engine deploys (command:
+  `node --env-file=apps/web/.env.local
+  infra/scripts/refresh-testing-account.cjs --email
+  "kayb32851@gmail.com" --apply`); the auto-publish workflow's
+  recalculate step covers the 88 fallbacks on push. Note:
+  `DEMO_USER_ID` (8c98acce…) is **kayb32851@gmail.com**
+  (admin-as-Test-Student), not mide — a plan attempt with
+  mide's email failed with "Testing identity/email mismatch".
+  `apps/web/.env.local` does not exist in the local tree.
+- Parent verified both manifests (single trailing NULs, all
+  files exist), remote HEAD (8dc6b17a), and the exam case on
+  the fixed local engine (A_s_req 1,247.9) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/steel-factor-fix-evidence.md`.
+
+### Security note (from the fix run)
+
+While fetching Supabase keys for the refresh plan, the
+helper's `call()` printed the full anon + service_role keys
+into one tool-output turn. They were not written to any file
+and are not repeated in the evidence note — but the owner
+should consider rotating the service_role key in the
+Supabase dashboard and updating Render env vars + GitHub
+secrets afterwards.
+
+### Files changed (this batch)
+
+Engine (24 files): the 9 S1 modules + `rc_beam_shear.py`
+(S2a), `rc_slab.py` + `rc_slab_two_way.py` (S2b),
+`rc_column.py` (S2c), their tests, and the example/fallback
+regeneration inputs. Web (16 files): 9 example files,
+`verified-testing-examples.json`, learn.ts, guides.ts, both
+exam-question files, deep-foundations-course.ts,
+NewAnalysisWizard comments.
+
+### Live verification owed after deploy (owner's phone)
+
+- Exam photo retry: the design-mode form must now solve to
+  **A_s_req ≈ 1,247 mm²** (was 1,139.4 before this fix).
+- Column biaxial wizard-default (f_cu 25) fallback now shows
+  the honest U 1.021 failure — expected, not a regression.
+- Auto-publish workflow run for this push: confirm Publish
+  43/43 + Recalculate 88/88 in the Actions log.
