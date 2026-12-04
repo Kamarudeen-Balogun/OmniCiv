@@ -2845,6 +2845,39 @@ def test_filter_relevant_named_code_drops_strangers():
         "What is the airspeed velocity?", IRRELEVANT_CHUNKS) == IRRELEVANT_CHUNKS
 
 
+MINSTEEL_QUESTION = "What does BS 8110 say about minimum steel?"
+
+# Lesson chunks carry no standard_code (no lesson has a standard_id, so
+# all 157 ingest with ""): their code is "" and their text names the
+# standard they teach.
+MINSTEEL_LESSON = _rag_chunk(
+    "",
+    "One-way RC slabs — the 1 m strip and punching",
+    "Lesson: One-way RC slabs — the 1 m strip and punching. Flexure, "
+    "minimum and distribution steel to BS 8110-1 §3.5. The Table 3.25 "
+    "minimum is 0.13% of the gross section for f_y = 460.",
+)
+EC2_LESSON = _rag_chunk(
+    "",
+    "One-way slabs to EC2",
+    "Lesson: One-way slabs to EC2. Flexure and minimum steel to "
+    "EN 1992-1-1 §9.2.1.1. The minimum is 0.26 f_ctm / f_yk, at least "
+    "0.0013 b d.",
+)
+
+
+def test_filter_relevant_keeps_codeless_chunk_naming_the_code():
+    # Live failure 2026-12-04: "What does BS 8110 say about minimum
+    # steel?" declined with retrieved 0 — every lesson chunk carries
+    # standard_code "" and the gate dropped them all, although the
+    # one-way-slabs lesson states the Table 3.25 rule (0.13% for
+    # f_y = 460). A code-less chunk passes when its own text names the
+    # asked code; one naming only another code still drops, so
+    # standard separation holds.
+    kept = rag._filter_relevant(MINSTEEL_QUESTION, [MINSTEEL_LESSON, EC2_LESSON])
+    assert kept == [MINSTEEL_LESSON]
+
+
 def test_ask_standards_declines_named_code_not_held(monkeypatch):
     monkeypatch.setattr(
         rag, "retrieve",

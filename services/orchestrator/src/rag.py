@@ -144,8 +144,23 @@ def _codes_match(asked: str, held: str) -> bool:
 
 
 def _chunk_matches_codes(chunk: dict, asked: list[str]) -> bool:
+    """True when a chunk may answer a question naming `asked` codes.
+
+    A chunk catalogued under a code matches when the code matches
+    (prefix-tolerant). A chunk with NO code catalogued — every lesson
+    chunk: no lesson carries a standard_id, so all 157 have
+    standard_code "" — cannot misattribute a standard, so it passes
+    when its own text names one of the asked codes (the one-way-slabs
+    lesson teaches BS 8110's Table 3.25 and says so in its text). A
+    chunk naming no asked code — an EC2 lesson for a BS 8110 question
+    — still drops, so standard separation holds (live failure
+    2026-12-01: wrong-standard passages presented as sources).
+    """
     code = ((chunk.get("metadata") or {}).get("standard_code") or "")
-    return any(_codes_match(a, code) for a in asked)
+    if code:
+        return any(_codes_match(a, code) for a in asked)
+    content_codes = _asked_codes(chunk.get("content") or "")
+    return any(_codes_match(a, c) for a in asked for c in content_codes)
 
 
 def _filter_relevant(question: str, chunks: list[dict]) -> list[dict]:
