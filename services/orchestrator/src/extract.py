@@ -36,6 +36,15 @@ EXTRACT_VOCABULARY_CAP = 40
 # Routed top-k for the extraction vocabulary (router.ROUTE_TOP_K).
 EXTRACT_ROUTE_K = 5
 
+# Dual-mode methods: exactly one of the pair is an input, the other is the
+# answer the question asks for. A design photo gives M_Ed and asks for As,
+# so As is not "missing"; an analysis photo gives As, so M_Ed is not
+# missing. The prompt says the same thing in words; this is the
+# deterministic guarantee, so the confirm form never demands the answer
+# as an input. Keyed by the method the extraction names — no other
+# method's missing list is touched.
+SOLVE_FOR_PAIRS = {"rc-beam-flexure": ("As", "M_Ed")}
+
 SYSTEM_PROMPT = (
     "You extract the engineering question from a photo so it can be solved by a "
     "deterministic calculation engine. You are a reader, not a calculator.\n\n"
@@ -149,7 +158,12 @@ def build_extract_messages(image_data_url: str, methods: list[dict]) -> list[dic
         "}\n\n"
         "Parameters that are text, not numbers (for example a channel shape or a "
         "support type), go in `parameters` with the word as the value. A parameter "
-        "you cannot read goes in `missing`, not in `parameters`."
+        "you cannot read goes in `missing`, not in `parameters`.\n\n"
+        "A parameter the question ASKS FOR is the answer, not a missing input: "
+        "when the question gives a design moment and asks for the steel required, "
+        "the steel is what will be solved for — do not list it in `missing`, and "
+        "do not invent it. Only list parameters the question needs as input but "
+        "does not give."
     )
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -222,12 +236,23 @@ def validate_extraction(parsed: dict, methods: list[dict]) -> dict:
             return []
         return [s.strip() for s in v if isinstance(s, str) and s.strip()]
 
+    missing = _strings(parsed.get("missing"))
+    pair = SOLVE_FOR_PAIRS.get(method_key)
+    if pair is not None:
+        # The pair member present in the parameters is the input; the
+        # other member is the answer being solved for — never missing.
+        names = {p["name"] for p in params}
+        if pair[0] in names and pair[1] in missing:
+            missing = [m for m in missing if m != pair[1]]
+        elif pair[1] in names and pair[0] in missing:
+            missing = [m for m in missing if m != pair[0]]
+
     return {
         "methodKey": method_key,
         "parameters": params,
         "assumptions": _strings(parsed.get("assumptions")),
         "unclear": _strings(parsed.get("unclear")),
-        "missing": _strings(parsed.get("missing")),
+        "missing": missing,
     }
 
 

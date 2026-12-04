@@ -4113,3 +4113,181 @@ def test_connect_disables_prepared_statements_for_pooler(monkeypatch):
     assert rag._connect() is not None
     assert len(calls) == 1
     assert calls[0].get("prepare_threshold") is None
+
+
+# --- Photo design mode (solve_for="steel"): moment given, steel asked ------
+#
+# The owner's exam photo asks for DESIGN ("determine the area of tension
+# steel required", M = 180 kN·m given) while the old rc-beam-flexure spec
+# only solved ANALYSIS (given As -> M_Rd): the extraction honestly listed
+# As in `missing` and the confirm form asked the user for the very value
+# the question asks for. The spec now carries M_Ed as the design
+# parameter, and the extraction never lists the answer as missing.
+
+FLEXURE_METHODS = [
+    {
+        "key": "rc-beam-flexure",
+        "name": "RC beam flexure",
+        "moduleKey": "struct.rc_beam_flexure",
+        "parameters": [
+            {"name": "b", "unit": "mm"},
+            {"name": "d", "unit": "mm"},
+            {"name": "fck", "unit": "MPa"},
+            {"name": "fyk", "unit": "MPa"},
+            {"name": "As", "unit": "mm²"},
+            {"name": "M_Ed", "unit": "kN·m"},
+        ],
+    }
+]
+
+FLEXURE_ROUTED = [
+    {
+        "key": "rc-beam-flexure",
+        "name": "RC beam — flexural analysis & design",
+        "blurb": "RC beam flexure.",
+        "href": "/analyses/new?method=rc-beam-flexure",
+        "moduleKey": "struct.rc_beam_flexure",
+        "score": 0.9,
+    },
+]
+
+FLEXURE_TRANSCRIPTION = (
+    "Q1. Flexural design of a reinforced concrete beam. A simply "
+    "supported reinforced concrete beam is 250 mm wide with an effective "
+    "depth of 450 mm. The design moment at midspan is 180 kN·m. Using "
+    "BS 8110, determine the area of tension steel required. Take "
+    "f_cu = 25 N/mm² and f_y = 460 N/mm²."
+)
+
+FLEXURE_DESIGN_JSON = (
+    '{"methodKey": "rc-beam-flexure", "parameters": '
+    '[{"name": "b", "value": 250, "unit": "mm"}, '
+    '{"name": "d", "value": 450, "unit": "mm"}, '
+    '{"name": "fck", "value": 25, "unit": "MPa"}, '
+    '{"name": "fyk", "value": 460, "unit": "MPa"}, '
+    '{"name": "M_Ed", "value": 180, "unit": "kN·m"}], '
+    '"assumptions": ["Simply supported beam, BS 8110."], "unclear": [], '
+    '"missing": ["As"]}'
+)
+
+
+def _flexure_vision(monkeypatch, extraction_json):
+    _mock_route(monkeypatch, FLEXURE_ROUTED)
+    return _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", FLEXURE_TRANSCRIPTION),
+            ("gemini", "gemini-3.5-flash-lite", extraction_json),
+        ],
+    )
+
+
+def test_extract_design_photo_carries_moment_and_never_demands_steel(monkeypatch):
+    # The exam question, end to end through the live-catalog path: the
+    # extraction carries M_Ed 180 — and As, the value the question ASKS
+    # for, is NOT in `missing`, so the confirm form offers the design
+    # solve instead of demanding the answer as an input.
+    calls = _flexure_vision(monkeypatch, FLEXURE_DESIGN_JSON)
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": FLEXURE_METHODS})
+    body = res.json()
+    assert body["unavailable"] is None
+    ext = body["extraction"]
+    assert ext["methodKey"] == "rc-beam-flexure"
+    params = {p["name"]: p["value"] for p in ext["parameters"]}
+    assert params == {"b": 250, "d": 450, "fck": 25, "fyk": 460, "M_Ed": 180}
+    assert ext["missing"] == []
+    assert body["route_only"] is False
+    # The vocabulary the vision model saw lists the design moment.
+    vocab_text = _extract_user_text(calls[1])
+    assert "M_Ed (kN·m)" in vocab_text
+    assert "As (mm²)" in vocab_text
+
+
+def test_extract_analysis_photo_drops_moment_from_missing(monkeypatch):
+    # The mirror direction: steel given, moment capacity asked — M_Ed
+    # is not an input the photo must give, so it is not missing either.
+    analysis_json = (
+        '{"methodKey": "rc-beam-flexure", "parameters": '
+        '[{"name": "b", "value": 300, "unit": "mm"}, '
+        '{"name": "d", "value": 450, "unit": "mm"}, '
+        '{"name": "fck", "value": 25, "unit": "MPa"}, '
+        '{"name": "fyk", "value": 460, "unit": "MPa"}, '
+        '{"name": "As", "value": 1500, "unit": "mm²"}], '
+        '"assumptions": [], "unclear": [], "missing": ["M_Ed"]}'
+    )
+    _flexure_vision(monkeypatch, analysis_json)
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": FLEXURE_METHODS})
+    body = res.json()
+    assert body["extraction"]["methodKey"] == "rc-beam-flexure"
+    assert body["extraction"]["missing"] == []
+
+
+def test_extract_design_photo_keeps_unrelated_missing(monkeypatch):
+    # Only the answer is dropped from `missing` — a genuinely absent
+    # input (the effective depth) is still reported, never hidden.
+    partial_json = (
+        '{"methodKey": "rc-beam-flexure", "parameters": '
+        '[{"name": "b", "value": 250, "unit": "mm"}, '
+        '{"name": "fck", "value": 25, "unit": "MPa"}, '
+        '{"name": "fyk", "value": 460, "unit": "MPa"}, '
+        '{"name": "M_Ed", "value": 180, "unit": "kN·m"}], '
+        '"assumptions": [], "unclear": [], "missing": ["As", "d"]}'
+    )
+    _flexure_vision(monkeypatch, partial_json)
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": FLEXURE_METHODS})
+    assert res.json()["extraction"]["missing"] == ["d"]
+
+
+def test_extract_prompt_says_the_answer_is_not_missing():
+    # The vision prompt tells the model in words what the filter
+    # guarantees in code: a parameter the question asks for is the
+    # answer, not a missing input.
+    messages = extract.build_extract_messages(TINY_PNG, FLEXURE_METHODS)
+    text = _extract_user_text(messages)
+    assert "ASKS FOR" in text
+    assert "do not list it in `missing`" in text
+    assert "M_Ed (kN·m)" in text
+
+
+def test_validate_extraction_leaves_other_methods_missing_alone():
+    # The solve-for filter is keyed to the dual-mode method: a beam
+    # extraction that honestly misses its span keeps the missing entry.
+    out = extract.validate_extraction(
+        {
+            "methodKey": "struct.beam_simply_supported",
+            "parameters": [{"name": "udl", "value": 10, "unit": "kN/m"}],
+            "assumptions": [],
+            "unclear": [],
+            "missing": ["span"],
+        },
+        BEAM_METHODS,
+    )
+    assert out["missing"] == ["span"]
+
+
+def test_extract_design_photo_fallback_still_drops_steel_from_missing(monkeypatch):
+    # Routing unavailable (DB down): the photo falls back to the caller
+    # specs — which now include M_Ed — and the solve-for filter still
+    # applies, so As is not demanded as an input on the fallback path.
+    monkeypatch.setattr(
+        router,
+        "retrieve_methods",
+        lambda question, k=5: (_ for _ in ()).throw(
+            rag.RetrievalFailed("The method routes could not be searched: db down")
+        ),
+    )
+    _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", FLEXURE_TRANSCRIPTION),
+            ("gemini", "gemini-3.5-flash-lite", FLEXURE_DESIGN_JSON),
+        ],
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": FLEXURE_METHODS})
+    body = res.json()
+    assert body["unavailable"] is None
+    ext = body["extraction"]
+    assert ext["methodKey"] == "rc-beam-flexure"
+    assert {p["name"]: p["value"] for p in ext["parameters"]}.get("M_Ed") == 180
+    assert ext["missing"] == []
+    assert body["route_only"] is False
