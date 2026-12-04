@@ -10,7 +10,7 @@ import { useCommandPalette } from "@/lib/stores/command";
  * up, so no width can ever show the mobile trigger beside — or peeking
  * out beneath — the desktop bar.
  */
-export function CommandTrigger({ variant = "bar" }: { variant?: "bar" | "icon" }) {
+export function CommandTrigger({ variant = "bar", className = "" }: { variant?: "bar" | "icon"; className?: string }) {
   const setOpen = useCommandPalette((s) => s.setOpen);
 
   if (variant === "icon") {
@@ -32,7 +32,7 @@ export function CommandTrigger({ variant = "bar" }: { variant?: "bar" | "icon" }
       type="button"
       data-tour="search"
       onClick={() => setOpen(true)}
-      className="ml-4 hidden h-9 flex-1 items-center gap-2 rounded-md border border-border bg-surface-2 px-3 text-left text-sm text-muted transition-colors hover:border-border-strong sm:flex sm:max-w-md"
+      className={`ml-4 hidden h-9 flex-1 items-center gap-2 rounded-md border border-border bg-surface-2 px-3 text-left text-sm text-muted transition-colors hover:border-border-strong sm:flex sm:max-w-md${className ? ` ${className}` : ""}`}
     >
       <Icon name="search" size={16} />
       <span className="flex-1 truncate">Search anything…</span>

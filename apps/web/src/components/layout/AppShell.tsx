@@ -58,12 +58,26 @@ export function AppShell({
       {/* Top app bar */}
       <header className="sticky top-0 z-40 border-b border-border bg-surface print:hidden">
         <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-3 px-4 sm:px-6">
-          <Link href="/dashboard" className="flex items-center gap-2">
+          {/* Desktop: the logo is the left third of the bar (the flex-1
+              below), so the search sits in the middle third and the
+              actions in the right third — a clean three-zone header.
+              Below desktop this is just the plain logo link, as before. */}
+          <Link href="/dashboard" className="flex items-center gap-2 lg:flex-1">
             <Logo size={26} />
             <span className="text-[0.95rem] font-semibold tracking-tight">OmniCiv</span>
           </Link>
 
-          <CommandTrigger variant="bar" />
+          {/* Search zone: below desktop the wrapper is display-contents,
+              so the trigger is a direct child of the bar exactly as
+              before; at desktop the wrapper becomes the middle third and
+              centers the trigger inside it. The trigger keeps its 448px
+              cap, so at 1024px it fills its ~317px zone and at 1440px and
+              up it is 448px, centred on the bar in both cases. The ml-0
+              below cancels the trigger's ml-4, which would otherwise push
+              it 8px off-centre. */}
+          <div className="contents lg:flex lg:flex-1 lg:justify-center">
+            <CommandTrigger variant="bar" className="lg:ml-0" />
+          </div>
 
           <div className="flex flex-1 items-center justify-end gap-2 md:flex-none lg:flex-1 lg:gap-3">
             {/* Start an analysis from anywhere — desktop only (lg+). Below lg the

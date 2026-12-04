@@ -16983,8 +16983,16 @@ the exact toast the user saw.
   reader); catalog-wide round-trip — **202/202 checkpoints visible,
   152 worked, 21 figures, 0 dropped**.
 - Course-build smoke (regression): **2031 checks, 0 failures**.
-- Typecheck: TODO (running solo at write time).
-- Full build: TODO (shadow copy, tree busy with other coordinators).
+- Typecheck: solo `./node_modules/.bin/tsc --noEmit --incremental false`
+  from apps/web — **0 errors** (~204 s under contention).
+- Full build: **exit 0** in an isolated shadow copy on the workspace
+  disk (`~/workspace/omniciv-shadow-lesson-gate`, own `.next`,
+  symlinked node_modules, `pnpm build`, ~504 s). Two earlier attempts
+  died on the box, not the code: a full-worker build OOM-killed
+  (SIGKILL) at load ~17, and a second killed by a runtime restart; the
+  passing run used shadow-only `experimental.cpus: 1` (never committed)
+  after /tmp's 512 MB tmpfs filled (ENOSPC) — the shadow lives on the
+  workspace disk, not /tmp.
 - Push: TODO — manifest
   `~/workspace/omniciv-diagnosis/lesson-complete-gate-fix-manifest.txt`.
   NOTE: this manifest includes `actions.ts` and `learn-progress.ts`,
@@ -17072,11 +17080,21 @@ Verification:
   Run: `npx tsx --tsconfig ../omniciv/apps/web/tsconfig.json
   desktop-header-layout-smoke.mts` from `~/workspace/omniciv-diagnosis`.
 - Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
-  solo): TODO.
-- Full `pnpm build` in an isolated shadow copy
-  (`~/workspace/omniciv-shadow-centersearch`, own `.next`, symlinked
-  node_modules; other coordinators building at the same time): TODO.
-  Shadow copy removed after.
+  in the isolated shadow copy, stable snapshot away from other
+  coordinators' live edits): **0 errors**. First attempt was killed by
+  a runtime restart with no output (empty log, process gone); re-run
+  completed clean (~8 min under contention — four other builds/typechecks
+  were running).
+- Full `pnpm build` in the same isolated shadow copy (own `.next`,
+  symlinked node_modules): **exit 0** (~13 min under contention).
+  First attempt was killed by the same runtime restart at "Creating an
+  optimized production build"; re-run from scratch completed: Compiled
+  successfully, 105/105 static pages, postbuild service worker written
+  (160 files, 0 warnings). Built CSS verified: `.contents` is top-level
+  (unconditional, so the wrapper vanishes below desktop as designed) and
+  `.lg\:flex-1`, `.lg\:justify-center`, `.lg\:ml-0` (plus `lg:gap-3`,
+  `lg:block`, `lg:inline-flex`) sit inside `@media (min-width:1024px)`
+  only. Shadow copy removed after.
 - No engine change, no migration, no workflow run expected (no watched
   path touched).
 - Manifest `~/workspace/omniciv-diagnosis/desktop-header-center-search-manifest.txt`
