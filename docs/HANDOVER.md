@@ -20073,3 +20073,74 @@ Evidence: `~/workspace/omniciv-diagnosis/photo-design-mode-evidence.md`
 - Analysis photo (steel given, e.g. As 1500): form must show
   "Analysis — solving for the moment capacity M_Rd" and solve for
   M_Rd — the analysis direction is unchanged.
+
+## 2026-12-04 — Thread-save guard: a tap on + before history loads can no longer wipe Recent (coordinator, pushed)
+
+Preventive fix (no live wipe happened — the user's "wiped" history
+turned out to be the browser split, Chrome vs in-app browser
+holding separate localStorage lists, both intact). Parent code
+read 2026-12-04 ~19:47 WAT found the real hole: `threads` state
+starts `[]` and only fills in the mount effect, while
+`newChat`/`switchThread`/`deleteThread` wrote to storage
+synchronously from that state with NO `loaded` guard — a tap on +
+before the load finished would persist only the new thread and
+overwrite the stored history. Related hole: `loadStoredChats`
+returns empty on corrupt JSON and the persist effect then
+overwrote the key with the empty list, making corruption a
+permanent wipe.
+
+### Fix (one file: apps/web/src/components/orchestrator/ChatThread.tsx)
+
+- New exported `storedChatsForWrite(loaded, activeId, threads)`:
+  after load it returns state; before load it reads through to
+  `loadStoredChats()`. All three handlers build from it. The
+  intro-bubble behaviour is unchanged — writes are still
+  synchronous in the handler, so a fast navigation away cannot
+  lose the new thread or resurrect a deleted one.
+- New guard in `persistChats`: an empty write is refused when the
+  stored value exists and is non-empty or unreadable; empty writes
+  are allowed only when storage is absent or already empty (first
+  visit). No backup key added — the guard preserves the corrupt
+  raw in place; a backup with no reader would be dead weight
+  (corrupt bytes are unparseable and therefore already
+  unrecoverable; the guard's job is that no empty write ever
+  destroys good history).
+- `loadStoredChats`/`persistChats` are now exported from the same
+  file so the harness can test them behaviourally.
+
+### Verification (this batch, all green)
+
+- Intro-persist smoke: 12/12 (9 original pins updated to the new
+  call shape + 3 new section-D guard pins).
+- Intro-repro harness: 16/16 (8 original A–D + 8 new: E1 empty
+  persist over stored list refused; E2 over corrupt storage
+  refused; E3 empty-over-empty still allowed; E4 pre-load write
+  reads stored list; E5 post-load uses state; E6 corrupt loads
+  empty without throwing; F corrupt storage renders the greeting
+  and storage ends as a valid non-empty list).
+- Discrimination check: with guard + read-through temporarily
+  reverted, the harness fails exactly E1, E2, E4 (13/16);
+  restored, 16/16 again.
+- Real typecheck solo 0 errors. Full sequential build exit 0.
+- Parent verified the manifest (single trailing NUL, file
+  exists) and remote HEAD (3f71aaa7) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/thread-save-guard-evidence.md`;
+  updated smoke `chat-intro-persist-smoke.mts` and harness
+  `intro-repro/harness.mts` (diagnosis dir, not pushed).
+- Harness quirk: `intro-repro/run.sh` bundles to /tmp where Node
+  cannot resolve external `jsdom` — fixed with a
+  `/tmp/node_modules/jsdom` symlink to the diagnosis dir's copy
+  (environment only, no code change).
+
+### Files changed (this batch)
+
+Web: apps/web/src/components/orchestrator/ChatThread.tsx (storedChatsForWrite,
+persistChats empty-write guard, exports for the harness).
+
+### Live verification owed after deploy (owner's phone)
+
+- Open the chat, tap + immediately on load: old threads must
+  still be in Recent afterwards.
+- No behaviour change in normal flow: new chat still greets,
+  switching/deleting threads still works, first visit still seeds
+  the intro.
