@@ -10,8 +10,24 @@ import { useOnlineStatus } from "@/lib/offline/useOnlineStatus";
 import { recordRecentlyCreatedProject } from "@/lib/projects/recent-project";
 import { QueueRunCard } from "@/components/offline/QueueRunCard";
 import { Chip } from "@/components/ui/Chip";
-import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
-import { GuidedSolvePanel } from "@/components/compute/GuidedSolvePanel";
+import dynamic from "next/dynamic";
+// Result panels load on demand (navigation-speed fix, 2026-12-04): they
+// only render AFTER a run, but statically importing them pulled the whole
+// diagram bundle (plot-figures: every 2D/3D diagram for all 84 methods) +
+// KaTeX into the wizard's first paint — 3.8 MB First Load. dynamic()
+// splits them into a chunk that loads when the result renders; run() warms
+// it while the engine computes, so the numbers appear the moment the run
+// lands instead of waiting on a chunk download then.
+const VerifiablePanel = dynamic(
+  () =>
+    import("@/components/compute/VerifiablePanel").then((m) => m.VerifiablePanel),
+  { loading: () => <p className="text-sm text-muted">Loading result…</p> },
+);
+const GuidedSolvePanel = dynamic(
+  () =>
+    import("@/components/compute/GuidedSolvePanel").then((m) => m.GuidedSolvePanel),
+  { loading: () => <p className="text-sm text-muted">Loading guided solve…</p> },
+);
 import { pickUnit, resolvedUnits, type UnitPreferences } from "@/lib/units";
 import { EngineWakePanel } from "@/components/engine/EngineWakePanel";
 import { EngineWakeInline } from "@/components/engine/EngineWakeInline";
@@ -8216,6 +8232,11 @@ export function NewAnalysisWizard({
     setGuided(false); // a fresh run shows the full calculation, not a stale solve
     setSaveState({ kind: "idle" });
     setShowExample(false);
+    // Warm the result panels' chunk while the engine computes (see the
+    // dynamic() imports above): by the time the run lands, the chunk is
+    // already here and the result paints at once.
+    void import("@/components/compute/VerifiablePanel");
+    void import("@/components/compute/GuidedSolvePanel");
     const payload = buildBody();
     try {
       const res = await fetch("/api/compute", {

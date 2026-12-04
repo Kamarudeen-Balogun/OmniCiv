@@ -55,7 +55,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
             clipping (min-w-0 + smaller padding/number below sm). */}
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {stats.map((s) => (
-            <Link key={s.label} href={s.href} className="card card-hover min-w-0 p-3 sm:p-4">
+            <Link key={s.label} href={s.href} className="card card-hover min-w-0 p-3 sm:p-4" prefetch={false}>
               <span className="grid h-7 w-7 place-items-center rounded-md bg-surface-2 text-primary sm:h-8 sm:w-8">
                 <Icon name={s.icon} size={16} />
               </span>
@@ -85,7 +85,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
                 report yet — bring them together into a citable document.
               </p>
             </div>
-            <Link href={`/projects/${project.id}/reports` as Route} className="btn btn-primary h-9 shrink-0">
+            <Link href={`/projects/${project.id}/reports` as Route} className="btn btn-primary h-9 shrink-0" prefetch={false}>
               <Icon name="reports" size={15} /> Compile a report
             </Link>
           </div>
@@ -99,7 +99,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
               <Link
                 href={`/projects/${project.id}/analyses` as Route}
                 className="text-xs font-medium text-primary hover:underline"
-              >
+               prefetch={false}>
                 All analyses →
               </Link>
             </div>
@@ -113,7 +113,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
             </span>
             <p className="text-sm font-medium">{analyses.length} {analyses.length === 1 ? "analysis" : "analyses"} on file</p>
             <p className="text-xs text-muted">Open the analyses tab to review each cited, cross-checkable result.</p>
-            <Link href={`/projects/${project.id}/analyses` as Route} className="btn btn-soft mt-2 h-9">
+            <Link href={`/projects/${project.id}/analyses` as Route} className="btn btn-soft mt-2 h-9" prefetch={false}>
               <Icon name="beaker" size={15} /> View analyses
             </Link>
           </div>
@@ -137,7 +137,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
                   <Link
                     href={`${m.href}&project=${project.id}` as Route}
                     className="btn btn-soft h-8 shrink-0 px-3 text-xs"
-                  >
+                   prefetch={false}>
                     Start
                   </Link>
                 </li>
@@ -160,13 +160,13 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
         <div className="card p-4">
           <h2 className="text-sm font-semibold">Quick actions</h2>
           <div className="mt-3 flex flex-col gap-2">
-            <Link href="/analyses/new" className="btn btn-soft h-10 justify-start">
+            <Link href="/analyses/new" className="btn btn-soft h-10 justify-start" prefetch={false}>
               <Icon name="plus" size={16} /> New analysis
             </Link>
-            <Link href={`/projects/${project.id}/data` as Route} className="btn btn-soft h-10 justify-start">
+            <Link href={`/projects/${project.id}/data` as Route} className="btn btn-soft h-10 justify-start" prefetch={false}>
               <Icon name="upload" size={16} /> Add dataset
             </Link>
-            <Link href={`/projects/${project.id}/reports` as Route} className="btn btn-soft h-10 justify-start">
+            <Link href={`/projects/${project.id}/reports` as Route} className="btn btn-soft h-10 justify-start" prefetch={false}>
               <Icon name="reports" size={16} /> Compile a report
             </Link>
           </div>
@@ -200,7 +200,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
             <p className="mt-2 text-xs text-muted">Nothing yet.</p>
           )}
           {analyses.length > 1 ? (
-            <Link href={`/projects/${project.id}/analyses` as Route} className="btn btn-ghost mt-3 h-11 w-full">
+            <Link href={`/projects/${project.id}/analyses` as Route} className="btn btn-ghost mt-3 h-11 w-full" prefetch={false}>
               <Icon name="beaker" size={15} /> View all analyses ({analyses.length})
               <Icon name="arrow-right" size={15} />
             </Link>

@@ -81,7 +81,7 @@ export function MethodCard({
       </div>
 
       {live && m.href ? (
-        <Link
+        <Link prefetch={false}
           href={m.href as Route}
           onClick={() => onOpenMethod(m.id)}
           aria-label={`Run ${m.name}`}
@@ -103,7 +103,7 @@ export function MethodCard({
         {live && m.href ? (
           <span className="flex shrink-0 items-center gap-2">
             {tryHref ? (
-              <Link
+              <Link prefetch={false}
                 href={tryHref}
                 onClick={() => onOpenMethod(m.id)}
                 className="btn btn-ghost h-9"
@@ -112,7 +112,7 @@ export function MethodCard({
                 <Icon name="play" size={15} /> Try it
               </Link>
             ) : null}
-            <Link
+            <Link prefetch={false}
               href={m.href as Route}
               onClick={() => onOpenMethod(m.id)}
               aria-label={`Run ${m.name}`}

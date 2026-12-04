@@ -7,6 +7,9 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 
 type Item = { href: Route; label: string; icon: IconName; center?: boolean };
 
+// No prefetch on these links — same reason as SideNav (navigation-speed fix,
+// 2026-12-04): with the router cache off, prefetches are discarded on
+// arrival and only cost server renders that compete with the real navigation.
 const ITEMS: Item[] = [
   { href: "/dashboard", label: "Dashboard", icon: "home" },
   { href: "/projects", label: "Projects", icon: "projects" },
@@ -36,7 +39,7 @@ export function TabBar() {
         const active = isActive(pathname, item.href);
         if (item.center) {
           return (
-            <Link
+            <Link prefetch={false}
               key={item.href}
               href={item.href}
               aria-label={item.label}
@@ -50,7 +53,7 @@ export function TabBar() {
           );
         }
         return (
-          <Link
+          <Link prefetch={false}
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}

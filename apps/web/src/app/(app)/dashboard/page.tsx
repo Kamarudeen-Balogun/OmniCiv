@@ -118,7 +118,7 @@ export default async function DashboardPage() {
         title={firstName ? `Welcome back, ${firstName}` : "Welcome back"}
         subtitle="Resume an analysis, start a new one, or continue a lesson — every result stays cited and cross-checkable."
         actions={
-          <Link href="/analyses/new" className="btn btn-primary h-10" data-tour="new-analysis">
+          <Link prefetch={false} href="/analyses/new" className="btn btn-primary h-10" data-tour="new-analysis">
             <Icon name="plus" size={17} />
             New analysis
           </Link>
@@ -134,7 +134,7 @@ export default async function DashboardPage() {
       {/* Stat row — each card is a link to where the count lives. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {statCards.map((s, i) => (
-          <Link
+          <Link prefetch={false}
             key={s.label}
             href={s.href}
             className={`card card-hover p-4 fade-in fade-in-${Math.min(i + 1, 3)}`}
@@ -185,7 +185,7 @@ export default async function DashboardPage() {
             {recentProjects.length === 0 ? (
               <div className="px-4 py-10 text-center">
                 <p className="text-sm text-muted">No projects yet.</p>
-                <Link href="/projects" className="btn btn-soft mt-3 h-9">
+                <Link prefetch={false} href="/projects" className="btn btn-soft mt-3 h-9">
                   <Icon name="plus" size={15} /> Create your first project
                 </Link>
               </div>
@@ -195,7 +195,7 @@ export default async function DashboardPage() {
               <ul className="divide-y divide-border">
                 {recentProjects.map((p) => (
                   <li key={p.id}>
-                    <Link
+                    <Link prefetch={false}
                       href={`/projects/${p.id}` as Route}
                       className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2"
                     >
@@ -218,7 +218,7 @@ export default async function DashboardPage() {
             )}
             {projects.length > 1 ? (
               <div className="border-t border-border p-3">
-                <Link href="/projects" className="btn btn-ghost h-11 w-full">
+                <Link prefetch={false} href="/projects" className="btn btn-ghost h-11 w-full">
                   <Icon name="projects" size={15} /> View all recent projects ({projects.length})
                   <Icon name="arrow-right" size={15} />
                 </Link>
@@ -232,10 +232,10 @@ export default async function DashboardPage() {
           <div className="card p-4">
             <h2 className="text-sm font-semibold">Quick actions</h2>
             <div className="mt-3 flex flex-col gap-2">
-              <Link href="/projects" className="btn btn-soft h-10 justify-start">
+              <Link prefetch={false} href="/projects" className="btn btn-soft h-10 justify-start">
                 <Icon name="projects" size={16} /> Open a project
               </Link>
-              <Link href="/reports" className="btn btn-soft h-10 justify-start">
+              <Link prefetch={false} href="/reports" className="btn btn-soft h-10 justify-start">
                 <Icon name="reports" size={16} /> Compile a report
               </Link>
             </div>
@@ -253,14 +253,14 @@ export default async function DashboardPage() {
             <div className="card">
               <header className="flex items-center justify-between border-b border-border px-4 py-3">
                 <h2 className="text-sm font-semibold">Project rollup</h2>
-                <Link href="/projects" className="text-xs font-medium text-primary hover:underline">
+                <Link prefetch={false} href="/projects" className="text-xs font-medium text-primary hover:underline">
                   All
                 </Link>
               </header>
               <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
                 {projects.map((p) => (
                   <li key={p.id}>
-                    <Link
+                    <Link prefetch={false}
                       href={`/projects/${p.id}` as Route}
                       className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2"
                     >
@@ -308,7 +308,7 @@ export default async function DashboardPage() {
                     ? ` · ${nextCourse.quizCount}-question test · ${nextCourse.totalPoints} pts`
                     : ""}
                 </p>
-                <Link href={`/learn/${nextCourse.id}` as Route} className="btn btn-ghost mt-3 h-9 w-full">
+                <Link prefetch={false} href={`/learn/${nextCourse.id}` as Route} className="btn btn-ghost mt-3 h-9 w-full">
                   {nextProgress && nextProgress.completedLessons.length > 0 ? "Continue" : "Open course"}{" "}
                   <Icon name="arrow-right" size={15} />
                 </Link>
@@ -316,7 +316,7 @@ export default async function DashboardPage() {
             ) : (
               <>
                 <p className="mt-2 text-sm text-muted">No courses published yet.</p>
-                <Link href="/learn" className="btn btn-ghost mt-3 h-9 w-full">
+                <Link prefetch={false} href="/learn" className="btn btn-ghost mt-3 h-9 w-full">
                   Browse Learn <Icon name="arrow-right" size={15} />
                 </Link>
               </>

@@ -380,7 +380,7 @@ export function CourseCatalog({
                 </span>
               </div>
             </div>
-            <Link href={`/learn/${featured.id}` as Route} className="btn btn-primary h-11 shrink-0 px-5">
+            <Link prefetch={false} href={`/learn/${featured.id}` as Route} className="btn btn-primary h-11 shrink-0 px-5">
               {fp?.passed ? "Review" : featPct > 0 ? "Resume" : "Begin"}
               <Icon name="arrow-right" size={17} />
             </Link>
@@ -627,7 +627,7 @@ export function CourseCatalog({
                   const pct = Math.round((done / c.lessonCount) * 100);
                   const passed = Boolean(p?.passed);
                   return (
-                    <Link
+                    <Link prefetch={false}
                       key={c.id}
                       href={`/learn/${c.id}` as Route}
                       className={`card card-hover flex flex-col p-4 fade-in fade-in-${Math.min(i + 1, 3)}`}

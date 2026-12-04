@@ -1,5 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   isTokenStale,
@@ -98,6 +98,29 @@ export async function updateSession(request: NextRequest): Promise<{
   // client would otherwise present the same refresh token as every
   // concurrent request (and as the render's per-query clients).
   const incoming = readSessionFromCookies(request.cookies.getAll());
+
+  // FAST PATH (navigation-speed fix, 2026-12-04): the access token is
+  // present and fresh (outside the 90 s refresh margin), so the session is
+  // valid for gating and the Auth round trip is skipped — one fewer
+  // Render → Supabase call on every navigation, including every RSC
+  // payload. The render re-verifies the user server-side via
+  // getSessionUser() (memoized per request), and the (app) layout redirects
+  // to /login when the render finds no user, so a forged or revoked token
+  // still lands on /login exactly as the getUser() path did. Only a stored
+  // user object with a string id is trusted for the gate; anything else
+  // falls through to the verified path below. The stale-token refresh flow
+  // underneath is untouched.
+  const storedUser = incoming?.user as { id?: unknown } | null | undefined;
+  if (
+    incoming &&
+    incoming.refresh_token &&
+    storedUser &&
+    typeof storedUser.id === "string" &&
+    !isTokenStale(incoming.expires_at * 1000)
+  ) {
+    return { response, user: incoming.user as User, configured: true };
+  }
+
   if (incoming && incoming.refresh_token && isTokenStale(incoming.expires_at * 1000)) {
     // Closure-assigned `let`s are invisible to TS flow analysis after
     // the await (it still sees their initializers: `ranRefresh` as

@@ -90,7 +90,7 @@ export default async function AnalysisDetailPage({
         <Link
           href={`/projects/${params.id}/analyses` as Route}
           className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"
-        >
+         prefetch={false}>
           <Icon name="arrow-left" size={15} /> Back to analyses
         </Link>
 
@@ -132,7 +132,7 @@ export default async function AnalysisDetailPage({
             <Link
               href={`/projects/${detail.projectSlug}/analyses/${detail.analysisSlug}` as Route}
               className="btn btn-soft h-8 px-3 text-xs"
-            >
+             prefetch={false}>
               Back to current
             </Link>
           </div>
@@ -190,7 +190,7 @@ export default async function AnalysisDetailPage({
         <Link
           href={`/projects/${params.id}/analyses` as Route}
           className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"
-        >
+         prefetch={false}>
           <Icon name="arrow-left" size={15} /> Back to analyses
         </Link>
         <div className="flex flex-wrap items-center gap-2">
@@ -228,7 +228,7 @@ export default async function AnalysisDetailPage({
                 <Link
                   href={`/materials/${detail.materialSlug}` as Route}
                   className="font-medium text-text hover:underline"
-                >
+                 prefetch={false}>
                   {detail.materialName}
                 </Link>
               ) : (
@@ -242,7 +242,7 @@ export default async function AnalysisDetailPage({
               <Link
                 href={`/projects/${detail.projectSlug}/data` as Route}
                 className="font-medium text-text hover:underline"
-              >
+               prefetch={false}>
                 {detail.datasetName}
               </Link>
             </span>
@@ -328,7 +328,7 @@ export default async function AnalysisDetailPage({
                   <Link
                     href={`/projects/${v.projectSlug}/analyses/${v.slug}` as Route}
                     className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"
-                  >
+                   prefetch={false}>
                     <Icon name="arrow-right" size={14} /> {label} · {v.when}
                   </Link>
                 </li>

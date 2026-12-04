@@ -76,14 +76,14 @@ export function RecentMethodsListView({
 }) {
   return (
     <div>
-      <Link href="/methods" className="inline-flex h-11 items-center gap-2 text-sm font-medium text-primary hover:underline">
+      <Link prefetch={false} href="/methods" className="inline-flex h-11 items-center gap-2 text-sm font-medium text-primary hover:underline">
         <Icon name="arrow-left" size={15} /> All methods
       </Link>
       {!loaded ? null : methods.length === 0 ? (
         <div className="card mt-3 py-16 text-center text-sm text-muted">
           <p>No recently used methods yet.</p>
           <p className="mt-1">Run a method from the catalog and it will show up here.</p>
-          <Link href="/methods" className="btn btn-primary mt-4 h-11">
+          <Link prefetch={false} href="/methods" className="btn btn-primary mt-4 h-11">
             Browse methods
           </Link>
         </div>

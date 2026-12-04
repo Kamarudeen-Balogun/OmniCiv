@@ -13,6 +13,13 @@ type Group = { label: string; items: Item[] };
 // Global nav stays deliberately slim and content-independent: new content
 // types (datasets, analyses, reports, standards) live INSIDE projects or are
 // reached via the command palette — they never become new top-level tabs.
+//
+// No prefetch on these links (navigation-speed fix, 2026-12-04): the router
+// cache is off (`staleTimes: { dynamic: 0, static: 0 }`), so a prefetched
+// payload is discarded the moment it lands — every in-viewport link used to
+// cost a full middleware + layout render on the throttled free-tier instance
+// and buy nothing, while the prefetches competed with the real navigation.
+// If the router cache ever comes back, re-enable prefetch here first.
 const GROUPS: Group[] = [
   {
     label: "Workspace",
@@ -49,7 +56,7 @@ function isActive(pathname: string, href: string) {
 
 function NavLink({ item, active }: { item: Item; active: boolean }) {
   return (
-    <Link
+    <Link prefetch={false}
       href={item.href}
       aria-current={active ? "page" : undefined}
       data-tour={item.href === "/projects" ? "nav-projects" : undefined}
@@ -103,7 +110,7 @@ export function SideNav({
 
         {/* Identity card */}
         {user ? (
-          <Link
+          <Link prefetch={false}
             href="/settings"
             className="flex items-center gap-2.5 rounded-md border border-border px-3 py-2 transition-colors hover:bg-surface-2"
           >
@@ -119,7 +126,7 @@ export function SideNav({
             <Icon name="settings" size={16} className="shrink-0 text-faint" />
           </Link>
         ) : (
-          <Link href="/login" className="btn btn-soft h-10">
+          <Link prefetch={false} href="/login" className="btn btn-soft h-10">
             <Icon name="user" size={16} /> Sign in
           </Link>
         )}

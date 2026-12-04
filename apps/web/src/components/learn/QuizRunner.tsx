@@ -477,7 +477,7 @@ export function QuizRunner({
                 : `/learn/${courseId}`) as Route
             }
             className="btn btn-ghost h-11"
-          >
+           prefetch={false}>
             <Icon name="arrow-right" size={16} className="rotate-180" /> Back to course
           </Link>
           <button
@@ -651,7 +651,7 @@ function ResultBanner({
                 <Link
                   href={`/learn/${courseId}/lessons/${l.id}` as Route}
                   className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-                >
+                 prefetch={false}>
                   <Icon name="book" size={14} /> {l.title}
                 </Link>
               </li>
@@ -669,13 +669,13 @@ function ResultBanner({
           <>
             {mastered ? (
               <>
-                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-primary h-10">
+                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-primary h-10" prefetch={false}>
                   <Icon name="check" size={16} /> Back to the class
                 </Link>
                 <Link
                   href={`/learn/${courseId}?class=${classTest.classId}` as Route}
                   className="btn btn-ghost h-10"
-                >
+                 prefetch={false}>
                   Back to course
                 </Link>
               </>
@@ -684,7 +684,7 @@ function ResultBanner({
                 <Link
                   href={`/learn/${courseId}/lessons/${pendingLessons[0]?.id ?? ""}` as Route}
                   className="btn btn-primary h-10"
-                >
+                 prefetch={false}>
                   <Icon name="book" size={16} /> Continue the lessons
                 </Link>
                 {classTest.trialsLeft > 0 ? (
@@ -698,7 +698,7 @@ function ResultBanner({
                 <button type="button" onClick={onTryAgain} className="btn btn-primary h-10">
                   Try the test again
                 </button>
-                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-ghost h-10">
+                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-ghost h-10" prefetch={false}>
                   Back to the class
                 </Link>
               </>
@@ -707,7 +707,7 @@ function ResultBanner({
                 <p className="text-sm text-muted">
                   No trials left in this class — ask your lecturer if you need another trial.
                 </p>
-                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-primary h-10">
+                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-primary h-10" prefetch={false}>
                   Back to the class
                 </Link>
               </>
@@ -715,10 +715,10 @@ function ResultBanner({
           </>
         ) : mastered ? (
           <>
-            <Link href={`/learn/${courseId}` as Route} className="btn btn-primary h-10">
+            <Link href={`/learn/${courseId}` as Route} className="btn btn-primary h-10" prefetch={false}>
               <Icon name="check" size={16} /> Back to course
             </Link>
-            <Link href="/learn" className="btn btn-ghost h-10">
+            <Link href="/learn" className="btn btn-ghost h-10" prefetch={false}>
               Explore more courses <Icon name="arrow-right" size={16} />
             </Link>
           </>
@@ -727,7 +727,7 @@ function ResultBanner({
             <Link
               href={`/learn/${courseId}/lessons/${pendingLessons[0]?.id ?? ""}` as Route}
               className="btn btn-primary h-10"
-            >
+             prefetch={false}>
               <Icon name="book" size={16} /> Continue the lessons
             </Link>
             <button type="button" onClick={onTryAgain} className="btn btn-ghost h-10">

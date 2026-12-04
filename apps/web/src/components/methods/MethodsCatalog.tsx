@@ -299,7 +299,7 @@ export function MethodsCatalog({
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-faint">
             <Icon name="globe" size={14} />
             Your practice pack — {category.name}
-            <Link href="/settings" className="normal-case font-medium tracking-normal text-primary hover:underline">
+            <Link prefetch={false} href="/settings" className="normal-case font-medium tracking-normal text-primary hover:underline">
               Change
             </Link>
           </div>
@@ -314,7 +314,7 @@ export function MethodsCatalog({
             {packPreview.map((m) => (
               <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
                 {m.status === "live" && m.href ? (
-                  <Link
+                  <Link prefetch={false}
                     href={m.href as Route}
                     onClick={() => onOpenMethod(m.id)}
                     className="min-w-0 flex-1 break-words text-sm font-medium leading-snug text-primary hover:underline"
@@ -377,7 +377,7 @@ export function MethodsCatalog({
             className=""
           />
           {recentMethods.length > 1 ? (
-            <Link
+            <Link prefetch={false}
               href="/methods/recent"
               className="btn btn-ghost mt-3 h-11 w-full"
             >

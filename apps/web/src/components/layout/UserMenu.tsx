@@ -38,7 +38,7 @@ export function UserMenu({ user }: { user: UserView | null }) {
 
   if (!user) {
     return (
-      <Link href="/login" className="btn btn-primary h-9">
+      <Link prefetch={false} href="/login" className="btn btn-primary h-9">
         Sign in
       </Link>
     );
@@ -69,11 +69,11 @@ export function UserMenu({ user }: { user: UserView | null }) {
           </div>
 
           <div className="py-1">
-            <Link href="/settings" className="menu-item" onClick={() => setOpen(false)}>
+            <Link prefetch={false} href="/settings" className="menu-item" onClick={() => setOpen(false)}>
               <Icon name="settings" size={16} className="text-muted" />
               Settings
             </Link>
-            <Link href={"/docs" as Route} className="menu-item" onClick={() => setOpen(false)}>
+            <Link prefetch={false} href={"/docs" as Route} className="menu-item" onClick={() => setOpen(false)}>
               <Icon name="file-text" size={16} className="text-muted" />
               Documentation
             </Link>

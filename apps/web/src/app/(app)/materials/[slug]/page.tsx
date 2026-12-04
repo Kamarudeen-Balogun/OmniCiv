@@ -26,7 +26,7 @@ export default async function MaterialDetailPage({ params }: { params: { slug: s
       <Link
         href="/materials"
         className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text"
-      >
+       prefetch={false}>
         <Icon name="arrow-left" size={14} /> All materials
       </Link>
 
@@ -36,11 +36,11 @@ export default async function MaterialDetailPage({ params }: { params: { slug: s
         subtitle={m.summary || undefined}
         actions={
           owned ? (
-            <Link href={`/materials/${m.id}/edit` as Route} className="btn btn-primary h-10">
+            <Link href={`/materials/${m.id}/edit` as Route} className="btn btn-primary h-10" prefetch={false}>
               <Icon name="pencil" size={16} /> Edit
             </Link>
           ) : (
-            <Link href={`/materials/new?from=${m.id}` as Route} className="btn btn-soft h-10">
+            <Link href={`/materials/new?from=${m.id}` as Route} className="btn btn-soft h-10" prefetch={false}>
               <Icon name="copy" size={16} /> Duplicate to customise
             </Link>
           )
@@ -99,7 +99,7 @@ export default async function MaterialDetailPage({ params }: { params: { slug: s
               <Link
                 href={`/knowledge/${standardSlug}` as Route}
                 className="mt-2 inline-flex items-center gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-sm hover:border-primary"
-              >
+               prefetch={false}>
                 <Icon name="book" size={16} className="text-primary" />
                 <span className="font-medium">{m.standard}</span>
                 <span className="text-xs text-muted">View in Knowledge</span>
@@ -131,7 +131,7 @@ export default async function MaterialDetailPage({ params }: { params: { slug: s
                   <Link
                     href={`/analyses/new?method=${methodKey}&material=${m.id}` as Route}
                     className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-sm transition-colors hover:border-primary"
-                  >
+                   prefetch={false}>
                     <Icon name="beaker" size={16} className="shrink-0 text-primary" />
                     <span className="font-medium">{MATERIAL_METHOD_NAMES[methodKey]}</span>
                     <Icon name="chevron-right" size={15} className="ml-auto shrink-0 text-faint" />

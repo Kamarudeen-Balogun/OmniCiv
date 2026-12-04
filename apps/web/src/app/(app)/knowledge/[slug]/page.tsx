@@ -37,7 +37,7 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
       <Link
         href="/knowledge"
         className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text"
-      >
+       prefetch={false}>
         <Icon name="arrow-left" size={14} /> All references
       </Link>
       <PageHeader eyebrow={`${entry.kindLabel} · ${entry.family}`} title={entry.code} subtitle={entry.title} />
@@ -138,7 +138,7 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
                 </>
               );
               return l.href ? (
-                <Link key={l.id} href={l.href as Route} className="card card-hover flex items-center gap-3 p-3">
+                <Link key={l.id} href={l.href as Route} className="card card-hover flex items-center gap-3 p-3" prefetch={false}>
                   {inner}
                 </Link>
               ) : (
@@ -298,7 +298,7 @@ function MethodCard({ method: m }: { method: DetailMethod }) {
         href={m.href as Route}
         aria-label={`Run ${m.name}`}
         className="card card-hover flex flex-col gap-1 border-accent/30 p-4"
-      >
+       prefetch={false}>
         {body}
       </Link>
     );
@@ -308,7 +308,7 @@ function MethodCard({ method: m }: { method: DetailMethod }) {
 
 function RelatedCard({ related: r }: { related: DetailRelated }) {
   return (
-    <Link href={`/knowledge/${r.slug}` as Route} className="card card-hover flex flex-col gap-1.5 p-4">
+    <Link href={`/knowledge/${r.slug}` as Route} className="card card-hover flex flex-col gap-1.5 p-4" prefetch={false}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium uppercase tracking-wide text-faint">{r.kindLabel}</p>
         <Icon name="chevron-right" size={15} className="shrink-0 text-faint" />
@@ -324,7 +324,7 @@ function GuideLinkCard({ guide: g }: { guide: Guide }) {
     <Link
       href={`/knowledge/guides/${g.slug}` as Route}
       className="card card-hover group flex flex-col gap-1.5 border-primary/30 p-4"
-    >
+     prefetch={false}>
       <div className="flex items-center gap-2">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-primary">
           <Icon name={g.icon ?? "book"} size={17} />

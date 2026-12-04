@@ -8,7 +8,18 @@ import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import dynamic from "next/dynamic";
+// Result panel loads on demand (navigation-speed fix, 2026-12-04): it only
+// renders on a turn that carries a computed result, but statically importing
+// it pulled the whole diagram bundle + KaTeX into the chat's first paint
+// (1.7 MB First Load). dynamic() splits it into a chunk that loads when a
+// result turn renders; sendText() warms it while the orchestrator answers,
+// so the result paints the moment the turn lands.
+const VerifiablePanel = dynamic(
+  () =>
+    import("@/components/compute/VerifiablePanel").then((m) => m.VerifiablePanel),
+  { loading: () => <p className="text-sm text-muted">Loading result…</p> },
+);
 import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
 import { RecentChatsModal, type RecentChatRow } from "@/components/orchestrator/RecentChatsModal";
 import { PhotoPicker } from "@/components/solve-from-photo/PhotoPicker";
@@ -1696,6 +1707,9 @@ export function ChatThread({
     if (!text || busy || sendingRef.current) return;
     sendingRef.current = true;
     setInput("");
+    // Warm the result panel's chunk while the orchestrator answers (see the
+    // dynamic() import above): a result turn renders the moment it lands.
+    void import("@/components/compute/VerifiablePanel");
     appendTurn({ id: uid(), kind: "user-text", text });
     void routeText(text).finally(() => {
       sendingRef.current = false;
