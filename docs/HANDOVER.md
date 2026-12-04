@@ -19863,3 +19863,110 @@ FlashRank tail-rule test); supabase/migrations/20261204190000_drop_knowledge_ivf
 - "What does BS 8110 say about minimum steel?": short answer
   stating Table 3.25 (0.13% of the gross section for f_y = 460) +
   a Sources link, NEVER the refusal.
+
+---
+
+## Photo extraction wired to the live catalog (2026-12-04, photo coordinator; NOT pushed)
+
+### The bug
+
+Owner, live ~18:42 WAT: uploading a photo of an exam question returned
+"No supported methods were given for the extraction." Root cause, proven
+in code: the web tier sent all 16 hardcoded photo methods and the
+orchestrator's /extract rejected any list over 12, so EVERY photo failed.
+Deeper gap (owner's catch): the live catalog has 84 methods and the text
+chat routes against it, but the photo path still used the fixed 16.
+
+### What changed
+
+`/extract` no longer takes the caller list as the vocabulary. New flow
+in `services/orchestrator/src/extract.py` (`extract_from_photo_live`):
+(1) transcribe the photo with vision (`transcribe_image`, plain text,
+never an answer; no readable text -> "unknown" extraction, no second
+vision call); (2) route the text via `router.retrieve_methods` (same live
+route index as the text chat), top-k 5; (3) extract parameters for the
+routed top-k only, vocabulary built by `build_extract_vocabulary` joining
+routed methods to caller specs by engine moduleKey (key-equality fallback
+for callers without moduleKey). A routed method WITH a spec keeps the
+photo key + parameters (confirm form); WITHOUT a spec keeps the catalog
+slug with parameters [] and comes back `route_only` with its wizard href.
+Fallbacks: route index unreachable or "catalog" retrieval -> extract
+against the caller specs (old behaviour); vision failure -> the old plain
+decline. Cap reconciled: the old `> 12` check applied to the caller spec
+list; the new cap `EXTRACT_VOCABULARY_CAP = 40` (mirrors the pick cap)
+guards the extraction vocabulary actually sent to the model. Empty
+methods still declines with the old message; too many now gets a
+distinct honest message (N vs the 40 limit).
+
+Web tier: `photoMethodsForExtract` now sends `moduleKey` per spec;
+`extract.ts` returns `route_only` + `routed_method`, fetch timeout
+90s -> 180s (two vision calls + a route lookup); `ChatThread`
+`extractPhoto` renders the existing `assistant-route-only` turn for a
+no-spec method; `SolveFromPhoto` shows a wizard-link card for the same
+case instead of "No recognisable method".
+
+### Verification (this batch, all green)
+
+- Orchestrator suite: **256 passed** (247 baseline + 9 new: vocabulary
+  is the routed top-k; routeOnly for a no-spec method; too-many message
+  is honest; fallback when routing is unavailable; no-readable-text
+  returns unknown with a single vision call; catalog fallback uses
+  caller specs; 3 `build_extract_vocabulary` unit tests).
+- Web: real typecheck solo 0 errors; full sequential build exit 0;
+  smarts-web smoke 40/40.
+- End-to-end on the owner's real image
+  (`~/workspace/your_files/exam-question-rc-beam-flexure.png`), script
+  `~/workspace/omniciv-diagnosis/photo-live-catalog-e2e.py` (real Gemini
+  vision via the registered connector; live /route-methods read-only
+  probe; local code with the transport stubbed to the real outputs —
+  no LLM keys or SUPABASE_DB_URL exist locally): transcription
+  near-perfect (all values present); live route top-5 rc-beam-flexure
+  0.7887 first; vocabulary keys exactly those 5 routed methods;
+  extraction rc-beam-flexure, b 250, d 450, fck 25, fyk 460,
+  route_only False — **LIVE-CATALOG PATH: PASS**; routing-unavailable
+  fallback: same extraction — **FALLBACK PATH: PASS**.
+
+### Known gap (NOT a wiring failure — follow-up, not fixed here)
+
+The exam question asks for the DESIGN ("determine the area of tension
+steel required", M = 180 kN·m given). The rc-beam-flexure photo spec
+solves ANALYSIS (given As -> M_Rd): its params are b, d, fck, fyk, As,
+with no M parameter. So the extraction honestly returns As in `missing`
+and the 180 kN·m has no spec parameter to land in; the confirm form
+will ask the user for As — the very value the question asks for. The
+engine DOES support the design direction (`solve_for="steel"` in
+`services/compute/.../structural/rc_beam_flexure.py`, M_Ed -> required
+As). Wiring the photo spec (and the confirm form) to offer design mode
+when the photo gives a moment instead of steel is a separate follow-up
+item — it changes the spec, buildBody and the form, not the extraction
+wiring.
+
+### Files changed (this batch)
+
+Orchestrator: services/orchestrator/src/extract.py (transcribe +
+`build_extract_vocabulary` + `extract_from_photo_live` + cap);
+services/orchestrator/src/main.py (/extract endpoint rewritten +
+`ExtractRequest` docstring); services/orchestrator/tests/test_orchestrator.py
+(9 new tests; existing extract tests re-scripted to the two-call vision
+flow; BEAM_METHODS fixture gained moduleKey). Web:
+apps/web/src/lib/solve-from-photo/methods.ts (moduleKey per spec);
+apps/web/src/lib/orchestrator/extract.ts (RoutedPhotoMethod,
+route_only/routed_method, 180s timeout);
+apps/web/src/components/orchestrator/ChatThread.tsx (extractPhoto
+route-only turn); apps/web/src/components/solve-from-photo/SolveFromPhoto.tsx
+(routedMethod state + wizard-link card). Evidence:
+`~/workspace/omniciv-diagnosis/photo-live-catalog-evidence.md` +
+`photo-live-catalog-e2e.py`.
+
+### Live verification owed after deploy (owner's phone)
+
+- Upload the same exam image: it must extract (no "No supported
+  methods" error) and open the RC beam flexure confirm form with
+  b 250, d 450, fck 25, fyk 460 pre-filled.
+- Upload a photo of a question for a method with no bulk-form spec
+  (e.g. retaining wall stability): it must offer the wizard link
+  (routeOnly), never a fake form and never "No recognisable method".
+- Upload a photo of a question for a method outside the 16 that is not
+  a retaining wall (e.g. an RC column question — rc-column is in the
+  catalog, not in the 16; live probe 2026-12-04 returned rc-column
+  0.745 top): same routeOnly path.
