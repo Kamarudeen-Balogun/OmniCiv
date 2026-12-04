@@ -18061,3 +18061,296 @@ running.
   (one result, no double-save).
 - Sending a report keeps the dialog open on "Sending…" until the
   "Report sent" toast appears.
+
+## 2026-12-04 — Mobile chat composer, one row (owner screenshot, ~08:16 WAT)
+
+The owner sent a phone screenshot of the chat page: the bottom card was
+still too big on mobile — the previous round (fine print behind a 44px
+info icon, hint shortened to one line) was not enough. The composer was
+~134px tall: a 2-line hint, the mic / upload / input / Send row, and
+the info-icon row under it.
+
+The fix (decide-don't-wait): on phones the composer is now ONE row —
+text input + Send only, ~58px tall (6px top pad + 44px row + 8px bottom
+pad). The hint line is gone on mobile entirely (the placeholder already
+says what to do). Mic, photo attach and the fine print live behind ONE
+"+" button that opens a small sheet above the composer (3 rows, 44px
+each: "Ask by voice", "Attach a photo", "About this assistant" — the
+last expands the exact fine-print wording inside the sheet). Picking an
+action closes the sheet; a tap outside it closes it too; sending a
+message closes it. While recording the "+" slot is the red stop button;
+while the photo picker is open it is an X that closes the picker — so
+the photo-ask path and the mic (which matters to a phone-only user)
+survive, at zero permanent height. Desktop is unchanged: hint, mic /
+upload buttons, full fine print under the composer. The app bottom nav
+was not touched. Thread bottom padding and the scroll marker shrank
+with the composer (pb-48/scroll-mb-52 → pb-40/scroll-mb-40, 160px
+clearing ~114px of fixed chrome with slack for an attached quote chip).
+
+Files: `apps/web/src/components/orchestrator/ChatThread.tsx` only
+(+ the smoke harness `omniciv-diagnosis/chat-bottom-compaction-smoke.mts`,
+rewritten for the new design — the old round's assertions no longer
+apply).
+
+### Verification
+
+- Smoke `chat-bottom-compaction-smoke.mts` (rewritten, 29 checks):
+  **29/29 PASS**.
+- Typecheck (real `tsc --noEmit --incremental false`, solo): **0
+  errors**.
+- Full build (`pnpm build`, real tree, sequential): **exit 0**,
+  service worker written, 160 files precached, 0 warnings.
+
+### Live verification owed after deploy
+
+- Phone render at the owner's width: composer is one row (~58px),
+  thread shows one more message than before, "+" opens the sheet,
+  voice / photo / fine print all work from it, Send reachable with
+  the touch keyboard after one tap on the input. Desktop render
+  unchanged (hint + mic / upload + fine print all visible).
+
+## 2026-12-04 — Wizard stale-result marker (live check FAIL, item 1)
+
+Live re-check 2026-12-04 08:15–08:33 WAT (720px, admin): BS 8110 pad
+footing golden defaults returned B = L = 2850 mm, U 0.985. After
+changing N_Ed 1200 → 1500 kN and the code to EC2 WITHOUT re-running,
+the stale result (BS 8110, N_Ed 1200, B = L = 2850, U 0.985) stayed
+displayed with NO rerun banner or stale note anywhere on the Inputs,
+Review, or Run steps. Re-running updated the numbers correctly
+(B = L = 3200 mm, U 0.977) — the gap was purely the marker, not the
+computation.
+
+### Why the old marker never surfaced
+
+The `inputsStale` signal was NOT broken: `buildBody()` serialises
+`pdCode`, `pdNEd` and `standard`, so the changed inputs did flip it to
+true on the Run step. The marker was invisible for two structural
+reasons: (1) it only evaluated on step 5 (Run) — nothing on the Inputs
+or Review steps; (2) on the Run step it rendered as a small muted note
+at the very bottom of the result area, below the entire worked
+calculation and the save card — far below the fold on a phone while the
+headline numbers at the top looked current.
+
+### Fix (NewAnalysisWizard.tsx only)
+
+- `inputsStale` now evaluates on the Inputs, Review and Run steps
+  (3/4/5) whenever a result exists. Same signal, same guarded
+  serialisation — no second stale-detection path. Cost: one
+  `buildBody()` object build per render while a result exists.
+- Run step: an amber banner at the TOP of the result —
+  "Inputs changed — this result is stale. Re-run to update it; the
+  numbers below are from the previous run." — with its own Re-run
+  button (same `run()`). A "Stale — previous run" badge sits beside
+  the "Computed live by the Python engine" chip, and the result panel
+  (guided solve or worked calculation) is dimmed (`opacity-60`) while
+  stale. While a run is in flight the existing "Re-running…" banner
+  owns the slot instead; the stale banner clears the moment a re-run
+  lands (`ranBody` updates). The old buried bottom note is removed —
+  one marker, at the top.
+- Review step: compact amber note at the top of the review card —
+  "Inputs changed — the previous result is out of date. Re-run on the
+  next step to update it."
+- Inputs step: slim amber note at the top of the form — "Inputs
+  changed — your previous result is out of date. Re-run to update it."
+- Nothing is blocked by the marker; it is a note + badge + dim only.
+  Warning pattern reuses the existing `border-warning/40
+  bg-warning/10` + `alert-triangle` styling (LoginForm / report page).
+  Mobile-safe: banner wraps (`flex-wrap`, `min-w-0 flex-1` text,
+  shrink-0 button), same rounded-lg pattern as the other notes.
+
+### Verification
+
+- Smoke `~/workspace/omniciv-diagnosis/wizard-pad-footing-crash-smoke.mts`
+  extended with 10 new checks (section 12) + 2 updated (stale steps,
+  Run-button count now 3): **42/42 PASS** — including a check that
+  the live scenario's changed inputs (EC2, N_Ed 1500) serialise
+  differently from the golden run, so `inputsStale` fires for it.
+- Typecheck (real `tsc --noEmit --incremental false`, solo): **0
+  errors**.
+- Full build (`pnpm build`, real tree, sequential): **exit 0**,
+  service worker written, 160 files precached, 0 warnings.
+
+### Push (parent's job)
+
+Frontend only, one file (`NewAnalysisWizard.tsx`) + the smoke
+harness. No engine change, no migration, no workflow run expected.
+Do NOT push while the live re-check continuation is running.
+
+### Live verification owed after deploy
+
+- Pad footing golden run, change N_Ed and the code, do NOT re-run:
+  the amber banner is visible at the top of the result on the Run
+  step, the Stale badge shows, the panel is dimmed, and compact notes
+  show at the top of the Inputs and Review steps — all at phone width.
+- Re-run: the banner/badges/dim clear and the numbers update
+  (B = L = 3200 mm, U 0.977 for N_Ed 1500 EC2).
+
+## RC slab Design h > d + Review punching assumption (2026-12-04)
+
+Live re-check run 3 (2026-12-04 10:34–10:50 WAT, 720 px, admin, build
+c67fb917) on a fresh EC2 RC slab (h 300 mm, d 250 mm, M_Ed 24 kN·m/m,
+N_Ed 500 kN, column 300×300 mm): Check mode PASSED and named the
+governing perimeter (u_gov 500 mm, 2d, u₁ = 4342 mm, v_Ed 0.5083 vs
+v_Rd,c 0.4999, U 1.017) — but Design mode refused the same inputs
+twice ("Value error, overall depth h must exceed the effective depth
+d" though 300 > 250), and the Review step's assumption chips still
+said "Punching shear not evaluated — no column load N_Ed supplied"
+while the Punching row on the same step showed "Column load N_Ed, kN
+500".
+
+### Root causes (proven, not guessed)
+
+- Bug 1 — the engine, the live engine AND the live web /api/compute
+  all accept h 300 / d 250 in BOTH modes (direct calls: local venv
+  `RcSlabInput` + `run`, live `POST /compute/struct.rc_slab`, live
+  `POST /api/compute` with the exact wizard body — Design returns
+  A_s 376.5, d_req 128.6, u_gov 500, U 1.017). The live Design runs
+  therefore carried h ≤ d into the engine from the wizard session
+  (exact keystrokes unrecoverable — the browser died). The genuine
+  defect in the code: the wizard's rc-slab `inputsValid` had NO h > d
+  guard while its two-way/DDM siblings do (`(twH == null || twH >
+  twD)`, `(ddmH ?? 0) > (ddmDepth ?? 0)`), so an ill-posed pair sailed
+  to the engine and died as a bare "Value error" with no field named.
+  The engine check itself (`rc_slab.py:126`, `self.h <= self.d`) is
+  the guard, not the bug — NOT loosened.
+- Bug 2 — the Review chips are the fallback example's STATIC
+  assumptions (`reviewAssumptions`, ~line 3609): the example carries
+  no column load, so "punching shear not evaluated" is right for IT —
+  while the inputs summary rows come from input-aware `inputsSummary`.
+  Hence the contradiction on the same step. The engine's own
+  assumptions never contain that line (it goes into `limitations`
+  only when N_Ed is None).
+
+### Fix (wizard only + one engine golden test)
+
+- `apps/web/src/components/analyses/NewAnalysisWizard.tsx`:
+  - rc-slab `inputsValid`: `depthOk = slH == null || slH <= 0 || slH
+    > (slD ?? 0)`, returned with the rest; `slH` added to the memo
+    dep array (else the guard never recomputes).
+  - Form refusal: when h ≤ d it now names the values — "Overall
+    depth h (X mm) must exceed the effective depth d (Y mm) — the
+    cover and the bar sit inside h."
+  - `reviewAssumptions`: when rc-slab + N_Ed and b_c supplied, the
+    static "punching shear not evaluated" line is dropped and replaced
+    with "punching shear is evaluated for the internal column — column
+    load N_Ed = 500 kN on a 300 × 300 mm column (EC2 §6.4, control
+    perimeter at 2d)" (BS 8110-1 §3.7.7, first perimeter at 1.5d; ACI
+    318 §22.6, critical perimeter at d/2 — clause refs straight from
+    the engine's step labels, nothing invented). The GOVERNING
+    perimeter (face vs 2d) is a post-run result and stays in the
+    result, not the Review chips. The example files are NOT edited —
+    their assumptions describe the example's own inputs.
+- `services/compute/tests/test_rc_slab.py`:
+  `test_ec2_design_with_column_load_h_over_d` pins the exact live
+  inputs in Design mode: status "anomaly" (only because punching U =
+  1.017 > 1 — the honest answer), A_s_req 376.5, v_Ed 0.5083, v_Rd
+  0.4999, U 1.017, u_gov 500.0 with the "control perimeter at 2d
+  (u₁)" label, and no "not evaluated" limitation/assumption.
+
+### Verification
+
+- Engine suite: **1,147 passed** (was 1,146 + the 1 new golden).
+- Smoke `~/workspace/omniciv-diagnosis/rc-slab-design-hd-smoke.mts`:
+  **10/10 PASS** — Design body maps to the golden payload (d 250, h
+  300, N_Ed 500, bc 300, hc 300); Check body maps with As_prov and
+  the same depths/punching; guard + dep + refusal + Review override
+  present in wizard source; engine schema still refuses h ≤ d;
+  example still carries the static line.
+- Typecheck (real `tsc --noEmit --incremental false`, solo): **0
+  errors** (71 s real run).
+- Full build (`pnpm build`, sequential): **exit 0**, service worker
+  written, 160 files precached, 0 warnings.
+
+### Push (parent's job)
+
+Frontend (`NewAnalysisWizard.tsx`) + engine test + smoke harness. No
+migration, no workflow run expected. Do NOT push while the live
+re-check continuation is running.
+
+### Live verification owed after deploy
+
+- EC2 RC slab, Design mode, h 300 / d 250 / N_Ed 500 / 300×300 mm
+  column: the run succeeds and names u_gov 500 mm at 2d (U 1.017).
+- Same inputs with h set ≤ d: the Run button is refused in the form
+  and the refusal names h and d with their values — no bare engine
+  "Value error".
+- Review step with N_Ed supplied: the chips say punching IS evaluated
+  with the load, the column and the control perimeter; the "no column
+  load supplied" line never appears. With no column load, the old
+  static line still shows (correct for that run).
+
+## 2026-12-04 — Fine print off the chat bottom, into a top-bar modal (owner, ~11:38 WAT)
+
+Owner, on the one-row composer fix: "You see those words in fine prints
+remove them and add them as an icon that opens as a modal in the chat
+top bar." Applied to the held (unpushed) composer fix, so the pushed
+version already has it.
+
+### What changed
+
+- The fine-print words are gone from the bottom of the chat: no
+  always-visible note under the composer on desktop, no "About this
+  assistant" row in the mobile "+" sheet. The text now appears in
+  exactly ONE place — the modal.
+- New info ("i") icon button at the right end of the sticky chat top
+  bar (Recent chats / New chat row), `ml-auto`, 44px target
+  (`h-11 w-11`), `aria-label="About this assistant"`,
+  `aria-haspopup="dialog"`, visible and reachable on mobile and
+  desktop. Tapping it opens `AboutAssistantModal` with the exact
+  text: "The assistant is still in development — it can misunderstand
+  a question or get a number wrong. Check important results before
+  using them."
+- The modal follows the RecentChatsModal / LearnRewardsModal pattern:
+  portaled to `<body>`, Escape or any backdrop tap closes it,
+  background scroll locked while open, close button takes focus,
+  focus returns to the top-bar trigger on close, bottom sheet on
+  phones (max 88dvh, bottom-flush, safe-area padding), centered card
+  on desktop, TabBar hidden while open (`body[data-chat-about-open]`
+  + globals.css rule). Close is a 44px X plus a "Got it" button.
+  No native dialog anywhere.
+- Everything else from the one-row composer fix is untouched: mobile
+  composer stays input + Send only (~58px), hint line gone on mobile,
+  mic and photo attach behind the "+" sheet, desktop unchanged, bottom
+  nav untouched. The "+" sheet now has exactly two rows ("Ask by
+  voice", "Attach a photo").
+
+### Files
+
+- `apps/web/src/components/orchestrator/ChatThread.tsx` only
+  (trigger + `AboutAssistantModal` component in the same file, state,
+  sheet row + desktop note removed).
+- `apps/web/src/styles/globals.css` — one rule:
+  `body[data-chat-about-open="true"] nav[aria-label="Primary"]`
+  hides the TabBar while the modal is open (same as the Recent chats
+  and Learn rewards modals). **Push note for the parent: the prepared
+  held-fixes manifest A does NOT list globals.css — add
+  `apps/web/src/styles/globals.css` to it before pushing, or the
+  TabBar will stay visible behind the modal.**
+
+### Verification
+
+- Smoke `~/workspace/omniciv-diagnosis/chat-bottom-compaction-smoke.mts`
+  updated for the new behaviour (sheet exactly two rows, no
+  fine-print row/toggle state, no desktop note, wording exactly once,
+  label exactly twice, 44px top-bar icon, modal pattern, CSS rule):
+  **36/36 PASS** (was 29).
+- Typecheck (real `./node_modules/.bin/tsc --noEmit --incremental
+  false`, solo): **0 errors** (74 s real run).
+- Full build (`pnpm build`, sequential): **exit 0**, service worker
+  written, 160 files precached, 0 warnings.
+
+### Push (parent's job)
+
+Held with the composer + banner + slab fixes until the live re-check
+continuation reports. Do NOT push while it is running.
+
+### Live verification owed after deploy
+
+- Phone width: the chat bottom shows no fine-print words anywhere;
+  the "+" sheet has exactly two rows.
+- The info icon sits at the right end of the chat top bar, is a 44px
+  target (the old ~20px circle failed a live check), and opens the
+  modal; the modal shows the exact wording, closes from X, "Got it",
+  backdrop and Escape, and the TabBar is hidden while it is open.
+- Desktop: same icon in the top bar, same modal, no note under the
+  composer.
