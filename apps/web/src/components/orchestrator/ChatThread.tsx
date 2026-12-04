@@ -1248,8 +1248,9 @@ export function ChatThread({
       // A follow-up that asks for a DIFFERENT calculation opens that
       // calculation's bulk form with the thread's values carried over —
       // it is not an answer turn. The carry reads the thread memory
-      // first (latest inputs, including unsaved what-if variations)
-      // and falls back to the turns after the base result.
+      // first (the saved result's own inputs for the section, the
+      // latest headline for the demand) and falls back to the turns
+      // after the base result.
       if (answer.kind === "new_calculation") {
         const target = photoMethod(answer.methodKey);
         if (target) {

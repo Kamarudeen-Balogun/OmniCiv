@@ -17315,3 +17315,128 @@ routes warm and signed-in (dashboard → methods → a project → learn →
 chat) and compare against the ~4 s baseline; a warm navigation should
 be well under 1 s. The live numbers are the real proof — the local
 build only proves the code compiles and the First Load JS shrinks.
+
+## Chat batch re-test: three live failures fixed (2026-12-04)
+
+Live re-test of the chat batch (125f82e2 + 4c55a1fd) on 2026-12-04 ~03:16–03:26 WAT
+(device extension window, admin KB, 546px): 5 PASS, 3 FAIL. The three fails
+were all small and well-defined; each is fixed below. No engine change, no
+migration, no golden changed. Push: TODO (parent pushes from
+`chat-followup-3-fails-manifest.txt`).
+
+### FAIL 1 — flexure carry used the what-if depth, not the saved result's
+
+Live: "Now check the same beam in flexure" opened the RC beam flexure form
+under BS 8110 with b 250 ✓ and As 1257 ✓, but d 550 mm instead of the saved
+shear result's d 450 mm. The form intro said "section carried from the shear
+result (b 250 mm, d 550 mm, As 1257 mm²)" — the 550 came from the UNSAVED
+d=550 what-if variation run at 01:44, and the carry code preferred memory's
+latest variation over the saved result ("memory wins over turns").
+
+Root cause: `carryShearToFlexureFromMemory` read the section from
+`memory.inputs` — the LATEST inputs, which a what-if overwrites. The memory
+already keeps the saved result's inputs separately as `baselineInputs`
+("the saved baseline is never lost to the latest what-if"), so the fix
+reads the section from there instead.
+
+The rule, now documented in `carry.ts`: SECTION properties (b, d, Asl) come
+from the saved result's own inputs (baselineInputs); LOADS come from the
+latest headline (V_Ed = the latest V_max). A what-if that changes the span
+genuinely changes the demand on the beam as now varied, while a what-if
+that changes a section property never re-designs the beam. Same-method
+what-ifs still anchor on the latest variation; only a switch to a
+DIFFERENT method reads the baseline. The beam→shear V_Ed 80 (8 m variation)
+behaviour is therefore unchanged — it is verified live behaviour, not this
+bug. The intro needs no separate fix: `carryReasonForNewCalculation` builds
+it from the actual carry values, so it now says "d 450 mm" truthfully. The
+web summary filter does not touch the intro (it filters run.ts summaries,
+not the switch reason). Files: `lib/orchestrator/carry.ts`
+(`carryShearToFlexureFromMemory`, `carryBeamToShearFromMemory`,
+`carryBeamToFlexureFromMemory` — section reads moved to `baselineInputs`;
+header comment rewritten), `components/orchestrator/ChatThread.tsx`
+(one comment at the switch call site).
+
+### FAIL 2 — what-if heading still said "D", not "d"
+
+Live: "What if d was 500 mm instead?" ran a correct variation (V_Rd 118.78 →
+129.15 kN) but the heading read "D" in three places: table header
+"Baseline (D = 450 mm) | With D = 500 mm", prose "when *D* was increased",
+tag "D:450→500". The chat batch's VARYABLE_LABEL_OVERRIDES (rsD → "d")
+never reached any of them.
+
+Root cause: all three render paths render the change label, and the label
+comes from the varyable list the web sends to the orchestrator — built by
+`extractVaryableInputs` over the ENGINE payload. `buildEngineInputs` maps
+rsD → `d`, so the key reaching `prettifyInputKey` was `d`, not `rsD`, and
+the generic prettify capitalised it to "D" ("V_Ed" → "V Ed", "b" → "B"
+the same way). Fix: the override map in `lib/compute/what-if.ts` now
+covers the engine-key forms too (`d: "d"`, `V_Ed: "V_Ed"`, `Asl: "Asl"`,
+`b: "b"`) alongside the wizard-prefixed keys. One map, no second label
+map — the chat prose line, the orchestrator's comparison sentence (its
+prompt carries the label), and the detail-page diff all read it. No
+orchestrator change or redeploy needed: the label travels in the web's
+varyable list, so the deployed orchestrator returns "d" once the web
+build lands. Stored past change labels ("D") stay as history.
+
+### FAIL 3 — wizard rerun dropped the old result, no "Re-running…" banner
+
+Live: pad footing on golden defaults ran to B 2850, L 2850, q 147.74,
+M 110.849, A_s 845, V_Rd 520.7, U 0.985, Verified. Re-running via Edit
+inputs → Review → Run → Run analysis returned identical numbers, but no
+"Re-running…" banner ever appeared (15 s wait), and the old result did NOT
+stay visible — after Edit inputs → Review → Run, the Run step showed only
+"Ready to compute" until the new result landed.
+
+Root cause: the chat batch fixed the `run()` 400 ms timer, but the result
+was cleared at the STEP transition, not in `run()`: all three "Edit
+inputs" handlers called `setRan(false)`, so the Run step fell back to the
+`!ran` "Ready to compute" screen — where the banner (which lives in the
+`ran` branch) can never render. Fix in
+`components/analyses/NewAnalysisWizard.tsx`:
+- The three Edit-inputs handlers (result panel, EngineWakePanel,
+  RunFailurePanel) no longer call `setRan(false)` — only `resetRun()`
+  (method change) still clears a result. Returning to the Run step now
+  shows the previous result (or the previous failure) until the new run
+  lands, and the existing banner shows while loading.
+- The result panel gains its own "Run analysis" button (same label as the
+  first-run button, disabled while loading) so the rerun is reachable from
+  the Run step; the sticky nav bar is hidden on a shown result, as before.
+- A stale note appears when the on-screen inputs differ from the inputs
+  the result was computed with (`inputsStale`: `JSON.stringify(buildBody())
+  !== JSON.stringify(ranBody)` — buildBody is deterministic for a given
+  form state; evaluated only on the Run step with a result): "Your inputs
+  changed since this result was run — run again to update it. The numbers
+  below are from the previous run."
+- First-run behaviour is unchanged: `ran` is still false initially, so a
+  first run shows "Computing…" and then the result.
+
+### Verification
+
+- New smoke `~/workspace/omniciv-diagnosis/chat-3-fails-smoke.mts`:
+  26/26 PASS. FAIL 1 via the real memory machinery
+  (`updateMemoryFromResult` + `updateMemoryFromFollowup` on the live
+  d 450 → 550 case: variation anchors latest d 550, baseline keeps 450,
+  carry gives 450, reason says "d 450 mm" never "550"; beam→shear still
+  carries V_Ed 80 from the 8 m variation). FAIL 2 on the shear engine
+  payload (d/b/V_Ed/Asl labels) plus the three rendered strings (prose,
+  comparison sentence, table header — no bare "D =" / "D:"). FAIL 3 as
+  source checks (one `setRan(false);` call left, in resetRun; result-panel
+  re-run button; stale comparison; banner; first-run screen intact).
+- Existing smokes re-run: carry 33/33 (was 31 — its "varied d wins"
+  check encoded the bug and is now three checks for the new rule:
+  saved 450 wins, b/As from the saved result, reason names 450 never
+  550), chat-why-flexure-modal 34/34, route-text 18/18, pick-contract
+  69/69, thread-memory 38/38, Send 25/25. (pick-contract needs its stub
+  loader: `npx tsx --import ~/workspace/omniciv-diagnosis/stub-react-register.mjs`
+  from apps/web; plain tsx fails on `server-only`, a pre-existing
+  invocation quirk, not a code failure.)
+- Typecheck: 0 errors (real `./node_modules/.bin/tsc --noEmit
+  --incremental false`, fresh rsync shadow copy
+  `~/workspace/omniciv-shadow-3fails`, ~66 s).
+- Full build: exit 0 (same shadow, ~245 s, 160 files precached, 0 warnings).
+
+Live verification owed after deploy (parent's job): the three live cases
+again in Thread 1 — flexure follow-up prefills d 450 with the intro
+saying "d 450 mm"; a d what-if heading/prose/tag all read "d"; a pad
+footing Edit-inputs rerun keeps the old result visible with the
+"Re-running…" banner and the stale note until the new numbers land.

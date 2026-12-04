@@ -31,11 +31,20 @@ const healAlphaCc = (v: number): number => Math.round(v * 1e4) / 1e4;
  *  wording, not the generic prettify. The what-if variation heading
  *  calls the depth "D" (from "rsD" → "Rs D") while the form uses "d"
  *  (user, 2026-12-04) — the heading now says "d", and its prefixed
- *  siblings get the same treatment. */
+ *  siblings get the same treatment. Both key forms reach this map: the
+ *  wizard-prefixed keys (rsD, rsVEd, rsAsl) on the saved-analysis
+ *  path, and the ENGINE payload keys (d, V_Ed, Asl, b) on the chat
+ *  follow-up path — buildEngineInputs maps rsD → d, so the override
+ *  must cover the unprefixed key too, or the generic prettify
+ *  capitalises it ("d" → "D", "V_Ed" → "V Ed", "b" → "B"). */
 const VARYABLE_LABEL_OVERRIDES: Record<string, string> = {
   rsD: "d",
   rsVEd: "V_Ed",
   rsAsl: "Asl",
+  d: "d",
+  V_Ed: "V_Ed",
+  Asl: "Asl",
+  b: "b",
 };
 
 export function prettifyInputKey(key: string): string {

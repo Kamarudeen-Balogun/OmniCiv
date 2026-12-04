@@ -3671,6 +3671,21 @@ export function NewAnalysisWizard({
     result.status === "anomaly" &&
     result.results.length === 0;
 
+  // Whether the inputs on screen have changed since the result was
+  // run — the result below is then the PREVIOUS run's, and the Run step
+  // offers a re-run instead of the "Ready to compute" screen. Compared
+  // on the serialised bodies: buildBody() is deterministic for a given
+  // form state, so identical inputs stringify identically. Only
+  // evaluated on the Run step with a result — buildBody() is pure
+  // record construction, but there is no reason to pay for it on every
+  // keystroke elsewhere.
+  const inputsStale =
+    step === 5 &&
+    ran &&
+    result != null &&
+    ranBody != null &&
+    JSON.stringify(buildBody()) !== JSON.stringify(ranBody);
+
   // Step landings must put the content above the sticky Back/Continue bar.
   // The landing position used to depend on prior scroll (the browser keeps
   // scrollY across a content-height change), so the Run button was clipped
@@ -26054,11 +26069,36 @@ export function NewAnalysisWizard({
                   saveAttempt={saveAttempt}
                 />
 
+                {/* The result stays visible when the user goes back to
+                    edit the inputs (user, 2026-12-04): Edit inputs no
+                    longer clears `ran`, so returning to the Run step
+                    shows this previous result — with a re-run button —
+                    instead of the "Ready to compute" screen, and the
+                    "Re-running…" banner above shows while the new run
+                    lands. The note names the staleness honestly: the
+                    numbers below are the previous run's while the
+                    inputs on screen differ from the ones they were
+                    computed with. */}
+                {inputsStale ? (
+                  <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-sm text-muted">
+                    <Icon name="activity" size={16} className="mt-px shrink-0 text-accent" />
+                    Your inputs changed since this result was run — run again to update it. The
+                    numbers below are from the previous run.
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
+                    onClick={run}
+                    disabled={loading}
+                    className="btn btn-primary h-10 disabled:opacity-60"
+                  >
+                    <Icon name="activity" size={16} className={loading ? "animate-spin" : ""} />
+                    {loading ? "Running…" : "Run analysis"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
-                      setRan(false);
                       setSaveState({ kind: "idle" });
                       setStep(3);
                     }}
@@ -26085,7 +26125,8 @@ export function NewAnalysisWizard({
                     rerunning={loading}
                     onRerun={run}
                     onEditInputs={() => {
-                      setRan(false);
+                      // No setRan(false): the failure stays visible
+                      // until the new run lands, same as a result.
                       setSaveState({ kind: "idle" });
                       setStep(3);
                     }}
@@ -26114,7 +26155,8 @@ export function NewAnalysisWizard({
                   showExample={showExample}
                   onToggleExample={() => setShowExample((v) => !v)}
                   onEditInputs={() => {
-                    setRan(false);
+                    // No setRan(false): the failure stays visible
+                    // until the new run lands, same as a result.
                     setSaveState({ kind: "idle" });
                     setStep(3);
                   }}

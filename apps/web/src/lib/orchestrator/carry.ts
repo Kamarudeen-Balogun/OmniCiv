@@ -29,8 +29,21 @@
  *            shear check was run with is the tension steel the flexure
  *            check designs for. Same steel, same section.
  *     fck/fyk are NOT carried — the form assumes them from the code.
- *     A what-if variation on the shear result (d 450 → 500) carries
- *     the LATEST d, via the memory.
+ *     A what-if variation on the shear result (d 450 → 550) does NOT
+ *            carry the varied d: the section comes from the SAVED
+ *            result's own inputs (baselineInputs), never the latest
+ *            what-if — a variation is hypothetical, the beam as
+ *            designed is the saved result. (Live defect 2026-12-04:
+ *            the form opened with d 550 from an unsaved variation and
+ *            the intro mislabelled it "the shear result".)
+ *
+ * The rule behind both pairs: SECTION properties (b, d, Asl) come from
+ * the saved result's own inputs (baselineInputs); LOADS come from the
+ * latest headline (V_Ed = the latest V_max) — a what-if that changes
+ * the span genuinely changes the demand on the beam as now varied,
+ * while a what-if that changes a section property never re-designs
+ * the beam. Same-method what-ifs still anchor on the latest
+ * variation; only a switch to a DIFFERENT method reads the baseline.
  *
  *   beam → rc-beam-flexure
  *     b    = the beam section width (metres) × 1000 → mm, only when
@@ -102,13 +115,15 @@ function carryBeamToShearFromTurns(
   return carry;
 }
 
-/** beam → rc-beam-shear, from the thread memory: b from the latest
- *  inputs (metres), V_Ed from the latest headline V_max. */
+/** beam → rc-beam-shear, from the thread memory: b from the SAVED
+ *  result's section (metres) — a section property, so the baseline
+ *  inputs, not the latest variation — and V_Ed from the latest
+ *  headline V_max (the demand on the beam as now varied). */
 function carryBeamToShearFromMemory(
   memory: ThreadMemory,
 ): Record<string, number | string> {
   const carry: Record<string, number | string> = {};
-  const bMetres = memory.inputs.b;
+  const bMetres = memory.baselineInputs.b;
   if (typeof bMetres === "number" && Number.isFinite(bMetres) && bMetres > 0) {
     carry.b = Math.round(bMetres * 1000 * 1000) / 1000;
   }
@@ -128,17 +143,20 @@ function bodyNumber(body: ComputeBody, key: string): number | null {
 
 /** rc-beam-shear → rc-beam-flexure, from the thread memory: the shear
  *  result's own section in mm (b, d) and its longitudinal steel as the
- *  tension steel (As = Asl). The memory holds the LATEST inputs, so a
- *  what-if variation on d carries the varied value. */
+ *  tension steel (As = Asl) — read from the SAVED result's inputs
+ *  (baselineInputs), never the latest variation. A what-if that varied
+ *  d 450 → 550 is hypothetical; the beam as designed still has d 450,
+ *  and the flexure form must open with the section the shear result
+ *  was actually run with. */
 function carryShearToFlexureFromMemory(
   memory: ThreadMemory,
 ): Record<string, number | string> {
   const carry: Record<string, number | string> = {};
-  const b = memory.inputs.b;
+  const b = memory.baselineInputs.b;
   if (typeof b === "number" && Number.isFinite(b) && b > 0) carry.b = b;
-  const d = memory.inputs.d;
+  const d = memory.baselineInputs.d;
   if (typeof d === "number" && Number.isFinite(d) && d > 0) carry.d = d;
-  const asl = memory.inputs.Asl;
+  const asl = memory.baselineInputs.Asl;
   if (typeof asl === "number" && Number.isFinite(asl) && asl > 0) carry.As = asl;
   return carry;
 }
@@ -158,12 +176,13 @@ function carryShearToFlexureFromTurns(base: CarryBase): Record<string, number | 
 }
 
 /** beam → rc-beam-flexure, from the thread memory: the section width
- *  (metres) × 1000 → mm only. d is not h, and the thread never had As. */
+ *  (metres) × 1000 → mm only, from the SAVED result's inputs. d is not
+ *  h, and the thread never had As. */
 function carryBeamToFlexureFromMemory(
   memory: ThreadMemory,
 ): Record<string, number | string> {
   const carry: Record<string, number | string> = {};
-  const bMetres = memory.inputs.b;
+  const bMetres = memory.baselineInputs.b;
   if (typeof bMetres === "number" && Number.isFinite(bMetres) && bMetres > 0) {
     carry.b = Math.round(bMetres * 1000 * 1000) / 1000;
   }
@@ -221,10 +240,11 @@ function carryFromTurns(
 }
 
 /**
- * Values to carry into the target method's bulk form. Memory first
- * (the latest inputs, including unsaved what-if variations); turns fill
- * any gap the memory does not cover (legacy threads). Unknown pairs
- * return an empty carry.
+ * Values to carry into the target method's bulk form. Memory first —
+ * but for a switch to a DIFFERENT method the section comes from the
+ * saved result's own inputs (baselineInputs), never an unsaved what-if
+ * variation; turns fill any gap the memory does not cover (legacy
+ * threads). Unknown pairs return an empty carry.
  */
 export function carryForNewCalculation(
   base: CarryBase,
