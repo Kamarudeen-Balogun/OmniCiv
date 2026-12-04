@@ -246,15 +246,22 @@ export function ProjectPeopleCard({
             <label htmlFor="invite-email" className="sr-only">
               Email address
             </label>
-            <input
-              id="invite-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="colleague@example.com"
-              autoComplete="email"
-              className="h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
-            />
+            <div className="relative min-w-0 flex-1">
+              <Icon
+                name="users"
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint"
+              />
+              <input
+                id="invite-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="colleague@example.com"
+                autoComplete="email"
+                className="input h-9 pl-9 text-sm"
+              />
+            </div>
             <div className="flex gap-2">
               <select
                 value={role}

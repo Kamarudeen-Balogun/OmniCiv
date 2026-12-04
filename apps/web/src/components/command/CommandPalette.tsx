@@ -386,18 +386,27 @@ export function CommandPalette() {
         className="pop-in card relative flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden p-0 shadow-lg"
         onKeyDown={onKeyDown}
       >
-        {/* Search input */}
-        <div className="flex items-center gap-3 border-b border-border px-4">
-          <Icon name="search" size={18} className="shrink-0 text-faint" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search methods, projects, analyses, reports, datasets, standards…"
-            className="h-14 flex-1 bg-transparent text-[0.95rem] outline-none placeholder:text-faint"
-            aria-label="Command palette search"
-          />
-          <span className="kbd hidden sm:inline-flex">Esc</span>
+        {/* Search input — the shared field treatment (see globals `.input`):
+            a real field box with a leading icon and the Esc hint inside it,
+            the same treatment as the project invite email box. The input
+            itself is unchanged (value, filter, keyboard nav, Escape). */}
+        <div className="border-b border-border p-3">
+          <div className="relative flex items-center">
+            <Icon
+              name="search"
+              size={18}
+              className="pointer-events-none absolute left-3.5 shrink-0 text-faint"
+            />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search methods, projects, analyses, reports, datasets, standards…"
+              className="input h-12 min-w-0 flex-1 pl-11 pr-14 text-[0.95rem] sm:h-14"
+              aria-label="Command palette search"
+            />
+            <span className="kbd pointer-events-none absolute right-3 hidden sm:inline-flex">Esc</span>
+          </div>
         </div>
 
         {/* Type filter — one tap narrows the results to a single type.
