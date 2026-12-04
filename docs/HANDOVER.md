@@ -18505,3 +18505,145 @@ before). Do NOT push while a live check runs.
 - Stale banner: pad-footing "Edit inputs" q_allow 150 → 120 → Run step
   shows the amber banner + badge + Re-run + dimming, landing on the
   banner itself.
+
+## 2026-12-04 — Chat result view redesign to the owner's mock (coordinator, NOT pushed)
+
+Built the mock redesign (user 2026-12-04 ~11:37 + ~12:09 WAT) plus the
+owner's live corrections folded in during the build (~12:47 top bar,
+~12:48 link icon, ~12:51 composer lag). Do NOT push from this session —
+the parent runs the live verification of the ec1dfc5d deploy first, then
+pushes this build. Check manifest-file mtimes before pushing
+(cross-coordinator edits on ChatThread.tsx caused a deploy failure
+before). Do NOT push while a live check runs.
+
+### What changed
+
+**Result card — `apps/web/src/components/orchestrator/ChatResultCard.tsx` (new,
+dynamically imported as chunk "chat-result-card", warmed in sendText like
+the old VerifiablePanel).** Presentation only: it consumes the same
+`WorkedExample` the analysis pages render, numbers unchanged. Stat tiles
+two across (label + KaTeX symbol + big value + unit; first tile accent;
+headline results only, intermediates stay in the steps); numbered step
+cards (22px number circle, label, KaTeX formula split at `\quad` per
+line, substituted mono line, "= value unit" accent line, engine note
+only when present, citation); the step producing the first headline
+number gets the mock's blue border + blue number circle. Figures,
+assumptions with impact lines ("What would break it"), engine
+self-checks and the module/reproducibility footer are kept — dropping
+them would regress verified features. No parameters table (confirmed
+inputs already show in the turn above). No mock illustrative notes are
+hardcoded: the engine's substituted line is the readable line.
+
+**Title row (ChatThread.tsx).** The big page header is gone. The row is
+the latest result's own title (or the thread title), truncated, with
+icon-only 44px buttons: info on the LEFT (fine-print modal), clock
+(recent chats) + plus (new chat) on the RIGHT — [info] [title] [clock]
+[plus] (owner correction 12:47 WAT). Full-bleed: the bar breaks out of
+the root's px-4/pt-6 AND the AppShell main's p-4 (sm:p-6, lg:p-8) with
+`-mx-8 -mt-10 sm:-mx-12 sm:-mt-12 lg:-mx-14 lg:-mt-14`, so its
+background meets the screen edges on a phone and sits flush under the
+56px app header. (The old `-mx-4` only cancelled the root's padding —
+main's 16px inset per side is the gap the owner saw live.)
+
+**Composer — one row, mock exact.** [link] [input] [mic] [blue send],
+all 44px, no hint line, no fine print, no "+" sheet (supersedes
+c7b1f3dd). The attach button is the LINK (chain) icon (owner 12:48
+WAT) — new `link` icon in `Icon.tsx` (Feather link, two paths); the
+`paperclip` icon added earlier in this build is removed (unused
+anywhere). Fine-print modal unchanged (exact text once, 44px info
+trigger + close + "Got it", TabBar hides while open).
+
+**Quick chips under each result.** "Why?" narrates the result
+("Explaining…" while running, hidden once a narration exists — same
+rule the old button had); "Change an input" / "Different check" send
+a follow-up quoted on THAT result via `sendResultChip` (mirrors
+sendExample: busy-guarded, one send at a time). The old "Solved by"
+chip, "Explain this result" button and trailing hint paragraph are
+gone. Assumptions in the result turn render through ClauseText.
+
+**Intro is a first message, not a panel (owner 12:47 WAT).** The
+empty-chat panel (greeting + example prompt chips + narration/
+standards chips) is REMOVED. Every new chat opens with the greeting
+(verbatim) as an `assistant-text` turn — `INTRO_TEXT` + `introTurn()`,
+seeded in `newChat()`, on load (first visit or a legacy empty thread),
+on `switchThread` to an empty thread, and when the active thread is
+deleted. It is a normal bubble, persisted in the thread like any
+message. `EXAMPLE_PROMPTS`, `sendExample`, `sendNarrationChip`,
+`sendStandardsChip` are removed (panel-only). Report narration and
+standards are still reachable by typing ("Explain a report…", "Ask
+about a standard…") via the text router.
+
+**Composer lag fix (owner 12:51 WAT).** New `ChatComposer.tsx`
+(`memo` + `forwardRef`): the draft lives there, so a keystroke calls
+only its own setDraft — the thread never hears about it. The thread
+gets the text once via `onSend`, which returns whether the send was
+accepted (draft clears only on accept; a refused send keeps the
+text). Stable `useCallback` wrappers (`handleComposerSend` etc. via a
+latest-ref, refreshed in an effect) so the memo holds across thread
+re-renders — a turn arriving or the recording timer ticking skips the
+composer and the draft survives. Kept: auto-resize to 120px, typing
+while busy (field disabled only while recording), one-tap Send
+nav-press handling (moved into the composer with its state), Enter
+sends, voice transcription prefill + focus through the imperative
+handle (`focus` / `setValue`). ChatThread no longer holds any draft
+state (`input` / `setInput` / `inputRef` / `sendPressRef` all gone).
+
+**Symbols — § audit.** New `ClauseText.tsx`: clause references
+(`§3.4.5`, `§§6.4–6.5`) render in a serif face (Georgia, the mock's
+formula face) so § reads as a clean section sign, not the smudge the
+UI font makes of it. Applied in the card (citations, notes, impact
+lines, check details) and in the thread (assumptions, follow-up /
+narration / standards answers, declined text). Meaning unchanged.
+Owner clarified 12:56 WAT: § IS supposed to look like two stacked S
+curves (§3.8.4.5 = section 3.8.4.5), not a glitch; §§ reads as four
+S's and is covered by the same wrap. Engine symbol inventory for the
+live render check: φ 408, τ 66, σ 335, ε 158, θ 120, β 214, γ 323,
+λ 177, μ 18, ρ 144, ω 1, Ø 2, × 600, ÷ 96, ≤ 236, ≥ 213, ⇒ 54, √ 229,
+′ 184, ² 1269, ³ 479, Δ 207, Σ 204, π 124, α 122, δ 122, ν 39, κ 1,
+ψ 45 (formulas render through KaTeX; plain-text contexts keep the
+engine's own symbols, never invented ones).
+
+### Verification (this build)
+
+- Smokes (node, no engine/browser/DB): **chat-bottom-compaction
+  26/26, chat-result-view 40/40, chat-composer-perf 18/18 — 84 checks
+  total, 0 failed.**
+- Typecheck (real `./node_modules/.bin/tsc --noEmit --incremental
+  false`, solo): **0 errors**.
+- Full build (`pnpm -r build`, sequential): **exit 0**, service worker
+  written, 161 files precached, 0 warnings.
+- Engine / orchestrator suites not re-run (no engine or orchestrator
+  code changed — presentation only).
+
+### Files changed (next push batch — parent's job)
+
+- `apps/web/src/components/orchestrator/ChatResultCard.tsx` (new)
+- `apps/web/src/components/orchestrator/ChatComposer.tsx` (new)
+- `apps/web/src/components/orchestrator/ClauseText.tsx` (new)
+- `apps/web/src/components/orchestrator/ChatThread.tsx` (title row,
+  result turn + chips, intro seeding, composer extraction, sendText
+  signature)
+- `apps/web/src/components/ui/Icon.tsx` (`link` icon added,
+  `paperclip` removed)
+- `docs/HANDOVER.md` (this section)
+- Smokes: `~/workspace/omniciv-diagnosis/chat-result-view-smoke.mts`
+  (new), `chat-composer-perf-smoke.mts` (new),
+  `chat-bottom-compaction-smoke.mts` (rewritten to the mock spec)
+- No DB changes. No migrations.
+
+### Live verification owed after deploy (phone width, owner + parent)
+
+- Title row: [info] [title] [clock] [plus], bar meets the screen
+  edges with no side gaps, flush under the app header; info opens the
+  fine-print modal; clock opens recent chats; plus starts a new chat.
+- New chat opens with the intro as the assistant's first message
+  bubble; it survives reload; no static intro panel anywhere.
+- Composer: [link] [input] [mic] [blue send] one row; link opens the
+  photo picker; typing AND backspace paint immediately in a thread
+  with several result turns (the lag fix — source-level proof is the
+  perf smoke; paint timing can only be proven live).
+- Beam result: stat tiles + numbered step cards, KaTeX formulas with
+  no overflow at phone width, chips present and working.
+- § renders as a clean section sign (and §§ as a clean double) in
+  references and step text, light and dark themes; each inventoried
+  symbol renders correctly at phone width.
