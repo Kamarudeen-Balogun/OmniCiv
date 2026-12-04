@@ -313,12 +313,19 @@ export function CommandPalette() {
   }, []);
 
   // Reset + focus + scroll lock on open.
+  //
+  // Focus waits out the card's pop-in entrance (250ms, `--dur-med` in
+  // globals.css) before landing on the input: focusing at 20ms painted the
+  // :focus-visible ring while the card was still mid-animation, and on the
+  // first open the ring was seen shifted right of the field with the search
+  // icon outside it. Focusing on the settled box paints the ring once,
+  // in the right place. 260ms is still inside a normal open-then-type beat.
   useEffect(() => {
     if (open) {
       setQuery("");
       setTypeFilter(null);
       setActive(0);
-      const t = setTimeout(() => inputRef.current?.focus(), 20);
+      const t = setTimeout(() => inputRef.current?.focus(), 260);
       document.body.style.overflow = "hidden";
       return () => {
         clearTimeout(t);
@@ -401,8 +408,15 @@ export function CommandPalette() {
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search methods, projects, analyses, reports, datasets, standards…"
-              className="input h-12 min-w-0 flex-1 pl-11 pr-14 text-[0.95rem] sm:h-14"
+              // Short placeholder on purpose: the old 71-character one
+              // ("Search methods, projects, analyses, reports, datasets,
+              // standards…") clipped at phone width ("…ana…"). This fits
+              // even at 360px with the icon + padding in place.
+              placeholder="Search methods, projects…"
+              // pr-3 at base, pr-14 from sm: the Esc pill is hidden below
+              // sm, so the old unconditional pr-14 was dead padding that
+              // stole the room the placeholder needed.
+              className="input h-12 min-w-0 flex-1 pl-11 pr-3 text-[0.95rem] sm:h-14 sm:pr-14"
               aria-label="Command palette search"
             />
             <span className="kbd pointer-events-none absolute right-3 hidden sm:inline-flex">Esc</span>
@@ -467,8 +481,11 @@ export function CommandPalette() {
               )}
             </div>
           ) : (
-            grouped.map((g) => (
-              <div key={g.group} className="mb-1">
+            grouped.map((g, gi) => (
+              // A little air between groups after the first — the next
+              // section header was sitting almost on the previous group's
+              // last row.
+              <div key={g.group} className={gi === 0 ? "mb-1" : "mb-1 mt-2"}>
                 <p className="px-3 py-1.5 text-[0.66rem] font-semibold uppercase tracking-wider text-faint">
                   {g.group}
                 </p>
@@ -513,14 +530,20 @@ export function CommandPalette() {
           )}
         </div>
 
-        {/* Footer hint */}
-        <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-faint">
+        {/* Footer hint — wraps on small phones now that it carries the Esc
+            hint too. The Esc pill in the field is hidden below sm, so the
+            footer is where the hint lives at phone width (it was absent
+            entirely at 546px: the footer only said navigate / open). */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-xs text-faint">
           <span className="inline-flex items-center gap-1.5">
             <span className="kbd">↑</span>
             <span className="kbd">↓</span> navigate
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="kbd">↵</span> open
+          </span>
+          <span className="inline-flex items-center gap-1.5 sm:hidden">
+            <span className="kbd">Esc</span> close
           </span>
           <span className="ml-auto inline-flex items-center gap-1.5">
             <Icon name="command" size={13} /> OmniCiv

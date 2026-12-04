@@ -17440,3 +17440,82 @@ again in Thread 1 — flexure follow-up prefills d 450 with the intro
 saying "d 450 mm"; a d what-if heading/prose/tag all read "d"; a pad
 footing Edit-inputs rerun keeps the old result visible with the
 "Re-running…" banner and the stale note until the new numbers land.
+
+## ⌘K palette polish — placeholder, Esc hint, first-open ring (2026-12-04)
+
+Owner looked at the deployed palette (push e7d6acd) and said it still needs
+better UI. Live check 2026-12-04 ~03:37–03:40 WAT (546px, admin) found
+three concrete defects, fixed here in CommandPalette.tsx only. The quote
+coordinator was working on ChatThread.tsx at the same time; this batch
+touches nothing of theirs.
+
+### Defect 1 — placeholder truncated at phone width
+
+The 71-character placeholder ("Search methods, projects, analyses,
+reports, datasets, standards…") ran to the field's right edge and clipped
+("Search methods, projects, ana…"). Two causes: the placeholder itself,
+and the input keeping `pr-14` for an Esc hint that is hidden below sm —
+dead padding stealing the room the placeholder needed.
+
+Fix: placeholder is now "Search methods, projects…" (29 chars). Input
+padding is `pr-3` at base, `pr-14` only from `sm`. Width model at 360px:
+card 360−32 (p-4) = 328; input 328−24 (p-3) = 304; text room
+304−44 (pl-11) −12 (pr-3) = 248px; 29 chars at 0.95rem (~7.6px avg
+glyph) ≈ 220px — fits with room.
+
+### Defect 2 — Esc hint absent at phone width
+
+No Esc pill inside the field or in the footer at 546px (footer read only
+"↑ ↓ navigate · ↵ open · ⌘ OmniCiv"). The e7d6acd coordinator hid the
+field pill below sm by design.
+
+Fix: the footer now carries "Esc close" below `sm` (`sm:hidden` span);
+the field pill stays hidden below sm / shown from sm, so the hint is
+present at every width with no dead zone. The footer also wraps
+(`flex-wrap`, `gap-x-4 gap-y-1`) so the four hints stack cleanly at
+360px instead of squeezing.
+
+### Defect 3 — first-open ring shift (transient, seen once)
+
+On the first opening the blue focus ring appeared shifted right with the
+search icon outside it; it settled correctly on reopen. Not reproduced
+in this environment (no live browser here; the smoke is static), so the
+cause is reasoned, not observed: focus fired at 20ms while the card's
+`pop-in` entrance (250ms, `--dur-med`) was still running, so the
+`:focus-visible` ring painted on the unsettled box.
+
+Fix: focus lands at 260ms, after the animation completes, with a comment
+in the code saying why. 260ms is still inside a normal open-then-type
+beat, and typing works the moment the palette is open.
+
+### Light polish
+
+Groups after the first get `mt-2` — the next section header was sitting
+almost on the previous group's last row. No new colours, no new tokens,
+no new dependencies. Behaviour identical: filtering, arrow keys + Enter,
+Escape to close, ⌘K toggle — all untouched.
+
+### Verification
+
+- New smoke `~/workspace/omniciv-diagnosis/cmdk-palette-polish-smoke.mts`:
+  20/20 PASS (short placeholder + width model, pr-3/sm:pr-14, footer Esc
+  hint below sm + wrap, focus timeout 260ms ≥ 250ms pop-in, group mt-2,
+  behaviour re-asserted, no new colours).
+- Existing smoke `cmdk-invite-input-design-smoke.mts` re-run: 25/25 PASS
+  (its two input-class checks updated to the new `pr-3 … sm:pr-14`
+  classes; everything else unchanged).
+- Typecheck: 0 errors (real `./node_modules/.bin/tsc --noEmit
+  --incremental false`, fresh rsync shadow copy
+  `~/workspace/omniciv-shadow-cmdk-polish`, ~64 s, log 0 bytes).
+- Full build: exit 0 (same shadow, ~248 s, 160 files precached,
+  0 warnings).
+
+Push: TODO (parent pushes). Manifest
+`~/workspace/omniciv-diagnosis/cmdk-palette-polish-manifest.txt` (2 files:
+CommandPalette.tsx, HANDOVER.md).
+
+Live verification owed after deploy (parent's job): open ⌘K at 546px —
+placeholder reads whole ("Search methods, projects…", no clipping);
+footer shows "Esc close" below sm; first open paints the ring square on
+the field (no right shift, icon inside); filtering, arrow keys + Enter,
+Escape all still work; desktop unchanged.
