@@ -65,7 +65,7 @@ export function AppShell({
 
           <CommandTrigger variant="bar" />
 
-          <div className="flex flex-1 items-center justify-end gap-2 md:flex-none">
+          <div className="flex flex-1 items-center justify-end gap-2 md:flex-none lg:flex-1 lg:gap-3">
             {/* Start an analysis from anywhere — desktop only (lg+). Below lg the
                 bottom TabBar is visible with its center "New" tab, so this would
                 be redundant there; the two are mutually exclusive by breakpoint. */}
@@ -76,6 +76,10 @@ export function AppShell({
               <Icon name="beaker" size={16} />
               New analysis
             </Link>
+            {/* Desktop (lg+): the cluster is flex-1 so the actions anchor to the
+                right edge of the bar instead of crowding in behind the search;
+                the divider separates the primary action from the utility icons. */}
+            <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border lg:block" />
             <CommandTrigger variant="icon" />
             <NotificationBell initialUnread={unreadCount} />
             <ThemeToggle />

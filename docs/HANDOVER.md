@@ -16037,3 +16037,313 @@ Live verification owed after deploy (parent's job):
   cleared, composer back to normal mode).
 - Q4 still opens the shear form with carried values; same-method what-ifs still
   vary; a 12+ turn thread still remembers the latest variation after reload.
+
+## Stale async buttons — loading feedback (2026-12-04)
+
+User request (2026-12-04 ~01:57 WAT): "check for stale buttons that dont
+give loading animations or feedbacks, i mean check for the ones that are
+supposed to be doing that that are not."
+
+Four-area read-only audit (wizard/chat, Learn/exams, settings/admin/
+projects, auth/misc). Headline: the app mostly already follows its own
+conventions (disabled + spinner/label swap + toast/done state); the stale
+ones were the exceptions. Every async button in scope was checked against
+its actual handler.
+
+### Fixed in this batch (8 files)
+
+1. **ExamRunner "Submit exam"** (`components/learn/ExamRunner.tsx:299–314`)
+   — was `disabled={submitting}` with no label change, no spinner, and no
+   `disabled:opacity-*` class; `.btn` has no global `:disabled` styling, so
+   it looked identical to enabled while the server graded (incl.
+   LLM-judged written answers, seconds). The confirm dialog's
+   `pending`/`busyLabel="Submitting…"` never rendered because `onConfirm`
+   closed the dialog before calling submit. Fix: footer button now shows a
+   spinning activity icon + "Submitting…" + `disabled:opacity-50` while
+   submitting (QuizRunner convention). `submittedRef` guard, dialog, and
+   done/error paths unchanged.
+2. **ClassDetailClient "Clear" / "Default (3)"**
+   (`components/classes/ClassDetailClient.tsx`) — due-date "Clear" (:350–357)
+   and trials "Default (3)" (:473–480) stayed unchanged while their sibling
+   Save flipped to "Saving…". Fix: a `pendingAction` tracker
+   (`"save" | "clear" | null`, `"save" | "reset" | null`) so the tapped
+   button shows spinner + "Clearing…"/"Resetting…" and Save only shows
+   "Saving…" for its own save (a bare `pending ? …` label would have put
+   "Clearing…" on the button when Save was tapped). Toast + editor-close
+   on done unchanged.
+3. **CommentsCard comment delete**
+   (`components/collab/CommentsCard.tsx:141–165`) — `remove()` called
+   `setDeleteId(null)` first, closing the ConfirmDialog before the delete
+   ran, so its `pending`/`busyLabel="Deleting…"` never rendered. Fix: the
+   dialog now closes in `finally`, after the delete settles (success or
+   failure). Row removal + "Comment deleted" toast unchanged.
+4. **CalculationReportDetail "Re-run this calculation"**
+   (`components/settings/CalculationReportDetail.tsx:223`) — refresh icon
+   never spun. Fix: `className={rerunning ? "animate-spin" : undefined}`.
+   Label flip ("Re-running…") and verdict chip unchanged.
+5. **CalculationReportsAdminCard "Search"**
+   (`components/settings/CalculationReportsAdminCard.tsx:140–148`) — button
+   never changed while the list loaded. Fix: spinner + "Searching…" while
+   `loading`. Filter chips / pagination left as-is (disabled during load
+   is enough there).
+6. **ReseedCatalog "Refresh my calculations" / "Publish reference content"**
+   (`components/settings/ReseedCatalog.tsx:278–312`) — buttons never changed;
+   the progress region + `<progress>` bar lived below the fold on a long
+   card. Fix: spinner + "Refreshing calculations…"/"Publishing…", mirroring
+   the sibling "Rebuild standards search" button. Progress region and
+   toasts unchanged.
+7. **CustomCalcBuilder.save()** (`components/custom-calcs/CustomCalcBuilder.tsx:75,186–219`)
+   and **SolveFromPhoto.save()**
+   (`components/solve-from-photo/SolveFromPhoto.tsx:80,197–213`) — no
+   synchronous double-submit guard (`disabled={saving}` only bites after a
+   re-render, so two same-tick clicks could both fire). Fix: a `savingRef`
+   guard, ChatThread `sendingRef` pattern, cleared in `finally`. Buttons,
+   labels, and done feedback unchanged.
+
+### Deliberately NOT in this batch (deferred — files owned by the other coordinator's in-flight run)
+
+- **Wizard "Run analysis" 400 ms dead window**
+  (`components/analyses/NewAnalysisWizard.tsx:8203–8255`) — `run()` sets
+  `loading` only inside a 400 ms timer, so for the first 400 ms of every
+  run the button stays enabled as "Run analysis" and a second tap fires a
+  second `POST /api/compute`; same hole on the EngineWakePanel "Rerun now"
+  and RunFailurePanel "Rerun analysis" entry points (they call the same
+  `run()`). Fix planned: a synchronous guard at the top of `run()` (keep
+  the 400 ms timer only for showing the "Computing…" screen, so fast
+  computes still never flash it). Held because the running coordinator is
+  editing the same `run()` for the spinner-rerun fix — do it on the fresh
+  tree after that run lands, never as a competing edit.
+- **ReportCalculationCard "Send report" ConfirmDialog**
+  (`components/collab/ReportCalculationCard.tsx:200`) — same close-before-run
+  pattern as #3 (dialog never passed `pending`, `confirmSend()` closes it
+  before the action runs; its `busyLabel="Sending…"` is dead code). The
+  outer button does show "Sending…", so in-flight feedback exists — but the
+  dialog contract is broken. Held because the same file carries the
+  running coordinator's report-card-link item.
+
+### Left alone with reasons (audited, intentionally instant or already fine)
+
+- Navigation, toggles, expand/collapse, modal open/close, tab switches,
+  filter chips, sort, pagination, copy buttons with a "Copied" swap —
+  instant feedback IS their feedback.
+- Chat buttons whose in-flight feedback is the global TypingBubble plus
+  `disabled={busy}` ("Try the full answer again", report-picker buttons,
+  example/narration/standards chips) — definition satisfied; per-button
+  labels would be polish, not a fix.
+- Chat mic button during the permission prompt — the browser's own prompt
+  is the feedback; denial yields an `assistant-error` turn.
+- Command-palette "Sign out" — palette closes instantly and the POST
+  navigates the whole page; double-submit guarded by a module-level flag.
+- Global CSS gap noted, NOT changed: `.btn` has no `:disabled` rule
+  (`globals.css:246–268`), so a disabled button without an explicit
+  `disabled:opacity-*` utility looks enabled. A global rule was considered
+  and declined — it would compound with the many existing
+  `disabled:opacity-50/60` utilities (same specificity, order-dependent)
+  and dim every disabled button twice. The per-button fixes above are the
+  safe scope; a global rule needs its own pass with a visual check.
+
+### Verification
+
+- New smoke (outside the repo, NOT pushed):
+  `~/workspace/omniciv-diagnosis/stale-buttons-smoke.mts` — **18/18
+  passed**, static source assertions for all 7 fixes above.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`, from repo root):
+  **37 passed, 0 failed**.
+- Full `next build`: exit 0, in an isolated shadow copy
+  (`~/workspace/shadow-stale-buttons`, `.next`/`node_modules` excluded,
+  node_modules symlinked) — the real tree was busy with sibling
+  coordinators' builds, never two builds in one tree.
+- No engine change, no migration, no workflow run expected.
+
+### Live verification owed after deploy (parent's job)
+
+- Track-exam submit shows "Submitting…" with a spinner until the result
+  view appears.
+- Deleting a comment keeps the dialog open on "Deleting…" until the
+  comment disappears.
+- "Refresh my calculations" / "Publish reference content" flip to their
+  running labels in place.
+- Wizard Run double-tap in the first 400 ms and the "Send report" dialog
+  are the follow-up push, not this one — verify those after it lands.
+
+## 2026-12-04 — Class due dates: when the date passes, the test closes
+
+User report (2026-12-04 ~02:03 WAT): "when an assigned dates passes nothing happens."
+
+Inventory (investigate-first — the whole classes domain was mapped before
+anything changed):
+
+- Exactly ONE assigned date exists in classes: `class_assignments.due_at`.
+  No lecture-date table exists (no `lectures` table in migrations; "lecture"
+  in code is the lecturer role). No class-test window/expiry column exists
+  (max_trials is a count, not a date). Track-exam expiry
+  (`lib/db/track-exam.ts`, status `expired`) is Learn-track scope, not
+  classes. The other dates are audit timestamps (created_at, joined_at,
+  updated_at) with no behaviour promised.
+- What the date did before: the class page showed a "Due" cell and an
+  "Overdue" chip — but only for the viewing student's own unpassed row
+  (`overdue && mine && !mine.passed`). The lecturer never saw any overdue
+  signal at all (their own progress row does not exist, so `mine` was
+  always undefined for them). `resolveClassTestContext` /
+  `fetchClassTestState` returned `dueAt` but nothing enforced it. The test
+  page and the course gateway never showed the date. `recordAttemptAction`
+  enforced the trial budget before grading but never checked the date — a
+  student could submit days after the deadline and it recorded normally.
+  Roster, leaderboard, student profile, reports: no overdue signal. No
+  due-date notification path exists anywhere, so none was wired.
+
+What it does now — derived at read, the pattern the class page already
+used (`isOverdueAtEndOfDay`: the due day runs to end of day, local time;
+re-run failure 8, 2026-12-02). No migration, no cron, no stored status:
+
+- Closure (the missing transition): once the due day has passed the class
+  test is closed. `recordAttemptAction` refuses before grading, never
+  records, with `classTestClosedMessage` ("The class test in "X" closed on
+  2 Dec 2026. Your best score stands — ask your lecturer if you need the
+  due date moved."). The test page shows a closed card instead of the
+  QuizRunner (same shape as the "No trials left" card). The course
+  gateway shows "Due {date}" while open and "Closed on {date}" instead of
+  the Take button once closed, and the next-best-step line never promises
+  a retake after closure.
+- Decision recorded: closed for EVERYONE, including students who already
+  passed — a retake after the deadline would move the highest-score board
+  after the deadline, and the trials-exhausted refusal already bars
+  further attempts regardless of passed. The pass stands; the lecturer
+  reopens the test by moving the due date (existing control, no new
+  control added).
+- Lecturer visibility: the assignment-level Overdue chip now shows to the
+  lecturer when the date has passed and at least one student still owes
+  the course (a course every student passed is not flagged); the roster
+  flags each unpassed student's overdue course; the "Due" cell goes red
+  under the same rule. The student view is unchanged (own-row chip).
+- Reports: the Word and PDF class reports append "(overdue)" to a passed
+  due date, so a printed date never reads as still open. The due-date
+  editor carries a hint line stating the deadline rule, and the "How
+  progress is counted" card on the class page states it too.
+
+What changed:
+
+- `apps/web/src/lib/classes/class-test.ts`: new `isClassTestClosedByDueDate`
+  (thin wrapper over `isOverdueAtEndOfDay`) + `classTestClosedMessage`.
+- `apps/web/src/app/(app)/learn/actions.ts`: `recordAttemptAction` refuses
+  a closed-by-date class attempt right after `resolveClassTestContext`,
+  before the attempts row is read and before grading.
+- `apps/web/src/app/(app)/learn/[courseId]/test/page.tsx`: closed card
+  branch (before the no-trials branch and the QuizRunner).
+- `apps/web/src/app/(app)/learn/[courseId]/page.tsx`: passes `dueAt` into
+  the gateway's classTest object.
+- `apps/web/src/components/learn/CourseOverview.tsx`: classTest type gains
+  `dueAt`; gateway shows "Due {date}", closed state replaces the Take
+  button, next-best-step copy is closed-aware.
+- `apps/web/src/app/(app)/classes/[id]/page.tsx`: lecturer overdue chip
+  (`anyUnpassed`), roster per-student overdue chip, red Due cell under the
+  same rule, deadline sentence in the "How progress is counted" card.
+- `apps/web/src/components/classes/class-report-doc.ts`,
+  `apps/web/src/components/classes/class-report-pdf.ts`: `fmtDue` appends
+  "(overdue)" to a passed due date.
+- `apps/web/src/components/classes/ClassDetailClient.tsx`: due-date editor
+  hint line stating the deadline rule.
+
+Verification:
+
+- New smoke (outside the repo, NOT pushed):
+  `~/workspace/omniciv-diagnosis/class-due-dates-smoke.mts` — 38/38
+  passed: closure rule incl. due-today-still-open and invalid-date,
+  closed message, server refusal before grading and before the attempts
+  read, test-page closed card before the runner, gateway due/closed
+  states, lecturer chip + roster flag, reports + editor, roster builder
+  unchanged. Run: `npx tsx --tsconfig apps/web/tsconfig.json
+  ~/workspace/omniciv-diagnosis/class-due-dates-smoke.mts` from
+  ~/workspace/omniciv (the --tsconfig is needed for the `@/lib/dates`
+  alias; same quirk as the class-test smoke).
+- Regression: `class-test-attempts-smoke.mts` 108/108 passed.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, in an isolated shadow copy — three other coordinators were
+  building in the tree): 0 errors.
+- Full `pnpm build` in the same isolated shadow copy: exit 0.
+- No engine change, no migration, no workflow run expected.
+
+Live verification owed after deploy (parent's job):
+
+- As a student in the TEST class, set an assignment's due date to
+  yesterday: the class page shows Overdue on your unpassed row, the
+  course gateway shows "Closed on {date}" with no Take button, the test
+  page shows the closed card, and a direct submit is refused with the
+  closed message (best score stands). Move the date to tomorrow and all
+  three open again.
+- As the lecturer, the same past date shows the Overdue chip on the
+  assignment and on each unpassed student's roster row, and the class
+  report prints "(overdue)".
+- A course due today is still open until end of day.
+
+## 2026-12-04 — Desktop top bar uses the right side (header layout)
+
+User report (2026-12-04 ~01:59 WAT, with a desktop screenshot): the top bar
+crams everything into the middle — the wide search swallows the bar, the
+action cluster sits tight behind it, and the right side of the bar is empty
+dead space. Corrected by the user: "i mean at the right."
+
+Root cause (code, not a stale deploy): in `AppShell.tsx` the right cluster
+div was `flex flex-1 items-center justify-end gap-2 md:flex-none`. At `md+`
+it became `flex-none`, so it hugged its content and sat directly behind the
+search (itself capped at `sm:max-w-md` / 448px). All free space in the
+`max-w-[1600px]` bar fell AFTER the last item — dead space at the far right,
+exactly as the screenshot showed. The search was not oversized; the cluster
+simply never claimed the right side.
+
+Fix (`apps/web/src/components/layout/AppShell.tsx` only, desktop `lg+`):
+
+- Right cluster div: `... md:flex-none lg:flex-1 lg:gap-3`. At `lg+` it
+  grows again and its `justify-end` items anchor to the bar's right edge,
+  aligned with the main content's right edge (same 1600px container). Gap
+  goes 8px → 12px at `lg+`.
+- A thin decorative divider (`aria-hidden`, `mx-1 hidden h-6 w-px bg-border
+  lg:block`) separates the "New analysis" primary action from the utility
+  icons (bell, theme, avatar), so the spread reads as intentional.
+- The search keeps its `sm:max-w-md` cap — it is NOT widened. Logo stays
+  left. No control removed, no behaviour changed (⌘K still opens the
+  palette), no new dependency, no new import.
+
+Mobile/tablet unchanged by construction: every class token added is
+`lg:`-prefixed (or `hidden` at base), so below 1024px the header is
+identical to before. Proved two ways: the new smoke asserts the cluster's
+class string is the old string plus only `lg:` tokens, and the built CSS
+was inspected — `.lg\:flex-1`, `.lg\:gap-3`, `.lg\:block` are all emitted
+inside `@media (min-width:1024px)` only.
+
+Verification:
+
+- New smoke `~/workspace/omniciv-diagnosis/desktop-header-layout-smoke.mts`
+  **28/28 PASS** (cluster classes, divider order/visibility, every control
+  still present, no new imports, search still capped at 448px, header
+  chrome unchanged, layout simulation at 1024/1440/1920px: search stays
+  448px and the actions end at the container's right edge, header block
+  carries exactly the 4 `lg:` tokens of this change). Run: `npx tsx
+  --tsconfig ../omniciv/apps/web/tsconfig.json
+  desktop-header-layout-smoke.mts` from `~/workspace/omniciv-diagnosis`.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, real tree): 0 errors.
+- Full `pnpm build` in an isolated shadow copy of the byte-identical tree
+  (own `.next`, symlinked node_modules; two other coordinators were
+  building in the real tree, shadow since removed): exit 0 (~8 min, slow
+  under contention; the build was verified still writing, not wedged).
+- No engine change, no migration, no workflow run expected (no watched
+  path touched).
+- Manifest `~/workspace/omniciv-diagnosis/desktop-header-layout-manifest.txt`
+  (2 files: `apps/web/src/components/layout/AppShell.tsx`,
+  `docs/HANDOVER.md`) prepared but NOT pushed — parent pushes after the two
+  running coordinators land.
+
+Live verification owed after deploy (parent's job):
+
+- Desktop (wide viewport): logo left, search ~448px, "New analysis" +
+  bell + theme + avatar at the far right edge with even spacing and the
+  divider between the button and the icons; no control missing, ⌘K still
+  opens the palette.
+- Phone width: header identical to before (search bar, bell, theme,
+  avatar, bottom TabBar all as they were); no overflow, no crowding.
+  Note: no live browser render was possible from this coordinator — the
+  phone-width claim rests on the `lg:`-scoped classes + built-CSS media
+  query check above, so confirm on a real phone.
