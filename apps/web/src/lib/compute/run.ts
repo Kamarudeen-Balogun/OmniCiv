@@ -615,7 +615,7 @@ type EngineResponse = {
     note?: string | null;
   }[];
   plots?: EnginePlot[];
-  checks: { name: string; passed: boolean; detail: string }[];
+  checks: { name: string; passed: boolean; detail: string; level?: string }[];
   limitations?: string[];
   provenance: {
     input_hash: string;
@@ -2370,6 +2370,9 @@ function mapEngine(
     name: c.name,
     passed: c.passed,
     detail: c.detail,
+    // Preserve the advisory level through the mapping — without it the UI
+    // would render a below-target design note as a red failure.
+    ...(c.level === "advisory" ? { level: "advisory" as const } : {}),
   }));
   return {
     title,
@@ -3251,6 +3254,8 @@ export type ComputeBody = {
   ssCircleR?: number | null; // trial-circle radius R (m) — slices
   ssNSlices?: number | null; // number of vertical slices — slices
   ssTargetFs?: number | null; // target FS at the critical height (critical_height)
+  ssSlopeClass?: string; // "permanent" (design target FS ≥ 1.5) | "temporary" (≥ 1.3) — BS 6031:2009
+  ssDesignTargetFs?: number | null; // explicit design-target FS — overrides the slope-class target
   // highway horizontal curve & superelevation (trn.horizontal_curve) — point-mass
   // closure e + f = V²/(K·R), solving for the minimum radius, the required
   // superelevation, the safe speed of a built curve, or its side-friction demand.
@@ -6285,6 +6290,12 @@ const MODULES: Record<string, ModuleSpec> = {
       if (solveFor === "critical_height" && b.ssTargetFs != null && Number(b.ssTargetFs) > 0) {
         inputs.target_fs = Number(b.ssTargetFs);
       }
+      // Design target (advisory check): the slope class selects the BS 6031:2009
+      // target (1.5 permanent / 1.3 temporary); an explicit target wins.
+      inputs.slope_class = b.ssSlopeClass === "temporary" ? "temporary" : "permanent";
+      if (b.ssDesignTargetFs != null && Number(b.ssDesignTargetFs) > 1) {
+        inputs.design_target_fs = Number(b.ssDesignTargetFs);
+      }
       return inputs;
     },
     inputsSummary: (b) => {
@@ -6325,6 +6336,19 @@ const MODULES: Record<string, ModuleSpec> = {
         });
       }
       if (b.ssSolveFor === "critical_height") rows.push({ label: "Target FS", value: `${b.ssTargetFs ?? 1.0}` });
+      const explicitTarget =
+        b.ssDesignTargetFs != null && Number(b.ssDesignTargetFs) > 1
+          ? Number(b.ssDesignTargetFs)
+          : null;
+      const designTarget = explicitTarget ?? (b.ssSlopeClass === "temporary" ? 1.3 : 1.5);
+      rows.push({
+        label: "Slope class",
+        value: b.ssSlopeClass === "temporary" ? "Temporary works" : "Permanent slope",
+      });
+      rows.push({
+        label: "Design target FS",
+        value: explicitTarget != null ? `${designTarget} (as specified)` : `${designTarget} (BS 6031:2009)`,
+      });
       return rows;
     },
   },

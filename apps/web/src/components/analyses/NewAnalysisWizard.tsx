@@ -627,7 +627,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     domainIcon: "layers",
     name: "Slope stability (infinite / Culmann planar / Bishop & Fellenius slices)",
     summary:
-      "Forms the factor of safety of a soil slope from limit equilibrium — the drained shear strength τ_f = c′ + σ′·tanφ′ available on the assumed slip surface over the shear it must carry, FS = Σresisting / Σdriving — for ANY slope by three methods: the infinite slope (slip plane parallel to the surface), the Culmann planar wedge (a single plane through the toe), or the circular method of slices solved by both Fellenius and Bishop's simplified routine. Handles cohesive or cohesionless soil, a pore-pressure ratio r_u, steady seepage parallel to the slope, and a crest surcharge. Solve for the factor of safety as configured, or invert for the critical height / slip depth at a target FS — and the result is checked against FS ≥ 1, so a failing slope reports anomaly rather than ok.",
+      "Forms the factor of safety of a soil slope from limit equilibrium — the drained shear strength τ_f = c′ + σ′·tanφ′ available on the assumed slip surface over the shear it must carry, FS = Σresisting / Σdriving — for ANY slope by three methods: the infinite slope (slip plane parallel to the surface), the Culmann planar wedge (a single plane through the toe), or the circular method of slices solved by both Fellenius and Bishop's simplified routine. Handles cohesive or cohesionless soil, a pore-pressure ratio r_u, steady seepage parallel to the slope, and a crest surcharge. Solve for the factor of safety as configured, or invert for the critical height / slip depth at a target FS — and the result is checked against FS ≥ 1, so a failing slope reports anomaly rather than ok, plus an advisory design-target check (FS ≥ 1.5 for a permanent slope, FS ≥ 1.3 for temporary works, BS 6031:2009) that states the shortfall without flipping a stable slope to a failure.",
     outputs: "FS, FS_Bishop, FS_Fellenius, θ_cr, σ_n, u, τ, τ_f, ΣW·sinα, H_c / z_c",
     standardHeader: "Governing basis",
     standard: SLOPE_STABILITY_EXAMPLE.provenance.standard,
@@ -2915,6 +2915,8 @@ export function NewAnalysisWizard({
   const [ssCircleR, setSsCircleR] = useState<number | null>(13); // trial-circle radius R (m) — slices
   const [ssNSlices, setSsNSlices] = useState<number | null>(30); // number of vertical slices — slices
   const [ssTargetFs, setSsTargetFs] = useState<number | null>(1.0); // target FS at critical height
+  const [ssSlopeClass, setSsSlopeClass] = useState<"permanent" | "temporary">("permanent"); // design-target class (BS 6031:2009)
+  const [ssDesignTargetFs, setSsDesignTargetFs] = useState<number | null>(null); // explicit design-target FS (blank ⇒ class target 1.5 / 1.3)
 
   // Consolidation (geotech.consolidation) — 1-D primary consolidation, Terzaghi.
   // Defaults reproduce the flagship golden case: solve for the settlement
@@ -5077,6 +5079,10 @@ export function NewAnalysisWizard({
       const ssSur = pick("surcharge", "ssSurcharge");
       setSsSurcharge(ssSur != null ? num(ssSur, 0) : 0);
       setSsTargetFs(num(pick("target_fs", "ssTargetFs"), 1.0));
+      setSsSlopeClass(
+        oneOf(pick("slope_class", "ssSlopeClass"), ["permanent", "temporary"] as const, "permanent"),
+      );
+      setSsDesignTargetFs(numOrNull(pick("design_target_fs", "ssDesignTargetFs")));
     } else if (targetMethod === "consolidation") {
       setConsSolveFor(
         oneOf(
@@ -7721,6 +7727,10 @@ export function NewAnalysisWizard({
       }
       if (isPos(ssSurcharge)) body.ssSurcharge = ssSurcharge;
       if (ssSolveFor === "critical_height" && isPos(ssTargetFs)) body.ssTargetFs = ssTargetFs;
+      // Design target (advisory check): the class selects the BS 6031:2009
+      // target; an explicit target above 1.0 wins.
+      body.ssSlopeClass = ssSlopeClass;
+      if (ssDesignTargetFs != null && Number(ssDesignTargetFs) > 1) body.ssDesignTargetFs = ssDesignTargetFs;
       return body;
     }
     if (method === "consolidation") {
@@ -18368,6 +18378,46 @@ export function NewAnalysisWizard({
               </div>
             </div>
 
+            {/* Design target (advisory check) */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design target</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                FS ≥ 1 is the stability line — a slope below it has already failed. A bare pass is not a design pass: the
+                engine also checks the factor of safety against the design target for the slope class (BS 6031:2009 — 1.5
+                for a permanent slope, 1.3 for temporary works). The design-target check is advisory: a stable slope
+                below its target still reports ok, with the shortfall stated plainly. Give an explicit target to override
+                the class target.
+              </p>
+              <p className="mb-1 text-[0.7rem] font-medium text-faint">Slope class</p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["permanent", "Permanent slope (FS ≥ 1.5)"],
+                    ["temporary", "Temporary works (FS ≥ 1.3)"],
+                  ] as const
+                ).map(([cls, label]) => (
+                  <button
+                    key={cls}
+                    type="button"
+                    onClick={() => setSsSlopeClass(cls)}
+                    className={`h-7 rounded px-2.5 ${ssSlopeClass === cls ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <label className="mt-3 block max-w-xs">
+                <span className="text-xs font-medium text-faint">Design target FS (optional — overrides the class target)</span>
+                <NumberField
+                  step="0.1"
+                  value={ssDesignTargetFs}
+                  min={0}
+                  onChange={setSsDesignTargetFs}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
             {/* Critical-height target */}
             {ssSolveFor === "critical_height" && ssMethod !== "slices" && (
               <div>
@@ -25369,6 +25419,14 @@ export function NewAnalysisWizard({
                                         ...(ssSolveFor === "critical_height" && ssMethod !== "slices"
                                           ? [["Target FS", `${ssTargetFs ?? 0}`]]
                                           : []),
+                                        [
+                                          "Design target",
+                                          ssDesignTargetFs != null && Number(ssDesignTargetFs) > 1
+                                            ? `FS ≥ ${ssDesignTargetFs} (as specified)`
+                                            : ssSlopeClass === "temporary"
+                                              ? "FS ≥ 1.3 (temporary works, BS 6031:2009)"
+                                              : "FS ≥ 1.5 (permanent slope, BS 6031:2009)",
+                                        ],
                                         [
                                           "Result",
                                           ssMethod === "slices"
