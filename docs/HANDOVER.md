@@ -22239,3 +22239,90 @@ not 36.
   transient fetch stall — tsx 4.23.15 from the npx cache
   worked for the smoke run; local `jiti` cannot run the
   smoke (doesn't resolve the `@/` alias).
+
+## 2026-12-05 — Audit fix S3+S4+S5 (coordinator, pushed engine ed51415f + web d264fd52)
+
+The slab is no longer the exception: rc_slab_ddm is fixed
+AND stated-conditions-covered.
+
+### What was fixed
+
+**S3 — ACI footing one-way shear, row (a) → row (c)** in
+pad, strip, combined, raft footings and pile capacity,
+mirroring the correct `rc_slab.py` implementation. ρ_w
+from the flexure steel already computed at each site
+(provided in check mode, required in design mode), λ_s =
+1.0 for footings (§13.2.6.2). Schema docstrings corrected
+too.
+
+**S4 — DDM punching** now uses all three Table 22.6.5.2
+expressions × λ_s, smallest governs, naming the
+governing expression. **S5 — DDM beam shear** now
+implements row (c), matching its label. Then the **Phase
+1 stated-conditions pass on the whole `rc_slab_ddm`
+module** — the slab is no longer the exception. One
+incidental fix: the thickness step's hard-coded "(125 mm
+absolute minimum … does not govern)" was false for short
+spans; now branched correctly (number was already
+right).
+
+**Web:** Phase 2 ACI table pages (22.5.5.1/22.6.5.2
+notes updated; the 22.6.5.2 grid gained the missing
+λ_s·λ factor in all three expressions), Learn/course
+numbers, all five hand-copied example files, `run.ts`
+formula latex, and the SkyCiv-agreement claims reworded
+honestly (SkyCiv's printed 433.50 kN is the row-(a)
+value by arithmetic; punching still agrees).
+
+### Changed goldens (old → new, all from independent hand calcs)
+
+- Pad φV_c 1094.7 → **546.6 kN**; strip 244.4 →
+  **125.5 kN**; combined 1305.9 → **652.1 kN**;
+  raft-check 419.0 → **220.8 kN/m** (raft-design 208.3
+  kN/m belongs to the design run, which has no web
+  example — the web worker's deviation from the brief,
+  accepted, with reasoning in the evidence); pile cap
+  1257.0 → **636.8 kN**
+- DDM beam: SkyCiv long. 433.50 → **254.42 kN**,
+  transv. 433.50 → **256.60 kN**, Baghdad 420.75 →
+  **240.58 kN**; punching unchanged (563.81 / 408.38);
+  utilisations unchanged (0.917 / 0.778 — thickness
+  still governs)
+- Audit check cases: ρ_w=0.005 → V_c 247.3 kN (was
+  372.5); ρ_w=0.002 → 2.04× correction; d=400 →
+  λ_s=0.881, punch φV_c 1570.55 (was 1782.00); β=3 →
+  expression (b) 0.283 governs
+
+### Verification (this batch, all green)
+
+- Engine suite: **1,599 passed** (1,574 baseline + 9 new
+  S3 + 16 new S4/S5). Parent re-ran the suite: **1,599
+  passed**.
+- Regen `--check`: **88/88 verified** (footing fallback
+  entries are BS variants, so their ACI values live in
+  the engine tests and hand-copied examples, not the
+  JSON; DDM entry carries the new values)
+- Typecheck 0, `next build` exit 0 (sequential), course
+  smoke **2,031/2,031**
+- Parent verified both manifests (engine 18 entries,
+  web 11 entries, NUL-separated, single trailing NUL,
+  all exist) before pushing. Remote HEAD at push time
+  was ef4e812b ("[skip ci] Regenerate verified testing
+  examples" — the auto-publish workflow's commit-back
+  after the Phase 2 pass-2 push, not a conflicting
+  change).
+- Evidence:
+  `~/workspace/omniciv-diagnosis/audit-s3-s4-s5-evidence.md`.
+
+### Flagged, not fixed
+
+- **λ_s = 1.0 for pile caps**: §13.2.6.2's list doesn't
+  name pile caps explicitly and one worked example used
+  0.95. Implemented as 1.0 (consistent with the
+  module's own punching branch); only the pile-cap φV_c
+  (636.8 kN) would move if the ACI text says otherwise
+  — needs confirmation in a later batch.
+- H11 (DDM direct-value path) untouched by design; W2
+  note left in tables.ts; the Phase 2 pass-2 finding
+  (S460 plate p_bs 550 vs Table 32's 670) belongs to
+  the steel batch.
