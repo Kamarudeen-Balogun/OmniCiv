@@ -20556,3 +20556,82 @@ Web (3 files): `citation-links.ts`, `standards-citations.ts`,
   presented as the table's values.
 - Same answer's Sources must link to `/knowledge/bs-8110-1`,
   never to `/analyses/new` run pages.
+
+## 2026-12-05 — Engine dependency pin: opentelemetry-api 1.46.0 broke the fallback regen (coordinator, pushed 94d5538a)
+
+Auto Publish & Recalculate runs #27 (engine 21ed6fb) and #28
+(web e683f0e) both FAILED at the "Regenerate fallback examples"
+step (2026-12-04 ~21:19/21:44). Wait-for-web, Publish and
+Recalculate PASSED in both; only the regen + commit-back never
+ran. The live site was fine throughout.
+
+### Root cause — confirmed from the wheels, not guessed
+
+The step boots a fresh local engine on the runner; its
+/health check crashed with `TypeError: get_logger() takes 1
+positional argument but 3 positional arguments (and 1
+keyword-only argument) were given`. FastAPI 0.165.0 **and**
+0.165.1 call `_logs.get_logger("fastapi", __version__,
+config["logger_provider"], schema_url=...)` — 3 positional
+args + 1 keyword arg. `opentelemetry-api 1.46.0` changed
+module-level `get_logger` to keyword-only after `name`, so
+that call raises the runner's exact TypeError, word for word.
+1.46.1 reverted the signature, but the fix pins the
+known-good set instead of trusting the next release. Timeline
+fits: run #26 passed ~15:12 on 1.45.3; 1.46.0 landed between
+15:12 and 21:19; #27/#28 fresh-installed it.
+**opentelemetry-sdk is NOT involved** — FastAPI's core deps are
+`opentelemetry-api>=1.44.0` (unbounded); the SDK is only an
+extra and is installed nowhere. The clash is FastAPI vs
+opentelemetry-**API** 1.46.0. Engine deps were unpinned lower
+bounds only (`fastapi>=0.111`, no lockfile) in
+`services/compute/pyproject.toml` + `requirements.txt`.
+
+### What changed (2 files, engine tier only)
+
+- `services/compute/requirements.txt` — full 76-package `==`
+  lock: the 14 direct deps plus the complete transitive
+  closure, resolved from the reference venv with markers
+  evaluated (py3.12/linux) and requested extras followed. Key
+  pins: `fastapi==0.165.0`, `opentelemetry-api==1.45.3` (the
+  clash package, pinned explicitly), `uvicorn[standard]==
+  0.55.0`, `starlette==1.10.0`, `pydantic==2.14.4`.
+- `services/compute/pyproject.toml` — the same 14 direct pins,
+  in sync with requirements.txt.
+
+One catch found during the work: a naive dependency closure
+misses 18 packages — `sectionproperties` pulls
+`rich[jupyter]`, which pulls the whole IPython/Jupyter
+subtree. The corrected walk (extras followed) produced 76
+packages, verified byte-identical against the fresh install.
+The Render Dockerfile also installs from requirements.txt,
+so the pin protects Render deploys too, and changing the file
+busts the workflow's pip cache.
+
+### Verification (this batch, all green)
+
+- Fresh venv `~/workspace/venvs/omniciv-compute-pinned`
+  (Python 3.12.3), installed from the final pinned file; its
+  freeze is byte-identical to the pin set (76 packages). The
+  reference venv `~/.venv-omni-pytest` was not touched.
+- Engine suite: **1,148 passed** in the fresh venv (parent
+  re-ran it there: **1,148 passed**, 36.22s).
+- Uvicorn start + `GET /health`: **200**,
+  `{"status":"ok","engine_version":"0.1.0"}` — the exact step
+  that crashed on the runner (server stopped afterwards, port
+  8000 closed).
+- Fallback regen check: **"Verified 88 reproducible fallback
+  examples."**
+- Parent verified the manifest (2 entries, NUL-separated,
+  single trailing NUL, both files exist), the pins in both
+  files, and remote HEAD (8977c69a) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/dep-pin-evidence.md`.
+
+### Owed after this push (parent)
+
+This push touches `services/compute/**`, so it triggers Auto
+Publish & Recalculate. Watch the run: Wait-for-web + Publish +
+Recalculate + **Regenerate fallback examples** + commit-back
+must ALL pass this time. The run's ingest step also covers
+the precision fix's owed re-ingest (stored chunks gain
+`standard_slug`).
