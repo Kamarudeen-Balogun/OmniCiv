@@ -17,21 +17,30 @@ depth, roughness and slope.
 Solve-for
 ---------
 * ``check`` — a built pipe: discharge and velocity at a stated depth
-  (default full bore) and at full bore, against the velocity limits.
+  (default full bore) and at full bore. The self-cleansing check follows
+  the sewer type: foul sewers are checked at one-third of the design
+  flow when Q_design is given (at the stated depth otherwise, stated as
+  a limitation); surface-water sewers are checked at full bore.
 * ``diameter`` — the smallest standard diameter (150, 225, 300, 375, 450,
   525, 600, 750, 900, 1050, 1200 mm) whose full-bore capacity carries the
   design flow, with the actual flow depth at the design flow (Manning
-  normal-depth bisection) and the velocity at that depth.
+  normal-depth bisection) and the velocity at that depth, plus the
+  self-cleansing velocity at one-third of the design flow (foul) or at
+  full bore (surface water).
 * ``slope`` — the bed slope carrying the design flow at a stated design
-  fill (default 0.80 D), from the closed-form Manning inversion.
+  fill (default 0.80 D), from the closed-form Manning inversion, plus
+  the same self-cleansing velocity as the diameter mode.
 
 A velocity below the self-cleansing minimum means solids settle in the
 pipe, and a pipe that cannot carry the design flow without surcharging
 (y > D) is refused: both are returned as anomalies, never silently passed.
-The velocity limits are user-settable design criteria (defaults 0.6 m/s
-self-cleansing minimum, 3.0 m/s maximum), stated as assumptions — the
-conventional limits used with Manning-based sewer design (Sewers for
-Adoption / BS EN 752 family), not values this module derives.
+The self-cleansing minimum depends on the sewer type, per Water UK's
+Sewerage Sector Guidance, Appendix C (Design and Construction Guidance):
+a foul sewer must reach 0.75 m/s at one-third of the design flow
+(§C7.2.3(3)); a surface-water sewer must reach 1.0 m/s at pipe-full
+flow (§B6(9)). An explicit ``v_min`` overrides the type default. The
+maximum velocity (default 3.0 m/s) is a user-settable design criterion,
+stated as an assumption — not a value this module derives.
 
 A run that reaches a design carries the circular-pipe section as a
 ``channel_section`` plot — the same plot kind hyd.manning emits, from the
@@ -90,38 +99,59 @@ def _manning_at(D: float, y: float, n: float, S: float):
     return area, perim, R, V, Q, theta
 
 
-def _velocity_checks(checks: Checks, V: float, v_min: float, v_max: float, where: str):
-    """Self-cleansing and maximum-velocity checks on a velocity V."""
-    checks.assert_true(
-        "velocity_self_cleansing", V >= v_min,
-        f"velocity V = {V:.3f} m/s at {where} must reach the self-cleansing minimum {v_min:g} m/s — otherwise solids settle in the pipe",
-    )
-    checks.assert_true(
-        "velocity_maximum", V <= v_max,
-        f"velocity V = {V:.3f} m/s at {where} must not exceed the maximum {v_max:g} m/s — above this, scour of the pipe wall and joints becomes a risk",
+# Self-cleansing minima by sewer type (Water UK Sewerage Sector Guidance,
+# Appendix C): foul 0.75 m/s at one-third design flow (§C7.2.3(3));
+# surface water 1.0 m/s at pipe-full flow (§B6(9)).
+_TYPE_V_MIN = {"foul": 0.75, "surface_water": 1.0}
+
+
+def _sc_note(V_sc: float, v_min: float, where: str) -> str:
+    """State the self-cleansing comparison for the velocity happening."""
+    if V_sc >= v_min:
+        return (
+            f"V = {V_sc:.3f} m/s ≥ {v_min:g} m/s at {where}, so the flow is "
+            "self-cleansing — solids stay moving"
+        )
+    return (
+        f"V = {V_sc:.3f} m/s < {v_min:g} m/s at {where}, so the flow is too "
+        "slow to self-cleanse — solids will settle and the design is refused"
     )
 
 
-def _velocity_note(V: float, v_min: float, v_max: float) -> str:
-    """State both velocity-limit comparisons for the velocity happening."""
-    if V >= v_min:
-        low = (
-            f"V = {V:.3f} m/s ≥ {v_min:g} m/s, so the flow is self-cleansing — "
-            "solids stay moving"
-        )
-    else:
-        low = (
-            f"V = {V:.3f} m/s < {v_min:g} m/s, so the flow is too slow to "
-            "self-cleanse — solids will settle and the design is refused"
-        )
+def _max_note(V: float, v_max: float) -> str:
+    """State the maximum-velocity comparison for the velocity happening."""
     if V <= v_max:
-        high = f"V = {V:.3f} m/s ≤ {v_max:g} m/s, so no scour risk"
-    else:
-        high = (
-            f"V = {V:.3f} m/s > {v_max:g} m/s, so the flow would scour the pipe "
-            "wall and joints and the design is refused"
-        )
-    return f"{low}; {high}"
+        return f"V = {V:.3f} m/s ≤ {v_max:g} m/s, so no scour risk"
+    return (
+        f"V = {V:.3f} m/s > {v_max:g} m/s, so the flow would scour the pipe "
+        "wall and joints and the design is refused"
+    )
+
+
+def _self_cleansing(D, n, S, Q_design, sewer_type, standard_citation):
+    """Self-cleansing velocity for the sewer type.
+
+    Foul: the velocity at one-third of the design flow (Manning normal
+    depth from the hyd.manning kernel). Surface water: the full-bore
+    velocity. Returns ``(V_sc, where, steps, ok, detail)`` — ``steps`` is
+    the normal-depth trace for the foul case (empty for surface water),
+    ``ok`` is False when the foul normal depth cannot be solved. A foul
+    sewer WITHOUT a design flow has no one-third-flow velocity: returns
+    ``(None, ...)`` and the caller falls back to the stated-depth
+    velocity with a limitation saying so.
+    """
+    if sewer_type == "surface_water":
+        _a, _p, _R, V_f, _Q, _th = _manning_at(D, D, n, S)
+        return V_f, "full bore", [], True, ""
+    if Q_design is None:
+        return None, "", [], True, ""
+    y3, nd_steps, ok, nd_detail = _solve_normal_depth(
+        "circular", 0.0, 0.0, D, n, S, Q_design / 3.0, standard_citation
+    )
+    if not ok:
+        return None, "", nd_steps, False, nd_detail
+    _a, _p, _R, V3, _Q, _th = _manning_at(D, y3, n, S)
+    return V3, f"one-third design flow (y/D = {y3 / D:.3f})", nd_steps, True, ""
 
 
 def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
@@ -131,7 +161,14 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
 
     solve_for = model.solve_for
     n = model.n
-    v_min = model.v_min
+    sewer_type = model.sewer_type
+    v_min = model.v_min if model.v_min is not None else _TYPE_V_MIN[sewer_type]
+    v_min_source = (
+        "explicit v_min"
+        if model.v_min is not None
+        else f"{sewer_type} default {v_min:g} m/s (Sewerage Sector Guidance, App. C "
+             + ("§C7.2.3(3)" if sewer_type == "foul" else "§B6(9)")
+    )
     v_max = model.v_max
     Q_design = model.Q_design
     D = model.D
@@ -177,7 +214,7 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             r"V = \dfrac{1}{n}\,R^{2/3}\,S^{1/2}",
             f"V = (1/{n:g})·{R:.4f}^(2/3)·√{S:g} = {V:.3f} {_MS}",
             round(V, 3), _MS, "sewer_manning_velocity", standard_citation,
-            note=_velocity_note(V, v_min, v_max),
+            note=_max_note(V, v_max),
         ))
         steps.append(_step(
             "Discharge (continuity)",
@@ -191,14 +228,72 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             f"Q_full = {V_f:.3f}·{area_f:.4f} = {Q_f:.4f} {_M3S} (V_full = {V_f:.3f} {_MS})",
             round(Q_f, 4), _M3S, "sewer_full_capacity", standard_citation,
         ))
-        _velocity_checks(checks, V, v_min, v_max, f"y/D = {depth_ratio:g}")
+        # Self-cleansing velocity for the sewer type: foul at one-third
+        # design flow (when Q_design is given), surface water at full
+        # bore; a foul check without Q_design falls back to the stated
+        # depth and says so.
+        V_sc, sc_where, sc_steps, sc_ok, sc_detail = _self_cleansing(
+            D, n, S, Q_design, sewer_type, standard_citation
+        )
+        if not sc_ok:
+            steps.extend(sc_steps)
+            steps.append(_step(
+                "Self-cleansing velocity",
+                r"V = \dfrac{Q/3}{A}",
+                "the normal depth at one-third of the design flow could not be solved",
+                None, None, "sewer_manning_velocity", standard_citation,
+            ))
+            return {
+                "status": "anomaly",
+                "results": [],
+                "parameters": [],
+                "assumptions": ["steady uniform (normal) flow — the water surface is parallel to the bed"],
+                "limitations": [sc_detail],
+                "steps": steps,
+                "plots": [],
+                "checks": [{"name": "target_reachable", "passed": False, "detail": sc_detail}],
+                "provenance": provenance.build(
+                    inputs=model.model_dump(),
+                    module_key="hyd.sewer_design",
+                    module_version=VERSION,
+                    formula_id="manning_normal_depth",
+                    standard_citation=standard_citation,
+                ),
+            }
+        steps.extend(sc_steps)
+        if V_sc is None:
+            V_sc, sc_where = V, f"the stated depth (y/D = {depth_ratio:g})"
+            limitations.append(
+                "the Sewerage Sector Guidance foul self-cleansing check is at "
+                "one-third design flow (§C7.2.3(3)) — no Q_design was supplied, "
+                "so the check was done at the stated depth instead; supply "
+                "Q_design for the §C7.2.3(3) check"
+            )
+        steps.append(_step(
+            "Self-cleansing velocity",
+            r"V = \dfrac{Q}{A}\ \text{at the check flow}",
+            f"V = {V_sc:.3f} {_MS} at {sc_where}",
+            round(V_sc, 3), _MS, "sewer_manning_velocity", standard_citation,
+            note=_sc_note(V_sc, v_min, sc_where)
+            + f" — the {'foul' if sewer_type == 'foul' else 'surface-water'} criterion is {v_min:g} m/s "
+            + ("at one-third design flow (Sewerage Sector Guidance, App. C §C7.2.3(3))"
+               if sewer_type == "foul" else "at pipe-full flow (Sewerage Sector Guidance, App. C §B6(9))"),
+        ))
+        checks.assert_true(
+            "velocity_self_cleansing", V_sc >= v_min,
+            f"velocity V = {V_sc:.3f} m/s at {sc_where} must reach the self-cleansing minimum {v_min:g} m/s — otherwise solids settle in the pipe",
+        )
+        checks.assert_true(
+            "velocity_maximum", V <= v_max,
+            f"velocity V = {V:.3f} m/s at y/D = {depth_ratio:g} must not exceed the maximum {v_max:g} m/s — above this, scour of the pipe wall and joints becomes a risk",
+        )
         checks.assert_true(
             "no_surcharge", y <= D,
             f"flow depth y = {y:.3f} m must not exceed the diameter D = {D:g} m — the pipe surcharges",
         )
-        if V < v_min:
+        if V_sc < v_min:
             limitations.append(
-                f"REFUSED: velocity V = {V:.3f} m/s is below the self-cleansing minimum {v_min:g} m/s — "
+                f"REFUSED: velocity V = {V_sc:.3f} m/s at {sc_where} is below the self-cleansing minimum {v_min:g} m/s — "
                 "solids will settle in this pipe; steepen the slope, use a smaller diameter, or lower the minimum only with a stated reason"
             )
         if V > v_max:
@@ -212,10 +307,13 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             {"key": "V", "symbol": "V", "value": round(V, 3), "unit": _MS, "classification": "result"},
             {"key": "Q_full", "symbol": "Q_{full}", "value": round(Q_f, 4), "unit": _M3S, "classification": "result"},
             {"key": "V_full", "symbol": "V_{full}", "value": round(V_f, 3), "unit": _MS, "classification": "result"},
+            {"key": "V_self_cleansing", "symbol": "V_{sc}", "value": round(V_sc, 3), "unit": _MS, "classification": "result"},
             {"key": "y", "symbol": "y", "value": round(y, 3), "unit": _M, "classification": "result"},
             {"key": "y_over_D", "symbol": "y/D", "value": round(depth_ratio, 3), "unit": "", "classification": "result"},
         ]
         parameters: list[dict] = [
+            {"symbol": "type", "name": "Sewer type", "value": "foul" if sewer_type == "foul" else "surface water", "unit": "", "role": "given"},
+            {"symbol": "v_{min}", "name": "Self-cleansing minimum velocity", "value": f"{v_min:g} ({v_min_source})", "unit": _MS, "role": "given"},
             {"symbol": "D", "name": "Pipe diameter", "value": f"{D:g}", "unit": _M, "role": "given"},
             {"symbol": "n", "name": "Manning roughness", "value": f"{n:g}", "unit": "s·m^{-1/3}", "role": "given"},
             {"symbol": "S", "name": "Bed slope", "value": f"{S:g}", "unit": "m/m", "role": "given"},
@@ -228,6 +326,7 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             {"symbol": "V", "name": "Mean velocity", "value": f"{V:.3f}", "unit": _MS, "role": "derived"},
             {"symbol": "Q", "name": "Discharge", "value": f"{Q:.4f}", "unit": _M3S, "role": "derived"},
             {"symbol": "Q_{full}", "name": "Full-bore capacity", "value": f"{Q_f:.4f}", "unit": _M3S, "role": "derived"},
+            {"symbol": "V_{sc}", "name": "Self-cleansing velocity", "value": f"{V_sc:.3f} at {sc_where}", "unit": _MS, "role": "derived"},
         ]
 
     elif solve_for == "diameter":
@@ -321,13 +420,61 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             r"V = \dfrac{Q}{A}",
             f"V = {Q_design:g}/{area:.4f} = {V:.3f} {_MS} at y/D = {y_over_D:.3f}",
             round(V, 3), _MS, "sewer_manning_velocity", standard_citation,
-            note=_velocity_note(V, v_min, v_max),
+            note=_max_note(V, v_max),
         ))
-        _velocity_checks(checks, V, v_min, v_max, f"the design flow (y/D = {y_over_D:.3f})")
-        if V < v_min:
+        # Self-cleansing velocity for the sewer type: foul at one-third
+        # design flow, surface water at full bore.
+        V_sc, sc_where, sc_steps, sc_ok, sc_detail = _self_cleansing(
+            D, n, S, Q_design, sewer_type, standard_citation
+        )
+        if not sc_ok:
+            steps.extend(sc_steps)
+            steps.append(_step(
+                "Self-cleansing velocity",
+                r"V = \dfrac{Q/3}{A}",
+                "the normal depth at one-third of the design flow could not be solved",
+                None, None, "sewer_manning_velocity", standard_citation,
+            ))
+            return {
+                "status": "anomaly",
+                "results": [],
+                "parameters": [],
+                "assumptions": ["steady uniform (normal) flow — the water surface is parallel to the bed"],
+                "limitations": [sc_detail],
+                "steps": steps,
+                "plots": [],
+                "checks": [{"name": "target_reachable", "passed": False, "detail": sc_detail}],
+                "provenance": provenance.build(
+                    inputs=model.model_dump(),
+                    module_key="hyd.sewer_design",
+                    module_version=VERSION,
+                    formula_id="manning_normal_depth",
+                    standard_citation=standard_citation,
+                ),
+            }
+        steps.extend(sc_steps)
+        steps.append(_step(
+            "Self-cleansing velocity",
+            r"V = \dfrac{Q}{A}\ \text{at the check flow}",
+            f"V = {V_sc:.3f} {_MS} at {sc_where}",
+            round(V_sc, 3), _MS, "sewer_manning_velocity", standard_citation,
+            note=_sc_note(V_sc, v_min, sc_where)
+            + f" — the {'foul' if sewer_type == 'foul' else 'surface-water'} criterion is {v_min:g} m/s "
+            + ("at one-third design flow (Sewerage Sector Guidance, App. C §C7.2.3(3))"
+               if sewer_type == "foul" else "at pipe-full flow (Sewerage Sector Guidance, App. C §B6(9))"),
+        ))
+        checks.assert_true(
+            "velocity_self_cleansing", V_sc >= v_min,
+            f"velocity V = {V_sc:.3f} m/s at {sc_where} must reach the self-cleansing minimum {v_min:g} m/s — otherwise solids settle in the pipe",
+        )
+        checks.assert_true(
+            "velocity_maximum", V <= v_max,
+            f"velocity V = {V:.3f} m/s at the design flow must not exceed the maximum {v_max:g} m/s — above this, scour of the pipe wall and joints becomes a risk",
+        )
+        if V_sc < v_min:
             limitations.append(
-                f"REFUSED: velocity V = {V:.3f} m/s at the design flow is below the self-cleansing minimum {v_min:g} m/s — "
-                "solids will settle in this pipe at its design flow; steepen the slope or use a smaller diameter (a smaller pipe runs faster at the same flow)"
+                f"REFUSED: velocity V = {V_sc:.3f} m/s at {sc_where} is below the self-cleansing minimum {v_min:g} m/s — "
+                "solids will settle in this pipe at low flows; steepen the slope or use a smaller diameter (a smaller pipe runs faster at the same flow)"
             )
         if V > v_max:
             limitations.append(
@@ -341,9 +488,12 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             {"key": "y_over_D", "symbol": "y/D", "value": round(y_over_D, 3), "unit": "", "classification": "result"},
             {"key": "V", "symbol": "V", "value": round(V, 3), "unit": _MS, "classification": "result"},
             {"key": "Q_full", "symbol": "Q_{full}", "value": round(chosen_Qf, 4), "unit": _M3S, "classification": "result"},
+            {"key": "V_self_cleansing", "symbol": "V_{sc}", "value": round(V_sc, 3), "unit": _MS, "classification": "result"},
             {"key": "utilisation", "symbol": "Q/Q_{full}", "value": round(Q_design / chosen_Qf, 3), "unit": "", "classification": "result"},
         ]
         parameters = [
+            {"symbol": "type", "name": "Sewer type", "value": "foul" if sewer_type == "foul" else "surface water", "unit": "", "role": "given"},
+            {"symbol": "v_{min}", "name": "Self-cleansing minimum velocity", "value": f"{v_min:g} ({v_min_source})", "unit": _MS, "role": "given"},
             {"symbol": "Q*", "name": "Design flow", "value": f"{Q_design:g}", "unit": _M3S, "role": "given"},
             {"symbol": "n", "name": "Manning roughness", "value": f"{n:g}", "unit": "s·m^{-1/3}", "role": "given"},
             {"symbol": "S", "name": "Bed slope", "value": f"{S:g}", "unit": "m/m", "role": "given"},
@@ -354,6 +504,7 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             {"symbol": "R", "name": "Hydraulic radius", "value": f"{R:.4f}", "unit": _M, "role": "derived"},
             {"symbol": "V", "name": "Mean velocity at the design flow", "value": f"{V:.3f}", "unit": _MS, "role": "derived"},
             {"symbol": "Q_{full}", "name": "Full-bore capacity", "value": f"{chosen_Qf:.4f}", "unit": _M3S, "role": "derived"},
+            {"symbol": "V_{sc}", "name": "Self-cleansing velocity", "value": f"{V_sc:.3f} at {sc_where}", "unit": _MS, "role": "derived"},
         ]
 
     else:  # solve_for == "slope"
@@ -383,17 +534,66 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             r"V = \dfrac{Q}{A}",
             f"V = {Q_design:g}/{area:.4f} = {V:.3f} {_MS}  (recovers Q = {Q:.4f} ≈ {Q_design:g} {_M3S})",
             round(V, 3), _MS, "sewer_manning_velocity", standard_citation,
-            note=_velocity_note(V, v_min, v_max),
+            note=_max_note(V, v_max),
         ))
         checks.assert_true(
             "recovers_target_Q",
             abs(Q - Q_design) <= max(1.0e-3 * Q_design, 1.0e-3),
             f"solved slope reproduces the design flow ({Q:.4f} vs {Q_design:g} m³/s)",
         )
-        _velocity_checks(checks, V, v_min, v_max, f"the design fill (y/D = {depth_ratio:g})")
-        if V < v_min:
+        # Self-cleansing velocity for the sewer type: foul at one-third
+        # design flow (same pipe, same solved slope), surface water at
+        # full bore.
+        V_sc, sc_where, sc_steps, sc_ok, sc_detail = _self_cleansing(
+            D, n, S, Q_design, sewer_type, standard_citation
+        )
+        if not sc_ok:
+            steps.extend(sc_steps)
+            steps.append(_step(
+                "Self-cleansing velocity",
+                r"V = \dfrac{Q/3}{A}",
+                "the normal depth at one-third of the design flow could not be solved",
+                None, None, "sewer_manning_velocity", standard_citation,
+            ))
+            return {
+                "status": "anomaly",
+                "results": [],
+                "parameters": [],
+                "assumptions": ["steady uniform (normal) flow — the water surface is parallel to the bed"],
+                "limitations": [sc_detail],
+                "steps": steps,
+                "plots": [],
+                "checks": [{"name": "target_reachable", "passed": False, "detail": sc_detail}],
+                "provenance": provenance.build(
+                    inputs=model.model_dump(),
+                    module_key="hyd.sewer_design",
+                    module_version=VERSION,
+                    formula_id="manning_normal_depth",
+                    standard_citation=standard_citation,
+                ),
+            }
+        steps.extend(sc_steps)
+        steps.append(_step(
+            "Self-cleansing velocity",
+            r"V = \dfrac{Q}{A}\ \text{at the check flow}",
+            f"V = {V_sc:.3f} {_MS} at {sc_where}",
+            round(V_sc, 3), _MS, "sewer_manning_velocity", standard_citation,
+            note=_sc_note(V_sc, v_min, sc_where)
+            + f" — the {'foul' if sewer_type == 'foul' else 'surface-water'} criterion is {v_min:g} m/s "
+            + ("at one-third design flow (Sewerage Sector Guidance, App. C §C7.2.3(3))"
+               if sewer_type == "foul" else "at pipe-full flow (Sewerage Sector Guidance, App. C §B6(9))"),
+        ))
+        checks.assert_true(
+            "velocity_self_cleansing", V_sc >= v_min,
+            f"velocity V = {V_sc:.3f} m/s at {sc_where} must reach the self-cleansing minimum {v_min:g} m/s — otherwise solids settle in the pipe",
+        )
+        checks.assert_true(
+            "velocity_maximum", V <= v_max,
+            f"velocity V = {V:.3f} m/s at the design fill must not exceed the maximum {v_max:g} m/s — above this, scour of the pipe wall and joints becomes a risk",
+        )
+        if V_sc < v_min:
             limitations.append(
-                f"REFUSED: velocity V = {V:.3f} m/s at the design fill is below the self-cleansing minimum {v_min:g} m/s — "
+                f"REFUSED: velocity V = {V_sc:.3f} m/s at {sc_where} is below the self-cleansing minimum {v_min:g} m/s — "
                 "a pipe this wide runs too slowly at this flow; use a smaller diameter (it runs faster at the same flow)"
             )
         if V > v_max:
@@ -405,10 +605,13 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
         results = [
             {"key": "S", "symbol": "S", "value": round(S, 6), "unit": "m/m", "classification": "result"},
             {"key": "V", "symbol": "V", "value": round(V, 3), "unit": _MS, "classification": "result"},
+            {"key": "V_self_cleansing", "symbol": "V_{sc}", "value": round(V_sc, 3), "unit": _MS, "classification": "result"},
             {"key": "y", "symbol": "y", "value": round(y, 3), "unit": _M, "classification": "result"},
             {"key": "y_over_D", "symbol": "y/D", "value": round(depth_ratio, 3), "unit": "", "classification": "result"},
         ]
         parameters = [
+            {"symbol": "type", "name": "Sewer type", "value": "foul" if sewer_type == "foul" else "surface water", "unit": "", "role": "given"},
+            {"symbol": "v_{min}", "name": "Self-cleansing minimum velocity", "value": f"{v_min:g} ({v_min_source})", "unit": _MS, "role": "given"},
             {"symbol": "Q*", "name": "Design flow", "value": f"{Q_design:g}", "unit": _M3S, "role": "given"},
             {"symbol": "D", "name": "Pipe diameter", "value": f"{D:g}", "unit": _M, "role": "given"},
             {"symbol": "n", "name": "Manning roughness", "value": f"{n:g}", "unit": "s·m^{-1/3}", "role": "given"},
@@ -418,13 +621,15 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             {"symbol": "R", "name": "Hydraulic radius", "value": f"{R:.4f}", "unit": _M, "role": "derived"},
             {"symbol": "S", "name": "Required bed slope", "value": f"{S:.6g}", "unit": "m/m", "role": "derived"},
             {"symbol": "V", "name": "Mean velocity at the design flow", "value": f"{V:.3f}", "unit": _MS, "role": "derived"},
+            {"symbol": "V_{sc}", "name": "Self-cleansing velocity", "value": f"{V_sc:.3f} at {sc_where}", "unit": _MS, "role": "derived"},
         ]
 
     assumptions = [
         "steady uniform (normal) flow — the water surface is parallel to the bed",
         "circular pipe running part-full or full; Manning's n constant over the wetted perimeter (fully turbulent, rough boundary)",
-        f"self-cleansing minimum velocity {v_min:g} m/s and maximum velocity {v_max:g} m/s are design criteria the user can change — "
-        "the conventional limits used with Manning-based sewer design (Sewers for Adoption / BS EN 752 family), not values derived here",
+        f"self-cleansing minimum velocity {v_min:g} m/s ({v_min_source}) and maximum velocity {v_max:g} m/s (a user-settable design criterion) — "
+        "the minimum is the Sewerage Sector Guidance value for a "
+        f"{'foul' if sewer_type == 'foul' else 'surface-water'} sewer, not a value derived here",
     ]
     if solve_for == "diameter":
         assumptions.append(
@@ -497,7 +702,7 @@ registry.register(
         domain="hydraulics",
         schema=SewerDesignInput,
         fn=run,
-        output_keys=["D", "S", "Q", "V", "Q_full", "V_full", "y", "y_over_D", "utilisation"],
+        output_keys=["D", "S", "Q", "V", "Q_full", "V_full", "V_self_cleansing", "y", "y_over_D", "utilisation"],
         formula_ids=[
             "sewer_circular_angle",
             "sewer_circular_area",

@@ -27,14 +27,17 @@ Solve-for
 
 Velocity limits
 ---------------
-The self-cleansing minimum (default 0.6 m/s) and the maximum (default
-3.0 m/s, above which scour of the pipe wall and joints becomes a risk)
-are user-settable design criteria, stated as assumptions — they are the
-conventional limits used with Manning-based sewer design (Sewers for
-Adoption / BS EN 752 family), not values this module derives. A velocity
-below the self-cleansing minimum means solids settle in the pipe, and a
-pipe that cannot carry the design flow without surcharging (y > D) is
-refused: both are returned as anomalies, never silently passed.
+The self-cleansing minimum and the maximum (default 3.0 m/s, above
+which scour of the pipe wall and joints becomes a risk) are
+user-settable design criteria, stated as assumptions. The minimum
+depends on the sewer type, per Water UK's Sewerage Sector Guidance,
+Appendix C (Design and Construction Guidance): a **foul** sewer must
+reach **0.75 m/s at one-third of the design flow** (§C7.2.3(3)), and a
+**surface-water** sewer must reach **1.0 m/s at pipe-full flow**
+(§B6(9)). An explicit ``v_min`` overrides the type default. A velocity
+below the self-cleansing minimum means solids settle in the pipe, and
+a pipe that cannot carry the design flow without surcharging (y > D)
+is refused: both are returned as anomalies, never silently passed.
 
 Standard diameters (m) are the nominal sizes the design picks from:
 150, 225, 300, 375, 450, 525, 600, 750, 900, 1050, 1200 mm.
@@ -86,10 +89,16 @@ class SewerDesignInput(BaseModel):
         gt=0, le=1,
     )
 
+    # ── Sewer type ────────────────────────────────────────────────────────────
+    sewer_type: Literal["foul", "surface_water"] = Field(
+        default="foul",
+        description="foul = gravity foul sewer (self-cleansing 0.75 m/s at one-third design flow, Sewerage Sector Guidance App. C §C7.2.3(3)) · surface_water = surface-water sewer (self-cleansing 1.0 m/s at pipe-full flow, §B6(9))",
+    )
+
     # ── Velocity limits (design criteria, changeable) ─────────────────────────
-    v_min: float = Field(
-        default=0.6,
-        description="Self-cleansing minimum velocity (m/s); default 0.6 — the conventional limit below which solids settle (changeable)",
+    v_min: Optional[float] = Field(
+        default=None,
+        description="Explicit self-cleansing minimum velocity (m/s); when omitted the sewer-type default applies (foul 0.75 m/s, surface water 1.0 m/s). An explicit value overrides the type default",
         gt=0, le=10,
     )
     v_max: float = Field(

@@ -316,6 +316,61 @@ def test_design_aspect_ratio_two():
     assert math.isclose(vals["q_max"], 148.98, abs_tol=0.05)
 
 
+# ── Design mode with moments — the plan grows (audit G2) ────────────────────
+# N-only plan: B = L = 6350 mm, q_avg = 148.80 kPa.
+# M_x = 1500, M_y = 2000 kN·m: N-only q_max = 148.80 + 35.15 + 46.87
+#   = 230.82 kPa > 150; growing in 50 mm steps keeping r = 1, the first
+#   passing size is 7650 mm: q_avg = 6000/58.5225 = 102.52,
+#   Δq_x = 6·1500/447.70 = 20.10, Δq_y = 6·2000/447.70 = 26.80,
+#   q_max = 149.43 ≤ 150, q_min = 102.52 − 20.10 − 26.80 = 55.62 ≥ 0
+#   (7600 mm fails at q_max = 151.72). M_x = 6000, M_y = 9000: q_min ≥ 0
+#   needs s ≥ 15 m, so the plan grows to 15000 mm
+#   (q_max = 53.33, q_min = 0.00).
+
+def test_design_with_moments_enlarges_plan():
+    out = _result({**DESIGN, "fyk": 460.0, "M_x": 1500.0, "M_y": 2000.0})
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["B_prov"], 7650.0, abs_tol=0.5)
+    assert math.isclose(vals["L_prov"], 7650.0, abs_tol=0.5)
+    assert math.isclose(vals["q_max"], 149.43, abs_tol=0.05)
+    assert math.isclose(vals["q_min"], 55.62, abs_tol=0.05)
+    assert _checks(out)["bearing_adequate"] is True
+    assert _checks(out)["no_uplift"] is True
+    plan_step = next(s for s in out["steps"] if s["label"].startswith("Required plan"))
+    assert "enlarged keeping r = 1" in plan_step["substituted"]
+    assert "230.82" in plan_step["substituted"]
+
+
+def test_design_with_large_moments_grows_to_no_uplift():
+    out = _result({**DESIGN, "fyk": 460.0, "M_x": 6000.0, "M_y": 9000.0})
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["B_prov"], 15000.0, abs_tol=0.5)
+    assert math.isclose(vals["L_prov"], 15000.0, abs_tol=0.5)
+    assert math.isclose(vals["q_max"], 53.33, abs_tol=0.05)
+    assert math.isclose(vals["q_min"], 0.0, abs_tol=0.05)
+    assert _checks(out)["no_uplift"] is True
+
+
+def test_design_with_unfittable_moments_is_anomaly():
+    # Moments so large no plan within the 400-step cap fits: the N-only
+    # plan is returned and the run is refused, not silently enlarged.
+    out = _result({**DESIGN, "fyk": 460.0, "M_x": 60000.0, "M_y": 90000.0})
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    plan_step = next(s for s in out["steps"] if s["label"].startswith("Required plan"))
+    assert "could not be enlarged" in plan_step["substituted"]
+
+
+def test_design_with_small_moments_grows_one_step():
+    # M_x = M_y = 100: N-only q_max = 153.49 > 150, so one 50 mm step.
+    out = _result({**DESIGN, "fyk": 460.0, "M_x": 100.0, "M_y": 100.0})
+    assert out["status"] == "ok"
+    assert math.isclose(_vals(out)["B_prov"], 6450.0, abs_tol=0.5)
+    assert math.isclose(_vals(out)["q_max"], 148.69, abs_tol=0.05)
+
+
 # ── Eccentric loading — the bearing split ─────────────────────────────────────
 
 def test_eccentric_check_bearing_split():

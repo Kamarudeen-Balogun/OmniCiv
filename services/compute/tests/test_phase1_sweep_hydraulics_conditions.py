@@ -90,9 +90,12 @@ def _pump(**kw):
 
 
 def _sewer(**kw):
-    # v_min/v_max passed explicitly: the 0.6 default is audit-disputed (C2),
-    # so no test below relies on it — only that the step states the comparison
-    # with the limits actually in force for the run.
+    # v_min/v_max passed explicitly; audit C2 fixed the old 0.6 default —
+    # the foul default is now 0.75 m/s (Sewerage Sector Guidance App. C),
+    # so the explicit 0.75 here matches the default. The self-cleansing
+    # comparison now lives on its own "Self-cleansing velocity" step (foul:
+    # at one-third design flow), and the velocity step carries only the
+    # 3 m/s scour comparison.
     base = {"solve_for": "check", "D": 0.3, "n": 0.013, "bed_slope": 0.005,
             "depth_ratio": 0.5, "v_min": 0.75, "v_max": 3.0}
     base.update(kw)
@@ -330,8 +333,9 @@ def test_pump_tdh_states_minor_losses_both_sides():
 def test_sewer_velocity_limits_pass_both_stated():
     out = _sewer()
     note = _note(out, "Mean velocity (Manning)")
-    assert "V = 0.967 m/s ≥ 0.75 m/s, so the flow is self-cleansing" in note
     assert "V = 0.967 m/s ≤ 3 m/s, so no scour risk" in note
+    sc = _note(out, "Self-cleansing velocity")
+    assert "V = 0.967 m/s ≥ 0.75 m/s at the stated depth (y/D = 0.5), so the flow is self-cleansing" in sc
     v = _vals(out)
     assert math.isclose(v["Q"], 0.0342, abs_tol=0.0005)
     assert math.isclose(v["V"], 0.967, abs_tol=0.005)
@@ -340,8 +344,8 @@ def test_sewer_velocity_limits_pass_both_stated():
 def test_sewer_too_slow_states_the_self_cleansing_fail():
     out = _sewer(bed_slope=0.0005)
     assert out["status"] == "anomaly"
-    note = _note(out, "Mean velocity (Manning)")
-    assert "V = 0.306 m/s < 0.75 m/s, so the flow is too slow to self-cleanse" in note
+    note = _note(out, "Self-cleansing velocity")
+    assert "V = 0.306 m/s < 0.75 m/s at the stated depth (y/D = 0.5), so the flow is too slow to self-cleanse" in note
     assert "the design is refused" in note
 
 
@@ -359,7 +363,8 @@ def test_sewer_diameter_names_the_governing_size():
     note = _note(out, "Smallest standard diameter carrying the design flow")
     assert "D = 0.3 m is the first standard size whose Q_full (0.0684 m³/s) reaches Q_design = 0.05 m³/s" in note
     assert "the next smaller size (0.225 m) carries only 0.0318 m³/s" in note
-    assert "V = 1.056 m/s ≥ 0.75 m/s, so the flow is self-cleansing" in _note(out, "Velocity at the design flow")
+    assert "V = 1.056 m/s ≤ 3 m/s, so no scour risk" in _note(out, "Velocity at the design flow")
+    assert "V = 0.798 m/s ≥ 0.75 m/s at one-third design flow (y/D = 0.336), so the flow is self-cleansing" in _note(out, "Self-cleansing velocity")
     assert math.isclose(_vals(out)["D"], 0.3, abs_tol=1e-9)
     assert math.isclose(_vals(out)["y_over_D"], 0.635, abs_tol=0.02)
 
@@ -372,11 +377,15 @@ def test_sewer_diameter_anomaly_states_no_size_carries_it():
     assert "even the largest (1.20 m) carries only 2.7568 m³/s" in note
 
 
-def test_sewer_slope_velocity_limits_stated():
+def test_sewer_slope_self_cleansing_fails_at_one_third_flow():
+    # Audit C2: the slope that recovers Q at y/D = 0.8 gives V = 0.825 m/s
+    # at the design flow, but only V_sc = 0.647 m/s at one-third design
+    # flow — below the foul 0.75 m/s minimum — so the design is honestly
+    # refused even though the design-flow velocity passes.
     out = _sewer(solve_for="slope", Q_design=0.05, D=0.3, depth_ratio=0.8)
-    assert out["status"] == "ok"
-    note = _note(out, "Velocity at the design flow")
-    assert "V = 0.825 m/s ≥ 0.75 m/s, so the flow is self-cleansing" in note
+    assert out["status"] == "anomaly"
+    assert "V = 0.825 m/s ≤ 3 m/s, so no scour risk" in _note(out, "Velocity at the design flow")
+    assert "V = 0.647 m/s < 0.75 m/s at one-third design flow (y/D = 0.393), so the flow is too slow to self-cleanse" in _note(out, "Self-cleansing velocity")
     assert math.isclose(_vals(out)["S"], 0.002798, abs_tol=0.00005)
 
 

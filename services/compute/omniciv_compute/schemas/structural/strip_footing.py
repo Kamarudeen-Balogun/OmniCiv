@@ -92,6 +92,7 @@ class StripFootingInput(BaseModel):
 
     # ── Provided steel (check mode only: per metre run) ───────────────────────
     As_prov: Optional[float] = Field(default=None, description="Provided bottom steel As_prov (mm²/m) — check mode only", gt=0, le=10000000)
+    As_prov_long: Optional[float] = Field(default=None, description="Provided longitudinal (distribution) steel along the strip As_prov,long (mm²/m) — check mode only, optional; when omitted the run states the required longitudinal steel without checking it", gt=0, le=10000000)
 
     # ── Material strengths ────────────────────────────────────────────────────
     fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
@@ -112,6 +113,8 @@ class StripFootingInput(BaseModel):
                 raise ValueError("design (solve_for='design') sizes the strip width — do not also supply B")
             if self.As_prov is not None:
                 raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov")
+            if self.As_prov_long is not None:
+                raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov_long")
         else:  # check
             if self.B is None:
                 raise ValueError("check (solve_for='check') requires the strip width B")

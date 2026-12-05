@@ -38,6 +38,22 @@ Gravity-wall stability — H=5, γ=18, φ=30°, active; B=2.5, γ_wall=24:
     FS_sl = 300·tan30 / 75 = 173.2/75 = 2.31
     x̄ = (375−125)/300 = 0.8333 ;  e = 1.25−0.8333 = 0.4167 = B/6
     q_toe = 120·(1+1) = 240 ;  q_heel = 120·(1−1) = 0
+
+Bearing (Das Ch. 19, Meyerhof general equation) — foundation φ_f=30°,
+c_f=0, γ_f=18 kN/m³, D_f=1.0 m, on the golden wall above:
+    B′ = 2.5 − 2·0.4167 = 1.6667 m ;  α = atan(75/300) = 14.04°
+    N_c = 30.14, N_q = 18.40, N_γ = 15.67 (Meyerhof, φ=30°)
+    depth: D_f/B′ = 0.6 → d_c = 1.2078, d_q = d_γ = 1.1039
+    inclination: i_c = i_q = (1−14.04/90)² = 0.7124, i_γ = (1−14.04/30)² = 0.2832
+    q_ult = 18·18.40·1.1039·0.7124 + 0.5·18·1.6667·15.67·1.1039·0.2832
+          = 260.49 + 73.46 = 333.95 kPa
+    FS_bearing = 333.95/240 = 1.39 < 3.0 — the golden wall PASSES
+    overturning (3.0) and sliding (2.31) but FAILS bearing: the honest
+    flip the audit asked for.
+Wider base B=4 (same foundation): W=480, e=0.2604, q_toe=166.88 kPa,
+    B′=3.4792, α=8.88°, d_c=1.0996, d_q=d_γ=1.0498, i_c=i_q=0.8124,
+    i_γ=0.4956 → q_ult = 282.48 + 255.24 = 537.72 kPa,
+    FS_bearing = 537.72/166.88 = 3.22 ≥ 3.0 — passes.
 """
 from __future__ import annotations
 
@@ -179,6 +195,64 @@ def test_wall_stability_thin_base_flags_overturning():
     assert out["status"] == "anomaly"       # flagged, not silently passed
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["overturning_ok"] is False
+
+
+# ── Bearing capacity of the foundation soil (Das Ch. 19) ─────────────────────
+
+FOUND = {"foundation_phi": 30.0, "foundation_c": 0.0,
+         "foundation_gamma": 18.0, "foundation_depth": 1.0}
+WALL = {**RANK_ACTIVE, "solve_for": "wall_stability", "base_width": 2.5,
+        "wall_unit_weight": 24.0}
+
+
+def test_wall_bearing_golden_wall_fails_honest_flip():
+    # The golden wall passes overturning (3.0) and sliding (2.31) but the
+    # foundation soil cannot carry the 240 kPa toe pressure: FS = 1.39.
+    out = _run({**WALL, **FOUND})
+    assert out["status"] == "anomaly"
+    v = _vals(out)
+    assert math.isclose(v["q_ult"], 333.95, abs_tol=0.5)
+    assert math.isclose(v["FS_bearing"], 1.39, abs_tol=0.02)
+    assert math.isclose(v["FS_overturning"], 3.0, abs_tol=0.05)
+    assert math.isclose(v["FS_sliding"], 2.31, abs_tol=0.05)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["bearing_ok"] is False
+    assert checks["overturning_ok"] is True and checks["sliding_ok"] is True
+    assert any(s["label"].startswith("Bearing capacity") for s in out["steps"])
+
+
+def test_wall_bearing_wider_base_passes():
+    out = _run({**WALL, "base_width": 4.0, **FOUND})
+    assert out["status"] == "ok"
+    v = _vals(out)
+    assert math.isclose(v["q_ult"], 537.72, abs_tol=0.5)
+    assert math.isclose(v["FS_bearing"], 3.22, abs_tol=0.02)
+    assert {c["name"]: c["passed"] for c in out["checks"]}["bearing_ok"] is True
+
+
+def test_wall_bearing_not_checked_without_foundation_inputs():
+    # No foundation soil given: no bearing check, no silent defaulting —
+    # the run stays ok on overturning/sliding and says the check was skipped.
+    out = _run(WALL)
+    assert out["status"] == "ok"
+    assert "q_ult" not in _vals(out) and "FS_bearing" not in _vals(out)
+    assert not any(c["name"] == "bearing_ok" for c in out["checks"])
+    assert any("NOT checked" in lim and "foundation_phi" in lim
+               for lim in out["limitations"])
+
+
+def test_wall_bearing_partial_foundation_inputs_rejected():
+    out = _run({**WALL, "foundation_phi": 30.0})
+    assert out["status"] == "validation_error"
+
+
+def test_wall_bearing_fails_when_resultant_leaves_the_base():
+    # B = 1.0 m: the resultant is outside the base (e = 1.042 m), so there
+    # is no contact width left — the bearing check fails without a number.
+    out = _run({**WALL, "base_width": 1.0, **FOUND})
+    assert out["status"] == "anomaly"
+    assert "q_ult" not in _vals(out)
+    assert {c["name"]: c["passed"] for c in out["checks"]}["bearing_ok"] is False
 
 
 # ── Worked trace, plot, reproducibility ───────────────────────────────────────

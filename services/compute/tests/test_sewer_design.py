@@ -37,8 +37,21 @@ DESIGN SLOPE  Q_design = 0.05 m³/s, D = 0.3 m, design fill y/D = 0.80
       = (0.00065/0.012294)² = 0.052872² = 0.00280 m/m  (1 in 357)
     V = 0.05/0.060622 = 0.825 m/s
 
+SELF-CLEANSING (Water UK Sewerage Sector Guidance, App. C)
+    Foul: 0.75 m/s at one-third design flow (§C7.2.3(3)).
+    DESIGN_D pipe (D = 0.3, S = 0.005): Q/3 = 0.016667 m³/s →
+      normal depth y/D ≈ 0.336 (y ≈ 0.101 m), A ≈ 0.0209 m²,
+      V = 0.016667/0.0209 ≈ 0.798 m/s ≥ 0.75 — PASSES.
+    DESIGN_S pipe (D = 0.3, S = 0.002798): Q/3 = 0.016667 m³/s →
+      normal depth y/D ≈ 0.393 (y ≈ 0.118 m), A ≈ 0.0258 m²,
+      V = 0.016667/0.0258 ≈ 0.647 m/s < 0.75 — FAILS. The slope design
+      that passed under the old 0.6 m/s-at-design-flow rule honestly
+      flips to anomaly: the pipe runs too slowly at low flows.
+    Surface water: 1.0 m/s at pipe-full flow (§B6(9)). DESIGN_D pipe:
+      V_full = 0.967 m/s < 1.0 — FAILS as a surface-water sewer.
+
 TOO SLOW  D = 0.3 m, S = 0.0005, y/D = 0.5: V = 76.923·0.17784·√0.0005
-    = 76.923·0.17784·0.022361 = 0.306 m/s < 0.6 → anomaly.
+    = 76.923·0.17784·0.022361 = 0.306 m/s < 0.75 → anomaly.
 """
 from __future__ import annotations
 
@@ -129,7 +142,59 @@ def test_design_slope_matches_hand_calc():
     assert math.isclose(v["S"], 0.00280, abs_tol=0.00005)
     assert math.isclose(v["V"], 0.825, abs_tol=0.005)
     assert math.isclose(v["y_over_D"], 0.8, abs_tol=1e-9)
-    assert _run(DESIGN_S)["status"] == "ok"
+    # Honest flip (audit C2): the slope and the design-flow velocity are
+    # unchanged, but the foul self-cleansing check is now at one-third
+    # design flow — V = 0.647 m/s < 0.75 m/s, so the design is refused.
+    assert math.isclose(v["V_self_cleansing"], 0.647, abs_tol=0.005)
+    out = _run(DESIGN_S)
+    assert out["status"] == "anomaly"
+    assert any(c["name"] == "velocity_self_cleansing" and not c["passed"]
+               for c in out["checks"])
+    assert any("one-third design flow" in lim for lim in out["limitations"])
+
+
+def test_design_diameter_self_cleansing_at_one_third_flow():
+    # Foul (default): V at Q/3 = 0.798 m/s ≥ 0.75 — the diameter design
+    # that passed under the old rule still passes under the new one.
+    out = _run(DESIGN_D)
+    assert out["status"] == "ok"
+    assert math.isclose(_vals(out)["V_self_cleansing"], 0.798, abs_tol=0.005)
+    assert any(c["name"] == "velocity_self_cleansing" and c["passed"]
+               for c in out["checks"])
+    assert any(s["label"] == "Self-cleansing velocity" for s in out["steps"])
+
+
+def test_surface_water_checked_at_full_bore():
+    # Surface water: V_full = 0.967 m/s < 1.0 m/s — the same pipe that
+    # passes as a foul sewer fails as a surface-water sewer.
+    out = _run(dict(DESIGN_D, sewer_type="surface_water"))
+    assert out["status"] == "anomaly"
+    assert math.isclose(_vals(out)["V_self_cleansing"], 0.967, abs_tol=0.005)
+    assert any(c["name"] == "velocity_self_cleansing" and not c["passed"]
+               for c in out["checks"])
+    out = _run(dict(CHECK_HALF, sewer_type="surface_water"))
+    assert out["status"] == "anomaly"
+
+
+def test_check_mode_foul_uses_one_third_flow_when_flow_given():
+    out = _run(dict(CHECK_HALF, Q_design=0.05))
+    assert out["status"] == "ok"
+    # Same pipe and slope as DESIGN_D, so the same one-third-flow velocity.
+    assert math.isclose(_vals(out)["V_self_cleansing"], 0.798, abs_tol=0.005)
+    # Without Q_design the check falls back to the stated depth and says so.
+    out = _run(CHECK_HALF)
+    assert out["status"] == "ok"
+    assert math.isclose(_vals(out)["V_self_cleansing"], 0.967, abs_tol=0.005)
+    assert any("one-third design flow" in lim and "no Q_design" in lim
+               for lim in out["limitations"])
+
+
+def test_explicit_v_min_overrides_the_type_default():
+    # The slope design fails the 0.75 m/s foul default but passes an
+    # explicit 0.6 m/s minimum — the override is honoured.
+    out = _run(dict(DESIGN_S, v_min=0.6))
+    assert out["status"] == "ok"
+    assert math.isclose(_vals(out)["V_self_cleansing"], 0.647, abs_tol=0.005)
 
 
 # ── Refusals ──────────────────────────────────────────────────────────────────
@@ -157,6 +222,7 @@ def test_worked_trace_covers_manning_and_design():
     labels = [s["label"] for s in out["steps"]]
     assert "Smallest standard diameter carrying the design flow" in labels
     assert "Velocity at the design flow" in labels
+    assert "Self-cleansing velocity" in labels
     assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "channel_section"
     assert out["provenance"]["module_key"] == "hyd.sewer_design"
     assert out["provenance"]["module_version"] == "0.1.0"

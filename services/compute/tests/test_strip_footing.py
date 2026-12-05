@@ -197,6 +197,55 @@ def test_aci_min_steel_fy_500_follows_table_24_4_3_2():
     assert "max(0.0018·420/f_y, 0.0014)" in min_step["substituted"]
 
 
+# ── Longitudinal (distribution) steel along the strip (audit G2) ───────────
+# Golden strip (B = 1200, d = 350, h = 450), per metre run:
+#   BS 8110 Table 3.25: 0.13%·1000·450 = 585.0 mm²/m (same rate as the
+#     transverse minimum — the same gross area)
+#   EC2 §9.3.1.1(2): 20% of the principal steel = 0.20·527.2 = 105.4 mm²/m
+#   ACI Table 24.4.3.2: 0.0018·1000·450 = 810.0 mm²/m at f_y = 420;
+#     0.001512·1000·450 = 680.4 mm²/m at f_y = 500 (same rate as W2)
+
+def test_longitudinal_steel_matches_hand_calc_all_codes():
+    out = _result({**BASE, "fck": 30.0, "fyk": 460.0})
+    assert math.isclose(_vals(out)["As_long"], 585.0, abs_tol=0.5)
+    out = _result({**BASE, "code": "EC2", "fck": 30.0, "fyk": 500.0},
+                  citation="BS EN 1992-1-1:2004, §6.4")
+    assert math.isclose(_vals(out)["As_long"], 105.4, abs_tol=0.5)
+    out = _result({**BASE, "code": "ACI", "fck": 30.0, "fyk": 420.0},
+                  citation="ACI 318-19, Ch. 13")
+    assert math.isclose(_vals(out)["As_long"], 810.0, abs_tol=0.5)
+    out = _result({**BASE, "code": "ACI", "fck": 30.0, "fyk": 500.0},
+                  citation="ACI 318-19, Ch. 13")
+    assert math.isclose(_vals(out)["As_long"], 680.4, abs_tol=0.5)
+    long_step = next(s for s in out["steps"] if s["label"].startswith("Longitudinal"))
+    assert math.isclose(long_step["value"], 680.4, abs_tol=0.5)
+
+
+def test_longitudinal_steel_check_mode():
+    check = {**BASE, "solve_for": "check", "B": 1200.0, "fck": 30.0,
+             "fyk": 460.0, "As_prov": 585.0}
+    # Provided longitudinal steel given and adequate: checked and passed.
+    out = _result({**check, "As_prov_long": 585.0})
+    assert out["status"] == "ok"
+    assert {c["name"]: c["passed"] for c in out["checks"]}["longitudinal_steel_adequate"] is True
+    # Provided longitudinal steel short: flagged, not silently passed.
+    out = _result({**check, "As_prov_long": 400.0})
+    assert out["status"] == "anomaly"
+    assert {c["name"]: c["passed"] for c in out["checks"]}["longitudinal_steel_adequate"] is False
+    # Not given: the required value is stated, the run stays ok.
+    out = _result(check)
+    assert out["status"] == "ok"
+    assert not any(c["name"] == "longitudinal_steel_adequate" for c in out["checks"])
+    assert any("longitudinal steel provided" in lim for lim in out["limitations"])
+
+
+def test_longitudinal_steel_not_evaluated_without_h():
+    out = _result({"N_Ed": 180.0, "q_allow": 150.0, "t": 300.0, "d": 350.0,
+                   "fck": 30.0, "fyk": 460.0})
+    assert _vals(out)["As_long"] == 0.0
+    assert any("longitudinal" in lim for lim in out["limitations"])
+
+
 # ── Check mode (given width + provided steel per metre) ───────────────────────
 
 def test_check_mode_adequate_strip_passes():

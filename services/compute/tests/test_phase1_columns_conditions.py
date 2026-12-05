@@ -164,15 +164,21 @@ def test_squash_cap_ec2_no_separate_cap():
     assert "no separate axial cap applies in this module — the squash load itself is the ceiling" in txt
 
 
-def test_bs8110_max_steel_gap_is_stated_not_hidden():
+def test_bs8110_max_steel_is_checked_not_a_gap():
+    # Audit G2a: BS 8110-1 §3.12.6.2 maximum longitudinal steel is now a
+    # check (6% vertically cast, 8% horizontally cast), not a stated gap.
     out = _rc("BS8110", fck=30.0, fyk=460.0)
-    assert any(
-        "§3.12.6.2 maximum longitudinal steel" in lim and "is not checked by this module" in lim
+    assert not any(
+        "§3.12.6.2 maximum longitudinal steel" in lim and "is not checked" in lim
         for lim in out["limitations"]
     )
-    assert any("A_st/A_g = 1.96%" in lim for lim in out["limitations"])
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["maximum_reinforcement"] is True
+    assert "A_st,max = 6%·150000 = 9000.0 mm² → A_st = 2940 mm² ≤ A_st,max" in _text(
+        out, "Maximum longitudinal steel (BS 8110-1 §3.12.6.2)")
     ec2 = _rc("EC2")
     assert not any("§3.12.6.2" in lim for lim in ec2["limitations"])
+    assert {c["name"]: c["passed"] for c in ec2["checks"]}["maximum_reinforcement"] is True
 
 
 # ── rc_column: biaxial ──────────────────────────────────────────────────────

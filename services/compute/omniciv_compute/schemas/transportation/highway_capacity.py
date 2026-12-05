@@ -1,7 +1,7 @@
 """Input schema for ``trn.highway_capacity`` — capacity and level of service
 (LOS) of a basic freeway or multilane highway segment (Highway Capacity
-Manual, 6th edition, Chapter 12 for basic freeway segments and Chapter 14
-for multilane highways).
+Manual, 6th edition, Chapter 12 for basic freeway and multilane highway
+segments (multilane was Chapter 14 in the 5th/2010 edition).
 
 Method (HCM, US customary — speeds in mph, flows in passenger cars per
 hour per lane)
@@ -55,7 +55,7 @@ from pydantic import BaseModel, Field, model_validator
 class HighwayCapacityInput(BaseModel):
     facility_type: Literal["freeway", "multilane"] = Field(
         default="freeway",
-        description="freeway = basic freeway segment (HCM Ch. 12); multilane = multilane highway segment (HCM Ch. 14). Weaving, ramps and intersections are out of scope.",
+        description="freeway = basic freeway segment (HCM Ch. 12); multilane = multilane highway segment (HCM Ch. 12). Weaving, ramps and intersections are out of scope.",
     )
     volume: float = Field(
         description="Hourly demand volume V in the direction of travel (veh/h)",

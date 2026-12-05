@@ -40,7 +40,12 @@ Solve for
   line of action and overturning moment about the base. The default.
 * ``wall_stability`` — models a rectangular gravity (mass-concrete) wall of base
   width ``base_width`` and reports the factors of safety against overturning and
-  sliding, the resultant eccentricity and the base bearing pressures.
+  sliding, the resultant eccentricity and the base bearing pressures. When the
+  foundation-soil inputs (``foundation_phi``, ``foundation_c``,
+  ``foundation_gamma``, ``foundation_depth``) are all supplied, it also checks
+  bearing capacity by the Meyerhof general equation (FS ≥ 3.0, Das Ch. 19);
+  when they are absent the bearing check is not done and the run says so —
+  the foundation soil is never assumed to be the backfill.
 
 Lengths in m, unit weights in kN/m³, cohesion & pressures in kPa, thrust in kN/m
 (per metre run of wall). A configuration that cannot form a Rankine/Coulomb wedge
@@ -107,6 +112,10 @@ class LateralEarthPressureInput(BaseModel):
     )
     base_adhesion: float = Field(default=0.0, description="Adhesion along the wall base c_b (kPa) for sliding resistance", ge=0, le=100000)
     passive_toe_depth: float = Field(default=0.0, description="Depth of soil in front of the wall D_p (m) providing passive resistance to sliding", ge=0, le=50)
+    foundation_phi: Optional[float] = Field(default=None, description="Friction angle of the foundation soil φ_f (degrees) — for the bearing check; all four foundation inputs must be supplied together", ge=0, le=90)
+    foundation_c: Optional[float] = Field(default=None, description="Cohesion of the foundation soil c_f (kPa) — for the bearing check; all four foundation inputs must be supplied together", ge=0, le=100000)
+    foundation_gamma: Optional[float] = Field(default=None, description="Unit weight of the foundation soil γ_f (kN/m³) — for the bearing check; all four foundation inputs must be supplied together", gt=0, le=100)
+    foundation_depth: Optional[float] = Field(default=None, description="Foundation (embedment) depth D_f (m) — depth of the wall base below the ground surface in front of the wall; for the bearing check; all four foundation inputs must be supplied together", ge=0, le=50)
 
     @model_validator(mode="after")
     def _well_posed(self) -> "LateralEarthPressureInput":
@@ -121,6 +130,10 @@ class LateralEarthPressureInput(BaseModel):
         # 2) The chosen question's inputs must be present.
         if self.solve_for == "wall_stability" and self.base_width is None:
             raise ValueError("wall_stability requires the wall base width base_width")
+        # 2b) The bearing check needs all four foundation inputs or none.
+        _found = [self.foundation_phi, self.foundation_c, self.foundation_gamma, self.foundation_depth]
+        if any(v is not None for v in _found) and any(v is None for v in _found):
+            raise ValueError("the bearing check needs all four foundation inputs together — foundation_phi, foundation_c, foundation_gamma and foundation_depth")
 
         # 3) A cohesionless active/passive wedge cannot form for a backfill steeper
         #    than φ (Rankine radical goes imaginary); flag it up front.

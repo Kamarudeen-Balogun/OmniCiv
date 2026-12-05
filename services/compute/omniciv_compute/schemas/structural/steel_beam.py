@@ -118,7 +118,7 @@ class SteelBeamInput(BaseModel):
     # ── Deflection & restraint ────────────────────────────────────────────────
     defl_limit: float = Field(default=360.0, description="Deflection limit as span/deflection (e.g. 360 = L/360); BS 5950 Table 8 suggests L/360 for beams carrying plaster or brittle finishes and L/200 otherwise — EC3 §7.2 and AISC Ch. L leave the limit to the National Annex / building code, so it is a project input", gt=0, le=10000)
     restrained: bool = Field(default=False, description="True when the compression flange is fully restrained against lateral-torsional buckling along the whole span — LTB is then skipped and M_b,Rd = M_Rd (BS 5950 §4.2.2/§4.3.6.1)")
-    LE_factor: float = Field(default=1.0, description="Effective-length factor for LTB: L_E = LE_factor × L_b (BS 5950 Table 13 — 1.0 is both flanges free to rotate on plan, normal loading; also the k = k_w factor in the EC3 M_cr formula)", gt=0, le=3)
+    LE_factor: float = Field(default=1.0, description="Effective-length factor for LTB: L_E = LE_factor × L_b (BS 5950 Table 13 — 1.0 is both flanges free to rotate on plan with the compression flange torsionally restrained, normal loading; also the k = k_w factor in the EC3 M_cr formula)", gt=0, le=3)
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SteelBeamInput":

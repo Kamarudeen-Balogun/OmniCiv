@@ -161,6 +161,65 @@ def _solve_a_singly(shape: str, b, bf, hf, bw, sigma: float, Fs: float) -> float
     return Fs / (sigma * b)
 
 
+def _solve_x_doubly(shape, b, bf, hf, bw, sigma, beta, As, Asp, fyd, eps_cu, eps_y, dprime, ES):
+    """Neutral-axis depth ``x`` for a doubly-reinforced section (audit G4).
+
+    Horizontal equilibrium: F_c(a) + A_s'·f_sc(x) = A_s·f_yd, where F_c
+    follows the flange/web split of a T/L section (``_compression``) and
+    f_sc = E_s·ε_cu·(x−d′)/x capped at f_yd. The old code solved x over
+    the flange width alone even when the block reached the web, so the
+    F_c it then computed did not balance the steel force. This solver
+    tries the flange branch first and the web branch when the block
+    passes h_f, in both the yielded and the unyielded case.
+    Returns (x, f_sc, yielded, branch) with branch "flange" or "web".
+    """
+    # Yielded first: F_conc = (As − Asp)·f_yd, block depth from the split.
+    F_conc = (As - Asp) * fyd
+    if shape in ("T", "L"):
+        f_flange = sigma * bf * hf
+        if F_conc <= f_flange:
+            a = F_conc / (sigma * bf)
+            branch = "flange"
+        else:
+            a = hf + (F_conc - f_flange) / (sigma * bw)
+            branch = "web"
+    else:
+        a = F_conc / (sigma * b)
+        branch = "flange"
+    x = a / beta
+    eps_sc = eps_cu * (x - dprime) / x
+    if eps_sc >= eps_y:
+        return x, fyd, True, branch
+    # Unyielded: f_sc = E_s·ε_cu·(x−d′)/x — solve the quadratic in x,
+    # flange branch first, web branch when the block passes h_f.
+    k = Asp * eps_cu * ES
+    if shape in ("T", "L"):
+        a2 = sigma * bf * beta
+        b2 = k - As * fyd
+        c2 = -k * dprime
+        disc = b2 * b2 - 4.0 * a2 * c2
+        x_f = (-b2 + math.sqrt(disc)) / (2.0 * a2) if disc >= 0 else None
+        if x_f is not None and beta * x_f <= hf:
+            return x_f, min(fyd, eps_cu * (x_f - dprime) / x_f * ES), False, "flange"
+        a2w = sigma * bw * beta
+        b2w = sigma * (bf - bw) * hf + k - As * fyd
+        disc_w = b2w * b2w - 4.0 * a2w * c2
+        if disc_w >= 0:
+            x_w = (-b2w + math.sqrt(disc_w)) / (2.0 * a2w)
+            if x_w > 0 and beta * x_w > hf:
+                return x_w, min(fyd, eps_cu * (x_w - dprime) / x_w * ES), False, "web"
+        # No consistent web root — keep the flange-branch root.
+        if x_f is not None:
+            return x_f, min(fyd, eps_cu * (x_f - dprime) / x_f * ES), False, "flange"
+        return x, min(fyd, eps_sc * ES), False, branch
+    a2 = sigma * b * beta
+    b2 = k - As * fyd
+    c2 = -k * dprime
+    disc = b2 * b2 - 4.0 * a2 * c2
+    x_r = (-b2 + math.sqrt(disc)) / (2.0 * a2) if disc >= 0 else x
+    return x_r, min(fyd, eps_cu * (x_r - dprime) / x_r * ES), False, "flange"
+
+
 def _fctm(fck: float) -> float:
     return 0.30 * fck ** (2.0 / 3.0) if fck <= 50.0 else 2.12 * math.log(1.0 + (fck + 8.0) / 10.0)
 
@@ -334,27 +393,20 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 round(x, 3), _MM, "rc_neutral_axis", cite,
             ))
         else:
-            # Doubly-reinforced: solve x with the compression block over width W.
-            # W = b_f for flanged sections (compression stays high in the flange),
-            # else b. Compression steel may or may not have yielded.
-            W = bf if shape in ("T", "L") else b
+            # Doubly-reinforced: solve x with the compression block split
+            # over flange/web for T/L sections (audit G4 — the old code
+            # solved x over the flange width alone even when the block
+            # reached the web, so the F_c from _compression did not
+            # balance the steel force).
             dprime_used = dprime
-            # First assume the compression steel yields (f_sc = f_yd):
-            x = (As - Asp) * fyd / (sigma * W * beta)
-            if x <= 0:
+            if (As - Asp) * fyd <= 0:
                 limitations.append("compression steel exceeds tension steel — section is not a valid singly/doubly beam")
                 checks.assert_true("valid_doubly_section", False, "A_s must exceed A_s' for a doubly-reinforced beam in flexure")
                 return _fail(model, steps, checks, limitations, cite)
+            x, fsc, yielded, branch = _solve_x_doubly(
+                shape, b, bf, hf, bw, sigma, beta, As, Asp, fyd, eps_cu, eps_y, dprime, _ES
+            )
             eps_sc = eps_cu * (x - dprime) / x
-            if eps_sc < eps_y:
-                # Compression steel has not yielded → solve the quadratic in x.
-                A2 = sigma * W * beta
-                B2 = Asp * eps_cu * _ES - As * fyd
-                C2 = -Asp * eps_cu * _ES * dprime
-                disc = B2 * B2 - 4.0 * A2 * C2
-                x = (-B2 + math.sqrt(disc)) / (2.0 * A2)
-                eps_sc = eps_cu * (x - dprime) / x
-            fsc = min(fyd, eps_sc * _ES)
             a = beta * x
             Fc, ybar = _compression(shape, b, bf, hf, bw, sigma, a)
             Fsc = Asp * fsc
@@ -364,8 +416,12 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                  else r"\sigma\,b\,\lambda x + A'_s\,f_{sc} = A_s\,f_{yd}"),
                 f"solve → x = {x:.3f} mm, a = {a:.3f} mm; compression steel stress f_sc = {fsc:.1f} MPa"
                 + (f"  (ε_sc = {eps_sc:.5f} ≥ ε_y = {eps_y:.5f}, so the compression steel has yielded — f_sc = f_yd)"
-                   if fsc >= fyd - 1e-6 else
-                   f"  (ε_sc = {eps_sc:.5f} < ε_y = {eps_y:.5f}, so the compression steel has not yielded — f_sc = E_s·ε_sc < f_yd is used)"),
+                   if yielded else
+                   f"  (ε_sc = {eps_sc:.5f} < ε_y = {eps_y:.5f}, so the compression steel has not yielded — f_sc = E_s·ε_sc < f_yd is used)")
+                + (f"; block reaches {a - hf:.1f} mm into the web, so the flange + web split governs"
+                   if branch == "web" else
+                   "; block stays in the flange"
+                   if shape in ("T", "L") else ""),
                 round(x, 3), _MM, "rc_compression_steel", cite,
             ))
 

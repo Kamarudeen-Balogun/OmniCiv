@@ -501,3 +501,46 @@ def test_biaxial_rejects_wrong_code_shape_and_inputs():
     assert module.run({**BIAX, "M_Edx": None})["status"] == "validation_error"
     # Table 3.22 is tabulated for compressive axial load only.
     assert module.run({**BIAX, "N_Ed": -100.0})["status"] == "validation_error"
+
+
+# ── Maximum longitudinal steel (audit G2) ─────────────────────────────────────
+# Golden section: A_g = 300·500 = 150 000 mm², A_st = 2940 mm² (1.96%).
+#   BS 8110-1 §3.12.6.2: 6% vertical = 9000, 8% horizontal = 12 000
+#   EC2 §9.5.2(2): 4% = 6000 ;  ACI 318-19 §10.6.1.1: 8% = 12 000
+# Heavy section: As1 = As2 = 5000 → A_st = 10 000 mm² (6.67%):
+#   BS vertical FAILS (9000), BS horizontal passes (12 000),
+#   EC2 FAILS (6000), ACI passes (12 000).
+# Over section: As1 = As2 = 6500 → A_st = 13 000 mm² (8.67%): ACI FAILS.
+
+HEAVY = {**RECT, "As1": 5000.0, "As2": 5000.0}
+OVER = {**RECT, "As1": 6500.0, "As2": 6500.0}
+
+
+def _max_steel(out):
+    return {c["name"]: c["passed"] for c in out["checks"]}["maximum_reinforcement"]
+
+
+def test_max_steel_golden_passes_all_codes():
+    assert _max_steel(_result()) is True
+    assert _max_steel(_result({**RECT, "code": "BS8110", "fyk": 460.0})) is True
+    assert _max_steel(_result({**RECT, "code": "ACI", "fyk": 420.0})) is True
+    # The old "not checked" limitation is gone — the check now exists.
+    assert not any("3.12.6.2" in lim and "not checked" in lim
+                   for lim in _result({**RECT, "code": "BS8110", "fyk": 460.0})["limitations"])
+
+
+def test_max_steel_bs8110_cast_direction():
+    assert _result({**HEAVY, "code": "BS8110", "fyk": 460.0})["status"] == "anomaly"
+    assert _max_steel(_result({**HEAVY, "code": "BS8110", "fyk": 460.0})) is False
+    assert _max_steel(_result({**HEAVY, "code": "BS8110", "fyk": 460.0,
+                               "cast_direction": "horizontal"})) is True
+    assert any(s["label"].startswith("Maximum longitudinal steel")
+               for s in _result({**HEAVY, "code": "BS8110", "fyk": 460.0})["steps"])
+
+
+def test_max_steel_ec2_and_aci():
+    assert _max_steel(_result(HEAVY)) is False
+    assert _result(HEAVY)["status"] == "anomaly"
+    assert _max_steel(_result({**HEAVY, "code": "ACI", "fyk": 420.0})) is True
+    assert _max_steel(_result({**OVER, "code": "ACI", "fyk": 420.0})) is False
+    assert _result({**OVER, "code": "ACI", "fyk": 420.0})["status"] == "anomaly"

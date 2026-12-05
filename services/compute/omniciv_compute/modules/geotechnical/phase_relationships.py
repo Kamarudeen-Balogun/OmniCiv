@@ -27,8 +27,10 @@ Codes
   separate output (at full saturation γ = γ_sat); S_r above 100% is
   physically impossible — the voids cannot hold more water than their
   own volume — so it is reported as an anomaly with the inputs flagged
-  as inconsistent, never silently corrected; group efficiency,
-  settlement and lateral loading belong to other modules.
+  as inconsistent, never silently corrected. Settlement, lateral
+  pressures and pile-group behaviour are separate calculations with
+  their own inputs — they are not phase relationships and are not
+  computed here.
 
 Deterministic, self-checking and fully transparent — the returned
 ``steps[]`` are a Worked Calculation sufficient to reproduce every number

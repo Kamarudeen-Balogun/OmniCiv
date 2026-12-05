@@ -18,8 +18,14 @@ load carries the stress from below σ'p to above it.  The **rate** obeys
 Terzaghi's one-dimensional theory through the time factor and the average degree
 of consolidation
 
-    Tv = cv·t / H_dr² ,   U(Tv) = { 2√(Tv/π)               Tv ≤ 0.283 (U ≤ 60%)
-                                    1 − 10^{-(Tv-0.933⁻¹·…)}  above          }
+    Tv = cv·t / H_dr² ,   U(Tv) = { 2√(Tv/π)                        Tv ≤ 0.283 (U ≤ 60%)
+                                    100 − 10^((1.781 − Tv)/0.933) %  above          }
+
+    and the inverse, Tv(U) = { π/4·U²                         U ≤ 60%
+                               1.781 − 0.933·log₁₀(100 − U%)  above          }
+
+    (U is the average degree of consolidation as a fraction; U% is the
+    same quantity in percent. T₅₀ = 0.197, T₉₀ = 0.848.)
 
 Solve for
 ---------

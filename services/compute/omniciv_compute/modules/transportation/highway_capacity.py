@@ -1,6 +1,7 @@
 """``trn.highway_capacity`` — capacity and level of service of a basic
 freeway or multilane highway segment (Highway Capacity Manual, 6th
-edition, Chapters 12 and 14).
+edition, Chapter 12 — basic freeway and multilane share the chapter
+in the 6th edition; multilane was Chapter 14 in the 5th/2010 edition).
 
 The demand flow rate is converted to passenger cars per hour per lane,
 compared with the capacity per lane for the free-flow speed, and the
@@ -30,7 +31,7 @@ _PCE = {
 
 # Capacity per lane (pc/h/ln) by free-flow speed (mph) — HCM capacity
 # table, as (minimum FFS for the band, capacity). Basic freeway (Ch. 12):
-# 75/70 → 2400, 65 → 2350, 60 → 2300, 55 → 2250. Multilane (Ch. 14):
+# 75/70 → 2400, 65 → 2350, 60 → 2300, 55 → 2250. Multilane (Ch. 12):
 # 70/65 → 2300 (c = 1900 + 20·(FFS − 45), capped at 2300 — HCM 6th
 # Exhibit 12-4; the 67.5 mph worked example in the HCM applications
 # guide reports c = 2300 pc/h/ln), 60 → 2200, 55 → 2100, 50 → 2000,
@@ -39,7 +40,7 @@ _CAPACITY_FREEWAY = [(70, 2400), (65, 2350), (60, 2300), (55, 2250)]
 _CAPACITY_MULTILANE = [(70, 2300), (65, 2300), (60, 2200), (55, 2100), (50, 2000), (45, 1900)]
 
 # LOS density thresholds (pc/mi/ln): A ≤ 11, B ≤ 18, C ≤ 26, D ≤ 35,
-# E ≤ 45, F > 45 (HCM Ch. 12 / Ch. 14).
+# E ≤ 45, F > 45 (HCM Ch. 12 — basic freeway and multilane share the chapter in the 6th edition).
 _LOS_BANDS = [(11, "A"), (18, "B"), (26, "C"), (35, "D"), (45, "E")]
 
 
@@ -154,7 +155,7 @@ def run(model: HighwayCapacityInput, standard_citation: str | None = None) -> di
                 {"symbol": "FFS", "name": "Free-flow speed", "value": f"{ffs:.2f}", "unit": "mph", "role": "derived"},
             ],
             "assumptions": [
-                "basic freeway (HCM Ch. 12) or multilane highway (HCM Ch. 14) segment only — weaving, ramps, merge/diverge and intersections are out of scope",
+                "basic freeway (HCM Ch. 12) or multilane highway (HCM Ch. 12) segment only — weaving, ramps, merge/diverge and intersections are out of scope",
                 "operating speed is taken as the free-flow speed; the HCM speed–flow curve is not modelled",
             ],
             "limitations": limitations,
@@ -252,7 +253,7 @@ def run(model: HighwayCapacityInput, standard_citation: str | None = None) -> di
     ]
 
     assumptions = [
-        "Highway Capacity Manual, 6th edition — basic freeway segment (Ch. 12) or multilane highway segment (Ch. 14), US customary units",
+        "Highway Capacity Manual, 6th edition — basic freeway segment or multilane highway segment (both Ch. 12), US customary units",
         "operating speed S is taken as the free-flow speed; the HCM speed–flow curve (speed falling as flow approaches capacity) is not modelled",
         "density thresholds: LOS A ≤ 11, B ≤ 18, C ≤ 26, D ≤ 35, E ≤ 45 pc/mi/ln; F above 45 or when v/c > 1",
         ("heavy-vehicle factor supplied directly" if f_hv_src == "given"

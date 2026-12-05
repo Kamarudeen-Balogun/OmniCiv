@@ -3,7 +3,7 @@ interpretation).
 
 Verifies the module: (a) is registered, (b) applies the Skempton (1986)
 corrections and the Liao & Whitman (1986) overburden correction exactly
-as hand-calculated, (c) recovers the Peck et al. (1974) friction angle
+as hand-calculated, (c) recovers the Wolff (1989) friction angle
 and the Skempton (1986) relative density, (d) interprets CPT soundings
 (Robertson & Campanella 1983, su = (qt − σv)/Nk, Robertson 1990 Ic),
 (e) REFUSES the empirical correlations outside their stated ranges
@@ -144,7 +144,7 @@ def test_spt_phi_refused_outside_range():
     assert math.isclose(vals["N1_60"], 60.00, abs_tol=0.01)
     assert "phi" not in vals
     assert math.isclose(vals["Dr"], 100.0, abs_tol=0.1)
-    assert any("Peck" in lim for lim in out["limitations"])
+    assert any("Wolff" in lim for lim in out["limitations"])
     assert any(c["name"] == "phi_correlation_range" and not c["passed"] for c in out["checks"])
 
 

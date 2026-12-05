@@ -406,14 +406,35 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             Ct = _EC8_CT[model.system]
             T1 = Ct * float(model.height) ** 0.75
             t_source = f"estimated (§4.3.3.2.2, {model.system}: C_t = {Ct:g})"
+        if model.T1 is None and float(model.height) > 40.0:
+            # Audit G3: the §4.3.3.2.2(3) estimate T_1 = C_t·H^(3/4) applies
+            # to buildings up to 40 m (EN 1998-1 §4.3.3.2.2(3), expression (4.6)). Beyond
+            # that the module refuses rather than silently computing —
+            # supply T_1 from a modal analysis.
+            steps.append(_step(
+                "Fundamental period — estimate out of scope",
+                r"T_1 = C_t\,H^{3/4}",
+                f"the §4.3.3.2.2 estimate would give T_1 = {T1:.4f} s ({t_source}), but H = {float(model.height):g} m "
+                "exceeds the 40 m scope of the formula, so no period — and no base shear — is reported",
+                round(T1, 4), "s", "ec8_period", cite,
+                note="EN 1998-1 §4.3.3.2.2(3) limits the T_1 = C_t·H^(3/4) estimate to buildings up to 40 m; above that, supply T_1 from a modal analysis",
+            ))
+            limitations.append(
+                f"T_1 = C_t·H^(3/4) is limited to buildings up to 40 m (EN 1998-1 §4.3.3.2.2(3)) — "
+                f"H = {float(model.height):g} m exceeds that scope, so the estimate is not used; "
+                "supply T_1 from a modal analysis"
+            )
+            checks.assert_true(
+                "period_estimate_in_scope", False,
+                f"H = {float(model.height):g} m exceeds the 40 m scope of the §4.3.3.2.2(3) T_1 estimate — supply T_1 from a modal analysis",
+            )
+            return _fail(model, steps, checks, limitations, cite)
         steps.append(_step(
             "Fundamental period",
             r"T_1 = C_t\,H^{3/4}",
             f"T_1 = {T1:.4f} s ({t_source})" if model.T1 is None else f"T_1 = {T1:.4f} s (supplied)",
             round(T1, 4), "s", "ec8_period", cite,
             note=(f"estimated by the §4.3.3.2.2 formula, whose scope is buildings up to 40 m — H = {float(model.height):g} m is within scope"
-                  if model.T1 is None and float(model.height) <= 40.0 else
-                  f"estimated by the §4.3.3.2.2 formula, whose scope is buildings up to 40 m — H = {float(model.height):g} m EXCEEDS that scope, so confirm T_1 with a modal analysis (see audit finding G3)"
                   if model.T1 is None else
                   "supplied T_1 is used as given — the §4.3.3.2.2 estimate (and its 40 m scope) does not apply"),
         ))

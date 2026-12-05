@@ -95,6 +95,10 @@ class RcColumnInput(BaseModel):
     # Circular: n bars of total area As_total on a ring.
     n_bars: Optional[int] = Field(default=None, description="Number of longitudinal bars evenly spaced — circular", ge=4, le=100)
     As_total: Optional[float] = Field(default=None, description="Total longitudinal steel area A_s,tot (mm²) — circular", gt=0, le=1000000)
+    cast_direction: Literal["vertical", "horizontal"] = Field(
+        default="vertical",
+        description="Casting direction of the column — BS 8110-1 §3.12.6.2 maximum steel is 6% of A_g vertically cast, 8% horizontally cast (10% at laps); other codes ignore it",
+    )
 
     # ── Demand ────────────────────────────────────────────────────────────────
     N_Ed: float = Field(description="Factored axial load N_Ed / P_u (kN, + compression)", ge=-1000000, le=1000000)

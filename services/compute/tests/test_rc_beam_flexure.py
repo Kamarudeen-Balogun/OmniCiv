@@ -349,6 +349,78 @@ def test_bs8110_doubly_analysis_is_ductile():
     assert math.isclose(vals["M_Rd"], 511.522, abs_tol=0.5)
 
 
+def test_bs8110_doubly_t_section_block_into_web():
+    """Audit G4 (yielded): a doubly-reinforced T-section whose block
+    reaches the web must solve x with the flange/web split, not over the
+    flange width alone. BS 8110, f_cu 30, f_y 460, b_f 1000, h_f 100,
+    b_w 300, d 500, d' 50, A_s 6000, A_s' 1500 (hand calc):
+    sigma = 0.67·30/1.5 = 13.4 MPa, f_yd = 460/1.15 = 400 MPa,
+    F_conc = 4500·400 = 1,800,000 N > flange 13.4·1000·100 = 1,340,000 N,
+    so a = 100 + 460,000/(13.4·300) = 214.428 mm, x = 214.428/0.9 = 238.253 mm,
+    x/d = 0.4765 (ductile), M_Rd = 1030.682 kN·m. The old code solved
+    x = 149.254 mm over b_f alone, so F_c came out 322,000 N short of
+    equilibrium and M_Rd was 925.8 kN·m — 104.9 kN·m understated."""
+    out = _result_bs8110({
+        "code": "BS8110", "shape": "T", "b": 300.0, "bf": 1000.0, "hf": 100.0,
+        "bw": 300.0, "d": 500.0, "As": 6000.0, "As_prime": 1500.0,
+        "d_prime": 50.0, "fck": 30.0, "fyk": 460.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["x"], 238.253, abs_tol=0.05)
+    assert math.isclose(vals["x_over_d"], 0.4765, abs_tol=0.001)
+    assert math.isclose(vals["M_Rd"], 1030.682, abs_tol=0.5)
+    step = next(s for s in out["steps"] if s["label"].startswith("Neutral-axis"))
+    assert "into the web" in step["substituted"]
+
+
+def test_bs8110_doubly_t_section_unyielded_block_into_web():
+    """Audit G4 (unyielded): same T-section with d' = 150 mm — the
+    compression steel has not yielded (epsilon_sc = 0.00158 < 0.002), so
+    x comes from the web-branch quadratic:
+    A2 = 13.4·300·0.9 = 3618, B2 = 13.4·700·100 + 1,050,000 − 2,400,000
+    = −412,000, C2 = −1,050,000·150 = −157,500,000 → x = 273.211 mm,
+    a = 245.890 mm, f_sc = 315.7 MPa, M_Rd = 960.543 kN·m (equilibrium:
+    F_c + F_sc = 1,926,478 + 473,523 = 2,400,000 N = A_s·f_yd). The old
+    code used the flange-branch quadratic (x = 183.219 mm, f_sc = 126.9 MPa)
+    and was 608,738 N short of equilibrium, M_Rd 765.5 kN·m. The section
+    is over-reinforced (x/d = 0.5464 > 0.5), so the status is anomaly —
+    but the numbers themselves are now the equilibrium ones."""
+    out = _result_bs8110({
+        "code": "BS8110", "shape": "T", "b": 300.0, "bf": 1000.0, "hf": 100.0,
+        "bw": 300.0, "d": 500.0, "As": 6000.0, "As_prime": 1500.0,
+        "d_prime": 150.0, "fck": 30.0, "fyk": 460.0,
+    })
+    assert out["status"] == "anomaly"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["x"], 273.211, abs_tol=0.05)
+    assert math.isclose(vals["x_over_d"], 0.5464, abs_tol=0.001)
+    assert math.isclose(vals["M_Rd"], 960.543, abs_tol=0.5)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["section_ductile"] is False
+    step = next(s for s in out["steps"] if s["label"].startswith("Neutral-axis"))
+    assert "into the web" in step["substituted"]
+
+
+def test_bs8110_doubly_t_section_block_in_flange_unchanged():
+    """Audit G4 regression anchor: a doubly-reinforced T-section whose
+    block stays in the flange is untouched by the fix. A_s 3000,
+    A_s' 1000, d' 50: yielded assumption gives x = 66.34 mm, but
+    epsilon_sc = 0.00086 < 0.002, so the flange quadratic governs:
+    x = 78.452 mm, f_sc = 253.9 MPa, M_Rd = 553.905 kN·m (hand calc)."""
+    out = _result_bs8110({
+        "code": "BS8110", "shape": "T", "b": 300.0, "bf": 1000.0, "hf": 100.0,
+        "bw": 300.0, "d": 500.0, "As": 3000.0, "As_prime": 1000.0,
+        "d_prime": 50.0, "fck": 30.0, "fyk": 460.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["x"], 78.452, abs_tol=0.05)
+    assert math.isclose(vals["M_Rd"], 553.905, abs_tol=0.5)
+    step = next(s for s in out["steps"] if s["label"].startswith("Neutral-axis"))
+    assert "stays in the flange" in step["substituted"]
+
+
 def test_bs8110_over_reinforced_is_flagged():
     """Heavy steel forces x/d past 0.5 → anomaly + limitation, never a silent
     over-reinforced capacity."""

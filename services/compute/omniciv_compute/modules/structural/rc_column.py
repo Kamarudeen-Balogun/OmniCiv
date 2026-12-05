@@ -385,6 +385,65 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             f"A_st must be ≥ 0.4%·A_g = {as_min_col:.1f} mm² (BS 8110-1 Table 3.25)",
         )
 
+    # ── Maximum longitudinal steel (audit G2) ─────────────────────────────────
+    # BS 8110-1 §3.12.6.2: 6% of A_g for vertically-cast columns, 8% for
+    # horizontally-cast, 10% at laps. EC2 §9.5.2(2): A_s,max = 0.04·A_c,
+    # 0.08·A_c at laps. ACI 318-19 §10.6.1.1: 0.01·A_g ≤ A_st ≤ 0.08·A_g.
+    if code == "BS8110":
+        max_pct = 0.08 if model.cast_direction == "horizontal" else 0.06
+        as_max_col = max_pct * A_gross
+        max_ok = A_st <= as_max_col + 1e-9
+        steps.append(_step(
+            "Maximum longitudinal steel (BS 8110-1 §3.12.6.2)",
+            r"A_{st} \le 6\%\,A_g\ \text{(vertically cast)}",
+            f"A_st,max = {max_pct * 100:.0f}%·{A_gross:.0f} = {as_max_col:.1f} mm² → A_st = {A_st:.0f} mm² "
+            f"{'≤' if max_ok else '>'} A_st,max"
+            + (";  the maximum is met" if max_ok else
+               ";  the steel exceeds the maximum — reduce the bars or enlarge the section"),
+            round(A_st, 1), _MM2, "bs8110_col_max_steel", cite,
+            note=("6% applies to vertically-cast columns; 8% to horizontally-cast, 10% at laps (§3.12.6.2)"
+                  if model.cast_direction == "vertical" else
+                  "8% applies to horizontally-cast columns; 6% to vertically-cast, 10% at laps (§3.12.6.2)"),
+        ))
+        checks.assert_true(
+            "maximum_reinforcement", max_ok,
+            f"A_st must be ≤ {max_pct * 100:.0f}%·A_g = {as_max_col:.1f} mm² (BS 8110-1 §3.12.6.2)",
+        )
+    elif code == "EC2":
+        as_max_col = 0.04 * A_gross
+        max_ok = A_st <= as_max_col + 1e-9
+        steps.append(_step(
+            "Maximum longitudinal steel (EC2 §9.5.2(2))",
+            r"A_{s,max} = 0.04\,A_c",
+            f"A_s,max = 4%·{A_gross:.0f} = {as_max_col:.1f} mm² → A_st = {A_st:.0f} mm² "
+            f"{'≤' if max_ok else '>'} A_s,max"
+            + (";  the maximum is met" if max_ok else
+               ";  the steel exceeds the maximum — reduce the bars or enlarge the section"),
+            round(A_st, 1), _MM2, "ec2_col_max_steel", cite,
+            note="0.08·A_c is allowed at laps (§9.5.2(2))",
+        ))
+        checks.assert_true(
+            "maximum_reinforcement", max_ok,
+            f"A_st must be ≤ 0.04·A_c = {as_max_col:.1f} mm² (EC2 §9.5.2(2))",
+        )
+    else:  # ACI
+        as_max_col = 0.08 * A_gross
+        max_ok = A_st <= as_max_col + 1e-9
+        steps.append(_step(
+            "Maximum longitudinal steel (ACI 318-19 §10.6.1.1)",
+            r"0.01\,A_g \le A_{st} \le 0.08\,A_g",
+            f"A_st,max = 8%·{A_gross:.0f} = {as_max_col:.1f} mm² → A_st = {A_st:.0f} mm² "
+            f"{'≤' if max_ok else '>'} A_st,max"
+            + (";  the maximum is met" if max_ok else
+               ";  the steel exceeds the maximum — reduce the bars or enlarge the section"),
+            round(A_st, 1), _MM2, "aci_col_max_steel", cite,
+            note="§10.6.1.1 also requires A_st ≥ 0.01·A_g",
+        ))
+        checks.assert_true(
+            "maximum_reinforcement", max_ok,
+            f"A_st must be ≤ 0.08·A_g = {as_max_col:.1f} mm² (ACI 318-19 §10.6.1.1)",
+        )
+
     # ── Section-force kernel: given the neutral-axis depth c, return the nominal
     # axial N_n (kN) and moment M_n (kN·m) about the centroid, plus the extreme
     # tensile strain ε_t (positive in tension) used for the ACI φ factor. The
@@ -838,16 +897,6 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     else:
         limitations.append("ACI tied-column axial cap φ·0.80·P₀ applied; φ varies with the extreme tensile strain (0.65 → 0.90)")
 
-    if code == "BS8110":
-        # G2 (engine audit): §3.12.6.2 maximum longitudinal steel is not
-        # enforced by this module — stated here so the gap is visible, not
-        # hidden; the check itself belongs to the audit-fix batch.
-        limitations.append(
-            f"BS 8110-1 §3.12.6.2 maximum longitudinal steel (6% of A_g for vertically-cast columns, "
-            f"8% for horizontally-cast) is not checked by this module — A_st/A_g = "
-            f"{100.0 * A_st / A_gross:.2f}% here; confirm it separately"
-        )
-
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -890,6 +939,9 @@ registry.register(
             "rc_col_fcd",
             "bs8110_col_stress",
             "bs8110_col_min_steel",
+            "bs8110_col_max_steel",
+            "ec2_col_max_steel",
+            "aci_col_max_steel",
             "aci_beta1",
             "rc_col_section",
             "rc_col_squash",

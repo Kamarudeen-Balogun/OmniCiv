@@ -24,7 +24,8 @@ with the Skempton (1986) correction factors, each stated in the steps:
 
 Correlations from (N1)60, both EMPIRICAL and labelled as such:
 
-* friction angle, Peck, Hanson & Thornburn (1974)::
+* friction angle, Wolff (1989) fit to the Peck, Hanson & Thornburn
+  (1974) chart::
 
       φ' = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60²   (degrees)
 
@@ -246,29 +247,29 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
         phi_in_range = 4.0 <= n1_60 <= 50.0
         checks.assert_true(
             "phi_correlation_range", phi_in_range,
-            f"the Peck, Hanson & Thornburn friction-angle correlation is stated for (N1)60 = 4–50 (got {n1_60:.2f})",
+            f"the Wolff (1989) friction-angle fit to the Peck, Hanson & Thornburn (1974) chart is stated for (N1)60 = 4–50 (got {n1_60:.2f})",
         )
         if phi_in_range:
             phi = 27.1 + 0.3 * n1_60 - 0.00054 * n1_60 ** 2
             steps.append(_step(
-                "Friction angle — EMPIRICAL (Peck, Hanson & Thornburn 1974)",
+                "Friction angle — EMPIRICAL (Wolff 1989)",
                 r"\phi' = 27.1 + 0.3\,(N_1)_{60} - 0.00054\,(N_1)_{60}^{2}",
                 f"φ' = 27.1 + 0.3·{n1_60:.2f} − 0.00054·{n1_60:.2f}² = {phi:.1f}°  (EMPIRICAL — stated for (N1)60 = 4–50)",
-                round(phi, 1), _DEG, "spt_phi_peck", "Peck, Hanson & Thornburn (1974)",
-                note="EMPIRICAL correlation for sands — an estimate from the blow count, not a measured friction angle.",
+                round(phi, 1), _DEG, "spt_phi_peck", "Wolff (1989), fit to Peck, Hanson & Thornburn (1974)",
+                note="EMPIRICAL correlation for sands — Wolff's quadratic fit to the Peck, Hanson & Thornburn chart, an estimate from the blow count, not a measured friction angle.",
             ))
             results.append({"key": "phi", "symbol": r"\phi'", "value": round(phi, 1), "unit": _DEG, "classification": "result"})
         else:
             limitations.append(
-                f"friction angle NOT computed — (N1)60 = {n1_60:.2f} is outside the Peck, Hanson & Thornburn (1974) "
+                f"friction angle NOT computed — (N1)60 = {n1_60:.2f} is outside the Wolff (1989) "
                 "range of 4–50; the correlation was not extrapolated"
             )
             steps.append(_step(
                 "Friction angle — NOT computed (outside stated range)",
                 r"\phi' = 27.1 + 0.3\,(N_1)_{60} - 0.00054\,(N_1)_{60}^{2}",
-                f"(N1)60 = {n1_60:.2f} is outside the Peck, Hanson & Thornburn (1974) range of 4–50 "
+                f"(N1)60 = {n1_60:.2f} is outside the Wolff (1989) range of 4–50 "
                 "— the correlation was not extrapolated, so no friction angle is reported",
-                None, None, "spt_phi_peck", "Peck, Hanson & Thornburn (1974)",
+                None, None, "spt_phi_peck", "Wolff (1989), fit to Peck, Hanson & Thornburn (1974)",
             ))
         dr_in_range = n1_60 <= 60.0
         checks.assert_true(
@@ -321,7 +322,7 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             "Dr": round(dr, 1) if dr is not None else None,
         }
         if phi is not None:
-            parameters.append({"symbol": r"\phi'", "name": "Friction angle (Peck et al. 1974, EMPIRICAL)", "value": f"{phi:.1f}", "unit": _DEG, "role": "derived"})
+            parameters.append({"symbol": r"\phi'", "name": "Friction angle (Wolff 1989, EMPIRICAL)", "value": f"{phi:.1f}", "unit": _DEG, "role": "derived"})
         if dr is not None:
             parameters.append({"symbol": "D_r", "name": "Relative density (Skempton 1986, EMPIRICAL)", "value": f"{dr:.1f}", "unit": _PCT, "role": "derived"})
         assumptions.extend([

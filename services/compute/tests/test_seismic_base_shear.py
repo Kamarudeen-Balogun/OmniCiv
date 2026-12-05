@@ -225,6 +225,27 @@ def test_ec8_special_ground_is_anomaly():
     assert out["status"] == "anomaly"
 
 
+def test_ec8_period_estimate_refused_beyond_40m():
+    # Audit G3: EN 1998-1 §4.3.3.2.2(3), expression (4.6) — T_1 = C_t·H^(3/4)
+    # may be used only for buildings up to 40 m high. A 45 m concrete
+    # frame with no supplied T_1 is refused, not silently computed.
+    out = _result({**EC8, "height": 45.0}, "BS EN 1998-1:2004, §4.3.3.2")
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert {c["name"]: c["passed"] for c in out["checks"]}["period_estimate_in_scope"] is False
+    assert any("40 m" in lim and "modal analysis" in lim for lim in out["limitations"])
+    assert any(s["label"] == "Fundamental period — estimate out of scope"
+               for s in out["steps"])
+    # The 40 m boundary itself is in scope: T_1 = 0.075·40^0.75 = 1.19 s.
+    out = _result({**EC8, "height": 40.0}, "BS EN 1998-1:2004, §4.3.3.2")
+    assert out["status"] == "ok"
+    assert math.isclose(_vals(out)["T"], 1.19, abs_tol=0.01)
+    # A supplied T_1 is unaffected by the scope limit at any height.
+    out = _result({**EC8, "height": 45.0, "T1": 1.0}, "BS EN 1998-1:2004, §4.3.3.2")
+    assert out["status"] == "ok"
+    assert math.isclose(_vals(out)["T"], 1.0, abs_tol=1e-9)
+
+
 def test_storey_mismatch_is_anomaly():
     out = _result({**ASCE, "storeys": [{"height": 3.0, "load": 1000.0}]}, "ASCE 7-10, §12.8")
     assert out["status"] == "anomaly"

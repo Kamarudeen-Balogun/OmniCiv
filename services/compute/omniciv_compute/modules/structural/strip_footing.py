@@ -565,6 +565,62 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
         as_prov = as_req
         util_steel = None
 
+    # ── Longitudinal (distribution) steel along the strip (audit G2) ──────
+    # The footing bends only across its width; along its length the steel
+    # is distribution steel, per metre run:
+    #   BS 8110 Table 3.25: the same percentage p on the gross area
+    #   EC2 §9.3.1.1(2): at least 20% of the principal (transverse) steel
+    #   ACI Table 24.4.3.2: the shrinkage & temperature minimum on the gross area
+    as_long: float | None = None
+    if code == "BS8110":
+        if h is not None:
+            pct_long = 0.0024 if fyk == 250 else 0.0013 if fyk == 460 else None
+            if pct_long is not None:
+                as_long = pct_long * 1000.0 * h
+                steps.append(_step(
+                    "Longitudinal (distribution) steel (BS 8110-1 Table 3.25)",
+                    r"A_{s,long} = p\,A_c,\quad A_c = b\,h",
+                    f"p = {pct_long * 100:.2f}% (f_y = {fyk:g}) → A_s,long = {pct_long * 100:.2f}%·1000·{h:g} = {as_long:.1f} {_MM2M}",
+                    round(as_long, 1), _MM2M, "bs8110_min_steel", cite,
+                    note="distribution steel along the strip — the footing bends across its width, so the length direction needs only the Table 3.25 minimum",
+                ))
+    elif code == "EC2":
+        as_long = 0.20 * as_req
+        steps.append(_step(
+            "Longitudinal (distribution) steel (EC2 §9.3.1.1(2))",
+            r"A_{s,long} \ge 0.20\,A_{s,principal}",
+            f"A_s,long = 0.20·{as_req:.1f} = {as_long:.1f} {_MM2M} (20% of the principal transverse steel {as_req:.1f} mm²/m)",
+            round(as_long, 1), _MM2M, "rc_min_steel", cite,
+            note="secondary transverse reinforcement in a one-way slab must be at least 20% of the principal reinforcement (§9.3.1.1(2))",
+        ))
+    else:  # ACI
+        if h is not None:
+            rate_long = max(0.0018 * 420.0 / fyk, 0.0014) if fyk >= 420 else 0.0020
+            as_long = rate_long * 1000.0 * h
+            steps.append(_step(
+                "Longitudinal (distribution) steel (ACI 318 Table 24.4.3.2)",
+                r"A_{s,long} = \rho_{min}\,b\,h",
+                f"ρ_min = {rate_long:.4f} → A_s,long = {rate_long:.4f}·1000·{h:g} = {as_long:.1f} {_MM2M}",
+                round(as_long, 1), _MM2M, "aci_min_footing_steel", cite,
+                note="shrinkage & temperature steel along the strip — the footing bends across its width, so the length direction needs only the Table 24.4.3.2 minimum",
+            ))
+    if as_long is None:
+        limitations.append(
+            "longitudinal (distribution) steel along the strip is not evaluated — it uses the same "
+            "gross-area rate as the minimum steel (BS 8110 Table 3.25 / ACI Table 24.4.3.2), which was not evaluated for the same reason; supply h (and a tabulated f_y) to enable it"
+        )
+    elif solve_for == "check":
+        if model.As_prov_long is not None:
+            checks.assert_true(
+                "longitudinal_steel_adequate",
+                model.As_prov_long >= as_long - 1e-9,
+                f"provided longitudinal steel {model.As_prov_long:.1f} mm²/m must reach required {as_long:.1f} mm²/m",
+            )
+        else:
+            limitations.append(
+                f"longitudinal steel provided along the strip is not given — confirm A_s,long = {as_long:.1f} mm²/m is provided; supply As_prov_long to check it"
+            )
+
     # ── One-way (beam) shear, per metre run ────────────────────────────────────
     # Critical section at d from the wall face; the shear is the pressure on
     # the overhang beyond that section, over the 1 m run.
@@ -676,6 +732,7 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
         {"key": "q_applied", "symbol": "q", "value": round(q_app, 2), "unit": _KPA, "classification": "result"},
         {"key": "M_face", "symbol": "M", "value": round(m_face, 3), "unit": _KNM_M, "classification": "result"},
         {"key": "A_s_req", "symbol": "A_s", "value": round(as_req, 1), "unit": _MM2M, "classification": "result"},
+        {"key": "As_long", "symbol": "A_{s,long}", "value": round(as_long, 1) if as_long is not None else 0.0, "unit": _MM2M, "classification": "result"},
         {"key": "V_Ed", "symbol": "V_{Ed}", "value": round(V_ed, 1), "unit": _KN, "classification": "result"},
         {"key": "V_Rd", "symbol": "V_{Rd}" if code in ("EC2", "BS8110") else r"\phi V_c", "value": round(V_rd, 1) if V_rd is not None else 0.0, "unit": _KN, "classification": "result"},
         {"key": "utilisation", "symbol": "U", "value": round(utilisation, 3), "unit": "", "classification": "result"},
@@ -692,6 +749,8 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
     if h is not None:
         parameters.append({"symbol": "h", "name": "Overall depth", "value": f"{h:g}", "unit": _MM, "role": "given"})
     parameters.append({"symbol": "A_s", "name": "Required bottom steel per metre run", "value": f"{as_req:.1f}", "unit": _MM2M, "role": "derived"})
+    if as_long is not None:
+        parameters.append({"symbol": "A_{s,long}", "name": "Required longitudinal steel per metre run", "value": f"{as_long:.1f}", "unit": _MM2M, "role": "derived"})
     if solve_for == "check":
         parameters.append({"symbol": "A_{s,prov}", "name": "Provided bottom steel per metre run", "value": f"{as_prov:.1f}", "unit": _MM2M, "role": "given"})
     parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
@@ -779,7 +838,7 @@ registry.register(
         domain="structural",
         schema=StripFootingInput,
         fn=run,
-        output_keys=["B_prov", "q_applied", "M_face", "A_s_req", "V_Ed", "V_Rd", "utilisation"],
+        output_keys=["B_prov", "q_applied", "M_face", "A_s_req", "As_long", "V_Ed", "V_Rd", "utilisation"],
         assumption_impacts=ASSUMPTION_IMPACTS,
         formula_ids=[
             "rc_fcd",

@@ -44,7 +44,10 @@ Solve for
   action ȳ above the base and the overturning moment about the base. Default.
 * ``wall_stability`` — a rectangular gravity (mass-concrete) wall of base width B:
   factors of safety against overturning and sliding, resultant eccentricity and
-  the toe/heel base bearing pressures.
+  the toe/heel base bearing pressures. When the foundation-soil inputs are all
+  supplied, the bearing capacity of the foundation soil is also checked by the
+  Meyerhof general equation (FS ≥ 3.0, Das Ch. 19); when they are absent the
+  bearing check is not done and the run says so.
 
 Lengths m, unit weights kN/m³, cohesion & pressures kPa, thrust kN/m (per metre
 run). Deterministic, self-checking and fully transparent (docs/GUARDRAILS.md §4);
@@ -57,6 +60,12 @@ import math
 from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.geotechnical.lateral_earth_pressure import LateralEarthPressureInput
+from .bearing_capacity import (
+    _bearing_factors,
+    _depth_factors,
+    _incl_factors,
+    _shape_factors,
+)
 
 VERSION = "0.1.0"
 _M = "m"
@@ -470,6 +479,69 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
                         if x_bar > 0 else
                         "resultant OUTSIDE the base itself (x̄ ≤ 0) — the wall has overturned; there is no contact width left, so the bearing pressure is unbounded")),
         ))
+        # ── Bearing capacity of the foundation soil (Das Ch. 19) ──────────
+        # Meyerhof general equation on the effective width B′ = B − 2|e|,
+        # with the load inclination α = atan(P_h/N). Only when the
+        # foundation soil is supplied — the foundation is never assumed
+        # to be the backfill.
+        _found = [model.foundation_phi, model.foundation_c,
+                  model.foundation_gamma, model.foundation_depth]
+        q_ult: float | None = None
+        fs_bearing: float | None = None
+        if all(v is not None for v in _found):
+            phi_f = float(model.foundation_phi)  # type: ignore[arg-type]
+            c_f = float(model.foundation_c)  # type: ignore[arg-type]
+            gamma_f = float(model.foundation_gamma)  # type: ignore[arg-type]
+            d_f = float(model.foundation_depth)  # type: ignore[arg-type]
+            b_prime = B - 2.0 * abs(e)
+            alpha_deg = math.degrees(math.atan(P_h / N)) if N > 1e-9 else 0.0
+            if b_prime > 1e-9:
+                nc, nq, ng = _bearing_factors("meyerhof", phi_f)
+                sc, sq, sg = _shape_factors("meyerhof", "strip", phi_f, b_prime, b_prime, nq, nc)
+                dc, dq, dg = _depth_factors("meyerhof", phi_f, d_f, b_prime)
+                ic, iq, ig = _incl_factors(phi_f, alpha_deg)
+                q_over = gamma_f * d_f
+                q_ult = (c_f * nc * sc * dc * ic
+                         + q_over * nq * sq * dq * iq
+                         + 0.5 * gamma_f * b_prime * ng * sg * dg * ig)
+                fs_bearing = q_ult / q_toe if q_toe > 1e-9 else math.inf
+                steps.append(_step(
+                    "Bearing capacity of the foundation soil (Meyerhof, Das Ch. 19)",
+                    r"q_{ult}=cN_cF_{cs}F_{cd}F_{ci}+qN_qF_{qs}F_{qd}F_{qi}+\tfrac{1}{2}\gamma B'N_\gamma F_{\gamma s}F_{\gamma d}F_{\gamma i},\qquad FS_{bearing}=\dfrac{q_{ult}}{q_{toe}}",
+                    f"B′ = {B:g} − 2·{abs(e):.3f} = {b_prime:.3f} m; α = atan({P_h:.2f}/{N:.2f}) = {alpha_deg:.2f}°; "
+                    f"N_c = {nc:.2f}, N_q = {nq:.2f}, N_γ = {ng:.2f}; depth d_c = {dc:.4f}, d_q = d_γ = {dq:.4f}; "
+                    f"inclination i_c = i_q = {ic:.4f}, i_γ = {ig:.4f}; "
+                    f"q_ult = {c_f:g}·{nc:.2f}·{dc:.4f}·{ic:.4f} + {q_over:.2f}·{nq:.2f}·{dq:.4f}·{iq:.4f} + 0.5·{gamma_f:g}·{b_prime:.3f}·{ng:.2f}·{dg:.4f}·{ig:.4f} = {q_ult:.2f} kPa; "
+                    f"FS_bearing = {q_ult:.2f}/{q_toe:.2f} = {fs_bearing:.2f}"
+                    + ("; FS_bearing ≥ 3.0, so the foundation soil carries the wall"
+                       if fs_bearing >= 3.0 else
+                       "; FS_bearing < 3.0, so the foundation soil is overstressed — widen the base, deepen the foundation or improve the ground"),
+                    round(q_ult, 2), _KPA, "lep_bearing_capacity", cite,
+                    note="strip shape factors are 1.0 (per metre run); FS ≥ 3.0 is the Das Ch. 19 convention for retaining-wall bearing",
+                ))
+                checks.assert_true(
+                    "bearing_ok", fs_bearing >= 3.0 - 1e-9,
+                    f"FS against bearing failure should be ≥ 3.0 (got {fs_bearing:.2f}; q_ult = {q_ult:.2f} kPa vs q_toe = {q_toe:.2f} kPa)",
+                )
+            else:
+                steps.append(_step(
+                    "Bearing capacity of the foundation soil (Meyerhof, Das Ch. 19)",
+                    r"q_{ult}=cN_cF_{cs}F_{cd}F_{ci}+qN_qF_{qs}F_{qd}F_{qi}+\tfrac{1}{2}\gamma B'N_\gamma F_{\gamma s}F_{\gamma d}F_{\gamma i}",
+                    f"the resultant is outside the base (e = {e:.3f} m, B′ = B − 2|e| ≤ 0), so there is no contact width left and no bearing capacity to check",
+                    None, None, "lep_bearing_capacity", cite,
+                ))
+                checks.assert_true(
+                    "bearing_ok", False,
+                    "the resultant is outside the base — no contact width remains, so the bearing check fails",
+                )
+        else:
+            limitations.append(
+                "bearing capacity of the foundation soil is NOT checked — supply "
+                "foundation_phi, foundation_c, foundation_gamma and "
+                "foundation_depth to check it (FS ≥ 3.0, Das Ch. 19); the "
+                "foundation soil is not assumed to be the backfill"
+            )
+
         checks.assert_true("overturning_ok", fs_over >= 2.0 - 1e-9, "FS against overturning should be ≥ 2.0")
         checks.assert_true("sliding_ok", fs_slide >= 1.5 - 1e-9, "FS against sliding should be ≥ 1.5")
         checks.assert_true("no_base_uplift", abs(e) <= B / 6.0 + 1e-9, "the resultant should stay within the middle third to avoid base uplift")
@@ -485,10 +557,19 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
             {"key": "q_toe", "symbol": "q_{toe}", "value": round(q_toe, 2), "unit": _KPA, "classification": "result"},
             {"key": "q_heel", "symbol": "q_{heel}", "value": round(q_heel, 2), "unit": _KPA, "classification": "result"},
         ])
+        if q_ult is not None:
+            results.extend([
+                {"key": "q_ult", "symbol": "q_{ult}", "value": round(q_ult, 2), "unit": _KPA, "classification": "result"},
+                {"key": "FS_bearing", "symbol": "FS_{bearing}",
+                 "value": round(fs_bearing, 2) if (fs_bearing is not None and math.isfinite(fs_bearing)) else None,
+                 "unit": "", "classification": "result"},
+            ])
         wall_out = {"B": round(B, 3), "H": round(H, 3), "W": round(W, 2),
                     "FS_overturning": round(fs_over, 2) if math.isfinite(fs_over) else None,
                     "FS_sliding": round(fs_slide, 2) if math.isfinite(fs_slide) else None,
-                    "e": round(e, 3), "q_toe": round(q_toe, 2), "q_heel": round(q_heel, 2)}
+                    "e": round(e, 3), "q_toe": round(q_toe, 2), "q_heel": round(q_heel, 2),
+                    "q_ult": round(q_ult, 2) if q_ult is not None else None,
+                    "FS_bearing": round(fs_bearing, 2) if (fs_bearing is not None and math.isfinite(fs_bearing)) else None}
 
     # ── Plot: lateral-pressure distribution with depth (+ resultant) ─────────────
     n = 40
@@ -543,6 +624,11 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
         parameters.append({"symbol": "d_w", "name": "Water-table depth", "value": f"{dw:g}", "unit": _M, "role": "given"})
     if model.solve_for == "wall_stability":
         parameters.append({"symbol": "B", "name": "Wall base width", "value": f"{model.base_width:g}", "unit": _M, "role": "given"})
+        if model.foundation_phi is not None:
+            parameters.append({"symbol": r"\varphi_f", "name": "Foundation friction angle", "value": f"{model.foundation_phi:g}", "unit": _DEG, "role": "given"})
+            parameters.append({"symbol": "c_f", "name": "Foundation cohesion", "value": f"{model.foundation_c:g}", "unit": _KPA, "role": "given"})
+            parameters.append({"symbol": r"\gamma_f", "name": "Foundation unit weight", "value": f"{model.foundation_gamma:g}", "unit": _UW, "role": "given"})
+            parameters.append({"symbol": "D_f", "name": "Foundation depth", "value": f"{model.foundation_depth:g}", "unit": _M, "role": "given"})
     parameters.extend([
         {"symbol": ("K_0" if condition == "at_rest" else ("K_a" if condition == "active" else "K_p")),
          "name": "Earth-pressure coefficient", "value": f"{K:.4f}", "unit": "", "role": "derived"},
@@ -594,7 +680,8 @@ registry.register(
         schema=LateralEarthPressureInput,
         fn=run,
         output_keys=["K", "P", "P_h", "P_v", "y_bar", "M_overturn", "sigma_base", "z_crack",
-                     "P_water", "W", "FS_overturning", "FS_sliding", "e", "q_toe", "q_heel"],
+                     "P_water", "W", "FS_overturning", "FS_sliding", "e", "q_toe", "q_heel",
+                     "q_ult", "FS_bearing"],
         formula_ids=[
             "lep_rankine",
             "lep_coulomb",
@@ -607,6 +694,7 @@ registry.register(
             "lep_overturning",
             "lep_sliding",
             "lep_base_pressure",
+            "lep_bearing_capacity",
         ],
     )
 )

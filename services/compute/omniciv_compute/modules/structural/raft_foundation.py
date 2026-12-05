@@ -9,8 +9,10 @@ q_max = q_avg + 6|M_x|/(B·L²) + 6|M_y|/(L·B²) and q_min is the same sum
 subtracted. The pressure is NEVER redistributed over a reduced contact
 area: if q_min < 0 the raft would lift off at one edge and the run is an
 anomaly. Design mode sizes the rectangular plan from N_total/q_allow and
-the aspect ratio r = L/B (rounded up to the next 50 mm); moments default
-to 0 in design mode and are not used to size the plan. Check mode verifies
+the aspect ratio r = L/B (rounded up to the next 50 mm); moments supplied
+in design mode enlarge the plan, keeping r, until q_max ≤ q_allow and
+q_min ≥ 0 (audit G2 — the N-only plan used to be returned even when the
+moments then failed its own bearing check). Check mode verifies
 a given raft and provided steel (mm²/m).
 
 Only the edge cantilever strip beyond the governing column face and that
@@ -371,13 +373,56 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         l_min_mm = hc + 100.0
         B = _ceil_to(max(b_req_mm, b_min_mm), 50.0)
         L = _ceil_to(max(l_req_mm, l_min_mm), 50.0)
+        # Moments supplied in design mode enlarge the plan (audit G2): the
+        # N-only plan can fail its own bearing check when moments are large,
+        # so grow B and L in 50 mm steps, keeping r, until q_max ≤ q_allow
+        # and q_min ≥ 0. q_max/q_min fall as the plan grows (q_avg ~ 1/s²,
+        # Δq ~ 1/s³), so the loop terminates; it is capped at 400 steps.
+        moments_note = ""
+        if Mx or My:
+            def _trial_pressures(b_mm: float, l_mm: float) -> tuple[float, float]:
+                a_m2 = b_mm * l_mm / 1e6
+                q_avg_t = N / a_m2
+                dq_x_t = 6.0 * Mx / ((b_mm / 1000.0) * (l_mm / 1000.0) ** 2) if Mx else 0.0
+                dq_y_t = 6.0 * My / ((l_mm / 1000.0) * (b_mm / 1000.0) ** 2) if My else 0.0
+                return q_avg_t + dq_x_t + dq_y_t, q_avg_t - dq_x_t - dq_y_t
+
+            b0, l0 = B, L
+            q_max_t, q_min_t = _trial_pressures(B, L)
+            grown = 0
+            while (q_max_t > q_allow or q_min_t < 0) and grown < 400:
+                B += 50.0
+                L = _ceil_to(r * B, 50.0)
+                q_max_t, q_min_t = _trial_pressures(B, L)
+                grown += 1
+            if q_max_t <= q_allow and q_min_t >= 0:
+                if grown:
+                    moments_note = (
+                        f"; moments M_x = {Mx:g}, M_y = {My:g} kN·m supplied — the N-only plan "
+                        f"{b0:.0f} × {l0:.0f} mm would give q_max = {_trial_pressures(b0, l0)[0]:.2f} kPa "
+                        f"(q_min = {_trial_pressures(b0, l0)[1]:.2f} kPa), so the plan was enlarged keeping r = {r:g} "
+                        f"until q_max ≤ q_allow and q_min ≥ 0"
+                    )
+                else:
+                    moments_note = (
+                        f"; moments M_x = {Mx:g}, M_y = {My:g} kN·m supplied — the N-only plan already "
+                        "satisfies q_max ≤ q_allow and q_min ≥ 0, so no enlargement was needed"
+                    )
+            else:
+                moments_note = (
+                    f"; moments M_x = {Mx:g}, M_y = {My:g} kN·m supplied — the plan could not be enlarged "
+                    "enough (400 steps, 20 m) to satisfy q_max ≤ q_allow and q_min ≥ 0, so the N-only plan "
+                    "is returned and the run is refused as an anomaly"
+                )
+                B, L = b0, l0
         steps.append(_step(
             "Required plan area and rectangular plan size",
             r"A_{req} = \dfrac{N_{total}}{q_{allow}},\quad B = \sqrt{\dfrac{A_{req}}{r}},\quad L = r\,B",
             f"A_req = {N:g}/{q_allow:g} = {a_req_m2:.3f} m² → B_req = {b_req_mm:.0f} mm, L_req = {l_req_mm:.0f} mm (r = {r:g}); "
             f"minimum {b_min_mm:.0f} × {l_min_mm:.0f} mm (50 mm past the column) → B = {B:.0f} mm, L = {L:.0f} mm (rounded up to the next 50 mm)"
             + f"; B: {'the required area governs' if b_req_mm >= b_min_mm else 'the column minimum governs'} (B_req {b_req_mm:.0f} vs minimum {b_min_mm:.0f} mm)"
-            + f"; L: {'the required area governs' if l_req_mm >= l_min_mm else 'the column minimum governs'} (L_req {l_req_mm:.0f} vs minimum {l_min_mm:.0f} mm)",
+            + f"; L: {'the required area governs' if l_req_mm >= l_min_mm else 'the column minimum governs'} (L_req {l_req_mm:.0f} vs minimum {l_min_mm:.0f} mm)"
+            + moments_note,
             round(B, 1), _MM, "raft_plan_size", cite,
         ))
     else:
