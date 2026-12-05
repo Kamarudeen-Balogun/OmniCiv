@@ -440,5 +440,28 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
       explanation:
         "Subgrade modulus first, then each layer's contribution, then the total against the required SN.",
     },
+    {
+      id: "pave-sn-num",
+      topic: "flexible-aashto",
+      core: true,
+      prompt:
+        "A flexible pavement has 4 in of asphalt (a₁ = 0.44), 6 in of base (a₂ = 0.14, m₂ = 1.0) and 8 in of subbase (a₃ = 0.11, m₃ = 1.0). What structural number does it provide?",
+      choices: ["3.48", "3.56", "87", "2.60"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "SN = 0.44×4 + 0.14×6 + 0.11×8 = 1.76 + 0.84 + 0.88 = 3.48 — each layer's coefficient times its thickness, drainage factors applied.",
+    },
+    {
+      id: "pave-esal-num",
+      topic: "traffic-loading",
+      prompt:
+        "A road carries 100 trucks/day at 1.5 ESALs each, over 20 years (growth factor 26.87), with directional distribution 0.5 and lane factor 0.8. What are the design ESALs?",
+      choices: ["0.59 million", "1.47 million", "0.74 million", "5.9 million"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "ESALs = 100×1.5×365×26.87×0.5×0.8 = 588,000 — the growth factor already carries the 20 years, so the daily traffic is annualised once, not twice.",
+    },
   ],
 };

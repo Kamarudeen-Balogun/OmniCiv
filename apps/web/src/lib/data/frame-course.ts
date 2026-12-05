@@ -378,5 +378,78 @@ export const FRAME_COURSE: Course = {
       explanation:
         "Both beam ends read −23.94 kN·m on the moment diagram — hogging at the rigid joints, the largest moment magnitude in the frame.",
     },
+    {
+      id: "frame-ind-num2",
+      topic: "when-statics-is-not-enough",
+      core: true,
+      prompt:
+        "A planar frame has 5 joints, 4 members and 6 reaction components (no internal releases). What is its degree of indeterminacy?",
+      choices: ["3", "0", "6", "1"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Degree = 3m + r − 3j = 12 + 6 − 15 = 3 — three redundants, so equilibrium's three equations cannot solve it alone.",
+    },
+    {
+      id: "frame-equilibrium",
+      topic: "read-the-answer",
+      prompt:
+        "The worked portal has R_Ay = R_Dy = 30 kN and a total vertical load of 60 kN. What does ΣF_y give?",
+      choices: [
+        "0 — equilibrium closes",
+        "60 kN",
+        "−60 kN",
+        "30 kN",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "ΣF_y = 30 + 30 − 60 = 0 — the reactions balance the load exactly, the first check on any frame answer.",
+    },
+    {
+      id: "frame-beam-mid",
+      topic: "read-the-answer",
+      core: true,
+      prompt:
+        "The portal beam's end moments are −23.94 kN·m (hogging) and its actual midspan moment is 21.06 kN·m sagging. What was the free simply-supported moment?",
+      choices: ["45 kN·m", "21.06 kN·m", "23.94 kN·m", "69 kN·m"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "M_mid = M_free − M_end, so M_free = 21.06 + 23.94 = 45 kN·m — the rigid joints pull 23.94 kN·m off the midspan.",
+    },
+    {
+      id: "frame-defl-num",
+      topic: "read-the-answer",
+      prompt:
+        "The portal's maximum deflection is 0.311 mm downward over a 6 m span. What is the deflection as a span ratio?",
+      choices: ["L/19,300", "L/360", "L/1,930", "L/193"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "6,000/0.311 ≈ 19,300 — the frame is enormously stiff against this load, far inside any L/360 serviceability limit.",
+    },
+    {
+      id: "frame-dof",
+      topic: "the-stiffness-idea",
+      prompt:
+        "In the stiffness method, how many degrees of freedom does one planar frame joint have?",
+      choices: ["3", "2", "6", "1"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Three: horizontal displacement, vertical displacement and rotation — that is why each joint contributes a 3×3 block to the system matrix.",
+    },
+    {
+      id: "frame-fixed-end",
+      topic: "the-stiffness-idea",
+      prompt:
+        "A fixed-end beam under a uniform load w over span L carries a fixed-end moment of:",
+      choices: ["wL²/12", "wL²/8", "wL²/24", "wL²/2"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "wL²/12 at each end — the fixed ends restrain the rotation that a simply-supported beam (wL²/8 at midspan) would show.",
+    },
   ],
 };

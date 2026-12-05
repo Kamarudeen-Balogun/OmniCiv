@@ -480,5 +480,28 @@ export const HYDROLOGY_COURSE: Course = {
       explanation:
         "Scale, then location, then the reduced variate for the return period, then the quantile itself.",
     },
+    {
+      id: "hydro-rational-num",
+      topic: "rainfall-runoff",
+      core: true,
+      prompt:
+        "The rational method: a catchment of A = 2 ha has runoff coefficient C = 0.6 under a storm of intensity i = 100 mm/h. What is the peak discharge?",
+      choices: ["0.33 m³/s", "120 m³/s", "0.12 m³/s", "3.33 m³/s"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Q = C·i·A/360 = 0.6×100×2/360 = 0.33 m³/s — the 360 converts mm/h over hectares into m³/s.",
+    },
+    {
+      id: "hydro-tri-num",
+      topic: "hydrographs",
+      prompt:
+        "A triangular hydrograph has runoff volume V = 36,000 m³ and base time T_b = 12 hours. What is its peak discharge?",
+      choices: ["1.67 m³/s", "0.83 m³/s", "3.33 m³/s", "12 m³/s"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "V = ½·Q_p·T_b, so Q_p = 2V/T_b = 72,000/43,200 = 1.67 m³/s — the triangle's area is the volume.",
+    },
   ],
 };

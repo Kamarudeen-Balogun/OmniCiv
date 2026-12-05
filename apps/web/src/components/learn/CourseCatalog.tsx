@@ -16,6 +16,7 @@ import {
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProgressRing } from "./ProgressRing";
+import { pickFeaturedCourse } from "@/lib/learn/featured-course";
 
 /**
  * CourseCatalog — the Learn hub, presented as the curriculum path.
@@ -253,13 +254,11 @@ export function CourseCatalog({
   // filter pills — derived from the data, never hardcoded.
   const domains = [...new Set([...courses.map((c) => c.domain), ...CURRICULUM_GAPS.map((g) => g.domain)])].sort();
 
-  // Pick a course to feature in the "continue" banner: the first started but
-  // not-yet-passed available course, else the first available course.
-  const featured =
-    available.find((c) => {
-      const p = byCourse[c.id];
-      return p && p.completedLessons.length > 0 && !p.passed;
-    }) ?? available[0];
+  // The Continue banner features ONLY the last-visited qualifying course
+  // (see lib/learn/featured-course): started but incomplete, or lessons
+  // done but test not taken — never a test-taken course, never one never
+  // opened. Undefined hides the banner (no first-course fallback).
+  const featured = pickFeaturedCourse(available, byCourse);
 
   const fp = featured ? byCourse[featured.id] : undefined;
   const featPct =

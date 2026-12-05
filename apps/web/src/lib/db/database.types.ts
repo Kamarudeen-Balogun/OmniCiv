@@ -941,6 +941,7 @@ export type Database = {
           best_score_pct: number | null
           completed_lessons: string[]
           id: string
+          last_visited_at: string | null
           passed: boolean
           path_id: string
           updated_at: string
@@ -952,6 +953,7 @@ export type Database = {
           best_score_pct?: number | null
           completed_lessons?: string[]
           id?: string
+          last_visited_at?: string | null
           passed?: boolean
           path_id: string
           updated_at?: string
@@ -963,6 +965,7 @@ export type Database = {
           best_score_pct?: number | null
           completed_lessons?: string[]
           id?: string
+          last_visited_at?: string | null
           passed?: boolean
           path_id?: string
           updated_at?: string

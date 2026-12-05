@@ -429,5 +429,28 @@ export const DESIGN_PROJECT_COURSE: Course = {
       explanation:
         "Design strengths first, then the stress block, the neutral axis, the ductility check, the lever arm, the resistance, and the steel check.",
     },
+    {
+      id: "dp-footing-side",
+      topic: "foundations-drainage",
+      core: true,
+      prompt:
+        "A column delivers 1,107.57 kN to ground with q_allow = 222.12 kPa, needing about 4.99 m² of footing. How long is the side of a square footing?",
+      choices: ["2.25 m", "4.99 m", "1.12 m", "5.00 m"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Side = √4.99 = 2.23 m — say 2.25 m on the drawing. The area comes from the load over the allowable pressure; the side is its square root.",
+    },
+    {
+      id: "dp-beam-util",
+      topic: "beam-column-design",
+      prompt:
+        "The worked beam resists M_Rd = 247.561 kN·m and the demand is M_Ed = 220 kN·m. What is its utilisation?",
+      choices: ["0.89 — passes", "1.13 — fails", "0.50 — passes", "1.00 — at the limit"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Utilisation = 220/247.561 = 0.89 — the beam uses 89% of its moment resistance, with its ductility check (x/d = 0.3481) already passed.",
+    },
   ],
 };

@@ -403,5 +403,61 @@ export const MATERIALS_LAB_COURSE: Course = {
       points: 20,
       explanation: "S1 starts at 10 mm. A reported 0 mm is below the table, so no class is assigned — the mix is stiffer than the classes cover.",
     },
+    {
+      id: "matlab-fu-num",
+      topic: "steel-tensile",
+      core: true,
+      prompt:
+        "A 12 mm bar (A = 113.10 mm²) yields at 55 kN and breaks at 68 kN. What is its ultimate tensile strength?",
+      choices: ["601 MPa", "486 MPa", "550 MPa", "680 MPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "f_u = 68,000/113.10 = 601 MPa — the breaking load over the original area, higher than the 486 MPa yield, as it must be.",
+    },
+    {
+      id: "matlab-fm-num",
+      topic: "aggregate-grading",
+      prompt:
+        "The cumulative percentages retained on the standard sieve series sum to 251. What is the fineness modulus?",
+      choices: ["2.51", "25.1", "0.251", "251"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "FM = 251/100 = 2.51 — the worked fine aggregate's value, inside the ASTM C33 window of 2.3–3.1.",
+    },
+    {
+      id: "matlab-elong-num",
+      topic: "steel-tensile",
+      prompt:
+        "A coupon with gauge length 50 mm measures 57.5 mm after fracture. What is its percentage elongation?",
+      choices: ["15%", "7.5%", "115%", "10%"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Elongation = (57.5 − 50)/50 = 15% — the stretch after fracture as a share of the original gauge length.",
+    },
+    {
+      id: "matlab-slump-s3",
+      topic: "slump-workability",
+      prompt:
+        "A slump test reports 120 mm. Under BS EN 206, which consistence class is that?",
+      choices: ["S3", "S2", "S4", "S1"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "S3 covers 100–150 mm — a workable, pumpable mix. (S2 is 50–90 mm, S4 is 160–210 mm.)",
+    },
+    {
+      id: "matlab-mass-num",
+      topic: "aggregate-grading",
+      prompt:
+        "A 1 m length of Y16 bar weighs 1.58 kg. What does a 12 m length weigh?",
+      choices: ["19.0 kg", "1.58 kg", "12 kg", "38 kg"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "1.58×12 = 19.0 kg — unit weight times length, the same multiplication the bar schedule runs mark by mark.",
+    },
   ],
 };

@@ -442,5 +442,28 @@ export const ENGINEERING_MATHEMATICS_COURSE: Course = {
       explanation:
         "The diagram peaks at midspan: M_max = 160 kN·m — wL²/8 = 80 from the UDL plus PL/4 = 80 from the point load.",
     },
+    {
+      id: "maths-det-num",
+      topic: "simultaneous-equations",
+      core: true,
+      prompt:
+        "What is the determinant of [[2, 3], [5, −1]]?",
+      choices: ["−17", "17", "13", "−2"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "det = 2×(−1) − 3×5 = −2 − 15 = −17 — non-zero, so the system has a unique solution.",
+    },
+    {
+      id: "maths-beam-num",
+      topic: "differentiation",
+      prompt:
+        "A simply supported 6 m beam carries a uniform load w = 10 kN/m. What is its maximum bending moment?",
+      choices: ["45 kN·m", "90 kN·m", "22.5 kN·m", "60 kN·m"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "M_max = wL²/8 = 10×36/8 = 45 kN·m at midspan — where the shear crosses zero, exactly as dM/dx = V predicts.",
+    },
   ],
 };

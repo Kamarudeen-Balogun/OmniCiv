@@ -28,6 +28,7 @@ function toProgress(row: Tables<"course_progress">): CourseProgress {
     bestPoints: row.best_points ?? 0,
     passed: row.passed ?? false,
     attempts: row.attempts ?? 0,
+    lastVisitedAt: row.last_visited_at ?? null,
   };
 }
 
@@ -181,6 +182,31 @@ export async function fetchCourseProgress(courseSlug: string): Promise<CoursePro
       (p.bestScorePct != null && p.bestScorePct >= passPct && checkpointsDone) ||
       certified.has(courseSlug),
   };
+}
+
+/**
+ * Stamp the last-visited time for a course — called when the learner opens
+ * the course page or any lesson in it. Best-effort: a failed stamp never
+ * blocks the page (the banner simply falls back to the last stamped visit).
+ * The migration that adds `last_visited_at` must be applied first; until
+ * then the column is missing (42703) and the stamp is a silent no-op.
+ * The upsert only touches the visit stamp — it never changes scores,
+ * attempts, lessons or the pass, and a fresh row takes the column defaults.
+ */
+export async function touchCourseVisit(courseSlug: string): Promise<void> {
+  try {
+    const { db, userId, workspaceId } = await getDbContext();
+    const bySlug = await visiblePathIdBySlug(db, workspaceId);
+    const path = bySlug.get(courseSlug);
+    if (!path) return;
+    const { error } = await db.from("course_progress").upsert(
+      { user_id: userId, path_id: path.id, last_visited_at: new Date().toISOString() },
+      { onConflict: "user_id,path_id" },
+    );
+    if (error) return; // column missing (migration not applied) — silent no-op
+  } catch {
+    /* best-effort: never block the page */
+  }
 }
 
 /**

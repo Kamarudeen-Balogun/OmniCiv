@@ -462,5 +462,39 @@ export const WATER_TREATMENT_COURSE: Course = {
       explanation:
         "Dose first, then CT, then the check against the requirement, then the daily chemical use.",
     },
+    {
+      id: "wt-filter-num",
+      topic: "filtration-disinfection",
+      core: true,
+      prompt:
+        "A 10,000 m³/day plant filters at 5 m/h. How much filter area does it need?",
+      choices: ["83.3 m²", "2,000 m²", "416.7 m²", "16.7 m²"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Q = 10,000/24 = 416.7 m³/h; A = Q/rate = 416.7/5 = 83.3 m² — the daily flow must become an hourly flow before the rate applies.",
+    },
+    {
+      id: "wt-ct-num",
+      topic: "filtration-disinfection",
+      prompt:
+        "A chlorine residual of 0.5 mg/L is held for a contact time of 30 minutes. What CT is achieved?",
+      choices: ["15 mg·min/L", "30 mg·min/L", "0.5 mg·min/L", "60 mg·min/L"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "CT = 0.5×30 = 15 mg·min/L — the worked plant's value, against a requirement of 106: it fails, and the contact time (or the residual) must grow.",
+    },
+    {
+      id: "wt-dose-num",
+      topic: "filtration-disinfection",
+      prompt:
+        "A water has a chlorine demand of 1.5 mg/L and the target residual is 0.5 mg/L. What dose is applied?",
+      choices: ["2.0 mg/L", "1.5 mg/L", "1.0 mg/L", "0.5 mg/L"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Dose = demand + residual = 1.5 + 0.5 = 2.0 mg/L — the demand is consumed first, and only what is left over protects the water in the pipes.",
+    },
   ],
 };

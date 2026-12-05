@@ -223,7 +223,11 @@ export type Lesson = {
  *  `topic` and `core` drive test assembly ([[quiz]] · buildQuizAttempt): a bank
  *  holds more questions than any one test asks, and each attempt is a randomised
  *  selection that still covers the basics. `core` marks a fundamental that every
- *  attempt must include; `topic` groups questions so every concept is represented. */
+ *  attempt must include; `topic` groups questions so every concept is represented.
+ *  `scenario` groups questions built on the SAME numbers or worked example
+ *  (e.g. the radius/centre/deviator trio on one triaxial test): an attempt
+ *  takes at most one question per scenario, so the same numbers never come
+ *  up twice in one test — the trio rotates across attempts instead. */
 export type QuizQuestion = {
   id: string;
   prompt: string;
@@ -232,6 +236,7 @@ export type QuizQuestion = {
   explanation: string;
   topic?: string; // concept group (usually a lesson id) for coverage
   core?: boolean; // a fundamental every attempt must ask
+  scenario?: string; // shared numbers/worked example — at most one per attempt
 } & (
   | {
       kind?: "mcq";
@@ -846,7 +851,9 @@ const MOHR_COULOMB: Course = {
       id: "mc-radius",
       topic: "mohr-circle",
       core: true,
-      prompt: "A triaxial test fails at σ₃ = 200 kPa and σ₁ = 560 kPa. What is the radius t of its Mohr circle?",
+      scenario: "triaxial-200-560",
+      prompt:
+        "A triaxial test fails at σ₃ = 200 kPa and σ₁ = 560 kPa. What is the radius of its Mohr circle — the t-value, (σ₁ − σ₃)/2?",
       choices: ["380 kPa", "360 kPa", "180 kPa", "80 kPa"],
       answer: 2,
       points: 20,
@@ -856,6 +863,7 @@ const MOHR_COULOMB: Course = {
       id: "mc-centre",
       topic: "mohr-circle",
       core: true,
+      scenario: "triaxial-200-560",
       prompt: "For that same test (σ₃ = 200, σ₁ = 560 kPa), where does the circle centre s sit on the σ-axis?",
       choices: ["380 kPa", "180 kPa", "760 kPa", "280 kPa"],
       answer: 0,
@@ -865,6 +873,7 @@ const MOHR_COULOMB: Course = {
     {
       id: "mc-deviator",
       topic: "mohr-circle",
+      scenario: "triaxial-200-560",
       prompt: "What is the deviator stress (σ₁ − σ₃) for that test (σ₃ = 200, σ₁ = 560 kPa)?",
       choices: ["180 kPa", "760 kPa", "380 kPa", "360 kPa"],
       answer: 3,
@@ -994,6 +1003,88 @@ const MOHR_COULOMB: Course = {
       points: 20,
       explanation:
         "The envelope meets the τ-axis at c′ = 25.26 kPa — the same value the worked calculation recovers from the fitted intercept a = 23.02 kPa.",
+    },
+    {
+      id: "mc-circle-fresh",
+      topic: "mohr-circle",
+      core: true,
+      scenario: "triaxial-150-450",
+      prompt:
+        "A second test fails at σ₃ = 150 kPa and σ₁ = 450 kPa. What is the radius of its Mohr circle?",
+      choices: ["150 kPa", "300 kPa", "225 kPa", "75 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Radius t = (σ₁ − σ₃)/2 = (450 − 150)/2 = 150 kPa — half the deviator stress, the t-value of this test's stress point.",
+    },
+    {
+      id: "mc-centre-fresh",
+      topic: "mohr-circle",
+      core: true,
+      scenario: "triaxial-150-450",
+      prompt:
+        "For that second test (σ₃ = 150, σ₁ = 450 kPa), where does the circle centre s sit on the σ-axis?",
+      choices: ["300 kPa", "150 kPa", "450 kPa", "600 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Centre s = (σ₁ + σ₃)/2 = (450 + 150)/2 = 300 kPa — the mean of the two principal stresses.",
+    },
+    {
+      id: "mc-tau-num",
+      topic: "effective-stress",
+      core: true,
+      prompt:
+        "A soil has c′ = 10 kPa and φ′ = 30°. At an effective normal stress σ′ = 200 kPa, what is its shear strength τ_f?",
+      choices: ["125.5 kPa", "210 kPa", "115.5 kPa", "10 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "τ_f = c′ + σ′·tan φ′ = 10 + 200×0.577 = 125.5 kPa — cohesion plus the frictional part, which grows with the effective stress.",
+    },
+    {
+      id: "mc-phi-num",
+      topic: "fit-envelope",
+      prompt:
+        "A stress-point line has slope tan α = 0.5. What is the effective friction angle φ′?",
+      choices: ["30°", "26.6°", "45°", "60°"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "sin φ′ = tan α = 0.5, so φ′ = arcsin(0.5) = 30° — the stress-point slope is always smaller than the friction angle it encodes.",
+    },
+    {
+      id: "mc-cohesion-num",
+      topic: "fit-envelope",
+      prompt:
+        "A fitted stress-point line has intercept a = 20 kPa and the friction angle is φ′ = 30°. What is the effective cohesion c′?",
+      choices: ["23.1 kPa", "20 kPa", "17.3 kPa", "40 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "c′ = a/cos φ′ = 20/0.866 = 23.1 kPa — the intercept a is the cohesion projected onto the t-axis, so it must be divided back out.",
+    },
+    {
+      id: "mc-maxshear-fresh",
+      topic: "mohr-circle",
+      prompt:
+        "A specimen has σ₁ = 500 kPa and σ₃ = 200 kPa. What is the maximum shear stress acting in it?",
+      choices: ["150 kPa", "300 kPa", "350 kPa", "100 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "τ_max = (σ₁ − σ₃)/2 = (500 − 200)/2 = 150 kPa — the radius of the Mohr circle, acting on planes at 45° to the principal planes.",
+    },
+    {
+      id: "mc-eff-num",
+      topic: "effective-stress",
+      prompt:
+        "A triaxial specimen has σ₁ = 400 kPa, σ₃ = 100 kPa and pore pressure u = 40 kPa. What is the effective major principal stress σ₁′?",
+      choices: ["360 kPa", "400 kPa", "60 kPa", "300 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "σ₁′ = σ₁ − u = 400 − 40 = 360 kPa — Terzaghi's principle: the pore pressure carries none of the shear strength.",
     },
   ],
   status: "available",
@@ -1618,6 +1709,13 @@ const SOON: Course[] = [
       { id: "bc-allowable", topic: "allowable-and-sizing", core: true, prompt: "The allowable bearing pressure in a working-stress method is:", choices: ["q_ult × FS", "q_ult / FS", "q_ult + q", "q_ult − ½γB"], mathChoices: true, answer: 1, points: 20, explanation: "q_all = q_ult / FS, with FS ≈ 3 covering the combined uncertainty; the allowable load is Q_all = q_all·A." },
       { id: "bc-ec7", topic: "allowable-and-sizing", prompt: "Eurocode 7 differs from a global factor of safety by:", choices: ["Using a larger single factor", "Applying partial factors to the ground strength (tanφ′, c′) to get a design resistance", "Ignoring the surcharge", "Only working for strip footings"], answer: 1, points: 20, explanation: "EC7 weakens the strengths (φ_d = arctan(tanφ′/γ_φ), c_d = c′/γ_c) and computes a design resistance q_Rd checked against the design action." },
       { id: "bc-sizing", topic: "allowable-and-sizing", prompt: "Sizing a footing for a load needs iteration because:", choices: ["The factors change with load", "The self-weight term ½γB·N_γ grows with the width B being solved for", "The cohesion depends on B", "FS depends on B"], answer: 1, points: 20, explanation: "Since capacity depends on B through the self-weight term, q_all(B)·A(B) = Q is solved by bisection for the least width B." },
+      { id: "bc-terzaghi-num", topic: "failure-and-equation", core: true, prompt: "Strip footing, B = 2 m, D_f = 1 m, γ = 18 kN/m³, c' = 10 kPa, φ' = 30° (Terzaghi factors from Bowles: N_c = 37.16, N_q = 22.46, N_γ = 19.70). What is q_ult?", choices: ["1,130 kPa", "776 kPa", "1,445 kPa", "372 kPa"], answer: 0, points: 20, explanation: "q_ult = 10×37.16 + 18×22.46 + 0.5×18×2×19.70 = 371.6 + 404.3 + 354.6 = 1,130 kPa (engine value 1,130.43 kPa). All three terms count." },
+      { id: "bc-allow-num", topic: "allowable-and-sizing", prompt: "The worked strip footing has q_ult = 1,130 kPa. With a global factor of safety FS = 3, what is the allowable pressure?", choices: ["377 kPa", "1,130 kPa", "3,390 kPa", "1,133 kPa"], answer: 0, points: 20, explanation: "q_allow = q_ult/FS = 1,130/3 = 377 kPa — the working pressure the footing may actually carry." },
+      { id: "bc-surcharge-num", topic: "failure-and-equation", prompt: "A footing sits at D_f = 1 m in soil with γ = 18 kN/m³. What is the surcharge q at founding level?", choices: ["18 kPa", "36 kPa", "9 kPa", "180 kPa"], answer: 0, points: 20, explanation: "q = γ·D_f = 18×1 = 18 kPa — the weight of the soil above founding level pressing down on the failure zone." },
+      { id: "bc-term-split", topic: "failure-and-equation", prompt: "In the worked strip footing (q_ult = 1,130 kPa), which of the three terms contributes the most?", choices: ["The surcharge term (404 kPa)", "The cohesion term (372 kPa)", "The self-weight term (355 kPa)", "All three are equal"], answer: 0, points: 20, explanation: "Cohesion 10×37.16 = 372, surcharge 18×22.46 = 404, self-weight 0.5×18×2×19.70 = 355 kPa. The surcharge leads — embedment pays." },
+      { id: "bc-undrained-num", topic: "factors-and-drainage", core: true, prompt: "Undrained clay, c_u = 60 kPa, strip footing at D_f = 1 m (γ = 18 kN/m³). What is q_ult?", choices: ["326 kPa", "308 kPa", "368 kPa", "60 kPa"], answer: 0, points: 20, explanation: "Undrained: N_c = 5.14, N_q = 1, N_γ = 0, so q_ult = 60×5.14 + 18×1 = 308.4 + 18 = 326 kPa." },
+      { id: "bc-shape", topic: "factors-and-drainage", prompt: "A square footing on the same soil as a strip footing: how does its q_ult compare?", choices: ["Higher — the cohesion term carries a 1.3 shape factor", "Lower — squares are weaker", "The same — shape does not matter", "Zero — squares cannot be analysed"], answer: 0, points: 20, explanation: "Terzaghi's square footing: q_ult = 1.3·c·N_c + q·N_q + 0.4·γ·B·N_γ — the 1.3 on cohesion lifts it above the strip." },
+      { id: "bc-water-num", topic: "factors-and-drainage", prompt: "The water table rises to founding level: γ = 18 becomes γ' = 8.2 kN/m³. For the worked strip (B = 2 m, N_γ = 19.70), what happens to the self-weight term?", choices: ["354.6 → 161.5 kPa", "354.6 → 354.6 kPa", "354.6 → 708 kPa", "354.6 → 0 kPa"], answer: 0, points: 20, explanation: "Dry: 0.5×18×2×19.70 = 354.6 kPa; submerged: 0.5×8.2×2×19.70 = 161.5 kPa. The water table roughly halves that term." },
     ],
     passPct: 70,
     status: "available",
@@ -1703,6 +1801,14 @@ const SOON: Course[] = [
       { id: "lep-water", topic: "pressure-profile", prompt: "Behind a wall with no drainage, the water pressure is dangerous because it:", choices: ["Acts with coefficient K, like the soil", "Acts with a coefficient of 1 (full hydrostatic), often dwarfing the earth thrust", "Reduces the total thrust", "Only acts above the water table"], answer: 1, points: 20, explanation: "Water pushes at coefficient 1 while soil pushes at K < 1; the hydrostatic thrust ½γ_w h² can far exceed the earth thrust, so drainage is a design decision." },
       { id: "lep-overturning", topic: "wall-stability", core: true, prompt: "The overturning check on a gravity wall compares:", choices: ["Weight against thrust directly", "The restoring moment of the weight about the toe against the overturning moment of the thrust", "Toe pressure against heel pressure", "K_a against K_p"], answer: 1, points: 20, explanation: "FS_ot = (W·x_W)/(P_h·ȳ): the wall's weight provides a restoring moment about the toe that must beat the thrust's overturning moment, with FS ≥ 2." },
       { id: "lep-eccentricity", topic: "wall-stability", prompt: "To keep the whole base of a gravity wall in compression, the resultant must fall:", choices: ["At the toe", "Within the middle third of the base (e ≤ B/6)", "At the heel", "Outside the base"], answer: 1, points: 20, explanation: "If e ≤ B/6 the resultant lies in the middle third and the base pressure is compressive everywhere; beyond that the heel lifts off." },
+      { id: "lep-ka-num", topic: "states-and-coefficients", core: true, prompt: "For φ = 30°, what is the Rankine active coefficient K_a?", choices: ["0.333", "3.0", "0.50", "1.0"], answer: 0, points: 20, explanation: "K_a = tan²(45° − φ/2) = tan²(30°) = 0.577² = 0.333 — the wall yields away and the soil relaxes to a third of its at-rest push." },
+      { id: "lep-k0-num", topic: "states-and-coefficients", prompt: "For φ' = 30°, what is Jaky's at-rest coefficient K₀?", choices: ["0.50", "0.33", "3.0", "0.87"], answer: 0, points: 20, explanation: "K₀ = 1 − sin φ' = 1 − 0.5 = 0.50 — the pressure a rigid, unyielding wall must be designed for." },
+      { id: "lep-thrust-num", topic: "pressure-profile", core: true, prompt: "A 4 m wall retains dry cohesionless soil (K_a = ⅓, γ = 18 kN/m³). What is the active thrust per metre of wall?", choices: ["48 kN/m", "96 kN/m", "24 kN/m", "12 kN/m"], answer: 0, points: 20, explanation: "P_a = ½·K_a·γ·H² = 0.5×(1/3)×18×16 = 48 kN/m — the area of the triangular pressure diagram." },
+      { id: "lep-line-num", topic: "pressure-profile", prompt: "Where does that active thrust act on the 4 m wall?", choices: ["H/3 above the base (1.33 m)", "H/2 above the base", "At the top of the wall", "At the base"], answer: 0, points: 20, explanation: "The pressure diagram is triangular, so its resultant acts at its centroid — H/3 = 1.33 m above the base." },
+      { id: "lep-surcharge-num", topic: "pressure-profile", prompt: "A uniform surcharge q_s = 10 kPa sits behind the same wall (K_a = ⅓, H = 4 m). What extra thrust does it add?", choices: ["13.3 kN/m", "6.7 kN/m", "40 kN/m", "3.3 kN/m"], answer: 0, points: 20, explanation: "The surcharge adds a rectangular pressure K_a·q_s, so ΔP = (1/3)×10×4 = 13.3 kN/m — acting at mid-height, H/2." },
+      { id: "lep-crack-num", topic: "pressure-profile", core: true, prompt: "A cohesive backfill has c = 20 kPa, γ = 18 kN/m³, K_a = ⅓. How deep is the tension crack?", choices: ["3.85 m", "2.22 m", "7.70 m", "1.11 m"], answer: 0, points: 20, explanation: "z_c = 2c/(γ√K_a) = 40/(18×0.577) = 3.85 m — above this depth the computed pressure is negative, so the soil cracks and the pressure there is taken as zero." },
+      { id: "lep-slide-num", topic: "wall-stability", prompt: "A gravity wall weighs W = 200 kN/m, faces thrust P_a = 48 kN/m, and the base friction is μ = 0.5. What is the sliding factor of safety?", choices: ["2.08", "4.17", "1.04", "0.48"], answer: 0, points: 20, explanation: "FS = μ·W/P_a = 0.5×200/48 = 2.08 — the friction under the base must hold back the thrust." },
+      { id: "lep-ot-num", topic: "wall-stability", prompt: "A gravity wall has a restoring moment of 300 kN·m/m about the toe and an overturning moment of 120 kN·m/m. What is the overturning factor of safety?", choices: ["2.5", "0.4", "1.5", "3.0"], answer: 0, points: 20, explanation: "FS = restoring/overturning = 300/120 = 2.5 — comfortably above the usual 1.5 minimum for a gravity wall." },
     ],
     passPct: 70,
     status: "available",
@@ -1787,6 +1893,13 @@ const SOON: Course[] = [
       { id: "oc-energy", topic: "critical-flow", prompt: "For fixed discharge, critical depth corresponds to:", choices: ["Maximum specific energy", "Minimum specific energy", "Zero velocity", "Zero depth"], answer: 1, points: 20, explanation: "Critical depth is the minimum of the specific-energy curve for a fixed discharge." },
       { id: "oc-jump", topic: "hydraulic-jump", core: true, prompt: "A hydraulic jump changes flow from:", choices: ["Subcritical to supercritical", "Supercritical to subcritical", "Uniform to stagnant", "Laminar to solid"], answer: 1, points: 20, explanation: "The jump is a rapid supercritical-to-subcritical transition." },
       { id: "oc-loss", topic: "hydraulic-jump", prompt: "What happens to specific energy across a hydraulic jump?", choices: ["It increases", "It is unchanged", "It decreases through dissipation", "It becomes negative"], answer: 2, points: 20, explanation: "The jump dissipates mechanical energy as turbulence and heat." },
+      { id: "oc-manning-num", topic: "uniform-flow", core: true, scenario: "oc-rect-2x1", prompt: "A rectangular channel (b = 2 m, y = 1 m, n = 0.03) runs on a slope S = 0.001. What is the discharge?", choices: ["1.33 m³/s", "0.66 m³/s", "2.66 m³/s", "2.11 m³/s"], answer: 0, points: 20, explanation: "A = 2 m², P = 4 m, R = 0.5 m; V = (1/0.03)×0.5^(2/3)×√0.001 = 0.66 m/s, so Q = V·A = 1.33 m³/s." },
+      { id: "oc-vel-num", topic: "uniform-flow", scenario: "oc-rect-2x1", prompt: "In the same channel (b = 2 m, y = 1 m, n = 0.03, S = 0.001), what is the mean velocity?", choices: ["0.66 m/s", "1.33 m/s", "0.33 m/s", "2.11 m/s"], answer: 0, points: 20, explanation: "V = (1/n)·R^(2/3)·√S = (1/0.03)×0.5^(2/3)×√0.001 = 0.66 m/s — the discharge question uses the same numbers, so this is the velocity behind it." },
+      { id: "oc-fr-num", topic: "critical-flow", core: true, prompt: "A channel flows at V = 2 m/s with depth y = 0.5 m. What is the Froude number — and the regime?", choices: ["0.90 — subcritical", "1.81 — supercritical", "0.45 — subcritical", "0.41 — subcritical"], answer: 0, points: 20, explanation: "Fr = V/√(g·y) = 2/√(9.81×0.5) = 0.90 < 1 — subcritical (tranquil) flow." },
+      { id: "oc-yc-num", topic: "critical-flow", core: true, prompt: "A rectangular channel carries q = 2 m²/s per metre width. What is the critical depth?", choices: ["0.74 m", "0.41 m", "1.48 m", "0.20 m"], answer: 0, points: 20, explanation: "y_c = (q²/g)^(1/3) = (4/9.81)^(1/3) = 0.74 m — the depth of minimum specific energy for this discharge." },
+      { id: "oc-jump-num", topic: "hydraulic-jump", prompt: "A hydraulic jump starts at y₁ = 0.3 m with Fr₁ = 4. What is the sequent depth y₂?", choices: ["1.55 m", "0.60 m", "1.20 m", "3.10 m"], answer: 0, points: 20, explanation: "y₂/y₁ = ½(−1 + √(1 + 8Fr₁²)) = ½(−1 + √129) = 5.18, so y₂ = 0.3×5.18 = 1.55 m." },
+      { id: "oc-energy-num", topic: "critical-flow", prompt: "A channel flows at y = 1 m with V = 2 m/s. What is the specific energy?", choices: ["1.20 m", "1.00 m", "1.41 m", "0.80 m"], answer: 0, points: 20, explanation: "E = y + V²/2g = 1 + 4/19.62 = 1.20 m — depth plus the velocity head." },
+      { id: "oc-slope-num", topic: "uniform-flow", prompt: "Manning's equation: to double the discharge (same section, same n), the bed slope must change by:", choices: ["Four times steeper", "Twice as steep", "Half as steep", "Unchanged"], answer: 0, points: 20, explanation: "Q ∝ √S, so doubling Q needs four times the slope — slope is the weakest lever in Manning's equation." },
     ],
     passPct: 70,
     status: "available",
@@ -1871,6 +1984,13 @@ const SOON: Course[] = [
       { id: "ss-fellenius", topic: "method-of-slices", prompt: "Compared with Bishop, the Fellenius (ordinary) method is:", choices: ["Always higher", "A conservative lower bound needing no iteration", "Only valid for dry slopes", "The rigorous benchmark"], answer: 1, points: 20, explanation: "Fellenius ignores inter-slice forces and resolves each slice normal to its base, giving a direct, always-conservative FS." },
       { id: "ss-temporary-target", topic: "factor-of-safety", prompt: "BS 6031:2009 gives a design target of FS ≥ 1.3 for:", choices: ["Permanent slopes", "Temporary works", "All slopes regardless", "Only dams"], answer: 1, points: 20, explanation: "BS 6031:2009 targets FS ≥ 1.5 for permanent slopes and FS ≥ 1.3 for temporary works; the slope class selects which target the advisory design-target check uses." },
       { id: "ss-critical-height", topic: "factor-of-safety", prompt: "The critical height H_c of a cohesive slope is the height at which:", choices: ["FS = 1 (limiting equilibrium)", "FS = 1.5", "The slope angle equals φ′", "Pore pressure reaches zero"], answer: 0, points: 20, explanation: "At H_c the slope is at limiting equilibrium (FS = 1) — safer below it, less safe above it. A cohesionless slope has no critical height: its FS never changes with depth." },
+      { id: "ss-inf-num", topic: "infinite-slope", core: true, prompt: "A dry, cohesionless infinite slope sits at β = 20° in soil with φ' = 30°. What is its factor of safety?", choices: ["1.59", "0.63", "1.09", "2.00"], answer: 0, points: 20, explanation: "FS = tanφ'/tanβ = tan30°/tan20° = 0.577/0.364 = 1.59 — the dry cohesionless limit, independent of depth." },
+      { id: "ss-inf-ru-num", topic: "infinite-slope", core: true, prompt: "The same slope (β = 20°, φ' = 30°) now has pore-pressure ratio r_u = 0.3. What is its factor of safety?", choices: ["1.11", "1.59", "0.78", "0.70"], answer: 0, points: 20, explanation: "FS = (1 − r_u)·tanφ'/tanβ = 0.7×1.59 = 1.11 — the pore pressure eats 30% of the frictional strength, and the slope drops toward the 1.0 limit." },
+      { id: "ss-coh-num", topic: "infinite-slope", prompt: "An infinite slope has c' = 10 kPa, γ = 18 kN/m³, z = 3 m, β = 20°, φ' = 25° (dry). What is its factor of safety?", choices: ["1.86", "1.28", "0.54", "3.20"], answer: 0, points: 20, explanation: "FS = (c' + γz·cos²β·tanφ')/(γz·sinβ·cosβ) = (10 + 22.2)/17.4 = 1.86 — the cohesion term lifts it well above the cohesionless 1.28." },
+      { id: "ss-hc-num", topic: "factor-of-safety", prompt: "Culmann's critical height: c' = 15 kPa, γ = 18 kN/m³, β = 45°, φ' = 20°. What is H_c?", choices: ["23.6 m", "11.8 m", "47.3 m", "3.8 m"], answer: 0, points: 20, explanation: "H_c = 4c'·sinβ·cosφ'/(γ(1 − cos(β−φ'))) = 4×15×0.707×0.940/(18×0.0937) = 23.6 m — above this height the slope cannot stand." },
+      { id: "ss-fs-meaning", topic: "factor-of-safety", prompt: "A permanent slope returns FS = 1.5. What does that number mean?", choices: ["Resistance exceeds demand by 50%", "The slope will fail", "The slope is at limiting equilibrium", "The factor of safety is 50%"], answer: 0, points: 20, explanation: "FS = resistance/demand = 1.5, so the available strength is half as much again as the shear the slope must carry." },
+      { id: "ss-target-num", topic: "factor-of-safety", prompt: "A temporary slope returns FS = 1.35. BS 6031:2009 sets the temporary-works target at 1.3. What does the platform report?", choices: ["ok — above the 1.3 temporary target", "anomaly — below the 1.5 permanent target", "ok — no target applies", "anomaly — FS < 1"], answer: 0, points: 20, explanation: "The target follows the slope class: temporary works need only 1.3, so 1.35 passes (the advisory note records the margin). A permanent slope at 1.35 would read ok-but-below-target." },
+      { id: "ss-bishop-vs", topic: "method-of-slices", prompt: "Bishop's simplified method, on the same slip circle as Fellenius, usually gives a factor of safety that is:", choices: ["Higher — Fellenius ignores interslice shear and underestimates", "Lower", "Equal, always", "Higher only in dry soil"], answer: 0, points: 20, explanation: "Fellenius drops the interslice forces entirely, which underestimates the resistance — Bishop restores the horizontal interslice forces and typically lands a few percent higher." },
     ],
     passPct: 70,
     status: "available",
@@ -1952,6 +2072,16 @@ const SOON: Course[] = [
       { id: "pf-colebrook", topic: "friction-factor", core: true, prompt: "The Colebrook–White equation for the turbulent friction factor is:", choices: ["Explicit — solved in one step", "Implicit — f appears on both sides and is solved by iteration", "Valid only for laminar flow", "Independent of relative roughness"], answer: 1, points: 20, explanation: "Colebrook–White is implicit in f; it is iterated, with Swamee–Jain giving an explicit ~2 % starting estimate." },
       { id: "pf-hazen", topic: "hazen-williams-unknowns", core: true, prompt: "Compared with Darcy–Weisbach, the Hazen–Williams formula is:", choices: ["General for any fluid", "An empirical shortcut valid for clean water only", "More accurate at all velocities", "Independent of the diameter"], answer: 1, points: 20, explanation: "Hazen–Williams is dimensional and water-specific: quick for distribution mains, but not valid for other fluids or extreme velocities." },
       { id: "pf-minor", topic: "hazen-williams-unknowns", prompt: "Minor (fitting) losses from bends and valves are added as:", choices: ["ΣK·V²/2g, on top of the friction loss", "Subtracted from the friction loss", "ΣK·D/L", "Always negligible"], answer: 0, points: 20, explanation: "Each fitting sheds K·V²/2g; the coefficients sum to ΣK and the total is h = hf + ΣK·V²/2g." },
+      { id: "pf-vel-num", topic: "darcy-weisbach", core: true, prompt: "A 200 mm pipe carries Q = 0.05 m³/s. What is the mean velocity?", choices: ["1.59 m/s", "0.40 m/s", "6.37 m/s", "0.25 m/s"], answer: 0, points: 20, explanation: "A = πD²/4 = π×0.2²/4 = 0.0314 m², so V = Q/A = 0.05/0.0314 = 1.59 m/s." },
+      { id: "pf-hf-num", topic: "darcy-weisbach", core: true, prompt: "A pipe has f = 0.02, L = 100 m, D = 0.2 m and V = 1.5 m/s. What is the friction head loss?", choices: ["1.15 m", "11.5 m", "0.11 m", "2.29 m"], answer: 0, points: 20, explanation: "h_f = f·(L/D)·V²/2g = 0.02×500×(2.25/19.62) = 1.15 m." },
+      { id: "pf-re-num", topic: "darcy-weisbach", prompt: "Water (ν = 1.0×10⁻⁶ m²/s) flows at V = 1.2 m/s in a 150 mm pipe. What is the Reynolds number — and the regime?", choices: ["180,000 — turbulent", "18,000 — turbulent", "1,800 — laminar", "1,800,000 — turbulent"], answer: 0, points: 20, explanation: "Re = V·D/ν = 1.2×0.15/10⁻⁶ = 180,000, far above 4,000 — fully turbulent." },
+      { id: "pf-regime-lam", topic: "darcy-weisbach", prompt: "A pipe flow has Re = 1,500. What is the regime, and which friction law applies?", choices: ["Laminar — f = 64/Re ≈ 0.043", "Turbulent — Colebrook–White", "Transitional — Swamee–Jain", "Laminar — f = 0.02"], answer: 0, points: 20, explanation: "Re < 2,300 is laminar, and laminar flow has the exact law f = 64/Re = 64/1,500 ≈ 0.043." },
+      { id: "pf-lam-num", topic: "friction-factor", core: true, prompt: "In laminar flow at Re = 800, what is the friction factor?", choices: ["0.080", "0.020", "0.125", "0.008"], answer: 0, points: 20, explanation: "f = 64/Re = 64/800 = 0.080 — exact in laminar flow, and independent of roughness." },
+      { id: "pf-rough", topic: "friction-factor", prompt: "In fully rough turbulent flow, the friction factor depends on:", choices: ["Relative roughness ε/D only", "Reynolds number only", "Both Re and ε/D equally", "The pipe length"], answer: 0, points: 20, explanation: "Once the flow is fully rough the viscous sublayer is pierced by the roughness, so f stops depending on Re and follows ε/D alone." },
+      { id: "pf-swamee", topic: "friction-factor", prompt: "How does the Swamee–Jain equation relate to Colebrook–White?", choices: ["It is the explicit approximation — no iteration needed", "It is exact for laminar flow", "It is valid only for smooth pipes", "It needs the Hazen–Williams C"], answer: 0, points: 20, explanation: "Swamee–Jain rearranges Colebrook–White into an explicit formula for f — same physics, solved in one step instead of by iteration." },
+      { id: "pf-hw-num", topic: "hazen-williams-unknowns", core: true, prompt: "Hazen–Williams: C = 130, D = 0.2 m, L = 500 m, Q = 0.04 m³/s. What is the head loss?", choices: ["4.23 m", "42.3 m", "0.42 m", "8.46 m"], answer: 0, points: 20, explanation: "h_f = 10.67·L·Q^1.852/(C^1.852·D^4.87) = 10.67×500×0.04^1.852/(130^1.852×0.2^4.87) ≈ 4.23 m." },
+      { id: "pf-minor-num", topic: "hazen-williams-unknowns", prompt: "A bend (K = 0.9) and a valve (K = 2.5) sit in a pipe with V = 2 m/s. What is the total minor loss?", choices: ["0.69 m", "0.20 m", "1.39 m", "3.40 m"], answer: 0, points: 20, explanation: "h_m = ΣK·V²/2g = 3.4×4/19.62 = 0.69 m — both fittings count, on top of the friction loss." },
+      { id: "pf-solve-q", topic: "hazen-williams-unknowns", prompt: "A problem gives h_f, L, D and C and asks for the discharge Q. What is the honest approach?", choices: ["Rearrange Hazen–Williams for Q — it is explicit in Q", "Guess Q and check by trial only", "Use the laminar law f = 64/Re", "Q cannot be found from h_f"], answer: 0, points: 20, explanation: "Hazen–Williams can be inverted directly: Q = (h_f·C^1.852·D^4.87/(10.67·L))^(1/1.852). Darcy–Weisbach would need iteration because f depends on Q." },
     ],
     passPct: 70,
     status: "available",
@@ -2023,6 +2153,17 @@ const SOON: Course[] = [
       { id: "cons-mv", topic: "stress-history", prompt: "The settlement from the coefficient of volume compressibility is:", choices: ["Sc = mv/(Δσ'·H₀)", "Sc = mv·Δσ'·H₀", "Sc = mv·H₀/Δσ'", "Sc = Δσ'·H₀/mv"], answer: 1, points: 20, explanation: "Sc = mv·Δσ'·H₀ — valid over the stress range mv was measured on, since mv falls as stress rises." },
       { id: "cons-hdr", topic: "time-rate", core: true, prompt: "A clay layer drained by permeable sand on both its top and bottom faces has a drainage path H_dr of:", choices: ["H₀ (the full thickness)", "H₀/2 (half the thickness)", "2·H₀", "zero"], answer: 1, points: 20, explanation: "With two draining faces water travels at most half the layer, so H_dr = H₀/2 — and consolidation is four times faster than single drainage." },
       { id: "cons-tv", topic: "time-rate", core: true, prompt: "Terzaghi's time factor is defined as:", choices: ["Tv = H_dr²/(cv·t)", "Tv = cv·t/H_dr²", "Tv = cv·H_dr²/t", "Tv = t/(cv·H_dr)"], answer: 1, points: 20, explanation: "Tv = cv·t/H_dr² — dimensionless, and mapped to the degree of consolidation U by Terzaghi's curve." },
+      { id: "cons-sc-worked", topic: "compression-law", core: true, prompt: "A 6 m normally-consolidated clay (e₀ = 0.90, Cc = 0.30) is loaded from 100 to 220 kPa. What is the primary settlement?", choices: ["0.324 m", "0.616 m", "0.747 m", "0.171 m"], answer: 0, points: 20, explanation: "Δe = 0.30·log₁₀(220/100) = 0.1027, then Sc = 6×0.1027/1.90 = 0.324 m — a vertical strain of 5.4%." },
+      { id: "cons-strain-num", topic: "compression-law", prompt: "A clay layer shows Δe = 0.12 from an initial void ratio e₀ = 0.80. What is its vertical strain?", choices: ["6.7%", "15.0%", "9.6%", "21.6%"], answer: 0, points: 20, explanation: "ε_v = Δe/(1+e₀) = 0.12/1.80 = 0.0667 = 6.7%." },
+      { id: "cons-de-fresh", topic: "compression-law", core: true, prompt: "A clay with Cc = 0.25 is loaded from σ'₀ = 80 kPa to σ'f = 320 kPa. What is the change in void ratio Δe?", choices: ["0.151", "0.602", "0.347", "0.750"], answer: 0, points: 20, explanation: "Δe = Cc·log₁₀(σ'f/σ'₀) = 0.25·log₁₀(4) = 0.25×0.602 = 0.151. The stress ratio, not the difference, goes inside the log." },
+      { id: "cons-sc-mv-num", topic: "stress-history", prompt: "An oedometer reports mv = 0.0004 m²/kN. A 4 m layer is loaded by Δσ' = 150 kPa. What is the settlement?", choices: ["240 mm", "60 mm", "600 mm", "24 mm"], answer: 0, points: 20, explanation: "Sc = mv·Δσ'·H₀ = 0.0004×150×4 = 0.24 m = 240 mm — valid over the stress range mv was measured on." },
+      { id: "cons-ocr-num", topic: "stress-history", core: true, prompt: "A clay has preconsolidation stress σ'p = 240 kPa and current effective stress σ'₀ = 120 kPa. What is its OCR, and what does it mean?", choices: ["2.0 — over-consolidated", "0.5 — normally consolidated", "2.0 — normally consolidated", "0.5 — over-consolidated"], answer: 0, points: 20, explanation: "OCR = σ'p/σ'₀ = 240/120 = 2.0 > 1, so the clay is over-consolidated and recompresses on the flat Cr line below 240 kPa." },
+      { id: "cons-cr-path", topic: "stress-history", prompt: "An over-consolidated clay (σ'p = 200 kPa) is loaded from σ'₀ = 100 kPa to σ'f = 150 kPa. Which index governs the settlement?", choices: ["The recompression index Cr", "The virgin compression index Cc", "The coefficient mv", "The coefficient of consolidation cv"], answer: 0, points: 20, explanation: "σ'f = 150 kPa stays below σ'p = 200 kPa, so the clay never leaves the recompression line — Cr governs, and the settlement is small." },
+      { id: "cons-crosses", topic: "stress-history", prompt: "The same clay (σ'p = 200 kPa) is then loaded further, to σ'f = 300 kPa. Which compression path applies?", choices: ["Cr up to σ'p, then Cc beyond it", "Cc all the way from σ'₀", "Cr all the way to σ'f", "mv only — indices do not apply"], answer: 0, points: 20, explanation: "The load crosses σ'p, so the two-part law applies: recompression Cr from 100 to 200 kPa, then virgin compression Cc from 200 to 300 kPa." },
+      { id: "cons-cr-vs-cc", topic: "stress-history", prompt: "How does the recompression index Cr compare with the compression index Cc for the same clay?", choices: ["Roughly Cc/5 to Cc/10", "5 to 10 times Cc", "Equal to Cc", "Cc squared"], answer: 0, points: 20, explanation: "Cr is much flatter than Cc — roughly Cc/5 to Cc/10 — which is why an over-consolidated clay settles so little below σ'p." },
+      { id: "cons-tv-num", topic: "time-rate", core: true, prompt: "A clay has cv = 2 m²/year and drains both ways, so H_dr = 2 m. How long does it take to reach U = 50% (Tv = 0.197)?", choices: ["0.39 years (about 144 days)", "0.79 years", "0.20 years", "1.58 years"], answer: 0, points: 20, explanation: "t = Tv·H_dr²/cv = 0.197×2²/2 = 0.394 years, about 144 days. Single drainage (H_dr = 4 m) would take four times as long." },
+      { id: "cons-u50-settlement", topic: "time-rate", prompt: "A layer's final settlement is Sc = 0.324 m. At a degree of consolidation U = 50%, how much has it settled so far?", choices: ["0.162 m", "0.324 m", "0.081 m", "0.648 m"], answer: 0, points: 20, explanation: "S(t) = U·Sc = 0.50×0.324 = 0.162 m — half the settlement is done, half (0.162 m) is still to come." },
+      { id: "cons-cv-num", topic: "time-rate", core: true, prompt: "Taylor's √-time method: a specimen with drainage path H_dr = 10 mm reaches 90% consolidation in t₉₀ = 12 minutes. What is cv?", choices: ["7.1 mm²/min", "0.71 mm²/min", "8.5 mm²/min", "70.7 mm²/min"], answer: 0, points: 20, explanation: "cv = T·H_dr²/t = 0.848×10²/12 = 7.07 mm²/min (Taylor t₉₀, T = 0.848, on the specimen's own drainage path)." },
     ],
     passPct: 70,
     status: "available",
@@ -2309,6 +2450,16 @@ const SOON: Course[] = [
       { id: "cs-batch", topic: "characteristic-strength", prompt: "A batch of 6 cube results has mean = 32 MPa and std dev = 2 MPa. What is the characteristic strength?", choices: ["32 MPa", "28.7 MPa", "34 MPa", "6 MPa"], answer: 1, points: 20, explanation: "f_k = mean − 1.64·s = 32 − 1.64×2 = 32 − 3.28 = 28.7 MPa." },
       { id: "cs-scatter", topic: "batch-variability", core: true, prompt: "Which factor typically causes the largest scatter in concrete cube strength?", choices: ["The brand of cement", "Water/cement ratio variability during batching", "The time of day", "The day of the week"], answer: 1, points: 20, explanation: "Water/cement ratio is the dominant driver of strength; small changes in this ratio cause large scatter." },
       { id: "cs-reject", topic: "batch-variability", prompt: "A batch result is below the required characteristic strength. The concrete should be:", choices: ["Accepted anyway", "Rejected or core-tested for verification", "Covered with a different color paint", "Used after 1 year"], answer: 1, points: 20, explanation: "Batches below the spec must be rejected unless non-destructive tests or cores confirm the in-place strength is adequate." },
+      { id: "cs-cyl-num", topic: "test-procedures", core: true, prompt: "A cube crushes at 40 MPa. What is the equivalent cylinder strength, roughly?", choices: ["32 MPa", "40 MPa", "50 MPa", "30 MPa"], answer: 0, points: 20, explanation: "Cylinder strength is about 0.8 × cube strength (the cube's platen restraint inflates it by 20–25%), so 0.8×40 = 32 MPa." },
+      { id: "cs-cube-num", topic: "test-procedures", prompt: "A cylinder test gives 28 MPa. What cube strength is expected for the same concrete?", choices: ["35 MPa", "28 MPa", "22 MPa", "42 MPa"], answer: 0, points: 20, explanation: "Cube ≈ cylinder / 0.8 = 28/0.8 = 35 MPa — the cube reads 20–25% higher than the cylinder." },
+      { id: "cs-7day", topic: "test-procedures", prompt: "Why are 7-day cube results taken on site?", choices: ["They predict the 28-day strength early (about two-thirds of it)", "They replace the 28-day acceptance test", "They measure workability", "They are the specified grade"], answer: 0, points: 20, explanation: "At 7 days concrete has typically reached about two-thirds of its 28-day strength, so the early cubes flag a problem weeks before acceptance." },
+      { id: "cs-fk-num2", topic: "characteristic-strength", core: true, prompt: "A batch has mean = 45 MPa and standard deviation = 3 MPa. What is the characteristic strength?", choices: ["40.1 MPa", "45 MPa", "49.9 MPa", "42.0 MPa"], answer: 0, points: 20, explanation: "f_k = mean − 1.64·s = 45 − 1.64×3 = 45 − 4.92 = 40.1 MPa." },
+      { id: "cs-fk-low-sd", topic: "characteristic-strength", prompt: "Two batches both average 38 MPa. Batch A has sd = 2 MPa, Batch B sd = 5 MPa. Which has the higher characteristic strength?", choices: ["Batch A (34.7 MPa)", "Batch B (29.8 MPa)", "They are equal", "Cannot tell from the mean alone"], answer: 0, points: 20, explanation: "A: 38 − 1.64×2 = 34.7 MPa; B: 38 − 1.64×5 = 29.8 MPa. The tighter batch wins — scatter, not the mean, decides f_k." },
+      { id: "cs-fk-grade", topic: "characteristic-strength", prompt: "A mix is specified as C30. Its characteristic cube strength must be at least:", choices: ["30 MPa", "35 MPa", "25 MPa", "28.7 MPa"], answer: 0, points: 20, explanation: "C30 means a 30 MPa characteristic cube strength — the grade IS the f_k the batch must achieve." },
+      { id: "cs-exclusion", topic: "characteristic-strength", prompt: "Why does the characteristic-strength formula subtract 1.64 standard deviations?", choices: ["It is the 5% fractile of the normal distribution", "It is the 95% fractile", "It converts cubes to cylinders", "It is a safety factor of 1.64"], answer: 0, points: 20, explanation: "1.64 is the z-value for the 5% tail: only 5% of results fall below mean − 1.64·s, so 95% exceed f_k." },
+      { id: "cs-cv-num", topic: "batch-variability", core: true, prompt: "A batch has mean 40 MPa and standard deviation 4 MPa. What is its coefficient of variation?", choices: ["10%", "4%", "16%", "0.1 MPa"], answer: 0, points: 20, explanation: "CoV = s/mean = 4/40 = 10% — the scatter as a share of the mean, so batches of different grades can be compared." },
+      { id: "cs-more-tests", topic: "batch-variability", prompt: "A batch's standard deviation falls when:", choices: ["More cubes are tested and batching is controlled", "Fewer cubes are tested", "The cement brand changes", "Testing is delayed to 1 year"], answer: 0, points: 20, explanation: "More tests pin the scatter down, and tight batching control (especially water/cement ratio) shrinks it at source." },
+      { id: "cs-core-test", topic: "batch-variability", prompt: "A suspect batch is core-tested. Drilled cores typically read ____ the cube strength:", choices: ["About 15% lower than", "Equal to", "About 15% higher than", "Half of"], answer: 0, points: 20, explanation: "Drilling damages the concrete, so cores read about 15% lower than companion cubes — a core result is judged against a lower bar than the cube grade." },
     ],
     passPct: 70,
     status: "available",
@@ -2402,6 +2553,13 @@ const SOON: Course[] = [
       { id: "cb-lambdabar", topic: "code-resistance", prompt: "The non-dimensional slenderness λ̄ is defined as:", choices: ["L_e/r", "√(A·f_y/N_cr)", "π√(E/f_y)", "K·L"], answer: 1, points: 20, explanation: "λ̄ = √(A·f_y/N_cr) compares the squash load to the Euler load; it sets where the column sits on the buckling curve." },
       { id: "cb-aisc", topic: "code-resistance", core: true, prompt: "In AISC 360 §E3, a column with L_e/r ≤ 4.71√(E/F_y) is:", choices: ["Elastic — F_cr = 0.877·F_e", "Inelastic — F_cr = 0.658^(F_y/F_e)·F_y", "Exempt from any buckling check", "Always tension-controlled"], answer: 1, points: 20, explanation: "Below the limit the column is stocky enough to buckle inelastically, so the 0.658^… branch applies; above it, the elastic 0.877·F_e branch governs." },
       { id: "cb-maxlen", topic: "code-resistance", prompt: "Solving for the maximum length asks:", choices: ["The shortest column that fails", "The longest column that still carries a target load", "The load at a fixed length", "The radius of gyration"], answer: 1, points: 20, explanation: "The max-length inverse finds the longest column whose capacity still meets the target load — closed-form for Euler, iterative for the code curves." },
+      { id: "cb-euler-num", topic: "euler-buckling", core: true, prompt: "A steel column has E = 200 GPa, I = 10×10⁶ mm⁴ and effective length L_e = 4 m. What is the Euler critical load P_cr?", choices: ["1,234 kN", "617 kN", "4,934 kN", "123 kN"], answer: 0, points: 20, explanation: "P_cr = π²·E·I/L_e² = 9.87×200,000×10×10⁶/4,000² = 1,234 kN — the load at which the ideal column bows sideways." },
+      { id: "cb-lambda-num", topic: "slenderness-limits", core: true, prompt: "A column has effective length L_e = 4 m and radius of gyration r = 100 mm. What is its slenderness ratio λ?", choices: ["40", "400", "4", "25"], answer: 0, points: 20, explanation: "λ = L_e/r = 4,000/100 = 40 — a stocky column, governed more by crushing than by buckling." },
+      { id: "cb-radius-num", topic: "slenderness-limits", prompt: "A section has I = 10×10⁶ mm⁴ and A = 5,000 mm². What is its radius of gyration r?", choices: ["44.7 mm", "2,000 mm", "100 mm", "22.4 mm"], answer: 0, points: 20, explanation: "r = √(I/A) = √(10×10⁶/5,000) = √2,000 = 44.7 mm — the distance from the axis at which the whole area could sit and give the same I." },
+      { id: "cb-lambdabar-num", topic: "code-resistance", prompt: "A steel section has squash load A·f_y = 1,500 kN and Euler load N_cr = 1,234 kN. What is its non-dimensional slenderness λ̄?", choices: ["1.10", "1.22", "0.82", "0.91"], answer: 0, points: 20, explanation: "λ̄ = √(A·f_y/N_cr) = √(1,500/1,234) = 1.10 — above 1.0, so Euler buckling bites before the squash load is reached." },
+      { id: "cb-chi-num", topic: "code-resistance", prompt: "EC3: a column has χ = 0.65, A·f_y = 1,500 kN and γ_M1 = 1.0. What is its buckling resistance N_b,Rd?", choices: ["975 kN", "1,500 kN", "2,308 kN", "650 kN"], answer: 0, points: 20, explanation: "N_b,Rd = χ·A·f_y/γ_M1 = 0.65×1,500 = 975 kN — the reduction factor χ turns the ideal squash load into a real design resistance." },
+      { id: "cb-k-design", topic: "code-resistance", core: true, prompt: "For DESIGN (not the textbook theoretical value), AISC recommends an effective-length factor K for a fixed–fixed column of:", choices: ["0.65", "0.50", "1.0", "2.10"], answer: 0, points: 20, explanation: "The theoretical K for fixed–fixed is 0.5, but a real fixity is never perfect — AISC's recommended design value is 0.65. (Fixed–free is 2.10, fixed–pinned 0.80.)" },
+      { id: "cb-double-length", topic: "euler-buckling", prompt: "If a column's effective length doubles (same section, same material), its Euler critical load becomes:", choices: ["One quarter", "Half", "The same", "Double"], answer: 0, points: 20, explanation: "P_cr ∝ 1/L_e² — doubling the length quarters the buckling load. Length is the most powerful lever on buckling." },
     ],
     passPct: 70,
     status: "available",
@@ -2518,6 +2676,15 @@ const SOON: Course[] = [
       { id: "sh-govern", topic: "capacity-and-aci", core: true, prompt: "When checking a section, the shear resistance V_Rd is taken as:", choices: ["The larger of V_Rd,s and V_Rd,max", "The smaller of V_Rd,s (links) and V_Rd,max (web crushing)", "Always V_Rd,max", "The sum of the two"], answer: 1, points: 20, explanation: "V_Rd = min(V_Rd,s, V_Rd,max): the section fails at whichever comes first — the links yielding or the web crushing." },
       { id: "sh-aci-split", topic: "capacity-and-aci", core: true, prompt: "ACI 318 splits the shear resistance into:", choices: ["Only a stirrup term", "A concrete contribution V_c plus a stirrup contribution V_s", "Only a concrete term", "A moment and an axial term"], answer: 1, points: 20, explanation: "ACI uses V_n = V_c + V_s with a fixed 45° strut, then applies φ = 0.75 — unlike EC2, which assigns all shear to the truss and varies θ." },
       { id: "sh-code-compare", topic: "capacity-and-aci", prompt: "On the identical section and shear, EC2 typically needs fewer links than ACI 318 because:", choices: ["EC2 ignores the concrete", "EC2's flatter strut (down to 21.8°) crosses more links than ACI's fixed 45°", "ACI uses a higher steel strength", "EC2 uses a larger φ factor"], answer: 1, points: 20, explanation: "EC2's variable strut can flatten to 21.8°, so each link set crosses more cracks; ACI fixes the strut at 45°, so its links each carry more and more steel is required." },
+      { id: "sh-z-num", topic: "shear-truss", core: true, prompt: "A beam has effective depth d = 500 mm. What lever arm z does EC2 use in the shear truss?", choices: ["450 mm", "500 mm", "400 mm", "550 mm"], answer: 0, points: 20, explanation: "EC2 takes z = 0.9d = 0.9×500 = 450 mm — the distance between the compression chord and the tension steel." },
+      { id: "sh-fywd", topic: "shear-truss", prompt: "Link steel has f_yk = 500 MPa. What design strength f_ywd enters V_Rd,s?", choices: ["435 MPa", "500 MPa", "400 MPa", "575 MPa"], answer: 0, points: 20, explanation: "f_ywd = f_yk/γ_s = 500/1.15 = 435 MPa — the partial factor γ_s = 1.15 applies to shear steel too." },
+      { id: "sh-theta-deg", topic: "shear-truss", prompt: "The flattest strut EC2 allows has cot θ = 2.5. What is the strut angle θ?", choices: ["21.8°", "45°", "26.6°", "68.2°"], answer: 0, points: 20, explanation: "θ = arctan(1/cot θ) = arctan(1/2.5) = arctan(0.4) = 21.8° — the lower limit of the variable-strut range." },
+      { id: "sh-vrds-num", topic: "ec2-variable-strut", core: true, prompt: "A beam has A_sw/s = 1.0 mm²/mm, z = 400 mm, f_ywd = 435 MPa and cot θ = 2.5. What shear can the links carry, V_Rd,s?", choices: ["435 kN", "174 kN", "1,088 kN", "348 kN"], answer: 0, points: 20, explanation: "V_Rd,s = (A_sw/s)·z·f_ywd·cot θ = 1.0×400×435×2.5 = 435,000 N = 435 kN." },
+      { id: "sh-asw-num", topic: "ec2-variable-strut", core: true, prompt: "V_Ed = 300 kN, z = 450 mm, f_ywd = 435 MPa, cot θ = 2.5. What link steel per millimetre is required?", choices: ["0.61 mm²/mm", "1.53 mm²/mm", "0.25 mm²/mm", "1.22 mm²/mm"], answer: 0, points: 20, explanation: "A_sw/s = V_Ed/(z·f_ywd·cot θ) = 300,000/(450×435×2.5) = 0.61 mm²/mm — e.g. 2-leg T10 links at 250 mm (0.63 mm²/mm)." },
+      { id: "sh-vrdmax-num", topic: "ec2-variable-strut", prompt: "b_w = 250 mm, z = 400 mm, f_ck = 30 MPa, θ = 21.8°. What is the web-crushing limit V_Rd,max?", choices: ["364 kN", "546 kN", "1,056 kN", "182 kN"], answer: 0, points: 20, explanation: "ν₁ = 0.6(1−30/250) = 0.528, f_cd = 30/1.5 = 20 MPa; V_Rd,max = 250×400×0.528×20/(2.5+0.4) = 364 kN." },
+      { id: "sh-vc-num", topic: "capacity-and-aci", core: true, prompt: "ACI 318: f'c = 28 MPa, b_w = 300 mm, d = 500 mm, λ = 1. What is the concrete shear contribution V_c?", choices: ["135 kN", "270 kN", "121 kN", "714 kN"], answer: 0, points: 20, explanation: "V_c = 0.17·λ·√f'c·b_w·d = 0.17×√28×300×500 = 134,900 N ≈ 135 kN." },
+      { id: "sh-vs-num", topic: "capacity-and-aci", prompt: "ACI 318: A_v = 100 mm², f_yt = 420 MPa, d = 500 mm, s = 150 mm. What is the stirrup contribution V_s?", choices: ["140 kN", "93 kN", "210 kN", "280 kN"], answer: 0, points: 20, explanation: "V_s = A_v·f_yt·d/s = 100×420×500/150 = 140,000 N = 140 kN — then V_n = V_c + V_s." },
+      { id: "sh-check-num", topic: "capacity-and-aci", prompt: "V_Ed = 250 kN, V_Rd,s = 300 kN, V_Rd,max = 364 kN. What is V_Rd, and does the section pass?", choices: ["300 kN — passes", "364 kN — passes", "300 kN — fails", "664 kN — passes"], answer: 0, points: 20, explanation: "V_Rd = min(V_Rd,s, V_Rd,max) = 300 kN, and 250 < 300, so the section passes with 50 kN in hand. The two resistances never add." },
     ],
     passPct: 70,
     status: "available",
@@ -2638,6 +2805,13 @@ const SOON: Course[] = [
       { id: "rcc-phi", topic: "codes-and-sections", prompt: "In ACI 318, the strength-reduction factor φ for a tied column:", choices: ["Is fixed at 1.0", "Rises from 0.65 (compression-controlled) toward 0.90 (tension-controlled)", "Falls as the section becomes more ductile", "Applies only to the axial load"], answer: 1, points: 20, explanation: "φ rewards ductility — 0.65 for compression-controlled sections rising to 0.90 once the section is tension-controlled." },
       { id: "rcc-check", topic: "codes-and-sections", prompt: "Checking a demand pair (N_Ed, M_Ed) means:", choices: ["Confirming N_Ed = N₀", "Finding M_Rd at that N_Ed and confirming M_Ed/M_Rd ≤ 1", "Ignoring the axial load", "Testing the column in the lab"], answer: 1, points: 20, explanation: "The check finds the moment capacity M_Rd at the given axial load and reports the utilisation util = M_Ed/M_Rd; the point is inside the envelope when util ≤ 1." },
       { id: "rcc-biaxial", topic: "codes-and-sections", prompt: "A 300 × 500 mm BS 8110 column carries N_Ed = 981.69 kN, M_Edx = 200 kN·m and M_Edy = 100 kN·m. With β = 0.748, h′ = 450 mm and b′ = 250 mm, the equivalent uniaxial moment M′ is:", choices: ["334.68 kN·m", "300.00 kN·m", "356.88 kN·m", "200.00 kN·m"], answer: 0, points: 20, explanation: "M_x/h′ = 200/450 = 0.444 ≥ M_y/b′ = 100/250 = 0.400, so the x-axis governs (eq 40): M_x′ = 200 + 0.748·(450/250)·100 = 334.68 kN·m, checked against M_Rx = 356.88 kN·m at util 0.938." },
+      { id: "rcc-n0-num", topic: "anchor-points", core: true, prompt: "A 400 × 400 mm column (f_cu = 25 MPa) carries A_s = 1,600 mm² of steel (f_y = 460 MPa). What is its BS 8110 squash load N₀?", choices: ["3,294 kN", "2,653 kN", "640 kN", "3,824 kN"], answer: 0, points: 20, explanation: "N₀ = 0.67·f_cu·A_c + 0.87·f_y·A_s = 0.67×25×158,400 + 0.87×460×1,600 = 2,653 + 640 = 3,294 kN. (A_c excludes the steel.)" },
+      { id: "rcc-nbal-num", topic: "anchor-points", core: true, prompt: "A column has d = 350 mm and steel with f_y = 460 MPa (yield strain 0.002). What is the balanced neutral-axis depth x_bal?", choices: ["223 mm", "175 mm", "350 mm", "111 mm"], answer: 0, points: 20, explanation: "x_bal = d·0.0035/(0.0035 + 0.002) = 350×0.636 = 223 mm — the depth where the extreme steel yields exactly as the concrete crushes." },
+      { id: "rcc-mprime-num", topic: "codes-and-sections", prompt: "A biaxial column has M_Edx = 150 kN·m, M_Edy = 80 kN·m, β = 0.8 and h′/b′ = 1.5. What is the equivalent uniaxial moment M′?", choices: ["246 kN·m", "150 kN·m", "230 kN·m", "270 kN·m"], answer: 0, points: 20, explanation: "M′ = M_Edx + β·(h′/b′)·M_Edy = 150 + 0.8×1.5×80 = 246 kN·m — the y-moment folded into an equivalent x-moment, checked against M_Rx." },
+      { id: "rcc-util-num", topic: "codes-and-sections", prompt: "At the demand axial load, the section's moment resistance is M_Rd = 300 kN·m and the demand is M_Ed = 250 kN·m. What is the utilisation?", choices: ["0.83 — passes", "1.20 — fails", "0.50 — passes", "1.00 — at the limit"], answer: 0, points: 20, explanation: "Utilisation = M_Ed/M_Rd = 250/300 = 0.83 ≤ 1 — the demand pair sits inside the interaction envelope." },
+      { id: "rcc-phi-num", topic: "codes-and-sections", prompt: "An ACI tied column has nominal axial strength P_n = 2,000 kN and is compression-controlled (φ = 0.65). What is its design strength φ·P_n?", choices: ["1,300 kN", "2,000 kN", "1,800 kN", "1,000 kN"], answer: 0, points: 20, explanation: "φ·P_n = 0.65×2,000 = 1,300 kN — the 0.65 factor is the price of a brittle, compression-controlled failure." },
+      { id: "rcc-ec2-block", topic: "codes-and-sections", prompt: "EC2 (f_ck ≤ 50 MPa) uses λ = 0.8 for the rectangular stress block. If the neutral-axis depth is x = 200 mm, how deep is the block?", choices: ["160 mm", "200 mm", "250 mm", "100 mm"], answer: 0, points: 20, explanation: "Block depth = λ·x = 0.8×200 = 160 mm — the equivalent rectangle is shallower than the true parabolic zone but carries the same resultant." },
+      { id: "rcc-min-steel", topic: "anchor-points", prompt: "BS 8110 requires at least 0.4% longitudinal steel in a column. For a 400 × 400 mm column, what is A_s,min?", choices: ["640 mm²", "1,600 mm²", "400 mm²", "800 mm²"], answer: 0, points: 20, explanation: "A_s,min = 0.004×400×400 = 640 mm² — e.g. 4T16 (804 mm²) satisfies it; less steel than this and the column is not a reinforced column." },
     ],
     passPct: 70,
     status: "available",
@@ -2705,6 +2879,14 @@ const SOON: Course[] = [
       { id: "ts-transit", topic: "bowditch-adjustment", prompt: "The transit rule is preferred when:", choices: ["Distances are suspect", "Angles are suspect (systematic directional bias)", "No closure is expected", "The traverse is extremely short"], answer: 0, points: 20, explanation: "Transit rule corrects latitude/departure in proportion to |latitude| / |departure| themselves, leaving bearings nearly unaltered — the right model when angles were measured more precisely than distances (distances suspect, e.g. theodolite angles with taped sides); use Bowditch when angles and distances are comparably precise." },
       { id: "ts-shoelace", topic: "coordinates-area", core: true, prompt: "The shoelace formula computes area from:", choices: ["Only the perimeter", "Only the coordinates", "The sum of all angles", "The distances alone"], answer: 1, points: 20, explanation: "Area = 0.5 × |Σ(E_i·N_{i+1} − E_{i+1}·N_i)| — a coordinate-based calculation." },
       { id: "ts-sign", topic: "coordinates-area", prompt: "If a traverse is traversed clockwise, the shoelace formula — using the course's sum Σ(E_i·N_{i+1} − E_{i+1}·N_i) — gives:", choices: ["Positive area", "Negative area (take absolute value for final result)", "Zero area", "Undefined"], answer: 1, points: 20, explanation: "Sign depends on traversal direction; always use the absolute value for the final enclosed area." },
+      { id: "trav-angles-num", topic: "traverse-closure", core: true, prompt: "A 5-sided closed traverse: what should its interior angles sum to?", choices: ["540°", "360°", "720°", "900°"], answer: 0, points: 20, explanation: "Σ interior = (n−2)×180° = 3×180° = 540° for a pentagon." },
+      { id: "trav-misc-num", topic: "traverse-closure", core: true, prompt: "A closed traverse's interior angles sum to 539°58′. The traverse has 5 sides. What is the angular misclosure?", choices: ["2′ (measured 2′ short)", "2°", "22′", "0′"], answer: 0, points: 20, explanation: "Expected (5−2)×180° = 540°00′; measured 539°58′ — 2′ short. The correction (+2′) is distributed, usually equally per angle." },
+      { id: "trav-linear-num", topic: "traverse-closure", prompt: "A traverse's departures fail to close by ΣΔE = +0.12 m and ΣΔN = −0.09 m. What is the linear misclosure?", choices: ["0.15 m", "0.21 m", "0.03 m", "0.12 m"], answer: 0, points: 20, explanation: "e = √(0.12² + 0.09²) = √0.0225 = 0.15 m — the 3-4-5 triangle, scaled." },
+      { id: "trav-precision-num", topic: "traverse-closure", core: true, prompt: "A traverse closes with misclosure 0.15 m over a perimeter of 750 m. What is its relative precision?", choices: ["1:5000", "1:500", "1:50,000", "1:750"], answer: 0, points: 20, explanation: "Precision = e/P = 0.15/750 = 1/5000 — written 1:5000, the usual acceptance line for control work." },
+      { id: "trav-bowditch-num", topic: "bowditch-adjustment", prompt: "ΣΔE = +0.12 m over a 600 m perimeter. What Bowditch correction goes on a 150 m leg's departure?", choices: ["−0.03 m", "+0.03 m", "−0.12 m", "−0.06 m"], answer: 0, points: 20, explanation: "Correction = −ΣΔE×(L/P) = −0.12×(150/600) = −0.03 m — a quarter of the error, because the leg is a quarter of the perimeter. The minus sign pulls the loop shut." },
+      { id: "trav-shoelace-num", topic: "coordinates-area", prompt: "A square traverse has corners (0,0), (100,0), (100,100), (0,100). What is its enclosed area by the shoelace formula?", choices: ["10,000 m²", "40,000 m²", "5,000 m²", "20,000 m²"], answer: 0, points: 20, explanation: "Σ(E_i·N_{i+1} − E_{i+1}·N_i) = 20,000; half of it is the area: 10,000 m² — one hectare, as expected for 100×100 m." },
+      { id: "trav-coord-num", topic: "coordinates-area", prompt: "From station (100, 200), a leg of 50 m runs on a whole-circle bearing of 90° (due east). What are the new coordinates?", choices: ["(150, 200)", "(100, 250)", "(150, 250)", "(50, 200)"], answer: 0, points: 20, explanation: "ΔE = 50·sin90° = 50, ΔN = 50·cos90° = 0, so the new station is (150, 200)." },
+      { id: "trav-bearing-num", topic: "traverse-closure", prompt: "A leg runs on a whole-circle bearing of 135°. What are the signs of its departure ΔE and latitude ΔN?", choices: ["ΔE +, ΔN −", "ΔE −, ΔN +", "Both +", "Both −"], answer: 0, points: 20, explanation: "135° is south-east: sin135° is positive (east) and cos135° is negative (south) — ΔE +, ΔN −." },
     ],
     passPct: 70,
     status: "available",
@@ -2798,6 +2980,13 @@ const SOON: Course[] = [
       { id: "hva-ssd", topic: "vertical-curves-sight", prompt: "Stopping sight distance must be checked on:", choices: ["Horizontal curves only", "Vertical curves only", "Both horizontal and vertical curves", "Neither"], answer: 2, points: 20, explanation: "Both curve types must meet sight-distance requirements: on a horizontal curve the check is the lateral sight clearance to obstructions inside the curve; on a vertical curve it is the curve length. Superelevation governs vehicle stability on the curve, not sight distance." },
       { id: "hva-spiral", topic: "spiral-superelevation", core: true, prompt: "A spiral transition is used to:", choices: ["Reduce cost", "Gradually increase curvature and avoid sudden lateral acceleration", "Increase speed", "Eliminate superelevation"], answer: 1, points: 20, explanation: "A spiral gradually transitions from zero curvature (tangent) to full circular curvature, providing comfort and safety." },
       { id: "hva-super", topic: "spiral-superelevation", prompt: "Superelevation is ramped along the spiral to avoid:", choices: ["Vertical curves", "Sudden changes in lateral acceleration", "Horizontal visibility", "Pavement width"], answer: 1, points: 20, explanation: "The rate of superelevation change is limited by the relative gradient (AASHTO: 1:200 maximum for the design speed) to keep centrifugal effects smooth and safe." },
+      { id: "hva-tangent-num", topic: "circular-curves", core: true, prompt: "A circular curve has R = 500 m and deflection angle Δ = 30°. What is the tangent length T?", choices: ["134 m", "262 m", "289 m", "268 m"], answer: 0, points: 20, explanation: "T = R·tan(Δ/2) = 500×tan15° = 500×0.268 = 134 m — the distance from the intersection point back to the start of the curve." },
+      { id: "hva-chord-num", topic: "circular-curves", prompt: "For the same curve (R = 500 m, Δ = 30°), what is the long chord LC?", choices: ["259 m", "262 m", "134 m", "500 m"], answer: 0, points: 20, explanation: "LC = 2R·sin(Δ/2) = 1000×sin15° = 259 m — slightly shorter than the 262 m arc, as a chord must be." },
+      { id: "hva-rmin-num", topic: "superelevation-radius", core: true, prompt: "For V = 100 km/h, e_max = 0.07 and f_max = 0.15 (K = 127), what is the minimum radius?", choices: ["358 m", "229 m", "500 m", "716 m"], answer: 0, points: 20, explanation: "R_min = V²/(K(e+f)) = 100²/(127×0.22) = 358 m. (At 80 km/h the same road needs only 229 m — speed is squared.)" },
+      { id: "hva-e-num", topic: "superelevation-radius", prompt: "V = 100 km/h, R = 300 m, f = 0.10 (K = 127). What superelevation is needed?", choices: ["0.16", "0.26", "0.06", "0.36"], answer: 0, points: 20, explanation: "e = V²/(K·R) − f = 10,000/(127×300) − 0.10 = 0.262 − 0.10 = 0.16 — 16% banking, above the usual 7% maximum, so this radius is too tight for 100 km/h." },
+      { id: "hva-e-neg", topic: "superelevation-radius", prompt: "The superelevation calculation gives e = −0.024. What does that mean?", choices: ["No superelevation is needed — the normal crown suffices", "The curve is impossible to build", "Use e = 0.024 banked the other way", "Double the radius"], answer: 0, points: 20, explanation: "A negative e means the available side friction alone covers the demand — the road keeps its normal crown and no banking is built." },
+      { id: "hva-vcurve-num", topic: "vertical-curves-sight", core: true, prompt: "A crest curve joins grades of +2% and −3% (A = 5%). With a design K-value of 30 m per percent of grade, what is the curve length?", choices: ["150 m", "30 m", "5 m", "300 m"], answer: 0, points: 20, explanation: "L = K·A = 30×5 = 150 m — the K-value already packs the sight-distance requirement for the design speed." },
+      { id: "hva-ssd-num", topic: "vertical-curves-sight", prompt: "Stopping sight distance: V = 80 km/h, reaction time 2.5 s, braking friction f = 0.35. What is the SSD?", choices: ["128 m", "56 m", "72 m", "200 m"], answer: 0, points: 20, explanation: "SSD = 0.278·V·t + V²/(254·f) = 55.6 + 72.0 = 128 m — reaction distance plus braking distance, both counted." },
     ],
     passPct: 70,
     status: "available",
@@ -2885,6 +3074,15 @@ const SOON: Course[] = [
       { id: "sed-overflow", topic: "ideal-basin", core: true, mathChoices: true, prompt: "The surface overflow rate of an ideal sedimentation basin is:", choices: ["v_o = \\dfrac{Q}{A}", "v_o = \\dfrac{Q}{V}", "v_o = Q\\,A", "v_o = \\dfrac{A}{Q}"], answer: 0, points: 20, explanation: "vo = Q/A, the flow over the plan (surface) area — a critical settling velocity that is independent of the basin depth." },
       { id: "sed-removal", topic: "ideal-basin", core: true, prompt: "A discrete particle with settling velocity vs < vo in an ideal basin is:", choices: ["Completely removed", "Not removed at all", "Removed in the fraction vs/vo", "Removed only if the basin is deeper"], answer: 2, points: 20, explanation: "Particles with vs ≥ vo are fully removed; slower ones are removed in the fraction vs/vo — and depth does not change this, only the detention time." },
       { id: "sed-depth", topic: "ideal-basin", prompt: "In the ideal-basin model, the removal efficiency of a discrete particle depends on the basin depth:", choices: ["Yes, deeper basins remove more", "No — removal depends on Q/A, not depth; depth sets only the detention time", "Only in the Newton regime", "Only for flocculating particles"], answer: 1, points: 20, explanation: "Overflow rate vo = Q/A has no depth term, so removal is depth-independent for Type I settling; depth appears only in the detention time td = A·H/Q." },
+      { id: "sed-stokes-num", topic: "terminal-velocity", core: true, prompt: "A sand grain (d = 0.2 mm, ρ_p = 2650 kg/m³) settles in water (ρ = 1000 kg/m³, μ = 0.001 Pa·s). What is its Stokes terminal velocity?", choices: ["36 mm/s", "3.6 mm/s", "58 mm/s", "0.36 mm/s"], answer: 0, points: 20, explanation: "v_s = g(ρ_p−ρ)d²/18μ = 9.81×1650×(0.0002)²/0.018 = 0.036 m/s = 36 mm/s. Check Re_p next — Stokes only holds if it is ≤ 1." },
+      { id: "sed-stokes-d2", topic: "terminal-velocity", prompt: "If a grain's diameter doubles (same density, same water), its Stokes settling velocity:", choices: ["Quadruples", "Doubles", "Halves", "Stays the same"], answer: 0, points: 20, explanation: "v_s ∝ d² in Stokes' law, so doubling d multiplies v_s by four — fine grains settle dramatically slower." },
+      { id: "sed-rep-num", topic: "terminal-velocity", prompt: "A particle settles at v_s = 0.036 m/s with d = 0.2 mm in water (ν = 1.0×10⁻⁶ m²/s). What is Re_p — and does Stokes' law apply?", choices: ["7.2 — Stokes does not apply", "0.72 — Stokes applies", "72 — Stokes applies", "7.2 — Stokes applies"], answer: 0, points: 20, explanation: "Re_p = v_s·d/ν = 0.036×0.0002/10⁻⁶ = 7.2, above the Stokes limit of 1 — the flow is transitional, so the general drag law (with iteration) is needed." },
+      { id: "sed-cd-stokes", topic: "drag-regimes", core: true, prompt: "At Re_p = 0.5, what is C_D from the general drag law C_D = 24/Re + 3/√Re + 0.34?", choices: ["≈ 53", "≈ 48", "≈ 0.34", "≈ 24"], answer: 0, points: 20, explanation: "C_D = 24/0.5 + 3/√0.5 + 0.34 = 48 + 4.24 + 0.34 ≈ 53 — at low Re the Stokes term dominates, but the other two still add." },
+      { id: "sed-newton", topic: "drag-regimes", prompt: "In the Newton regime (Re_p above ~1000), the drag coefficient C_D is about:", choices: ["0.34 (constant)", "24/Re", "3/√Re", "1.0"], answer: 0, points: 20, explanation: "At high Re the wake dominates and C_D flattens to the constant 0.34 floor — independent of both Re and roughness." },
+      { id: "sed-newton-num", topic: "drag-regimes", core: true, prompt: "A 2 mm gravel grain (ρ_p = 2650 kg/m³) settles in water in the Newton regime (C_D ≈ 0.34). What is its terminal velocity?", choices: ["0.36 m/s", "3.6 m/s", "0.036 m/s", "1.13 m/s"], answer: 0, points: 20, explanation: "v_s = √(4g(ρ_p−ρ)d/(3·C_D·ρ)) = √(4×9.81×1650×0.002/(3×0.34×1000)) = 0.36 m/s. Stokes would wrongly predict 3.6 m/s — ten times too fast." },
+      { id: "sed-vo-num", topic: "ideal-basin", core: true, prompt: "A basin takes Q = 0.5 m³/s over a plan area A = 250 m². What is its surface overflow rate v_o?", choices: ["2 mm/s", "0.5 mm/s", "125 mm/s", "20 mm/s"], answer: 0, points: 20, explanation: "v_o = Q/A = 0.5/250 = 0.002 m/s = 2 mm/s — every particle settling faster than 2 mm/s is fully removed." },
+      { id: "sed-removal-num", topic: "ideal-basin", prompt: "A particle settles at v_s = 1.5 mm/s in a basin with v_o = 2 mm/s. What fraction of it is removed?", choices: ["75%", "100%", "0%", "25%"], answer: 0, points: 20, explanation: "Removal = v_s/v_o = 1.5/2 = 75% — it settles slower than the overflow rate, so a quarter escapes over the weir." },
+      { id: "sed-area-num", topic: "ideal-basin", prompt: "Q = 0.4 m³/s. Particles settling at v_s ≥ 1 mm/s must be fully removed. What basin area is needed?", choices: ["400 m²", "40 m²", "4,000 m²", "0.4 m²"], answer: 0, points: 20, explanation: "Full removal needs v_o ≤ 1 mm/s, so A ≥ Q/v_o = 0.4/0.001 = 400 m² — area, not depth, buys removal." },
     ],
     passPct: 70,
     status: "available",
@@ -2977,6 +3175,11 @@ const SOON: Course[] = [
       { id: "lvl-collcheck", topic: "collimation-checks", prompt: "A single intermediate sight is reduced wrongly in the height-of-collimation reduction. Which check will still pass?", choices: ["The collimation Σ-check", "ΣBS − ΣFS = last − first", "Both fail", "Neither exists"], answer: 1, points: 20, explanation: "ΣBS−ΣFS uses only backsights and foresights, so a bad IS leaves it unchanged; only the collimation Σ-check catches the error." },
       { id: "lvl-misclosure", topic: "misclosure-adjust", core: true, prompt: "The misclosure of a levelling run is:", choices: ["The total length levelled", "The computed closing reduced level minus the known closing reduced level", "The sum of all backsights", "The largest single staff reading"], answer: 1, points: 20, explanation: "e = RL_computed − RL_known at the closing benchmark — the accumulated error, judged against a permissible tolerance." },
       { id: "lvl-adjust", topic: "misclosure-adjust", prompt: "When distances are booked at every station, the misclosure is distributed:", choices: ["Equally to every reading", "In proportion to chainage (distance levelled)", "Only to the change points", "To the largest reading"], answer: 1, points: 20, explanation: "Errors accumulate with the length levelled, so with chainages the correction is weighted by distance; with no distances it is spread equally per set-up." },
+      { id: "lvl-rl-num", topic: "reduced-level", core: true, prompt: "A backsight of 1.250 m is taken on a benchmark of RL 50.000 m. What is the height of collimation?", choices: ["51.250 m", "48.750 m", "50.000 m", "52.500 m"], answer: 0, points: 20, explanation: "HPC = RL + BS = 50.000 + 1.250 = 51.250 m — the level of the sightline above datum." },
+      { id: "lvl-rl-num2", topic: "collimation-checks", prompt: "The height of collimation is 51.250 m and an intermediate sight reads 1.750 m. What is the reduced level of that point?", choices: ["49.500 m", "53.000 m", "51.250 m", "50.000 m"], answer: 0, points: 20, explanation: "RL = HPC − sight = 51.250 − 1.750 = 49.500 m — every reading is a drop from the sightline." },
+      { id: "lvl-risefall-num", topic: "reduced-level", core: true, prompt: "From RL 50.000 m, the next staff readings are BS 1.250 m then IS 1.750 m. Rise or fall — and the new reduced level?", choices: ["Fall 0.500 m → RL 49.500 m", "Rise 0.500 m → RL 50.500 m", "Fall 1.750 m → RL 48.250 m", "Rise 1.250 m → RL 51.250 m"], answer: 0, points: 20, explanation: "Rise/fall = 1.250 − 1.750 = −0.500 m — a fall of 0.500 m, so RL = 50.000 − 0.500 = 49.500 m." },
+      { id: "lvl-misc-corr", topic: "misclosure-adjust", prompt: "A levelling run closes 0.030 m above the closing benchmark. What correction is applied to the computed levels?", choices: ["−0.030 m", "+0.030 m", "0.000 m", "−0.060 m"], answer: 0, points: 20, explanation: "The run finished high, so the correction is −0.030 m, distributed back along the run — the misclosure is the error, the correction is its opposite." },
+      { id: "lvl-tol-num", topic: "misclosure-adjust", prompt: "A levelling tolerance is 12√K mm, with K the distance in kilometres. What is the allowable misclosure for a 1 km run?", choices: ["12 mm", "1.2 mm", "120 mm", "24 mm"], answer: 0, points: 20, explanation: "12×√1 = 12 mm — the tolerance grows with the square root of the distance, because random errors accumulate that way." },
     ],
     passPct: 70,
     status: "available",
@@ -3058,6 +3261,10 @@ export type CourseProgress = {
   bestPoints: number;
   passed: boolean;
   attempts: number;
+  /** ISO timestamp of the last time the learner opened this course (course
+   *  page or any lesson in it) — drives the Learn hub's Continue banner.
+   *  Null when the course was never opened. */
+  lastVisitedAt: string | null;
 };
 
 /** Zero state for a course the learner hasn't touched yet. */
@@ -3067,6 +3274,7 @@ export const EMPTY_PROGRESS: CourseProgress = {
   bestPoints: 0,
   passed: false,
   attempts: 0,
+  lastVisitedAt: null,
 };
 
 export function courseMeta(course: Course): CourseMeta {

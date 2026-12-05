@@ -7,7 +7,7 @@ import { LessonFooterNav } from "@/components/learn/LessonFooterNav";
 import { LessonReferences } from "@/components/learn/LessonReferences";
 import { fetchCourse } from "@/lib/db/courses";
 import { fetchLessonReferences } from "@/lib/db/knowledge";
-import { fetchCourseProgress, fetchLessonCheckpointState } from "@/lib/db/learn-progress";
+import { fetchCourseProgress, fetchLessonCheckpointState, touchCourseVisit } from "@/lib/db/learn-progress";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +25,10 @@ export default async function LessonPage({
     // not landed), the lesson itself must still render, just without the
     // section, the same as an unmapped lesson.
     Promise.allSettled([fetchLessonReferences(params.courseId, params.lessonId)]),
+    // Opening a lesson stamps the course visit for the hub's Continue
+    // banner (best-effort, runs alongside the reads; last in the list so
+    // the destructure above keeps the four reads in order).
+    touchCourseVisit(params.courseId),
   ]);
   const references =
     referencesResult[0].status === "fulfilled" ? referencesResult[0].value : [];

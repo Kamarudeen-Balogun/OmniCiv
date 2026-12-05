@@ -92,10 +92,13 @@ async function readProgress(db: DbClient, userId: string, pathId: string): Promi
     bestPoints: data.best_points ?? 0,
     passed: data.passed ?? false,
     attempts: data.attempts ?? 0,
+    lastVisitedAt: data.last_visited_at ?? null,
   };
 }
 
-/** Write the full aggregate back (idempotent upsert on user_id,path_id). */
+/** Write the full aggregate back (idempotent upsert on user_id,path_id).
+ *  Any progress write is activity on the course, so it refreshes the
+ *  last-visited stamp too. */
 async function writeProgress(
   db: DbClient,
   userId: string,
@@ -112,6 +115,7 @@ async function writeProgress(
       passed: next.passed,
       attempts: next.attempts,
       updated_at: new Date().toISOString(),
+      last_visited_at: new Date().toISOString(),
     },
     { onConflict: "user_id,path_id" },
   );
@@ -667,6 +671,7 @@ export async function recordAttemptAction(
       bestPoints,
       passed: classPassed,
       attempts: nextAttempts,
+      lastVisitedAt: current.lastVisitedAt,
     };
     revalidateLearn(courseSlug);
     revalidatePath(`/classes/${classId}`);

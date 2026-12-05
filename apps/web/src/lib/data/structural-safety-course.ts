@@ -485,5 +485,63 @@ export const STRUCTURAL_SAFETY_COURSE: Course = {
       points: 20,
       explanation: "8.64 ≤ 9ε, so the flange is plastic (class 1). A slender flange (b/T above 15ε) would refuse the run — it needs an effective area under §3.6.",
     },
+    {
+      id: "safety-wind-total",
+      topic: "wind-how-it-pushes",
+      core: true,
+      prompt:
+        "The worked ASCE face has net windward pressure 0.718 kPa and net leeward pressure −0.505 kPa over a 200 m² face. What is the total wind force on the frame?",
+      choices: ["244.5 kN", "143.6 kN", "101 kN", "489 kN"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Total = (0.718 + 0.505)×200 = 244.6 kN — the leeward suction pulls the same way the windward push pushes, so the two add, they never cancel.",
+    },
+    {
+      id: "safety-wind-qp-num",
+      topic: "wind-eurocode",
+      prompt:
+        "The basic wind speed is v_b = 25 m/s and air density ρ = 1.25 kg/m³. What is the basic velocity pressure q_b?",
+      choices: ["0.391 kPa", "0.781 kPa", "0.195 kPa", "0.625 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "q_b = ½·ρ·v_b² = 0.5×1.25×625 = 391 Pa = 0.391 kPa — the pressure the terrain and turbulence then build into the peak q_p = 0.919 kPa.",
+    },
+    {
+      id: "safety-seis-base",
+      topic: "earthquake-base-shear",
+      prompt:
+        "The worked ASCE building's storey forces are 45.2, 91.2, 137.6 and 184.3 kN from the ground floor to the roof. What is the base shear V?",
+      choices: ["458.3 kN", "184.3 kN", "229.2 kN", "916.6 kN"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "V = 45.2 + 91.2 + 137.6 + 184.3 = 458.3 kN — the base shear is the sum of the storey forces, and the distribution hands it back up the height.",
+    },
+    {
+      id: "safety-steel-pc",
+      topic: "steel-column-bs5950",
+      core: true,
+      prompt:
+        "The worked column's governing compressive strength is p_c = 197.8 MPa (y–y axis) on a section of 9,318 mm². What is its resistance P_c?",
+      choices: ["1,843 kN", "2,373 kN", "1,184 kN", "3,686 kN"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "P_c = p_c·A_g = 197.8×9,318 = 1,843 kN — the y–y axis governs because its p_c (197.8) is lower than the x–x value (254.7).",
+    },
+    {
+      id: "safety-seis-cs-num",
+      topic: "earthquake-base-shear",
+      core: true,
+      prompt:
+        "An ASCE building has S_DS = 0.7333g, R = 8 and I_e = 1. What is the seismic response coefficient C_s?",
+      choices: ["0.0917", "0.1009", "0.7333", "0.0323"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "C_s = S_DS/(R/I_e) = 0.7333/8 = 0.0917 — between the worked building's bounds (0.0323 to 0.1009), so neither bound governs.",
+    },
   ],
 };

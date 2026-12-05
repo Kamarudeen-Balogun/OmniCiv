@@ -246,7 +246,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "A town of 10,000 people uses 150 L/person/day. What is its average daily demand in m³/day?",
       choices: ["150 m³/day", "1,500 m³/day", "15,000 m³/day", "150,000 m³/day"],
       answer: 1,
-      points: 10,
+      points: 20,
       explanation:
         "ADD = 10,000 × 150 = 1,500,000 L/day = 1,500.0 m³/day — the worked town's own average demand.",
       topic: "how-much-water",
@@ -263,7 +263,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "Because population figures are always estimates, so the per-capita figure absorbs the error",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       explanation:
         "The per-capita figure is a stated design assumption (WHO guidance: about 20 basic, 50 intermediate, 100+ optimal L/person/day). Change it and the whole demand follows — so it must travel with the result.",
       topic: "how-much-water",
@@ -280,7 +280,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "3,750 m³/day — the peak is what the reservoir holds, and the pipe only carries the average",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       explanation:
         "Peak-hour = 1,500 × 2.5 = 3,750.0 m³/day (43.403 L/s). Pipes are sized for peaks; storage is what bridges the average to the peak.",
       topic: "how-much-water",
@@ -291,7 +291,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "A pump lifts water 20 m up a pipe that loses 8.965 m to friction and 2.040 m to fittings, and must still deliver 5 m of residual head at the top. What total dynamic head must the pump produce?",
       choices: ["26.005 m", "31.005 m", "36.005 m", "41.005 m"],
       answer: 2,
-      points: 10,
+      points: 20,
       explanation:
         "H = 20 + 8.965 + 2.040 + 5 = 36.005 m — static lift plus friction plus minor losses plus residual head.",
       topic: "pumping-it-there",
@@ -308,7 +308,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "17.661 kW; the efficiency only matters for the electricity bill, not the shaft",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       explanation:
         "P = 17.661/0.70 = 25.229 kW. At η = 0.60 the same water power needs 17.661/0.60 = 29.435 kW — which is why the assumed efficiency must be replaced with the manufacturer's figure.",
       topic: "pumping-it-there",
@@ -325,7 +325,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "The pump runs fine as long as the efficiency is above 70%",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       explanation:
         "NPSHa (6.59 m) below NPSHr (8 m) means cavitation: the engine returns the run as an anomaly. The fixes are physical — a lower pump, a better suction line, or a different pump — not a different number.",
       topic: "pumping-it-there",
@@ -341,7 +341,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "300 mm — because the velocity is highest in the smallest pipe that works",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       explanation:
         "The 225 mm pipe cannot carry 0.05 m³/s without surcharging; the 300 mm pipe can (0.0684 ≥ 0.05) and is the smallest standard size that does.",
       topic: "sewers-that-clean-themselves",
@@ -358,7 +358,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "It passes the maximum but the minimum does not apply at the design flow",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       explanation:
         "1.056 m/s sits inside 0.6–3.0 m/s: above the minimum, so solids stay moving, and below the maximum, so the pipe wall is not scoured.",
       topic: "sewers-that-clean-themselves",
@@ -371,7 +371,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
       prompt:
         "Sizing a pump follows a fixed sequence. Put these steps in the order they are done — first step at the top.",
       steps: PUMP_SIZING_EXAMPLE.steps.map((s) => ({ label: s.label })),
-      points: 10,
+      points: 20,
       explanation:
         "Area and velocity first, then the Reynolds number and friction factor, then the friction and minor losses, then the total dynamic head, then the water and shaft power, and the NPSH check last — the suction side decides whether the sized pump may run.",
     },
@@ -382,9 +382,98 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
       prompt:
         "Estimating demand and storage follows a fixed sequence. Put these steps in the order they are done — first step at the top.",
       steps: WATER_DEMAND_EXAMPLE.steps.map((s) => ({ label: s.label })),
-      points: 10,
+      points: 20,
       explanation:
         "Average demand first, then the losses gross-up, then the peak-day and peak-hour demands, and the storage last — it is sized from the peak-day demand, not the average.",
+    },
+    {
+      id: "ws-tdh-parts",
+      topic: "pumping-it-there",
+      prompt:
+        "The worked pump: static lift 20 m, friction 8.965 m, fittings 2.040 m, residual head 5 m. Which part of the total dynamic head is the largest?",
+      choices: [
+        "The static lift (20 m)",
+        "The friction loss (8.965 m)",
+        "The fittings (2.040 m)",
+        "The residual head (5 m)",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "The 20 m lift dominates the 36.005 m total — but the 11 m of losses is still a third of the pump's work, and the part a designer can actually shrink.",
+    },
+    {
+      id: "ws-power-num",
+      topic: "pumping-it-there",
+      core: true,
+      prompt:
+        "The worked duty needs 17.661 kW of water power and the pump is 70% efficient. What shaft power must the motor supply?",
+      choices: ["25.23 kW", "12.36 kW", "17.66 kW", "29.44 kW"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Shaft power = water power / η = 17.661/0.70 = 25.23 kW — the motor must supply more than the water receives, because the pump wastes 30%.",
+    },
+    {
+      id: "ws-npsh-margin",
+      topic: "pumping-it-there",
+      prompt:
+        "A pump's NPSH available is 6.59 m and its NPSH required is 8 m. What is the NPSH margin — and the verdict?",
+      choices: [
+        "−1.41 m — cavitates, refused",
+        "+1.41 m — passes",
+        "0 m — marginal",
+        "14.59 m — passes",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Margin = NPSHa − NPSHr = 6.59 − 8 = −1.41 m — negative, so the pump cavitates and the run is refused until the suction side is fixed.",
+    },
+    {
+      id: "ws-demand-num",
+      topic: "how-much-water",
+      prompt:
+        "A town's average demand is 1,500 m³/day. Allowing 15% for losses, what is the grossed-up average demand?",
+      choices: ["1,725 m³/day", "1,500 m³/day", "1,650 m³/day", "2,250 m³/day"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Grossed-up = 1,500×1.15 = 1,725 m³/day — the treatment works and the trunk main must carry the losses too, not just what reaches the taps.",
+    },
+    {
+      id: "ws-peak-lps",
+      topic: "how-much-water",
+      core: true,
+      prompt:
+        "The worked town's peak-hour demand is 3,750 m³/day. What is that in litres per second?",
+      choices: ["43.4 L/s", "3.75 L/s", "375 L/s", "62.5 L/s"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "3,750 m³/day ÷ 86,400 s/day = 0.0434 m³/s = 43.4 L/s — the flow the distribution pipes are sized on.",
+    },
+    {
+      id: "ws-sewer-slope",
+      topic: "sewers-that-clean-themselves",
+      prompt:
+        "A 300 mm sewer carries 0.0684 m³/s full on a slope of 0.005. If the slope doubles to 0.01, what is its full-bore capacity?",
+      choices: ["0.097 m³/s", "0.137 m³/s", "0.034 m³/s", "0.068 m³/s"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Manning: Q ∝ √S, so doubling the slope multiplies capacity by √2: 0.0684×1.414 = 0.097 m³/s.",
+    },
+    {
+      id: "ws-sewer-partfull",
+      topic: "sewers-that-clean-themselves",
+      prompt:
+        "The designed 300 mm sewer carries 0.05 m³/s against a full-bore capacity of 0.0684 m³/s. How full is it, by discharge?",
+      choices: ["73%", "50%", "100%", "27%"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "0.05/0.0684 = 73% — it runs part-full, as a sewer should: the air space above the flow is what keeps it a gravity sewer and not a pressure pipe.",
     },
   ],
 };

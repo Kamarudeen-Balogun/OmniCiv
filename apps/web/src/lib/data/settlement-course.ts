@@ -405,6 +405,91 @@ export const SETTLEMENT_COURSE: Course = {
       explanation:
         "Differential settlement is the difference between two footings' settlements over their spacing — a multi-footing layout question, not a single-footing calculation.",
     },
+    {
+      id: "set-c1-num",
+      topic: "schmertmann-sands",
+      core: true,
+      prompt:
+        "A square footing (B = 2 m) sits at D_f = 1 m in sand (γ = 18 kN/m³) under a net pressure Δp = 100 kPa. What is Schmertmann's embedment correction C1?",
+      choices: ["0.91", "1.00", "0.50", "0.82"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "C1 = 1 − 0.5·σ'_v0/Δp = 1 − 0.5×18/100 = 0.91 — the soil at founding level is already pre-compressed, so the footing settles 9% less.",
+    },
+    {
+      id: "set-izp-num",
+      topic: "schmertmann-sands",
+      core: true,
+      prompt:
+        "In the same footing, the effective stress at B/2 below the base is σ'_vp = 36 kPa. What is the peak strain-influence factor I_zp?",
+      choices: ["0.67", "0.50", "0.60", "1.00"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "I_zp = 0.5 + 0.1·√(Δp/σ'_vp) = 0.5 + 0.1×√(100/36) = 0.67 — the strain triangle peaks at B/2 below a square footing.",
+    },
+    {
+      id: "set-sch-num",
+      topic: "schmertmann-sands",
+      prompt:
+        "The same footing has C1 = 0.91, C2 = 1.0, Δp = 100 kPa and Σ(I_z/E_s·Δz) = 0.000116 m/kPa. What is the immediate settlement S_i?",
+      choices: ["10.6 mm", "11.6 mm", "9.1 mm", "21.1 mm"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "S_i = C1·C2·Δp·Σ = 0.91×1.0×100×0.000116 = 0.0106 m = 10.6 mm (engine value 10.57 mm) — inside the 25 mm allowable.",
+    },
+    {
+      id: "set-sch-c2",
+      topic: "schmertmann-sands",
+      prompt:
+        "The same footing settles 10.57 mm at once. After 10 years the creep factor is C2 = 1.4. What is the settlement then?",
+      choices: ["14.8 mm", "10.6 mm", "24.8 mm", "7.6 mm"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "S_i(t) = C2·S_i(0) = 1.4×10.57 = 14.8 mm — sand keeps creeping, and the 25 mm allowable still holds.",
+    },
+    {
+      id: "set-util-num",
+      topic: "total-and-allowable",
+      prompt:
+        "The footing settles S_i = 10.57 mm against the 25 mm allowable. What is the utilisation — and the verdict?",
+      choices: ["0.423 — passes", "2.36 — fails", "0.25 — passes", "1.00 — at the limit"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Utilisation = 10.57/25 = 0.423 — the footing uses 42% of its settlement budget, so it passes with room to spare.",
+    },
+    {
+      id: "set-elastic-num",
+      topic: "elastic-settlement",
+      core: true,
+      prompt:
+        "Elastic settlement: q = 100 kPa, B = 2 m, ν = 0.3, E_s = 10 MPa, flexible square, centre (I = 1.12). What is S_i?",
+      choices: ["20.4 mm", "10.2 mm", "40.8 mm", "22.4 mm"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "S_i = q·B·(1−ν²)/E_s·I = 100×2×0.91/10,000×1.12 = 20.4 mm at the centre — twice the 10.2 mm at the corner, so the flexible footing dishes.",
+    },
+    {
+      id: "set-total-num",
+      topic: "total-and-allowable",
+      prompt:
+        "A footing settles S_i = 12 mm immediately and S_c = 18 mm by consolidation. What is the total — and does it pass the 25 mm allowable?",
+      choices: [
+        "30 mm — fails (utilisation 1.20)",
+        "30 mm — passes",
+        "18 mm — passes",
+        "12 mm — passes",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Total S = S_i + S_c = 30 mm; utilisation = 30/25 = 1.20 — it fails, so widen the footing, deepen it, improve the ground or pre-load.",
+    },
   ],
   // Track-exam questions are NOT authored here: by the established pattern
   // they live in lib/data/exam-questions-geotechnical.ts under the

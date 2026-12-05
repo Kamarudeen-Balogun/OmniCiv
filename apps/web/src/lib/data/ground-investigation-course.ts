@@ -381,7 +381,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "Energy, rod length, sampler, borehole diameter and plasticity index",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "why-investigate",
       core: true,
       explanation:
@@ -398,7 +398,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "Nothing — Cn grows as σ′v falls, without limit",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "why-investigate",
       core: true,
       explanation:
@@ -415,7 +415,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "It reports the angle but flags it as an estimate",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "spt-correlations",
       core: true,
       explanation:
@@ -432,7 +432,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "Because the soil type sets the overburden correction Cn",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "cpt-sounding",
       core: true,
       explanation:
@@ -449,7 +449,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "Clay — clay to silty clay",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "cpt-sounding",
       explanation:
         "Ic = 2.00 sits in the 1.31–2.05 band: sand — clean sand to silty sand. The sand-mixture band starts at 2.05.",
@@ -465,7 +465,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "Neither: permeability cannot be measured on a clay",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "permeability",
       explanation:
         "The falling-head test suits the less permeable soils: the head falls measurably in a standpipe where a constant-head test would collect almost nothing in the timed interval. The Hazen estimate is for clean sands only.",
@@ -481,7 +481,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "The module switches to a constant-head calculation instead",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "permeability",
       core: true,
       explanation:
@@ -498,7 +498,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "Neither governs — the run reports an anomaly with no CBR at all",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "cbr-subgrade",
       core: true,
       explanation:
@@ -515,7 +515,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         "Mr needs the 5.0 mm value to govern, and it does not here",
       ],
       answer: 0,
-      points: 10,
+      points: 20,
       topic: "cbr-subgrade",
       explanation:
         "Mr = 10 × CBR (Heukelom & Klomp) is an empirical correlation stated for CBR ≤ 10. Above that the correlation is withheld, not extrapolated — the CBR itself is still reported.",
@@ -527,7 +527,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
       prompt:
         "Correcting an SPT blow count follows a fixed sequence. Put these steps in the order the engine does them — first step at the top.",
       steps: SPT_CORRELATION_EXAMPLE.steps.map((s) => ({ label: s.label })),
-      points: 10,
+      points: 20,
       explanation:
         "Energy correction first, then the rod-length, sampler and borehole corrections, then the overburden correction, then N60 and (N1)60, and the two empirical correlations last — friction angle, then relative density.",
     },
@@ -538,9 +538,83 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
       prompt:
         "A CBR calculation follows a fixed sequence. Put these steps in the order the engine does them — first step at the top.",
       steps: CBR_EXAMPLE.steps.map((s) => ({ label: s.label })),
-      points: 10,
+      points: 20,
       explanation:
         "CBR at 2.5 mm first, then CBR at 5.0 mm, then the governing value by the repeat rule, and the resilient modulus last — only where the correlation applies.",
+    },
+    {
+      id: "gi-cn-num",
+      topic: "why-investigate",
+      core: true,
+      prompt:
+        "The overburden correction is C_n = √(p_a/σ'_v) with p_a = 100 kPa. At a shallow depth where σ'_v = 25 kPa, what is C_n?",
+      choices: ["2.0 (capped)", "4.0", "1.0", "0.5"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "C_n = √(100/25) = √4 = 2.0 — exactly at the cap. Below 25 kPa the formula would give more, but the cap stops it at 2.0.",
+    },
+    {
+      id: "gi-n160-num",
+      topic: "spt-correlations",
+      core: true,
+      prompt:
+        "A raw SPT count is N = 20. The energy correction is C_E = 0.6, the overburden correction C_N = 1.5, and the rod, sampler and borehole corrections are all 1.0. What is (N1)60?",
+      choices: ["18", "30", "12", "20"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "(N1)60 = N·C_E·C_R·C_S·C_B·C_N = 20×0.6×1.5 = 18 — every correction multiplies in, and the raw count is never used as it stands.",
+    },
+    {
+      id: "gi-phi-num",
+      topic: "spt-correlations",
+      prompt:
+        "The Peck, Hanson & Thornburn correlation is φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60². For (N1)60 = 20, what is φ′?",
+      choices: ["32.9°", "33.1°", "30.1°", "38.2°"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "φ′ = 27.1 + 6 − 0.216 = 32.9° — the small quadratic term bends the line down at high blow counts.",
+    },
+    {
+      id: "gi-cbr-num",
+      topic: "cbr-subgrade",
+      core: true,
+      prompt:
+        "A CBR test records a plunger load of 2.8 kN at 2.5 mm penetration. The standard load at 2.5 mm is 13.2 kN. What is the CBR?",
+      choices: ["21.2%", "13.2%", "2.8%", "4.7%"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "CBR = 2.8/13.2 × 100 = 21.2% — the measured load as a percentage of the standard load for a crushed-stone reference.",
+    },
+    {
+      id: "gi-mr-num",
+      topic: "cbr-subgrade",
+      prompt:
+        "A specimen's governing CBR is 7.44%. What resilient modulus does the Heukelom & Klomp correlation report?",
+      choices: ["74.4 MPa", "744 MPa", "7.44 MPa", "0.744 MPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "M_r = 10 × CBR = 74.4 MPa — reported only because 7.44% is inside the correlation's stated CBR ≤ 10 range.",
+    },
+    {
+      id: "gi-ic-num",
+      topic: "cpt-sounding",
+      prompt:
+        "A CPT sounding gives a soil behaviour type index I_c = 3.40. Which Robertson (1990) zone is that?",
+      choices: [
+        "Clay — clay to silty clay",
+        "Sand — clean sand to silty sand",
+        "Silt mixture — clayey silt to silty clay",
+        "Sand mixture — silty sand to sandy silt",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "I_c 2.95–3.60 is the clay zone — the cone meets a fine, cohesive soil, so the sounding is read as undrained strength, not friction angle.",
     },
   ],
 };

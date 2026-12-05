@@ -289,5 +289,131 @@ export const TRUSS_COURSE: Course = {
       explanation:
         "Member strength, buckling, connections and displacements require additional inputs and checks.",
     },
+    {
+      id: "truss-react-num",
+      topic: "method-of-joints",
+      core: true,
+      prompt:
+        "A simple triangular truss spans 6 m, pin at the left, roller at the right, with a 30 kN vertical load at the apex. What are the support reactions?",
+      choices: ["15 kN each", "30 kN each", "10 kN and 20 kN", "0 kN"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Symmetric load on a symmetric truss: each reaction takes half, 30/2 = 15 kN upward.",
+    },
+    {
+      id: "truss-top-num",
+      topic: "method-of-joints",
+      core: true,
+      prompt:
+        "In the same truss (apex 3 m above the supports, so the top chords sit at 45°), what is the force in the top chord at the support joint?",
+      choices: [
+        "21.2 kN compression",
+        "15 kN tension",
+        "30 kN compression",
+        "21.2 kN tension",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "At the support joint, ΣFy = 0: 15 + F·sin45° = 0, so F = −15/0.707 = −21.2 kN — the minus sign means compression.",
+    },
+    {
+      id: "truss-bottom-num",
+      topic: "method-of-joints",
+      prompt:
+        "In the same truss, what is the force in the bottom chord at the support joint?",
+      choices: [
+        "15 kN tension",
+        "21.2 kN tension",
+        "15 kN compression",
+        "30 kN tension",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "At the support joint, ΣFx = 0: T + (−21.2)·cos45° = 0, so T = 15 kN tension — the bottom chord ties the two feet together.",
+    },
+    {
+      id: "truss-apex-check",
+      topic: "method-of-joints",
+      prompt:
+        "At the apex joint of that truss, the two top chords each push down with a vertical component of 15 kN. What balances them?",
+      choices: [
+        "The 30 kN applied load",
+        "The bottom chord",
+        "The support reactions",
+        "Nothing — the joint is unstable",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "ΣFy at the apex: 15 + 15 − 30 = 0. The applied load balances the two chord components — the joint check closes, which is how you know the joint solution is right.",
+    },
+    {
+      id: "truss-mr-num",
+      topic: "model-and-stability",
+      core: true,
+      prompt:
+        "A truss has j = 6 joints, m = 9 members and r = 3 support reactions. Is it statically determinate by count?",
+      choices: [
+        "Yes — m + r = 12 = 2j",
+        "No — m + r = 12 ≠ 2j",
+        "No — m is too small",
+        "Yes — but only if the loads are vertical",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "m + r = 9 + 3 = 12 and 2j = 12 — the counts match, so it is determinate by count (geometry must still be checked).",
+    },
+    {
+      id: "truss-mr-num2",
+      topic: "model-and-stability",
+      prompt:
+        "A truss has j = 5 joints, m = 7 members and r = 3 support reactions. What does the count say?",
+      choices: [
+        "m + r = 10 = 2j — determinate by count",
+        "m + r = 10 < 2j — a mechanism",
+        "m + r = 10 > 2j — indeterminate",
+        "m = 7 = 2j — a mechanism",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "m + r = 7 + 3 = 10 and 2j = 10 — the counts match. Five joints need ten equilibrium equations, and there are ten unknowns.",
+    },
+    {
+      id: "truss-zero-joint",
+      topic: "method-of-joints",
+      prompt:
+        "At an unloaded joint, three members meet: two are collinear and the third is not. What can you say about the third member?",
+      choices: [
+        "It carries zero force",
+        "All three carry equal force",
+        "The collinear members carry zero force",
+        "The joint cannot be in equilibrium",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "ΣF perpendicular to the collinear pair has only the third member in it, so its force must be zero — the classic zero-force member. (It may still carry force under a different load case.)",
+    },
+    {
+      id: "truss-section-moment",
+      topic: "method-of-sections",
+      prompt:
+        "A section cuts the top chord, a diagonal and the bottom chord. Taking moments about the point where the top chord and diagonal lines cross eliminates:",
+      choices: [
+        "Both of those members' forces from the equation",
+        "The applied loads",
+        "The support reactions",
+        "The bottom chord force",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "A force has no moment about a point on its own line of action, so both cut members drop out — leaving one equation in the bottom chord force alone.",
+    },
   ],
 };

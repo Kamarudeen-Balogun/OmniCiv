@@ -244,7 +244,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
       id: "sq-bbs-unit",
       prompt: "A Y20 bar is 1 m long. What is its unit weight, in kg/m?",
       promptMath: "w = \\frac{d^2}{162}",
-      points: 1,
+      points: 20,
       explanation: "w = 20²/162 = 400/162 = 2.47 kg/m. The d²/162 relation is the mass of a metre of round bar at 7850 kg/m³.",
       topic: "bar-bending-schedule",
       core: true,
@@ -254,7 +254,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-bbs-total",
       prompt: "In the worked schedule, what is the total weight with the 5% wastage allowance?",
-      points: 1,
+      points: 20,
       explanation: "Net 62.499 kg × 1.05 = 65.624 kg. The wastage is applied to the total, not to each bar.",
       topic: "bar-bending-schedule",
       core: true,
@@ -264,7 +264,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-bbs-shape",
       prompt: "A bar's shape code is given but its segment lengths are missing. What does the schedule module do?",
-      points: 1,
+      points: 20,
       explanation: "It refuses to derive the geometry: shape codes are labels only, and the segment lengths ARE the geometry. A bar cannot be scheduled from its code alone.",
       topic: "bar-bending-schedule",
       choices: [
@@ -278,7 +278,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-mix-fcr",
       prompt: "For f′_c = 30 MPa and s = 4 MPa, what target mean strength does the mix design use?",
-      points: 1,
+      points: 20,
       explanation: "max(30 + 1.34×4, 30 + 2.33×4 − 3.45) = max(35.36, 35.87) = 35.87 MPa. The larger branch governs.",
       topic: "concrete-mix-design",
       core: true,
@@ -288,7 +288,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-mix-cement",
       prompt: "Water 185 kg/m³ at w/c = 0.50. What is the cement content per m³?",
-      points: 1,
+      points: 20,
       explanation: "C = W ÷ (w/c) = 185 ÷ 0.50 = 370.0 kg/m³.",
       topic: "concrete-mix-design",
       core: true,
@@ -298,7 +298,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-mix-yield",
       prompt: "The absolute-volume method proportions 1 m³ of concrete. What must the component volumes sum to?",
-      points: 1,
+      points: 20,
       explanation: "Exactly 1.000 m³ — that sum is the yield check. If cement, water and air already fill the cubic metre, there is no room for aggregate and the run is an anomaly, not a mix.",
       topic: "concrete-mix-design",
       choices: ["0.500 m³", "0.850 m³", "1.000 m³", "1.150 m³"],
@@ -307,7 +307,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-ew-prism",
       prompt: "Why is the prismoidal cut (783.33 m³) larger than the end-area cut (750.00 m³) in the worked segment?",
-      points: 1,
+      points: 20,
       explanation: "The mid-section cut area (16 m²) is bigger than the mean of the ends (15 m²), so the ground bulges between sections and the linear end-area assumption understates it.",
       topic: "earthwork-volumes",
       core: true,
@@ -322,7 +322,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-ew-net",
       prompt: "End-area cut 750.00 m³, fill 100.00 m³. What is the net volume, and what does its sign mean?",
-      points: 1,
+      points: 20,
       explanation: "650.00 m³, positive — net cut: 650 m³ more material is excavated than placed as fill.",
       topic: "earthwork-volumes",
       choices: [
@@ -337,7 +337,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
       id: "sq-defl-formula",
       prompt: "A simply supported beam under a full-span UDL deflects most at midspan. Which closed form gives that deflection?",
       promptMath: "\\delta_{max} = ?",
-      points: 1,
+      points: 20,
       explanation: "δ_max = 5wL⁴/384EI. The fixed–fixed UDL is wL⁴/384EI (five times stiffer at the centre) and the cantilever UDL is wL⁴/8EI at the free end.",
       topic: "beam-deflection",
       core: true,
@@ -348,7 +348,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-defl-limit",
       prompt: "The worked beam deflects 8.438 mm on a 6 m span against a span/250 limit. What is its utilisation?",
-      points: 1,
+      points: 20,
       explanation: "δ_allow = 6000/250 = 24.00 mm; utilisation = 8.438/24 = 0.352 — it passes.",
       topic: "beam-deflection",
       core: true,
@@ -358,7 +358,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-defl-crosscheck",
       prompt: "The closed-form SS-UDL deflection is 8.438 mm. The beam-equation module integrates the same beam to 8.44 mm. What does the agreement show?",
-      points: 1,
+      points: 20,
       explanation: "Two independent routes — a textbook closed form and a double integration of M/EI — give the same answer, so the deflection is cross-checked, not merely computed once.",
       topic: "beam-deflection",
       choices: [
@@ -372,7 +372,7 @@ export const SITE_QUANTITIES_COURSE: Course = {
     {
       id: "sq-order-mix",
       prompt: "Put the mix-design steps in the order the engine does them.",
-      points: 1,
+      points: 20,
       explanation: "Target mean strength first (it sets the design strength), then cement from water and w/c, then the absolute volumes, then the aggregate masses and the yield check.",
       topic: "concrete-mix-design",
       kind: "order-steps",
@@ -383,6 +383,62 @@ export const SITE_QUANTITIES_COURSE: Course = {
         { label: "Aggregate volume and masses" },
         { label: "Yield check and mix ratio" },
       ],
+    },
+    {
+      id: "sq-bbs-num",
+      topic: "bar-bending-schedule",
+      core: true,
+      prompt:
+        "A schedule lists 8 Y20 bars, each cut to 6.5 m. At 2.47 kg/m, what is their total weight?",
+      choices: ["128.4 kg", "16.1 kg", "19.8 kg", "256.9 kg"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Weight = 2.47×6.5×8 = 128.4 kg — unit weight times cutting length times the number of bars, mark by mark.",
+    },
+    {
+      id: "sq-bbs-wastage",
+      topic: "bar-bending-schedule",
+      prompt:
+        "A bar schedule totals 62.499 kg. With a 5% wastage allowance, what weight is ordered?",
+      choices: ["65.62 kg", "62.50 kg", "67.50 kg", "59.37 kg"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Order = 62.499×1.05 = 65.62 kg — the wastage covers cutting off-cuts and laps, and it is added after the schedule, never inside it.",
+    },
+    {
+      id: "sq-mix-water",
+      topic: "concrete-mix-design",
+      prompt:
+        "A mix needs 370 kg/m³ of cement at a water/cement ratio of 0.50. How much water goes into each cubic metre?",
+      choices: ["185 kg/m³", "740 kg/m³", "370 kg/m³", "92.5 kg/m³"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Water = cement × w/c = 370×0.50 = 185 kg/m³ — the w/c ratio is a ratio by mass, so the water follows the cement, not the other way round.",
+    },
+    {
+      id: "sq-ew-avg",
+      topic: "earthwork-volumes",
+      prompt:
+        "Two cross-sections have areas 100 m² and 150 m², 6 m apart. What is the end-area volume between them?",
+      choices: ["750 m³", "1,500 m³", "375 m³", "900 m³"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "V = (100 + 150)/2 × 6 = 750 m³ — the average of the end areas times the distance, the workhorse of earthwork measurement.",
+    },
+    {
+      id: "sq-defl-util",
+      topic: "beam-deflection",
+      prompt:
+        "A beam deflects 8.438 mm on a 6 m span against a span/250 limit. What is its utilisation?",
+      choices: ["0.35 — passes", "0.70 — passes", "1.00 — at the limit", "2.84 — fails"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Limit = 6,000/250 = 24 mm; utilisation = 8.438/24 = 0.35 — the beam uses a third of its deflection budget.",
     },
   ],
 };

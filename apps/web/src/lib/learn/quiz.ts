@@ -7,11 +7,15 @@ import { quizAskCount } from "@/lib/data/learn";
  * The product promise (nothing fixed that should vary, nothing that should be
  * covered left out) applies to testing too. A bank holds more questions than any
  * one test asks; each attempt:
- *   1. always includes the `core` fundamentals,
+ *   1. includes a rotating subset of the `core` fundamentals — never fewer
+ *      than the hard floor (60% of the asked count, at least 4) — so repeat
+ *      attempts vary but the hard mix survives rotation,
  *   2. guarantees at least one question from every `topic` (covers the basics),
  *   3. fills the rest at random up to the asked count,
- *   4. shuffles the question order, and
- *   5. shuffles every question's options and remaps the answer key,
+ *   4. takes at most one question per `scenario` (questions built on the same
+ *      numbers never come up twice in one test),
+ *   5. shuffles the question order, and
+ *   6. shuffles every question's options and remaps the answer key,
  * so the correct choice is never pinned to the same position twice.
  *
  * `rand` is injected (the client passes `Math.random`) so these functions stay
@@ -139,9 +143,17 @@ export function gradeAttempt(
 }
 
 /**
- * Build one randomised attempt from a bank: core fundamentals first, then one
- * per uncovered topic, then random fill to the asked count — finally the
- * questions and each question's options are shuffled.
+ * Build one randomised attempt from a bank: a rotating set of hard (core)
+ * fundamentals, then one per uncovered topic, then random fill to the asked
+ * count — finally the questions and each question's options are shuffled.
+ *
+ * Rotation (2026-12-05 Learn batch): core questions no longer all appear in
+ * every attempt — with a 10-core bank and a 10-question test that left zero
+ * variety for repeat takers. Each attempt takes a shuffled subset of core
+ * questions, but never fewer than the hard floor (60% of the asked count,
+ * at least 4), so the hard mix survives rotation. Scenario groups
+ * (`scenario` on the question) contribute at most one question per attempt,
+ * so the same numbers never come up twice in one test.
  */
 export function buildQuizAttempt(bank: QuizQuestion[], rand: () => number): QuizQuestion[] {
   if (bank.length === 0) return [];
@@ -150,30 +162,49 @@ export function buildQuizAttempt(bank: QuizQuestion[], rand: () => number): Quiz
   const pool = shuffle(bank, rand);
   const picked: QuizQuestion[] = [];
   const ids = new Set<string>();
+  const scenarios = new Set<string>();
   const take = (q: QuizQuestion) => {
     picked.push(q);
     ids.add(q.id);
+    if (q.scenario) scenarios.add(q.scenario);
   };
+  const blocked = (q: QuizQuestion) =>
+    ids.has(q.id) || (q.scenario !== undefined && scenarios.has(q.scenario));
 
-  // 1) fundamentals — every attempt asks these
-  for (const q of pool) if (q.core && !ids.has(q.id)) take(q);
+  // Hard floor: at most one question per scenario can ever be taken, so
+  // the reachable core count is the number of distinct scenario groups
+  // the core questions span (an ungrouped question is its own group).
+  const coreGroups = new Set(
+    bank.filter((q) => q.core).map((q) => q.scenario ?? `q:${q.id}`),
+  );
+  const hardTarget = Math.min(coreGroups.size, Math.max(4, Math.ceil(target * 0.6)));
+
+  // 1) hard fundamentals — a rotating subset, scenario-aware
+  let hardTaken = 0;
+  for (const q of pool) {
+    if (hardTaken >= hardTarget) break;
+    if (q.core && !blocked(q)) {
+      take(q);
+      hardTaken++;
+    }
+  }
 
   // 2) one question from each topic not yet represented (cover the basics)
   const topics = [...new Set(bank.map((q) => q.topic).filter((t): t is string => Boolean(t)))];
   for (const t of topics) {
     if (picked.some((q) => q.topic === t)) continue;
-    const cand = pool.find((q) => q.topic === t && !ids.has(q.id));
+    const cand = pool.find((q) => q.topic === t && !blocked(q));
     if (cand) take(cand);
   }
 
   // 3) random fill up to the target count
   for (const q of pool) {
     if (picked.length >= target) break;
-    if (!ids.has(q.id)) take(q);
+    if (!blocked(q)) take(q);
   }
 
-  // If fundamentals + coverage overshot the target, keep every core question and
-  // as many covering picks as fit — a fundamental is never dropped.
+  // If fundamentals + coverage overshot the target, keep the hard core
+  // first and as many covering picks as fit — the hard floor is never cut.
   let chosen = picked;
   if (chosen.length > target) {
     const core = chosen.filter((q) => q.core);

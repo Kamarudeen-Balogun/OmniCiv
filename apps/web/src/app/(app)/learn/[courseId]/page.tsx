@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { CourseOverview } from "@/components/learn/CourseOverview";
 import { fetchCourse } from "@/lib/db/courses";
-import { fetchCourseProgress, fetchCourseCheckpointsComplete } from "@/lib/db/learn-progress";
+import { fetchCourseProgress, fetchCourseCheckpointsComplete, touchCourseVisit } from "@/lib/db/learn-progress";
 import { fetchCertificateForCourse } from "@/lib/db/certificates";
 import { fetchClassTestState } from "@/lib/db/classes";
 import { courseMeta } from "@/lib/data/learn";
@@ -24,6 +24,9 @@ export default async function CoursePage({
     fetchCourseProgress(params.courseId),
     fetchCourseCheckpointsComplete(params.courseId),
     fetchCertificateForCourse(params.courseId),
+    // Opening the course stamps the visit for the hub's Continue banner
+    // (best-effort, runs alongside the reads).
+    touchCourseVisit(params.courseId),
   ]);
   if (!course || course.status !== "available") notFound();
 

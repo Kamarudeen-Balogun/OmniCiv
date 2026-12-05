@@ -336,5 +336,38 @@ export const PROFESSIONAL_PRACTICE_COURSE: Course = {
       points: 20,
       explanation: "The degree is the entry ticket. Registration is the licence to take responsibility for engineering work.",
     },
+    {
+      id: "pp-coren",
+      topic: "career-cpd",
+      core: true,
+      prompt:
+        "In Nigeria, the body that registers engineers and licenses them to take responsibility for engineering work is:",
+      choices: [
+        "COREN — the Council for the Regulation of Engineering in Nigeria",
+        "The university senate",
+        "The local government",
+        "No body — registration is not required",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "COREN registers engineers in Nigeria — the degree alone does not license practice; registration after supervised experience and examination does.",
+    },
+    {
+      id: "pp-negligence",
+      topic: "ethics-profession",
+      prompt:
+        "An engineer who signs off work they know is unsafe is exposed to:",
+      choices: [
+        "Professional discipline and legal liability",
+        "Nothing — the contractor carries all the risk",
+        "A fine only, never loss of registration",
+        "Praise for meeting the deadline",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Signing unsafe work breaches the duty of care — the engineer faces discipline from the regulator and liability in law, whatever the contract says.",
+    },
   ],
 };
