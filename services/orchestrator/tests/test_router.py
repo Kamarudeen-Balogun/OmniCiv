@@ -111,6 +111,52 @@ def test_lexical_boost_bare_beam_boosts_nothing():
     assert router._lexical_boost("check this beam", methods) == {}
 
 
+# ── discriminating word pairs ───────────────────────────────────────────
+# Live 2026-12-05: "check the same beam in shear" ranked shear-stress
+# 0.7566 above rc-beam-shear. The single word "shear" sits in seven
+# live names, so no word boost can fire for either method — but the
+# pair "beam in shear" belongs to exactly one method. These tests use
+# the real catalog names of the methods that share the word.
+
+_SHEAR_NEIGHBOURS = [
+    {"id": "beam-simply-supported", "name": "Beam analysis — reactions, SFD, BMD & deflection"},
+    {"id": "rc-beam-flexure", "name": "RC beam — flexural analysis & design"},
+    {"id": "rc-beam-shear", "name": "RC beam — shear analysis & design"},
+    {"id": "shear-stress", "name": "Shear stress in a rectangular beam"},
+    {"id": "bending-stress", "name": "Bending stress — the flexure formula"},
+    {"id": "flexural-strength", "name": "Flexural strength (modulus of rupture)"},
+    {"id": "triaxial-cu", "name": "Triaxial shear strength (CU)"},
+    {"id": "direct-shear", "name": "Direct shear box"},
+    {"id": "steel-beam", "name": "Steel beam (bending, buckling & deflection)"},
+]
+
+
+def test_lexical_boost_pair_beam_shear_beats_shear_stress():
+    floors = router._lexical_boost("check the same beam in shear", _SHEAR_NEIGHBOURS)
+    assert floors == {"rc-beam-shear": 0.95}
+
+
+def test_lexical_boost_pair_beam_flexure_when_word_is_shared():
+    # "flexural" sits in three live names (bending-stress, rc-beam-flexure,
+    # flexural-strength), so the word boost cannot fire here — the pair must.
+    floors = router._lexical_boost("design a beam in flexure", _SHEAR_NEIGHBOURS)
+    assert floors == {"rc-beam-flexure": 0.95}
+
+
+def test_lexical_boost_pair_does_not_fire_on_shear_strength():
+    # "shear strength" is the triaxial method's pair, not the beam's.
+    floors = router._lexical_boost(
+        "determine the shear strength from a triaxial test", _SHEAR_NEIGHBOURS
+    )
+    assert floors == {"triaxial-cu": 0.95}
+
+
+def test_lexical_boost_shared_pair_floors_neither():
+    # "check a beam" sits in both the flexure and the shear seeds.
+    floors = router._lexical_boost("check a beam", _SHEAR_NEIGHBOURS)
+    assert floors == {}
+
+
 # ── fake DB ─────────────────────────────────────────────────────────────
 
 class _FakeCursor:

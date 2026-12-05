@@ -19,7 +19,9 @@ encoders need a torch stack the Render free tier cannot carry):
     the classifier — the orchestrator's 24-method pick cap stops mattering
     (k is 5), and the other 79 live methods are never in the prompt;
   * an explicit instruction survives retrieval: a method whose
-    discriminating name words appear in the question is boosted to the
+    discriminating name words — or discriminating word PAIRS ("beam in
+    shear" belongs to exactly one method, while the single word "shear"
+    sits in seven names) — appear in the question is boosted to the
     top, so "Use the RC beam in flexure calculation (BS 8110)" cannot be
     out-voted by history or by a near neighbour (the live steel-beam
     mis-route, 2026-12-04). A bare family word ("beam") boosts nothing —
@@ -335,12 +337,28 @@ def _discriminating_words(methods: list[dict]) -> dict[str, set[str]]:
 
 def _lexical_boost(question: str, methods: list[dict]) -> dict[str, float]:
     """Score floor per method from explicit naming: 0.95 when the
-    question contains one of the method's discriminating name words.
+    question contains one of the method's discriminating name words,
+    or one of its discriminating word PAIRS.
 
     This is the safety net that keeps an explicit instruction ahead of
     any embedding neighbour — the vector score decides the order among
     genuinely close methods, but a named method is never out-voted.
-    Returns {method_key: floor} for methods that earn one."""
+    Returns {method_key: floor} for methods that earn one.
+
+    Words alone are not always enough: "shear" sits in seven live
+    names (live 2026-12-05: "check the same beam in shear" ranked
+    shear-stress 0.7566 above rc-beam-shear, because the word "shear"
+    names no method on its own), and "flexural" sits in three. But the
+    PAIR "beam in shear" belongs to exactly one method — the RC beam
+    shear design — while shear-stress's pairs are "shear stress" and
+    "rectangular beam". Pairs come from the method's name + seed
+    utterances only, never the summary (summaries mention neighbours
+    constantly, which would destroy the discrimination), and a pair
+    counts only when exactly one live method holds a matching pair —
+    the same per-set rule as the single words, so a pair shared by two
+    methods ("check a beam" sits in both the flexure and the shear
+    seeds) floors neither.
+    """
     qwords = {
         w for w in re.split(r"[^a-z0-9]+", (question or "").lower()) if len(w) >= 3
     }
@@ -351,7 +369,63 @@ def _lexical_boost(question: str, methods: list[dict]) -> dict[str, float]:
             if any(_words_match(w, q) for q in qwords):
                 floors[m["id"]] = 0.95
                 break
+    # Word pairs. Only the question's own pairs are checked, so the
+    # cost is O(question pairs x methods x pairs) instead of the full
+    # cross-product — and it is exactly the discriminating-pair rule
+    # restricted to the pairs in the question: a pair floors a method
+    # iff that method holds a matching pair and no other method does.
+    qpairs = _content_pairs(question)
+    if qpairs:
+        per_method_pairs = {m["id"]: _method_pairs(m) for m in methods}
+        for qp in qpairs:
+            holders = [
+                mid
+                for mid, pairs in per_method_pairs.items()
+                if any(_pairs_match(qp, p) for p in pairs)
+            ]
+            if len(holders) == 1:
+                floors.setdefault(holders[0], 0.95)
     return floors
+
+
+# Words that carry no meaning on their own in a routing phrase (articles,
+# prepositions, conjunctions). Family words (beam, slab) and verbs
+# (design, check) are KEPT: a pair is two words, so the combination —
+# not the single word — is what has to be unique to one method.
+_PAIR_STOPWORDS = frozenset(
+    "the and for with from under over per via of to a an in on by at".split()
+)
+
+
+def _content_words(text: str) -> list[str]:
+    """Ordered content words of a phrase: lowercase tokens of 3+ letters
+    minus stopwords. "check the same beam in shear" -> check, same,
+    beam, shear."""
+    return [
+        w
+        for w in re.split(r"[^a-z0-9]+", (text or "").lower())
+        if len(w) >= 3 and w not in _PAIR_STOPWORDS
+    ]
+
+
+def _content_pairs(text: str) -> list[tuple[str, str]]:
+    """Adjacent content-word pairs of a phrase."""
+    words = _content_words(text)
+    return list(zip(words, words[1:]))
+
+
+def _method_pairs(method: dict) -> list[tuple[str, str]]:
+    """A method's naming pairs: its name plus its seed utterances."""
+    pairs = _content_pairs(method.get("name") or "")
+    for u in ROUTE_SEED_UTTERANCES.get(str(method.get("id") or ""), []):
+        pairs.extend(_content_pairs(u))
+    return pairs
+
+
+def _pairs_match(a: tuple[str, str], b: tuple[str, str]) -> bool:
+    """Same pair, in order, allowing the flexure/flexural and
+    footing/footings families on each word (the _words_match rule)."""
+    return _words_match(a[0], b[0]) and _words_match(a[1], b[1])
 
 
 def _keyword_route_search(conn, question: str, k: int) -> list[dict]:
