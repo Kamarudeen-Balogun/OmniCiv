@@ -46,8 +46,10 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
     ? (`/learn/${guide.lessonRef.courseId}/lessons/${guide.lessonRef.lessonId}` as Route)
     : null;
 
+  // The direct-download button captures this region (hero + article) as it
+  // looks on screen — see lib/knowledge/download-pdf.ts.
   return (
-    <>
+    <div id="guide-pdf-root">
       <ReadingProgress slug={guide.slug} />
 
       <Link
@@ -94,7 +96,7 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
             </Link>
           ) : null}
           <GuideReadingControls slug={guide.slug} />
-          <GuidePdfButton />
+          <GuidePdfButton targetId="guide-pdf-root" filename={`${guide.slug}.pdf`} />
         </div>
 
         {guide.standards.length > 0 ? (
@@ -140,6 +142,6 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
           </div>
         </aside>
       </div>
-    </>
+    </div>
   );
 }

@@ -79,7 +79,7 @@ export function PlotFrame({
     <div className="min-w-0">
       <div className="mb-2 flex items-center justify-between gap-2">
         <p className="min-w-0 text-xs font-medium text-faint">{title}</p>
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-0.5 print:hidden">
           <button
             type="button"
             onClick={downloadPng}

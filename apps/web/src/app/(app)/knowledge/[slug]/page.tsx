@@ -11,6 +11,7 @@ import { guidesCitingStandard, type Guide } from "@/lib/data/guides";
 import { tablesByStandard } from "@/lib/data/tables";
 import { standardKeyFromProvenance } from "@/lib/orchestrator/table-links";
 import { KnowledgeBookmarkButton } from "@/components/knowledge/KnowledgeBookmarkButton";
+import { GuidePdfButton } from "@/components/knowledge/GuidePdfButton";
 
 // Live read of one reference document, assembled entirely from real rows.
 export const dynamic = "force-dynamic";
@@ -39,19 +40,26 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
   const nothingWired =
     methods.length === 0 && lessons.length === 0 && formulas.length === 0 && guides.length === 0;
 
+  // The direct-download button captures this region as it looks on screen —
+  // see lib/knowledge/download-pdf.ts.
   return (
-    <>
+    <div id="knowledge-pdf-root">
       <Link
         href="/knowledge"
-        className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text"
+        className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text print:hidden"
        prefetch={false}>
         <Icon name="arrow-left" size={14} /> All references
       </Link>
       <PageHeader eyebrow={`${entry.kindLabel} · ${entry.family}`} title={entry.code} subtitle={entry.title} />
 
-      {/* ── Bookmark (personal, browser-only) ───────────────────────────── */}
-      <div className="mb-5 print:hidden">
+      {/* ── Bookmark (personal, browser-only) + download ─────────────────── */}
+      <div className="mb-5 flex flex-wrap items-center gap-2 print:hidden">
         <KnowledgeBookmarkButton slug={entry.slug} />
+        <GuidePdfButton
+          targetId="knowledge-pdf-root"
+          filename={`${entry.slug}.pdf`}
+          label="Download reference as PDF"
+        />
       </div>
 
       {/* ── Citation + where to find it ─────────────────────────────────── */}
@@ -235,7 +243,7 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
           </div>
         </Section>
       ) : null}
-    </>
+    </div>
   );
 }
 

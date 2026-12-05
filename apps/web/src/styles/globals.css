@@ -494,3 +494,33 @@ body[data-chat-about-open="true"] nav[aria-label="Primary"] {
     break-inside: avoid;
   }
 }
+
+/* ── Direct-download capture mode (guide/reference PDF) ────────────────────
+   The download button renders the chapter to a PDF with html-to-image,
+   which captures the SCREEN DOM — `@media print` never applies there.
+   Adding `.pdf-capture` to <html> during the capture activates the same
+   rules print uses (chrome hidden, scroll-reveal forced visible, links in
+   body colour, animations off), so the downloaded PDF and the printed PDF
+   show the same chapter, including the print-only 3D appendix. Keep in
+   sync with the `@media print` block above. */
+.pdf-capture .print\:hidden {
+  display: none !important;
+}
+.pdf-capture .print\:block {
+  display: block !important;
+}
+.pdf-capture .reveal-on [data-reveal] {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+}
+.pdf-capture a {
+  color: inherit;
+  text-decoration: none;
+}
+.pdf-capture *,
+.pdf-capture *::before,
+.pdf-capture *::after {
+  animation: none !important;
+  transition: none !important;
+}

@@ -4,7 +4,8 @@ import { Math } from "@/components/compute/Math";
 import { ParametersTable } from "@/components/compute/ParametersTable";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { FigureGroup } from "@/components/compute/FigureGroup";
-import { plotFigures, groupFigures } from "@/components/compute/plot-figures";
+import { PlotFrame } from "@/components/compute/PlotFrame";
+import { plotFigures, groupFigures, type PlotFigure } from "@/components/compute/plot-figures";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { guideHeadings, type GuideBlock } from "@/lib/data/guides";
 
@@ -20,17 +21,36 @@ import { guideHeadings, type GuideBlock } from "@/lib/data/guides";
  * Pure/SSR (KaTeX renders on the server); `data-reveal` arms the scroll-in.
  */
 
-/** Minimal inline emphasis: **bold** segments become <strong>. */
+/**
+ * Minimal inline emphasis: **bold** segments become <strong>, *italic*
+ * segments become <em>. Matched left to right, bold first — so the opening
+ * `**` of a bold span is never mistaken for an italic opener. An unmatched
+ * asterisk stays literal (e.g. the `d*` in "diameter d*" is a symbol, not
+ * emphasis). Used by prose AND callout bodies: the callouts printed literal
+ * `**…**`/`*…*` until this ran on them too (beam hogging, RC x/d,
+ * settling plan area, column K factors).
+ */
 function richText(text: string): ReactNode[] {
-  return text.split("**").map((seg, i) =>
-    i % 2 === 1 ? (
-      <strong key={i} className="font-semibold text-text">
-        {seg}
-      </strong>
-    ) : (
-      <span key={i}>{seg}</span>
-    ),
-  );
+  const out: ReactNode[] = [];
+  const re = /(\*\*[^*]+\*\*)|(\*[^*]+\*)/g;
+  let last = 0;
+  let key = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) out.push(<span key={key++}>{text.slice(last, m.index)}</span>);
+    if (m[1] !== undefined) {
+      out.push(
+        <strong key={key++} className="font-semibold text-text">
+          {m[1].slice(2, -2)}
+        </strong>,
+      );
+    } else if (m[2] !== undefined) {
+      out.push(<em key={key++}>{m[2].slice(1, -1)}</em>);
+    }
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(<span key={key++}>{text.slice(last)}</span>);
+  return out;
 }
 
 const CALLOUT: Record<
@@ -84,7 +104,7 @@ function Block({ block }: { block: GuideBlock }) {
           <Icon name={c.icon} size={17} className="mt-0.5 shrink-0" />
           <div className="min-w-0">
             <p className="text-sm font-semibold">{block.title ?? c.label}</p>
-            <p className="mt-0.5 text-sm leading-relaxed text-text/90">{block.text}</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-text/90">{richText(block.text)}</p>
           </div>
         </div>
       );
@@ -156,6 +176,32 @@ export function GuideArticle({ blocks }: { blocks: GuideBlock[] }) {
     }
   }
 
+  // Print-only 3D appendix — after the worked calculation, at the end of the
+  // chapter. On screen a figure group shows one view at a time behind the
+  // 2D/3D switch (GUARDRAILS §9), so the 3D sibling is never mounted next
+  // to the 2D; in print/PDF there is no toggle, so each 3D figure renders
+  // here as a static image. Where a chapter has no 3D figure, nothing is
+  // added. The download capture (.pdf-capture) applies the same print
+  // rules, so the appendix lands in the downloaded PDF too.
+  const printFigures = (() => {
+    const seen = new Set<string>();
+    const out: PlotFigure[] = [];
+    for (const b of blocks) {
+      const plots: PlotSpec[] = [];
+      if (b.kind === "figure") plots.push(b.plot);
+      if (b.kind === "worked" && b.example.plot) plots.push(b.example.plot);
+      for (const p of plots) {
+        for (const f of plotFigures(p)) {
+          if (f.view === "3d" && !seen.has(f.id)) {
+            seen.add(f.id);
+            out.push(f);
+          }
+        }
+      }
+    }
+    return out;
+  })();
+
   return (
     <div className="space-y-10">
       {sections.map((s, si) => (
@@ -168,6 +214,31 @@ export function GuideArticle({ blocks }: { blocks: GuideBlock[] }) {
           ))}
         </section>
       ))}
+      {printFigures.length > 0 ? (
+        <section className="hidden break-before-page print:block" aria-label="3D views">
+          <h2 className="text-xl font-semibold tracking-tight text-text">3D view</h2>
+          <p className="mt-1 text-xs leading-relaxed text-faint">
+            The same figures in 3D, as static images — the on-screen view can be orbited; on paper it cannot.
+          </p>
+          <div className="mt-4 space-y-5">
+            {printFigures.map((f) => (
+              <PlotFrame
+                key={f.id}
+                wide={f.wide}
+                title={`${f.title} — 3D view (static)`}
+                caption={
+                  <>
+                    {f.caption ? <>{f.caption} </> : null}
+                    Static image — the 3D view cannot be orbited in print.
+                  </>
+                }
+              >
+                {f.node}
+              </PlotFrame>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
