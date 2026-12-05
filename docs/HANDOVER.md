@@ -21069,3 +21069,90 @@ sending. A quote from another thread taps to nothing, no
 error. The phone-width scroll feel (landing clear of the
 sticky bar, ring visible at 390px) still needs the
 device-browser check.
+
+## 2026-12-05 — Routing regression: discriminating word pairs floor the right method (coordinator, pushed eecea296)
+
+The routing eval live re-run (2026-12-04 ~17:47) scored 14/15
+= 93.3% (accuracy gate 90% PASSED) but overall FAIL —
+regression `steel-beam-regression-2` failed at the cold-route
+layer only: "check the same beam in shear" ranked
+shear-stress 0.7566 above rc-beam-shear; confident false.
+The follow-up layer already passed — in a real thread the
+behaviour is correct; only the choice-list order was wrong.
+
+### Root cause
+
+The lexical safety net in `router.py::_lexical_boost` only
+knew single discriminating **words**. The word "shear" sits
+in **seven** live method names, so it names no method on its
+own and no floor fired — the order was left to vector scores,
+and shear-stress's shorter route text out-scored
+rc-beam-shear's longer one. Reproduced live before fixing:
+`shear-stress 0.7566` top, `rc-beam-shear 0.7111` second,
+margin 0.0455 < 0.05, confident False. The same hole affects
+"flexural" (three live names), so rc-beam-flexure was also
+routing on bare-vector scores (0.7045 / 0.8401, both confident
+False).
+
+### What changed (orchestrator only, 2 files)
+
+The boost now also recognises discriminating word **pairs**
+from a method's name + seed utterances (never the summary).
+A pair floors a method to 0.95 only when exactly one live
+method holds a matching pair — the same per-set rule as
+single words. "Beam in shear" belongs to exactly one method
+(rc-beam-shear); shear-stress's pairs are "shear stress" and
+"rectangular beam". Only the question's own pairs are
+checked, so the cost stays O(question pairs × methods ×
+pairs). Deliberately unchanged: the 0.30 threshold, the 0.05
+margin, the follow-up and pick layers, and the route text —
+so **no re-index and no migration are needed** (the boost is
+computed at query time). No web changes.
+
+### Verification (this batch, all green)
+
+- **Orchestrator suite: 284 passed** (was 280; +4 new
+  tests), orch-venv pytest. Router tests alone: 23 passed.
+  Parent re-ran both.
+- **Route-layer simulation: 15/15.** The live vector
+  rankings for all 15 eval questions were fetched from the
+  deployed orchestrator, and the new boost (from the fixed
+  tree, over the real 84-method live catalog) was applied to
+  them. This is exact for the route layer — the change
+  touches no vector score and no route text. Post-fix:
+  regression-2 tops at `rc-beam-shear 0.95` vs
+  `shear-stress 0.7566`, margin 0.1934, confident True. No
+  wrong-method floor lands inside any case's top-5; the two
+  "must not be confident" cases stay confident False. Side
+  benefit: four explicit requests that were confident False
+  on bare-vector scores are now confident True.
+  Pick/follow-up inputs are unchanged where their
+  expectations live, except regression-2's methods list now
+  has the expected method first.
+- **Why no local orchestrator eval run:** a local
+  orchestrator cannot route without `SUPABASE_DB_URL` and
+  `GEMINI_API_KEY`, and neither is available locally — the
+  connectors hold them as `hsurr:` surrogates that must never
+  be put in an env var, command, or log. The simulation (real
+  live vector scores + real 84-method catalog + the changed
+  code path exercised end-to-end) is the strongest
+  verification available without them.
+- Parent verified the manifest (2 entries, NUL-separated,
+  single trailing NUL, both exist) and remote HEAD (63a530c3)
+  before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/routing-regression-evidence.md`.
+
+### Owed after deploy (parent)
+
+Live eval re-run: copy `services/orchestrator/evals/` to
+/tmp, sed `trust_env=False` → `trust_env=True` in
+`run_routing.py` (do not edit the real script), run with
+`NO_PROXY=` and `no_proxy=` cleared against
+`https://omniciv-orchestrator.onrender.com`. Expect **15/15,
+gate PASS**.
+
+One pre-existing observation, left alone: the old word boost
+floors beam-calculus for any question containing
+"calculation" ("calculus" matches "calculation" on the
+5-letter prefix rule). It is inert in all 15 eval cases and
+predates this fix.
