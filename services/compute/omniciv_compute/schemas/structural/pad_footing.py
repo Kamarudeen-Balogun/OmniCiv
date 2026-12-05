@@ -63,6 +63,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.core.derivations import effective_depth
+from omniciv_compute.schemas.shared_derivations import (
+    BarSpec,
+    EffectiveDepthInput,
+    LoadBuildup,
+)
+
 
 class PadFootingInput(BaseModel):
     # ── Code & mode ───────────────────────────────────────────────────────────
@@ -76,7 +83,8 @@ class PadFootingInput(BaseModel):
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    N_Ed: float = Field(description="Design column load N_Ed (kN) — concentric axial only, no moment", gt=0, le=100000)
+    N_Ed: Optional[float] = Field(default=None, description="Design column load N_Ed (kN) — concentric axial only, no moment. Give this OR load_buildup, not both", gt=0, le=100000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component column loads (kN) the exam gives — the dead and imposed loads from the floors above — combined into the design load N_Ed as the first worked steps. Give this OR N_Ed, not both")
     q_allow: float = Field(description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user", gt=0, le=100000)
 
     # ── Footing plan (check mode only; design mode computes the square plan) ──
@@ -88,8 +96,10 @@ class PadFootingInput(BaseModel):
     hc: Optional[float] = Field(default=None, description="Column depth h_c (mm); defaults to b_c (square column)", gt=0, le=100000)
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: float = Field(description="Effective depth d to the bottom-steel centroid (mm)", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the bottom-steel centroid (mm). Give this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
     h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI Table 24.4.3.2 minima are on the gross area and run only when h is supplied", gt=0, le=100000)
+    bars: Optional[BarSpec] = Field(default=None, description="Provided bottom steel as bars, e.g. \"8T12\" — the count form only (one total per direction). Check mode: give this OR As_prov, not both")
 
     # ── Provided steel (check mode only: total bottom steel per direction) ────
     As_prov: Optional[float] = Field(default=None, description="Provided bottom steel parallel to B, total over the length L (mm²) — check mode only", gt=0, le=10000000)
@@ -109,7 +119,14 @@ class PadFootingInput(BaseModel):
         # Defaults that depend on other fields.
         if self.hc is None:
             self.hc = self.bc
-        if self.h is not None and self.h <= self.d:
+        if (self.N_Ed is None) == (self.load_buildup is None):
+            raise ValueError("give the design column load N_Ed OR the component loads (load_buildup), not both and not neither")
+        if self.load_buildup is not None and self.load_buildup.effect != "none":
+            raise ValueError("the footing sizes itself from the factored load — load_buildup.effect must be 'none' (no span and no effect conversion)")
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
+        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if self.h is not None and self.h <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
 
         if self.solve_for == "design":
@@ -117,13 +134,15 @@ class PadFootingInput(BaseModel):
                 raise ValueError("design (solve_for='design') sizes the plan — do not also supply B or L")
             if self.As_prov is not None or self.As_prov_L is not None:
                 raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov")
+            if self.bars is not None:
+                raise ValueError("design (solve_for='design') computes the steel — do not also supply bars; the run proposes them")
         else:  # check
             if self.B is None:
                 raise ValueError("check (solve_for='check') requires the footing width B")
             if self.L is None:
                 self.L = self.B
-            if self.As_prov is None:
-                raise ValueError("check (solve_for='check') requires the provided bottom steel As_prov")
+            if (self.As_prov is None) == (self.bars is None):
+                raise ValueError("check (solve_for='check') requires the provided bottom steel As_prov OR the bar notation (bars), not both and not neither")
             if self.As_prov_L is None:
                 self.As_prov_L = self.As_prov
             if self.B <= self.bc or self.L <= self.hc:

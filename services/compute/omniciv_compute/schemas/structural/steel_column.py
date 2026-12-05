@@ -68,19 +68,24 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class SteelColumnInput(BaseModel):
+    # ── Section (designation OR hand-typed properties) ───────────────────────
+    section: Optional[str] = Field(default=None, description="Section designation, e.g. \"UC 203×203×46\" or \"HEA 200\" — the area and radii of gyration are looked up from the published tables. Give this OR Ag/r_x/r_y, not both")
     # ── Section properties (both axes — from the section tables) ─────────────
-    Ag: float = Field(
-        description="Gross cross-sectional area A_g (mm²)",
+    Ag: Optional[float] = Field(
+        default=None,
+        description="Gross cross-sectional area A_g (mm²). Give this with r_x/r_y OR section, not both",
         gt=0,
         le=1e7,
     )
-    r_x: float = Field(
-        description="Radius of gyration about the major axis r_x (mm)",
+    r_x: Optional[float] = Field(
+        default=None,
+        description="Radius of gyration about the major axis r_x (mm). Give this with Ag/r_y OR section, not both",
         gt=0,
         le=1e4,
     )
-    r_y: float = Field(
-        description="Radius of gyration about the minor axis r_y (mm)",
+    r_y: Optional[float] = Field(
+        default=None,
+        description="Radius of gyration about the minor axis r_y (mm). Give this with Ag/r_x OR section, not both",
         gt=0,
         le=1e4,
     )
@@ -161,6 +166,10 @@ class SteelColumnInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SteelColumnInput":
+        if self.section is not None and (self.Ag is not None or self.r_x is not None or self.r_y is not None):
+            raise ValueError("give the section designation OR the hand-typed properties (Ag, r_x, r_y), not both")
+        if self.section is None and (self.Ag is None or self.r_x is None or self.r_y is None):
+            raise ValueError("give the section designation OR all three hand-typed properties (Ag, r_x, r_y)")
         if (self.b_outstand is None) != (self.T is None):
             raise ValueError("flange classification needs both b_outstand and T, or neither")
         if (self.web_d is None) != (self.web_t is None):

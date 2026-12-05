@@ -74,6 +74,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import bar_area, effective_depth, parse_bar_spec
 from ...core.validation import Checks
 from ...schemas.geotechnical.pile_capacity import PileCapacityInput
 
@@ -598,7 +599,34 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         N = float(model.Q)
         B, Lcap = model.cap_B, model.cap_L
         bc, hc = model.cap_bc, model.cap_hc
-        d, h = model.cap_d, model.cap_h
+        # ── H2/H3: resolve the cap depth and steel from the exam givens ─────
+        if model.cap_d_from is not None:
+            dd = effective_depth(model.cap_d_from.h, model.cap_d_from.cover, model.cap_d_from.bar_dia, model.cap_d_from.layers)
+            steps.append(_step(
+                "Cap effective depth d from the overall depth",
+                dd["formula"],
+                dd["substituted"] + f" = {dd['d']:.1f} mm",
+                dd["d"], _MM, "effective_depth", cite,
+            ))
+            d = dd["d"]
+            if model.cap_h is None:
+                h = model.cap_d_from.h
+            else:
+                h = model.cap_h
+        else:
+            d, h = model.cap_d, model.cap_h
+        cap_as_prov = model.cap_As_prov
+        cap_as_prov_l = model.cap_As_prov_L
+        if model.cap_bars is not None:
+            spec = parse_bar_spec(model.cap_bars.text)
+            steps.append(_step(
+                "Cap provided steel from the bar notation (BS 4449 Table 7 bar areas)",
+                r"A_s = n\,A_\phi",
+                f"{spec['label']} → A_s = {spec['n']} × {bar_area(spec['dia']):g} = {spec['area']:.1f} mm² (each direction)",
+                spec["area"], _MM2, "bars_to_area", cite,
+            ))
+            cap_as_prov = spec["area"]
+            cap_as_prov_l = spec["area"]
         fck, fyk = model.cap_fck, model.cap_fyk
         n = model.cap_n_piles
         s = model.cap_spacing
@@ -781,8 +809,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             + ";  L-direction: " + _gov_sub(dir_results["L"]["As_flex"], as_min, as_req_L),
             round(as_req_gov, 1), _MM2M, "pile_cap_min_steel", cap_cite,
         ))
-        as_prov_B = model.cap_As_prov / Lcap * 1000.0
-        as_prov_L = model.cap_As_prov_L / B * 1000.0
+        as_prov_B = cap_as_prov / Lcap * 1000.0
+        as_prov_L = cap_as_prov_l / B * 1000.0
         util_steel = max(as_req_B / as_prov_B, as_req_L / as_prov_L)
         checks.assert_true(
             "cap_steel_adequate",

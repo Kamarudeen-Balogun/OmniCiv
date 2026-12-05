@@ -47,6 +47,13 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    bar_area,
+    compute_load_buildup,
+    effective_depth,
+    parse_bar_spec,
+    propose_bars,
+)
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.rc_beam_flexure import RcBeamFlexureInput
@@ -265,11 +272,71 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
     solve_for = model.solve_for
     cite = standard_citation
 
-    b, d = model.b, model.d
+    b = model.b
     bf = model.bf
     hf = model.hf
     bw = model.bw
     fck, fyk = model.fck, model.fyk
+
+    # ── Classroom givens → design values (H1–H5) ─────────────────────────────
+    # Resolved first, so the worked steps run in classroom order: givens →
+    # combine loads → design/check. A direct value still works exactly as
+    # before — the derivations only run when the givens are given instead.
+    h = model.h
+    if model.d_from is not None:
+        dd = effective_depth(
+            model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers
+        )
+        steps.append(_step(
+            "Effective depth d",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm",
+            dd["d"], _MM, "effective_depth", cite,
+            note=("one layer of main steel — the centroid sits Ø/2 below the cover"
+                  if model.d_from.layers == 1
+                  else "two layers — the inner (second) layer governs, its centroid sits 3Ø/2 below the cover"),
+        ))
+        d = dd["d"]
+        if h is None:
+            h = model.d_from.h
+    else:
+        d = model.d
+    m_ed_from_buildup = None
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        sw = bu.self_weight
+        sw_label = bu.self_weight_label
+        if sw is None:
+            if h is not None:
+                # H5 — the beam's own weight, derived from its section
+                # (25 kN/m³ × b × h for a rectangular beam, × b_w × h for T/L).
+                bw_eff = bw if shape in ("T", "L") else b
+                sw = 25.0 * bw_eff * h / 1.0e6
+                sw_label = f"self-weight (25 kN/m³ × {bw_eff:g} × {h:g} mm)"
+            else:
+                limitations.append(
+                    "self-weight is NOT included in the load build-up — the overall "
+                    "depth h was not supplied, so the beam's own weight could not be "
+                    "derived; add it as a dead component or supply h"
+                )
+        bu_out = compute_load_buildup(
+            bu.components, code, "kN/m",
+            self_weight=sw, self_weight_label=sw_label,
+            span_mm=bu.span_mm, support=bu.support, effect="moment",
+            imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        m_ed_from_buildup = bu_out["m_ed"]
+    as_input = model.As
+    if model.bars is not None:
+        spec = parse_bar_spec(model.bars.text)
+        steps.append(_step(
+            "Tension steel from the bar notation",
+            r"A_s = n\,A_\phi",
+            f"{spec['n']}T{spec['dia']} → A_s = {spec['n']}·{bar_area(spec['dia']):g} = {spec['area']:.1f} {_MM2}",
+            spec["area"], _MM2, "bars_to_area", cite,
+        ))
+        as_input = spec["area"]
 
     # ── Design basis: stress-block parameters and design strengths per code ────
     if code == "EC2":
@@ -363,6 +430,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
 
     # values the common tail (results / plot / params) reads, filled per mode
     Asp_used = 0.0
+    bars_proposal = None
     dprime_used = None
     Fsc = 0.0
     phi = 1.0
@@ -372,7 +440,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
     # ANALYSIS  (solve_for == "moment"):  steel → capacity
     # ══════════════════════════════════════════════════════════════════════════
     if solve_for == "moment":
-        As = model.As
+        As = as_input
         Asp = model.As_prime or 0.0
         dprime = model.d_prime
         doubly = Asp > 0.0
@@ -523,7 +591,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
     # DESIGN  (solve_for == "steel"):  moment → required steel
     # ══════════════════════════════════════════════════════════════════════════
     else:
-        m_ed_kn = model.M_Ed
+        m_ed_kn = m_ed_from_buildup if m_ed_from_buildup is not None else model.M_Ed
         M_ed = m_ed_kn * 1.0e6  # kN·m → N·mm
         if code == "ACI":
             phi = 0.90            # design for a tension-controlled section
@@ -705,6 +773,18 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                "  — doubly reinforced, compression steel carries the excess moment"),
             round(As_final, 1), _MM2, "rc_design_steel", cite,
         ))
+        # H3 — propose bars for the required steel (design mode, when asked).
+        bars_proposal = None
+        if model.propose_bars:
+            bars_proposal = propose_bars(As_final)
+            steps.append(_step(
+                "Bar proposal for the required steel (a suggestion — change it if you like)",
+                r"A_s = n\,A_\phi",
+                f"A_s,req = {As_final:.1f} {_MM2} → {bars_proposal['label']} gives "
+                f"A_s,prov = {bars_proposal['as_prov']:.1f} {_MM2}",
+                bars_proposal["as_prov"], _MM2, "bars_proposal", cite,
+                note="Smallest-excess arrangement from 2–10 bars of T12–T32; any arrangement with A_s,prov ≥ A_s,req works.",
+            ))
         checks.assert_true("neutral_axis_in_section", 0.0 < x < d, "neutral axis must lie within the effective depth")
 
         # Verify the designed section actually carries the demand.
@@ -745,7 +825,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         # BS 8110-1 Table 3.25 (minimum) and §3.12.6.1 (maximum) are on the
         # gross concrete area A_c, so they need the overall depth h. Table 3.25
         # tabulates only f_y = 250 and 460 N/mm² — other grades are not checked.
-        h = model.h
+        # (h is the resolved overall depth — from the model or from d_from.)
         if h is None:
             limitations.append(
                 "BS 8110 minimum/maximum steel (Table 3.25, §3.12.6) not evaluated — they are on the "
@@ -850,6 +930,8 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
     parameters.append({"symbol": "d", "name": "Effective depth", "value": f"{d:g}", "unit": _MM, "role": "given"})
     as_role = "derived" if solve_for == "steel" else "given"
     parameters.append({"symbol": "A_s", "name": "Tension reinforcement", "value": f"{As_final:.1f}" if as_role == "derived" else f"{As_final:g}", "unit": _MM2, "role": as_role})
+    if bars_proposal is not None:
+        parameters.append({"symbol": "A_{s,prov}", "name": "Proposed bars (suggestion)", "value": f"{bars_proposal['label']} ({bars_proposal['as_prov']:.1f} {_MM2})", "unit": "", "role": "derived"})
     if Asp_used > 0 or (solve_for == "moment" and model.As_prime):
         parameters.append({"symbol": "A'_s", "name": "Compression reinforcement", "value": f"{Asp_used:.1f}", "unit": _MM2, "role": as_role})
         if dprime_used is not None:
@@ -991,6 +1073,14 @@ registry.register(
             "rc_compression_steel",
             "rc_design_K",
             "rc_design_steel",
+            "load_buildup_gk",
+            "load_buildup_qk",
+            "load_buildup_uls",
+            "load_buildup_sls",
+            "load_buildup_moment",
+            "effective_depth",
+            "bars_to_area",
+            "bars_proposal",
             "rc_min_steel",
             "bs8110_fcd",
             "bs8110_fyd",

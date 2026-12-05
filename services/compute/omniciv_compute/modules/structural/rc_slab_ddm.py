@@ -56,6 +56,12 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    compute_load_buildup,
+    concrete_self_weight_kn_m2,
+    effective_depth,
+    propose_bars,
+)
 from ...core.validation import Checks
 from ...schemas.structural.rc_slab_ddm import RcSlabDdmInput
 
@@ -177,8 +183,46 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
     cite = standard_citation
     l1, l2 = model.l1, model.l2
     c1, c2 = model.c1, model.c2
-    qu, D, L = model.qu, model.D, model.L
-    h, d = model.h, model.d
+    # ── H1/H2 preamble: resolve the loads and the depth first ───────────────
+    h = model.h
+    if model.d_from is not None:
+        dd = effective_depth(model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers)
+        steps.append(_step(
+            "Effective depth d from the overall thickness (ACI 318 §20.5.1.3)",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm",
+            dd["d"], _MM, "effective_depth", cite,
+        ))
+        d = dd["d"]
+    else:
+        d = model.d
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        sw = bu.self_weight
+        sw_label = bu.self_weight_label
+        if sw is None:
+            sw = concrete_self_weight_kn_m2(h)
+            sw_label = f"self-weight (25 kN/m³ × {h:g} mm)"
+        bu_out = compute_load_buildup(
+            bu.components, "ACI", "kN/m²",
+            self_weight=sw, self_weight_label=sw_label,
+            effect="none", imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        qu = bu_out["w_ed"]
+        # The §8.10.2.6 L/D ≤ 2 limit takes the UNFACTORED dead and live
+        # loads — the build-up's G_k and Q_k (imposed) are exactly those.
+        D = bu_out["G_k"]
+        L = bu_out["Q_k"]
+        if D <= 0 and L > 0:
+            raise ValueError("unfactored dead load D must be positive when there is live load — L/D ≤ 2 cannot be checked against D = 0")
+        if L > 2.0 * D:
+            raise ValueError(
+                f"unfactored L/D = {L / D:.3f} exceeds 2.0 — the Direct "
+                "Design Method does not apply (§8.10.2.6)"
+            )
+    else:
+        qu, D, L = model.qu, model.D, model.L
     fc, fy = model.fc, model.fy
 
     # ── DDM applicability limits (§8.10.2) ───────────────────────────────────
@@ -541,6 +585,20 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
         "A_s_req": round(as_req, 1),
         "utilisation": round(utilisation, 3),
     }
+
+    # ── H3: propose bars for the governing steel ─────────────────────────────
+    # as_req is the TOTAL steel for the governing strip (rho·b_strip·d), not
+    # a per-metre rate — so the proposal is a bar count, not a spacing.
+    # A spacing proposal here would be dimensionally wrong (it would read
+    # the strip total as mm²/m and oversupply by the strip width).
+    prop = propose_bars(as_req)
+    steps.append(_step(
+        "Proposed reinforcement (ASTM A615 bar areas)",
+        r"A_{s,prov} = n\,A_\phi \ge A_{s,req}",
+        f"Governing strip A_s,req {as_req:.1f} mm² → {prop['label']} = {prop['as_prov']:.1f} mm². "
+        "A proposal — the student may choose any arrangement giving at least the required area.",
+        None, None, "bar_area", cite,
+    ))
 
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [

@@ -53,6 +53,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.core.derivations import effective_depth, parse_bar_spec
+from omniciv_compute.schemas.shared_derivations import (
+    BarSpec,
+    EffectiveDepthInput,
+    LoadBuildup,
+)
+
 
 class RcBeamFlexureInput(BaseModel):
     # ── Code & section configuration ──────────────────────────────────────────
@@ -71,19 +78,23 @@ class RcBeamFlexureInput(BaseModel):
 
     # ── Geometry ──────────────────────────────────────────────────────────────
     b: float = Field(description="Section width b (mm) — rectangular sections", gt=0, le=100000)
-    d: float = Field(description="Effective depth d to the tension-steel centroid (mm)", gt=0, le=100000)
-    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 only: the minimum/maximum steel checks (Table 3.25, §3.12.6) are on the gross area A_c = b·h and run only when h is supplied", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the tension-steel centroid (mm). Supply this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the stated section — overall depth h, nominal cover and main bar diameter. Supply this OR d, not both")
+    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 only: the minimum/maximum steel checks (Table 3.25, §3.12.6) are on the gross area A_c = b·h and run only when h is supplied. When d_from is given and h is omitted, h is taken from d_from", gt=0, le=100000)
     bf: Optional[float] = Field(default=None, description="Effective flange width b_f (mm) — T/L sections", gt=0, le=100000)
     hf: Optional[float] = Field(default=None, description="Flange thickness h_f (mm) — T/L sections", gt=0, le=100000)
     bw: Optional[float] = Field(default=None, description="Web width b_w (mm) — T/L sections", gt=0, le=100000)
 
     # ── Reinforcement (the unknown one is optional, per solve_for) ─────────────
-    As: Optional[float] = Field(default=None, description="Area of tension reinforcement A_s (mm²)", gt=0, le=1000000)
+    As: Optional[float] = Field(default=None, description="Area of tension reinforcement A_s (mm²) — analysis mode only. Supply this OR bars, not both", gt=0, le=1000000)
+    bars: Optional[BarSpec] = Field(default=None, description="Tension steel as bars, e.g. '4T20' — analysis mode only; converted to A_s (4T20 = 1,256 mm²). Supply this OR As, not both")
+    propose_bars: bool = Field(default=False, description="Design mode only: propose a bar arrangement for the required steel (e.g. '4T20') — a suggestion the student can change")
     As_prime: Optional[float] = Field(default=None, description="Area of compression reinforcement A_s' (mm²) — doubly-reinforced", ge=0, le=1000000)
     d_prime: Optional[float] = Field(default=None, description="Depth d' to the compression-steel centroid (mm)", gt=0, le=100000)
 
     # ── Design demand (design mode) ────────────────────────────────────────────
-    M_Ed: Optional[float] = Field(default=None, description="Design bending moment M_Ed / M_u (kN·m) — required when solving for steel", gt=0, le=1000000)
+    M_Ed: Optional[float] = Field(default=None, description="Design bending moment M_Ed / M_u (kN·m) — required when solving for steel. Supply this OR load_buildup, not both", gt=0, le=1000000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design moment — self-weight + finishes + partitions + imposed, as the question gives them, with the span and support. Supply this OR M_Ed, not both")
 
     # ── Material strengths ─────────────────────────────────────────────────────
     fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
@@ -96,17 +107,25 @@ class RcBeamFlexureInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcBeamFlexureInput":
+        # H2 — one depth path: a direct d or the derivation from h/cover/Ø.
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("supply exactly one of d (direct effective depth) or d_from (h + cover + bar diameter)")
+        d_eff = self.d if self.d is not None else effective_depth(
+            self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers
+        )["d"]
         # 0) The overall depth, when supplied (BS 8110 min/max steel), must
         #    exceed the effective depth.
-        if self.h is not None and self.h <= self.d:
+        if self.h is not None and self.h <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
+        if self.d_from is not None and self.h is not None and self.h != self.d_from.h:
+            raise ValueError("h and d_from.h disagree — supply one overall depth")
 
         # 1) Geometry must be complete for the chosen shape.
         if self.shape in ("T", "L"):
             missing = [nm for nm, v in (("flange width bf", self.bf), ("flange thickness hf", self.hf), ("web width bw", self.bw)) if v is None]
             if missing:
                 raise ValueError(f"{self.shape}-section requires " + ", ".join(missing))
-            if self.hf is not None and self.hf >= self.d:
+            if self.hf is not None and self.hf >= d_eff:
                 raise ValueError("flange thickness hf must be less than the effective depth d")
             if self.bf is not None and self.bw is not None and self.bf < self.bw:
                 raise ValueError("effective flange width bf cannot be smaller than the web width bw")
@@ -115,16 +134,31 @@ class RcBeamFlexureInput(BaseModel):
         if self.As_prime is not None and self.As_prime > 0:
             if self.d_prime is None:
                 raise ValueError("compression steel A_s' requires its depth d'")
-            if self.d_prime >= self.d:
+            if self.d_prime >= d_eff:
                 raise ValueError("compression-steel depth d' must be less than the effective depth d")
 
         # 3) The inputs the chosen solve target depends on must be present.
         if self.solve_for == "moment":
-            if self.As is None:
-                raise ValueError("analysis (solve_for='moment') requires the tension steel area A_s")
+            # H3 — one steel path: a direct A_s or the bar notation.
+            if (self.As is None) == (self.bars is None):
+                raise ValueError("analysis (solve_for='moment') requires exactly one of A_s (mm²) or bars ('4T20')")
+            if self.bars is not None:
+                spec = parse_bar_spec(self.bars.text)
+                if spec["kind"] != "count":
+                    raise ValueError("a beam takes bars as a count (e.g. '4T20') — bars at centres ('T12 @ 150') are for slabs")
+            if self.load_buildup is not None:
+                raise ValueError("analysis (solve_for='moment') takes the steel, not a load build-up")
         else:  # steel (design)
-            if self.M_Ed is None:
-                raise ValueError("design (solve_for='steel') requires the design moment M_Ed")
+            # H1 — one demand path: a direct M_Ed or the component build-up.
+            if (self.M_Ed is None) == (self.load_buildup is None):
+                raise ValueError("design (solve_for='steel') requires exactly one of M_Ed (kN·m) or load_buildup (component loads + span)")
+            if self.load_buildup is not None:
+                if self.load_buildup.effect != "moment":
+                    raise ValueError("the beam design takes the design moment from the build-up — set effect 'moment'")
+                if self.load_buildup.span_mm is None:
+                    raise ValueError("the load build-up needs the span to convert the design load into M_Ed")
             if self.As is not None:
                 raise ValueError("design (solve_for='steel') computes A_s — do not also supply it")
+            if self.bars is not None:
+                raise ValueError("design (solve_for='steel') computes A_s — do not also supply bars")
         return self

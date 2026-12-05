@@ -96,6 +96,12 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.core.derivations import effective_depth
+from omniciv_compute.schemas.shared_derivations import (
+    BarSpec,
+    EffectiveDepthInput,
+)
+
 
 class PileCapacityInput(BaseModel):
     # ── Code & mode ───────────────────────────────────────────────────────────
@@ -204,11 +210,13 @@ class PileCapacityInput(BaseModel):
     cap_L: Optional[float] = Field(default=None, description="Pile-cap length L (mm); defaults to cap_B (square cap)", gt=0, le=100000)
     cap_bc: Optional[float] = Field(default=None, description="Column width b_c (mm)", gt=0, le=100000)
     cap_hc: Optional[float] = Field(default=None, description="Column depth h_c (mm); defaults to cap_bc (square column)", gt=0, le=100000)
-    cap_d: Optional[float] = Field(default=None, description="Cap effective depth d to the bottom-steel centroid (mm)", gt=0, le=100000)
+    cap_d: Optional[float] = Field(default=None, description="Cap effective depth d to the bottom-steel centroid (mm). Give this OR cap_d_from, not both", gt=0, le=100000)
+    cap_d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive the cap effective depth from the cap overall depth, the cover and the bar diameter (the form exams give). Give this OR cap_d, not both")
     cap_h: Optional[float] = Field(default=None, description="Cap overall depth h (mm) — the gross-area minimum steel runs only when h is supplied", gt=0, le=100000)
     cap_fck: Optional[float] = Field(default=None, description="Cap concrete strength: f_ck (EC2 cylinder), f′_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
     cap_fyk: Optional[float] = Field(default=None, description="Cap steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa)", gt=0, le=1000)
-    cap_As_prov: Optional[float] = Field(default=None, description="Cap provided bottom steel parallel to B, total over the length L (mm²)", gt=0, le=10000000)
+    cap_As_prov: Optional[float] = Field(default=None, description="Cap provided bottom steel parallel to B, total over the length L (mm²). Give this OR cap_bars, not both", gt=0, le=10000000)
+    cap_bars: Optional[BarSpec] = Field(default=None, description="Cap provided bottom steel as bars, e.g. \"8T16\" — the count form (total each direction). Give this OR cap_As_prov, not both")
     cap_As_prov_L: Optional[float] = Field(default=None, description="Cap provided bottom steel parallel to L, total over the width B (mm²); defaults to cap_As_prov", gt=0, le=10000000)
     cap_n_piles: Optional[int] = Field(default=None, description="Number of piles under the cap — a square grid: 1, 4, 9, 16 or 25")
     cap_spacing: Optional[float] = Field(default=None, description="Pile centre-to-centre spacing s in the square grid (mm)", gt=0, le=100000)
@@ -266,8 +274,8 @@ class PileCapacityInput(BaseModel):
         # 4) The cap check is all-or-nothing.
         cap_fields = (
             self.cap_B, self.cap_L, self.cap_bc, self.cap_hc, self.cap_d,
-            self.cap_h, self.cap_fck, self.cap_fyk, self.cap_As_prov,
-            self.cap_As_prov_L, self.cap_n_piles, self.cap_spacing,
+            self.cap_d_from, self.cap_h, self.cap_fck, self.cap_fyk, self.cap_As_prov,
+            self.cap_bars, self.cap_As_prov_L, self.cap_n_piles, self.cap_spacing,
         )
         if any(v is not None for v in cap_fields):
             missing = []
@@ -275,14 +283,14 @@ class PileCapacityInput(BaseModel):
                 missing.append("cap_B")
             if self.cap_bc is None:
                 missing.append("cap_bc")
-            if self.cap_d is None:
-                missing.append("cap_d")
+            if (self.cap_d is None) == (self.cap_d_from is None):
+                missing.append("cap_d OR cap_d_from")
             if self.cap_fck is None:
                 missing.append("cap_fck")
             if self.cap_fyk is None:
                 missing.append("cap_fyk")
-            if self.cap_As_prov is None:
-                missing.append("cap_As_prov")
+            if (self.cap_As_prov is None) == (self.cap_bars is None):
+                missing.append("cap_As_prov OR cap_bars")
             if self.cap_n_piles is None:
                 missing.append("cap_n_piles")
             if self.cap_spacing is None:
@@ -299,7 +307,8 @@ class PileCapacityInput(BaseModel):
                 self.cap_hc = self.cap_bc
             if self.cap_As_prov_L is None:
                 self.cap_As_prov_L = self.cap_As_prov
-            if self.cap_h is not None and self.cap_h <= self.cap_d:
+            cap_d_eff = self.cap_d if self.cap_d is not None else effective_depth(self.cap_d_from.h, self.cap_d_from.cover, self.cap_d_from.bar_dia, self.cap_d_from.layers)["d"]
+            if self.cap_h is not None and self.cap_h <= cap_d_eff:
                 raise ValueError("cap overall depth h must exceed the effective depth d")
             if self.cap_B <= self.cap_bc or self.cap_L <= self.cap_hc:
                 raise ValueError("the cap must project beyond the column (cap_B > b_c and cap_L > h_c)")

@@ -65,6 +65,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.schemas.shared_derivations import BarSpec, LoadBuildup
+
 
 class RcColumnInput(BaseModel):
     # ── Code & section configuration ──────────────────────────────────────────
@@ -90,18 +92,20 @@ class RcColumnInput(BaseModel):
 
     # ── Reinforcement ─────────────────────────────────────────────────────────
     # Rectangular: two symmetric layers (tension-side As1 at d, compression-side As2 at d2).
-    As1: Optional[float] = Field(default=None, description="Steel area near the tension face A_s1 (mm²) — rectangular", gt=0, le=1000000)
+    As1: Optional[float] = Field(default=None, description="Steel area near the tension face A_s1 (mm²) — rectangular. Give this OR bars, not both", gt=0, le=1000000)
     As2: Optional[float] = Field(default=None, description="Steel area near the compression face A_s2 (mm²) — rectangular; defaults to As1 (symmetric)", ge=0, le=1000000)
     # Circular: n bars of total area As_total on a ring.
     n_bars: Optional[int] = Field(default=None, description="Number of longitudinal bars evenly spaced — circular", ge=4, le=100)
-    As_total: Optional[float] = Field(default=None, description="Total longitudinal steel area A_s,tot (mm²) — circular", gt=0, le=1000000)
+    As_total: Optional[float] = Field(default=None, description="Total longitudinal steel area A_s,tot (mm²) — circular. Give this OR bars, not both", gt=0, le=1000000)
+    bars: Optional[BarSpec] = Field(default=None, description="Longitudinal steel as bars, e.g. \"8T20\" — the count form. Rectangular: split equally between the two faces (As1 = As2 = half the total); circular: n_bars and As_total come from the notation. Give this OR As1/As_total, not both")
     cast_direction: Literal["vertical", "horizontal"] = Field(
         default="vertical",
         description="Casting direction of the column — BS 8110-1 §3.12.6.2 maximum steel is 6% of A_g vertically cast, 8% horizontally cast (10% at laps); other codes ignore it",
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    N_Ed: float = Field(description="Factored axial load N_Ed / P_u (kN, + compression)", ge=-1000000, le=1000000)
+    N_Ed: Optional[float] = Field(default=None, description="Factored axial load N_Ed / P_u (kN, + compression). Give this OR load_buildup, not both", ge=-1000000, le=1000000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component axial loads (kN) the exam gives — the dead and imposed loads from the floors above — combined into the design axial load N_Ed as the first worked steps. Give this OR N_Ed, not both")
     M_Ed: Optional[float] = Field(default=None, description="Factored moment M_Ed / M_u (kN·m) — required when solve_for='check'", ge=0, le=1000000)
     M_Edx: Optional[float] = Field(default=None, description="Factored moment about the x-axis M_Edx (kN·m, bending in the h-direction) — required when solve_for='biaxial'", ge=0, le=1000000)
     M_Edy: Optional[float] = Field(default=None, description="Factored moment about the y-axis M_Edy (kN·m, bending in the b-direction) — required when solve_for='biaxial'", ge=0, le=1000000)
@@ -117,15 +121,28 @@ class RcColumnInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcColumnInput":
+        if (self.N_Ed is None) == (self.load_buildup is None):
+            raise ValueError("give the factored axial load N_Ed OR the component loads (load_buildup), not both and not neither")
+        if self.load_buildup is not None and self.load_buildup.effect != "none":
+            raise ValueError("the column checks a given axial load — load_buildup.effect must be 'none' (no span and no effect conversion)")
         # 1) Geometry + reinforcement must be complete for the chosen shape.
         if self.shape == "rectangular":
-            missing = [nm for nm, v in (("width b", self.b), ("depth h", self.h), ("tension steel As1", self.As1)) if v is None]
+            if (self.As1 is None) == (self.bars is None):
+                raise ValueError("rectangular section requires the tension steel As1 OR the bar notation (bars), not both and not neither")
+            if self.As2 is not None and self.bars is not None:
+                raise ValueError("bars split the total steel equally between the two faces — do not also supply As2")
+            missing = [nm for nm, v in (("width b", self.b), ("depth h", self.h)) if v is None]
             if missing:
                 raise ValueError("rectangular section requires " + ", ".join(missing))
             if self.b is not None and self.h is not None and self.cover * 2 >= self.h:
                 raise ValueError("cover is too large for the section depth (2·cover ≥ h leaves no lever arm)")
         else:  # circular
-            missing = [nm for nm, v in (("diameter D", self.D), ("bar count n_bars", self.n_bars), ("total steel As_total", self.As_total)) if v is None]
+            if self.bars is not None:
+                if self.n_bars is not None or self.As_total is not None:
+                    raise ValueError("bars carry their own count and total area — do not also supply n_bars or As_total")
+            elif self.n_bars is None or self.As_total is None:
+                raise ValueError("circular section requires the bar count n_bars and the total steel As_total, OR the bar notation (bars)")
+            missing = [nm for nm, v in (("diameter D", self.D),) if v is None]
             if missing:
                 raise ValueError("circular section requires " + ", ".join(missing))
             if self.D is not None and self.cover * 2 >= self.D:
@@ -146,6 +163,6 @@ class RcColumnInput(BaseModel):
             missing = [nm for nm, v in (("moment about the x-axis M_Edx", self.M_Edx), ("moment about the y-axis M_Edy", self.M_Edy)) if v is None]
             if missing:
                 raise ValueError("biaxial bending (solve_for='biaxial') requires " + ", ".join(missing))
-            if self.N_Ed < 0:
+            if self.N_Ed is not None and self.N_Ed < 0:
                 raise ValueError("biaxial bending (solve_for='biaxial') requires a compressive axial load (N_Ed ≥ 0) — Table 3.22 is tabulated for N/(b·h·f_cu) ≥ 0")
         return self

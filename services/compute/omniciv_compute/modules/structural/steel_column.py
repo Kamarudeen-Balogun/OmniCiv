@@ -45,6 +45,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import lookup_steel_section
 from ...core.validation import Checks
 from ...schemas.structural.steel_column import SteelColumnInput
 
@@ -141,7 +142,23 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
 
     py = float(model.py)
     E = float(model.E)
-    Ag = float(model.Ag)
+    # ── H4 preamble: resolve the section properties from the designation ─────
+    if model.section is not None:
+        props = lookup_steel_section(model.section)
+        Ag = props["A"]
+        r_x = props["rx"]
+        r_y = props["ry"]
+        steps.append(_step(
+            "Section properties from the designation",
+            r"A_g,\ r_x,\ r_y\ \text{from the published section tables}",
+            f"{props['designation']}: A_g = {Ag:g} mm², r_x = {r_x:g} mm, r_y = {r_y:g} mm",
+            round(Ag, 1), _MM2, "section_lookup", cite,
+        ))
+        model = model.model_copy(update={"Ag": Ag, "r_x": r_x, "r_y": r_y})
+    else:
+        Ag = float(model.Ag)
+        r_x = float(model.r_x)
+        r_y = float(model.r_y)
     eps = math.sqrt(275.0 / py)
 
     steps.append(_step(

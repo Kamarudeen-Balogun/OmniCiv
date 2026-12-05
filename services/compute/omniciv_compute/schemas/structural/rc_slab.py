@@ -69,6 +69,15 @@ TOTAL design uniformly distributed load, including the slab's own
 self-weight. Add the self-weight (25 kN/m³ × h, or the code density) to
 the imposed + finishes load before running the module; the module does
 not add it, because in design mode the depth is part of the answer.
+
+Or give the components instead (``load_buildup``): self-weight + finishes
++ partitions + imposed in kN/m², and the module combines them into
+G_k/Q_k, the governing code combination (w_Ed / w_SLS) and then the
+moments — as the first worked steps, in classroom order (givens →
+combine loads → design/check). When the components are given without an
+explicit self-weight and h is known, the module adds the self-weight
+itself (25 kN/m³ × h) as its own dead line. A direct w_Ed still works
+exactly as before.
 ``L`` is the effective span. A slab that cannot carry the demand is
 reported honestly rather than fabricated.
 """
@@ -77,6 +86,13 @@ from __future__ import annotations
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
+
+from omniciv_compute.core.derivations import effective_depth, parse_bar_spec
+from omniciv_compute.schemas.shared_derivations import (
+    BarSpec,
+    EffectiveDepthInput,
+    LoadBuildup,
+)
 
 
 class RcSlabInput(BaseModel):
@@ -96,14 +112,18 @@ class RcSlabInput(BaseModel):
 
     # ── Demand ────────────────────────────────────────────────────────────────
     L: float = Field(description="Effective span L (mm)", gt=0, le=100000)
-    w_Ed: float = Field(description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it", gt=0, le=10000)
+    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Supply this OR load_buildup, not both", gt=0, le=10000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) to combine into the design load — self-weight + finishes + partitions + imposed, as the question gives them. Supply this OR w_Ed, not both; the slab converts the design load into moments itself, so leave effect 'none' and span_mm unset")
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: float = Field(description="Effective depth d to the main-steel centroid (mm)", gt=0, le=100000)
-    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI §7.6.1.1 minima are on the gross area and run only when h is supplied; the ACI Table 7.3.1.1 thickness check also needs h", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the main-steel centroid (mm). Supply this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the stated section — overall depth h, nominal cover and main bar diameter. Supply this OR d, not both")
+    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI §7.6.1.1 minima are on the gross area and run only when h is supplied; the ACI Table 7.3.1.1 thickness check also needs h. When d_from is given and h is omitted, h is taken from d_from", gt=0, le=100000)
 
     # ── Provided steel (check mode only: per metre of strip) ──────────────────
-    As_prov: Optional[float] = Field(default=None, description="Provided main steel per metre of strip (mm²/m) — check mode only", gt=0, le=100000)
+    As_prov: Optional[float] = Field(default=None, description="Provided main steel per metre of strip (mm²/m) — check mode only. Supply this OR bars, not both", gt=0, le=100000)
+    bars: Optional[BarSpec] = Field(default=None, description="Provided steel as bars at centres, e.g. 'T12 @ 150' — check mode only; a slab takes bars at centres, not a count like '4T20'. Supply this OR As_prov, not both")
+    propose_bars: bool = Field(default=False, description="Design mode only: propose a bar arrangement for the required steel (e.g. 'T10 @ 225') — a suggestion the student can change")
     As_prov_trans: Optional[float] = Field(default=None, description="Provided transverse (distribution) steel per metre of strip (mm²/m) — check mode only; used for the punching steel ratio, defaults to the code distribution requirement", gt=0, le=100000)
 
     # ── Punching (optional: internal slab–column connection only) ─────────────
@@ -122,15 +142,37 @@ class RcSlabInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSlabInput":
-        if self.h is not None and self.h <= self.d:
+        # H1 — one demand path: a direct w_Ed or the component build-up.
+        if (self.w_Ed is None) == (self.load_buildup is None):
+            raise ValueError("supply exactly one of w_Ed (direct design load) or load_buildup (component loads)")
+        if self.load_buildup is not None:
+            if self.load_buildup.effect != "none":
+                raise ValueError("the slab module converts the design load into moments itself — send the component loads only (effect 'none')")
+            if self.load_buildup.span_mm is not None and self.load_buildup.span_mm != self.L:
+                raise ValueError("the load build-up span must equal the slab span L")
+        # H2 — one depth path: a direct d or the derivation from h/cover/Ø.
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("supply exactly one of d (direct effective depth) or d_from (h + cover + bar diameter)")
+        d_eff = self.d if self.d is not None else effective_depth(
+            self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers
+        )["d"]
+        if self.h is not None and self.h <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
+        if self.d_from is not None and self.h is not None and self.h != self.d_from.h:
+            raise ValueError("h and d_from.h disagree — supply one overall depth")
 
         if self.solve_for == "design":
             if self.As_prov is not None or self.As_prov_trans is not None:
                 raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov")
+            if self.bars is not None:
+                raise ValueError("design (solve_for='design') computes the steel — do not also supply bars")
         else:  # check
-            if self.As_prov is None:
-                raise ValueError("check (solve_for='check') requires the provided main steel As_prov (mm²/m)")
+            if (self.As_prov is None) == (self.bars is None):
+                raise ValueError("check (solve_for='check') requires exactly one of As_prov (mm²/m) or bars ('T12 @ 150')")
+            if self.bars is not None:
+                spec = parse_bar_spec(self.bars.text)
+                if spec["kind"] != "spacing":
+                    raise ValueError("a one-way slab takes bars at centres (e.g. 'T12 @ 150') — a count like '4T20' needs a width the 1 m strip does not have")
 
         # Punching needs a column load AND a column size, together or not at all.
         if (self.N_Ed is None) != (self.bc is None):

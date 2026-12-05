@@ -57,6 +57,13 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    bar_area,
+    compute_load_buildup,
+    effective_depth,
+    parse_bar_spec,
+    propose_bars,
+)
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.pad_footing import PadFootingInput
@@ -266,11 +273,60 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
     solve_for = model.solve_for
     cite = standard_citation
 
-    N = model.N_Ed            # kN
+    # ── H1/H2/H3 preamble: resolve the load, the depth and the steel first ───
+    h = model.h
+    if model.d_from is not None:
+        dd = effective_depth(model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers)
+        steps.append(_step(
+            "Effective depth d from the overall depth",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm",
+            dd["d"], _MM, "effective_depth", cite,
+        ))
+        d = dd["d"]
+        if h is None:
+            h = model.d_from.h
+    else:
+        d = model.d
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        bu_out = compute_load_buildup(
+            bu.components, code, "kN",
+            self_weight=bu.self_weight, self_weight_label=bu.self_weight_label,
+            effect="none", imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        N = bu_out["w_ed"]  # kN
+        if solve_for == "design":
+            limitations.append(
+                "the footing's own self-weight is not in N_Ed — the plan size is the answer, so its weight cannot be derived before sizing; add it if it is material"
+            )
+        elif model.B is not None and h is not None:
+            # Check mode: the plan is known, so the self-weight is derivable.
+            sw_kn = 25.0 * (model.B / 1000.0) * (model.L / 1000.0) * (h / 1000.0)
+            steps.append(_step(
+                "Footing self-weight (25 kN/m³)",
+                r"W = \gamma_c\,B\,L\,h",
+                f"W = 25 × {model.B / 1000.0:g} × {model.L / 1000.0:g} × {h / 1000.0:g} = {sw_kn:.1f} kN — "
+                "stated for the record; it is NOT added to N_Ed, which the exam gives as the column load",
+                round(sw_kn, 1), _KN, "self_weight", cite,
+            ))
+    else:
+        N = model.N_Ed            # kN
+    as_prov_input = model.As_prov
+    as_prov_l_input = model.As_prov_L
+    if model.bars is not None:
+        spec = parse_bar_spec(model.bars.text)
+        steps.append(_step(
+            "Provided steel from the bar notation (BS 4449 Table 7 bar areas)",
+            r"A_s = n\,A_\phi",
+            f"{spec['label']} → A_s = {spec['n']} × {bar_area(spec['dia']):g} = {spec['area']:.1f} mm² (each direction)",
+            spec["area"], _MM2, "bars_to_area", cite,
+        ))
+        as_prov_input = spec["area"]
+        as_prov_l_input = spec["area"]
     q_allow = model.q_allow  # kPa (= kN/m²)
     bc, hc = model.bc, model.hc
-    d = model.d
-    h = model.h
     fck, fyk = model.fck, model.fyk
 
     # ── Design basis: stress-block parameters and design strengths per code ────
@@ -585,13 +641,25 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         + ";  L-direction: " + _gov_sub(dir_results["L"]["As_flex"], as_min_L, as_req_L, "design", None, _MM2M),
         round(as_req_gov, 1), _MM2M, "rc_min_steel", cite,
     ))
+    if solve_for == "design":
+        # H3 — propose bars for the governing required steel (total over the
+        # governing width, not per metre: the A_s,req result is per metre).
+        b_gov = B if as_req_B >= as_req_L else L
+        prop = propose_bars(as_req_gov * b_gov / 1000.0)
+        steps.append(_step(
+            "Proposed reinforcement (BS 4449 Table 7 bar areas)",
+            r"A_{s,prov} = n\,A_\phi \ge A_{s,req}",
+            f"governing A_s,req {as_req_gov:.1f} mm²/m over {b_gov:g} mm → {as_req_gov * b_gov / 1000.0:.1f} mm² total → "
+            f"{prop['label']} = {prop['as_prov']:.1f} mm². A proposal — the student may choose any arrangement giving at least the required area.",
+            None, None, "bar_area", cite,
+        ))
 
     # Provided steel per metre (check mode) or the designed steel (design mode).
     if solve_for == "check":
         # Total steel (mm²) spread over the other plan dimension (mm) gives
         # mm² per mm of strip; ×1000 → mm² per metre of strip.
-        as_prov_B = model.As_prov / L * 1000.0        # bars parallel to B, spread over L
-        as_prov_L = model.As_prov_L / B * 1000.0      # bars parallel to L, spread over B
+        as_prov_B = as_prov_input / L * 1000.0        # bars parallel to B, spread over L
+        as_prov_L = as_prov_l_input / B * 1000.0      # bars parallel to L, spread over B
         util_steel = max(as_req_B / as_prov_B, as_req_L / as_prov_L)
         checks.assert_true(
             "steel_adequate",

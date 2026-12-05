@@ -57,6 +57,12 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    compute_load_buildup,
+    concrete_self_weight_kn_m2,
+    effective_depth,
+    propose_bar_spacing,
+)
 from ...core.validation import Checks
 from ...schemas.structural.rc_slab_two_way import RcSlabTwoWayInput
 
@@ -325,10 +331,39 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
     lx_mm, ly_mm = model.lx, model.ly
     lx_m, ly_m = lx_mm / 1000.0, ly_mm / 1000.0
     ratio = ly_mm / lx_mm
-    w = model.w_Ed
-    d = model.d
-    dy = model.dy  # schema defaults dy to d
+    # ── H1/H2 preamble: resolve the design load and the depths first ────────
     h = model.h
+    if model.d_from is not None:
+        dd = effective_depth(model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers)
+        steps.append(_step(
+            "Effective depth d from the overall depth (BS 8110-1 §3.4.4.3)",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm"
+            + (f"; the long-span steel sits one bar diameter lower, d_y = {dd['d']:.1f} − {model.d_from.bar_dia:g} = {model.dy:.1f} mm" if model.dy is None else ""),
+            dd["d"], _MM, "effective_depth", cite,
+        ))
+        d = dd["d"]
+        if h is None:
+            h = model.d_from.h
+    else:
+        d = model.d
+    dy = model.dy  # schema defaults dy to d, or d minus one bar diameter
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        sw = bu.self_weight
+        sw_label = bu.self_weight_label
+        if sw is None and h is not None:
+            sw = concrete_self_weight_kn_m2(h)
+            sw_label = f"self-weight (25 kN/m³ × {h:g} mm)"
+        bu_out = compute_load_buildup(
+            bu.components, "BS8110", "kN/m²",
+            self_weight=sw, self_weight_label=sw_label,
+            effect="none", imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        w = bu_out["w_ed"]
+    else:
+        w = model.w_Ed
     fcu, fy = model.fcu, model.fy
 
     # ── Design basis: BS 8110 stress block (same as struct.rc_slab) ─────────
@@ -712,6 +747,18 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
         "d_req": round(d_req, 1),
         "utilisation": round(utilisation, 3),
     }
+
+    # ── H3: propose the bar spacing for the governing steel in each direction ─
+    prop_x = propose_bar_spacing(as_x_req)
+    prop_y = propose_bar_spacing(as_y_req)
+    steps.append(_step(
+        "Proposed reinforcement (BS 4449 Table 7 bar areas)",
+        r"A_{s,prov} = \dfrac{1000}{s}\,A_b \ge A_{s,req}",
+        f"short direction A_sx,req {as_x_req:.1f} mm²/m → {prop_x['label']} = {prop_x['as_prov']:.1f} mm²/m; "
+        f"long direction A_sy,req {as_y_req:.1f} mm²/m → {prop_y['label']} = {prop_y['as_prov']:.1f} mm²/m. "
+        "A proposal — the student may choose any arrangement giving at least the required area.",
+        None, None, "bar_area", cite,
+    ))
 
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [

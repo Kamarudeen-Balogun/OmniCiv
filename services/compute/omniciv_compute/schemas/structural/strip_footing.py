@@ -64,6 +64,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.core.derivations import effective_depth
+from omniciv_compute.schemas.shared_derivations import (
+    BarSpec,
+    EffectiveDepthInput,
+    LoadBuildup,
+)
+
 
 class StripFootingInput(BaseModel):
     # ── Code & mode ───────────────────────────────────────────────────────────
@@ -77,7 +84,8 @@ class StripFootingInput(BaseModel):
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    N_Ed: float = Field(description="Design wall line load N_Ed (kN/m) — concentric axial only, no moment", gt=0, le=100000)
+    N_Ed: Optional[float] = Field(default=None, description="Design wall line load N_Ed (kN/m) — concentric axial only, no moment. Give this OR load_buildup, not both", gt=0, le=100000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component wall loads (kN/m) the exam gives — the dead and imposed loads per metre run — combined into the design line load N_Ed as the first worked steps. Give this OR N_Ed, not both")
     q_allow: float = Field(description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user", gt=0, le=100000)
 
     # ── Strip width (check mode only; design mode computes it) ───────────────
@@ -87,11 +95,13 @@ class StripFootingInput(BaseModel):
     t: float = Field(description="Wall thickness t (mm)", gt=0, le=100000)
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: float = Field(description="Effective depth d to the bottom-steel centroid (mm)", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the bottom-steel centroid (mm). Give this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
     h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI Table 24.4.3.2 minima are on the gross area and run only when h is supplied", gt=0, le=100000)
 
     # ── Provided steel (check mode only: per metre run) ───────────────────────
-    As_prov: Optional[float] = Field(default=None, description="Provided bottom steel As_prov (mm²/m) — check mode only", gt=0, le=10000000)
+    As_prov: Optional[float] = Field(default=None, description="Provided bottom steel As_prov (mm²/m) — check mode only. Give this OR bars, not both", gt=0, le=10000000)
+    bars: Optional[BarSpec] = Field(default=None, description="Provided bottom steel as bars, e.g. \"T12 @ 200\" — the spacing form (per metre run). Check mode: give this OR As_prov, not both")
     As_prov_long: Optional[float] = Field(default=None, description="Provided longitudinal (distribution) steel along the strip As_prov,long (mm²/m) — check mode only, optional; when omitted the run states the required longitudinal steel without checking it", gt=0, le=10000000)
 
     # ── Material strengths ────────────────────────────────────────────────────
@@ -105,7 +115,14 @@ class StripFootingInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "StripFootingInput":
-        if self.h is not None and self.h <= self.d:
+        if (self.N_Ed is None) == (self.load_buildup is None):
+            raise ValueError("give the design wall line load N_Ed OR the component loads (load_buildup), not both and not neither")
+        if self.load_buildup is not None and self.load_buildup.effect != "none":
+            raise ValueError("the strip sizes itself from the factored load — load_buildup.effect must be 'none' (no span and no effect conversion)")
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
+        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if self.h is not None and self.h <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
 
         if self.solve_for == "design":
@@ -115,11 +132,13 @@ class StripFootingInput(BaseModel):
                 raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov")
             if self.As_prov_long is not None:
                 raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov_long")
+            if self.bars is not None:
+                raise ValueError("design (solve_for='design') computes the steel — do not also supply bars; the run proposes them")
         else:  # check
             if self.B is None:
                 raise ValueError("check (solve_for='check') requires the strip width B")
-            if self.As_prov is None:
-                raise ValueError("check (solve_for='check') requires the provided bottom steel As_prov (mm²/m)")
+            if (self.As_prov is None) == (self.bars is None):
+                raise ValueError("check (solve_for='check') requires the provided bottom steel As_prov OR the bar spacing (bars), not both and not neither")
             if self.B <= self.t:
                 raise ValueError("the strip must project beyond the wall (B > t)")
 

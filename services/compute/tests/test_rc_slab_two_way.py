@@ -119,9 +119,10 @@ def test_interior_worked_calc_is_reproducible():
     out2 = _result({"edge_condition": "interior", "lx": 5000.0, "ly": 5000.0,
                     "w_Ed": 20.0, "d": 150.0, "h": 175.0, "fcu": 30.0, "fy": 460.0})
     assert out1 == out2
-    # 11, not 10: Phase 1 stated-conditions adds the "flexure or minimum
-    # governs" step after the minimum-steel step, shifting later indices by 1.
-    assert len(out1["steps"]) == 11
+    # 12, not 10: Phase 1 stated-conditions adds the "flexure or minimum
+    # governs" step after the minimum-steel step, and H3 adds the proposed
+    # reinforcement step at the end.
+    assert len(out1["steps"]) == 12
     for s in out1["steps"]:
         assert s["expression"] and s["substituted"] and s["citation"]
         assert "value" in s and "formula_id" in s

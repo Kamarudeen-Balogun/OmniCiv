@@ -79,6 +79,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import bar_area, compute_load_buildup, parse_bar_spec
 from ...core.validation import Checks
 from ...schemas.structural.rc_column import RcColumnInput
 
@@ -275,6 +276,44 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     shape = model.shape
     solve_for = model.solve_for
     cite = standard_citation
+
+    # ── H1/H3 preamble: resolve the axial load and the steel first ───────────
+    updates: dict = {}
+    if model.bars is not None:
+        spec = parse_bar_spec(model.bars.text)
+        if shape == "rectangular":
+            # Split equally between the two faces (symmetric reinforcement).
+            updates["As1"] = spec["area"] / 2.0
+            updates["As2"] = spec["area"] / 2.0
+            steps.append(_step(
+                "Longitudinal steel from the bar notation (BS 4449 Table 7 bar areas)",
+                r"A_s = n\,A_\phi",
+                f"{spec['label']} → A_s,tot = {spec['n']} × {bar_area(spec['dia']):g} = {spec['area']:.1f} mm², "
+                f"split equally between the two faces: A_s1 = A_s2 = {spec['area'] / 2.0:.1f} mm²",
+                spec["area"], _MM2, "bars_to_area", cite,
+            ))
+        else:
+            updates["n_bars"] = spec["n"]
+            updates["As_total"] = spec["area"]
+            steps.append(_step(
+                "Longitudinal steel from the bar notation (BS 4449 Table 7 bar areas)",
+                r"A_s = n\,A_\phi",
+                f"{spec['label']} → n = {spec['n']} bars, A_s,tot = {spec['n']} × {bar_area(spec['dia']):g} = {spec['area']:.1f} mm²",
+                spec["area"], _MM2, "bars_to_area", cite,
+            ))
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        bu_out = compute_load_buildup(
+            bu.components, code, "kN",
+            self_weight=bu.self_weight, self_weight_label=bu.self_weight_label,
+            effect="none", imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        updates["N_Ed"] = bu_out["w_ed"]
+        if solve_for == "biaxial" and bu_out["w_ed"] < 0:
+            raise ValueError("biaxial bending (solve_for='biaxial') requires a compressive axial load (N_Ed ≥ 0) — Table 3.22 is tabulated for N/(b·h·f_cu) ≥ 0")
+    if updates:
+        model = model.model_copy(update=updates)
 
     b = float(model.b) if model.b is not None else 0.0
     h = float(model.h) if model.h is not None else 0.0

@@ -47,6 +47,13 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    bar_area,
+    compute_load_buildup,
+    effective_depth,
+    parse_bar_spec,
+    propose_link_bars,
+)
 from ...core.validation import Checks
 from ...schemas.structural.rc_beam_shear import RcBeamShearInput
 
@@ -271,14 +278,82 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
     solve_for = model.solve_for
     cite = standard_citation
 
-    d = model.d
     bw = model.bw if shape in ("T", "L") else model.b
     fck, fyk = model.fck, model.fyk
+
+    # ── Classroom givens → design values (H1–H5) ─────────────────────────────
+    # Resolved first, so the worked steps run in classroom order: givens →
+    # combine loads → design/check. A direct value still works exactly as
+    # before — the derivations only run when the givens are given instead.
+    if model.d_from is not None:
+        dd = effective_depth(
+            model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers
+        )
+        steps.append(_step(
+            "Effective depth d",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm",
+            dd["d"], _MM, "effective_depth", cite,
+            note=("one layer of main steel — the centroid sits Ø/2 below the cover"
+                  if model.d_from.layers == 1
+                  else "two layers — the inner (second) layer governs, its centroid sits 3Ø/2 below the cover"),
+        ))
+        d = dd["d"]
+        h_for_sw = model.d_from.h
+    else:
+        d = model.d
+        h_for_sw = None
+    v_ed_kn = model.V_Ed
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        sw = bu.self_weight
+        sw_label = bu.self_weight_label
+        if sw is None:
+            if h_for_sw is not None:
+                # H5 — the beam's own weight, derived from its section
+                # (25 kN/m³ × b_w × h).
+                sw = 25.0 * bw * h_for_sw / 1.0e6
+                sw_label = f"self-weight (25 kN/m³ × {bw:g} × {h_for_sw:g} mm)"
+            else:
+                limitations.append(
+                    "self-weight is NOT included in the load build-up — the overall "
+                    "depth h was not supplied, so the beam's own weight could not be "
+                    "derived; add it as a dead component or supply h (via d_from)"
+                )
+        bu_out = compute_load_buildup(
+            bu.components, code, "kN/m",
+            self_weight=sw, self_weight_label=sw_label,
+            span_mm=bu.span_mm, support=bu.support, effect="shear",
+            imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        v_ed_kn = bu_out["v_ed"]
+    asl = model.Asl
+    if model.bars is not None:
+        spec = parse_bar_spec(model.bars.text)
+        steps.append(_step(
+            "Longitudinal steel from the bar notation",
+            r"A_{sl} = n\,A_\phi",
+            f"{spec['n']}T{spec['dia']} → A_sl = {spec['n']}·{bar_area(spec['dia']):g} = {spec['area']:.1f} {_MM2}",
+            spec["area"], _MM2, "bars_to_area", cite,
+        ))
+        asl = spec["area"]
+    asw_val = model.Asw
+    s_val = model.s
+    if model.links_bars is not None:
+        spec = parse_bar_spec(model.links_bars.text)
+        asw_val = model.legs * bar_area(spec["dia"])
+        s_val = spec["spacing"]
+        steps.append(_step(
+            "Links from the bar notation",
+            r"A_{sw} = n_{legs}\,A_\phi",
+            f"T{spec['dia']} @ {spec['spacing']:g}, {model.legs} legs → A_sw = {model.legs}·{bar_area(spec['dia']):g} = {asw_val:.1f} {_MM2} per set, s = {s_val:g} {_MM}",
+            asw_val, _MM2, "bars_to_area", cite,
+        ))
 
     # values the common tail reads, filled per mode/code
     theta_deg = None
     v_rd = None
-    v_ed_kn = model.V_Ed
     asw_s = None
     v_rd_max = None
     v_rd_s = None
@@ -345,9 +420,9 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         # Concrete-alone resistance V_Rd,c (informational; governs whether designed
         # links are needed). Requires the longitudinal steel ratio; skipped if A_sl
         # is not supplied.
-        if model.Asl is not None and model.Asl > 0:
+        if asl is not None and asl > 0:
             k, k_note = _ec2_k_note(d)
-            rho_l = min(model.Asl / (bw * d), 0.02)
+            rho_l = min(asl / (bw * d), 0.02)
             c_rdc = 0.18 / gc
             if model.N_Ed:
                 sigma_raw = model.N_Ed * 1e3 / (bw * d)
@@ -367,7 +442,7 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Concrete-alone shear resistance",
                 r"V_{Rd,c} = \left[C_{Rd,c}\,k\,(100\rho_l f_{ck})^{1/3} + 0.15\sigma_{cp}\right] b_w d",
-                f"{k_note}; {_ec2_rho_note(model.Asl / (bw * d), rho_l)}; {sigma_note}; "
+                f"{k_note}; {_ec2_rho_note(asl / (bw * d), rho_l)}; {sigma_note}; "
                 f"{_ec2_vmin_note(v_rdc_calc, v_min + 0.15 * sigma_cp, 'v_min + 0.15σ_cp')} → V_Rd,c = {v_rd_c:.2f} {_KN}",
                 round(v_rd_c, 2), _KN, "rcs_vrd_c", cite,
             ))
@@ -386,8 +461,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
 
         # ── ANALYSIS: links → V_Rd ─────────────────────────────────────────────
         if solve_for == "capacity":
-            asw = model.Asw
-            s = model.s
+            asw = asw_val
+            s = s_val
             asw_s = asw / s
             theta_deg = model.theta_deg if model.theta_deg is not None else 21.8
             cot = 1.0 / math.tan(math.radians(theta_deg))
@@ -526,18 +601,18 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         asw_s_min = 0.4 * bw / (0.87 * fyv)
 
         if solve_for == "capacity":
-            asw = model.Asw
-            s = model.s
+            asw = asw_val
+            s = s_val
             asw_s = asw / s
             v_s = asw_s * 0.87 * fyv / bw  # N/mm² provided by the given links
-            vc, rho100, depth_f, enh = _bs8110_vc(model.Asl, bw, d, fck, v_s >= 0.4)
+            vc, rho100, depth_f, enh = _bs8110_vc(asl, bw, d, fck, v_s >= 0.4)
             v_c = vc * bw * d / 1e3
             v_s_kn = v_s * bw * d / 1e3
             v_rd = min(v_c + v_s_kn, v_rd_max)
             steps.append(_step(
                 "Design concrete shear stress (BS 8110-1 Table 3.8)",
                 r"v_c = \dfrac{0.79}{1.25}\left(\dfrac{100 A_s}{b_v d}\right)^{1/3}\left(\dfrac{400}{d}\right)^{1/4}\left(\dfrac{f_{cu}}{25}\right)^{1/3}",
-                _bs_vc_detail(model.Asl, bw, d, fck,
+                _bs_vc_detail(asl, bw, d, fck,
                               1.0 if v_s >= 0.4 else 0.67,
                               "the links provide ≥ 0.4 N/mm²" if v_s >= 0.4 else "the links provide < 0.4 N/mm²",
                               vc)
@@ -585,12 +660,12 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             # so the (400/d)^(1/4) floor is 1.0. Minimum links are provided even
             # in the lowest band — Table 3.7 note 1 allows omitting them only
             # for members of minor structural importance.
-            vc, rho100, depth_f, enh = _bs8110_vc(model.Asl, bw, d, fck, True)
+            vc, rho100, depth_f, enh = _bs8110_vc(asl, bw, d, fck, True)
             v_c = vc * bw * d / 1e3
             steps.append(_step(
                 "Design concrete shear stress (BS 8110-1 Table 3.8)",
                 r"v_c = \dfrac{0.79}{1.25}\left(\dfrac{100 A_s}{b_v d}\right)^{1/3}\left(\dfrac{400}{d}\right)^{1/4}\left(\dfrac{f_{cu}}{25}\right)^{1/3}",
-                _bs_vc_detail(model.Asl, bw, d, fck, 1.0,
+                _bs_vc_detail(asl, bw, d, fck, 1.0,
                               "designed links provide ≥ 0.4 N/mm²", vc)
                 + f"  → V_c = {v_c:.2f} {_KN}",
                 round(vc, 4), _MPA, "bs8110_vc", cite,
@@ -661,8 +736,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         asw_s_min = max(av_min_t1, av_min_t2)
 
         if solve_for == "capacity":
-            asw = model.Asw
-            s = model.s
+            asw = asw_val
+            s = s_val
             asw_s = asw / s
             v_s = asw_s * fyk * d / 1e3
             v_s_capped = min(v_s, v_s_max)
@@ -736,6 +811,19 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             checks.assert_true("stirrups_within_limit", v_s_req <= v_s_max + 1e-6, "V_s must be within the ACI upper limit")
         fcd_out, fywd_out = None, None
 
+    # H3 — propose link bars for the required A_sw/s (design mode, when asked).
+    links_proposal = None
+    if solve_for == "links" and model.propose_links_bars and asw_s is not None:
+        links_proposal = propose_link_bars(asw_s)
+        steps.append(_step(
+            "Link proposal for the required A_sw/s (a suggestion — change it if you like)",
+            r"\\dfrac{A_{sw}}{s} = \\dfrac{n_{legs}\\,A_\\phi}{s}",
+            f"A_sw/s,req = {asw_s:.4f} mm²/mm → {links_proposal['label']} gives "
+            f"A_sw/s,prov = {links_proposal['asw_s_prov']:.4f} mm²/mm",
+            links_proposal["asw_s_prov"], _MM2MM, "bars_proposal", cite,
+            note="Smallest-excess 2-leg arrangement from T8–T16 at 25 mm spacing steps (100–300 mm); any arrangement with A_sw/s,prov ≥ A_sw/s,req works.",
+        ))
+
     # ══════════════════════════════════════════════════════════════════════════
     # Common tail — results, parameters, plot
     # ══════════════════════════════════════════════════════════════════════════
@@ -777,11 +865,13 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": "d", "name": "Effective depth", "value": f"{d:g}", "unit": _MM, "role": "given"})
     asw_role = "derived" if solve_for == "links" else "given"
     if solve_for == "capacity":
-        parameters.append({"symbol": "A_{sw}", "name": "Link area per set", "value": f"{model.Asw:g}", "unit": _MM2, "role": "given"})
-        parameters.append({"symbol": "s", "name": "Link spacing", "value": f"{model.s:g}", "unit": _MM, "role": "given"})
+        parameters.append({"symbol": "A_{sw}", "name": "Link area per set", "value": f"{asw_val:g}", "unit": _MM2, "role": "given"})
+        parameters.append({"symbol": "s", "name": "Link spacing", "value": f"{s_val:g}", "unit": _MM, "role": "given"})
     else:
         parameters.append({"symbol": "V_{Ed}", "name": "Design shear (demand)", "value": f"{v_ed_kn:g}", "unit": _KN, "role": "given"})
     parameters.append({"symbol": r"A_{sw}/s", "name": "Link intensity", "value": f"{asw_s:.4f}", "unit": _MM2MM, "role": asw_role})
+    if links_proposal is not None:
+        parameters.append({"symbol": "A_{sw}", "name": "Proposed links (suggestion)", "value": f"{links_proposal['label']} ({links_proposal['asw_s_prov']:.4f} {_MM2MM})", "unit": "", "role": "derived"})
     parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": ("f_{ywk}" if code == "EC2" else "f_y" if code == "BS8110" else "f_{yt}"), "name": "Link yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
     if code == "EC2":
@@ -824,7 +914,7 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         "limitations": limitations,
         "steps": steps,
         "plots": [
-            _shear_stirrups_plot(code, shape, bw, d, v_rd, v_ed_kn, asw_s, solve_for, vc, v_c, v_s, v_rd_max, model.s, model.Asw)
+            _shear_stirrups_plot(code, shape, bw, d, v_rd, v_ed_kn, asw_s, solve_for, vc, v_c, v_s, v_rd_max, s_val, asw_val)
             if code == "BS8110"
             else _shear_truss_plot(code, shape, bw, d, 0.9 * d if code == "EC2" else d, theta_deg, v_rd, v_ed_kn, asw_s, solve_for)
         ],
@@ -873,6 +963,14 @@ registry.register(
             "aci_vn",
             "aci_vs_required",
             "aci_av_required",
+            "load_buildup_gk",
+            "load_buildup_qk",
+            "load_buildup_uls",
+            "load_buildup_sls",
+            "load_buildup_shear",
+            "effective_depth",
+            "bars_to_area",
+            "bars_proposal",
             "aci_min_stirrups",
         ],
     )

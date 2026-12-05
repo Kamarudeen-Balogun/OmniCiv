@@ -66,6 +66,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.schemas.shared_derivations import LoadBuildup
+
 _SECTION_FIELDS = ("D", "bf", "tf", "tw", "A", "Ix", "Iy", "Zx", "Sx", "ry")
 
 
@@ -87,10 +89,12 @@ class SteelBeamInput(BaseModel):
     # ── Demand ────────────────────────────────────────────────────────────────
     L: float = Field(description="Span L (mm)", gt=0, le=100000)
     L_b: Optional[float] = Field(default=None, description="Unrestrained length for lateral-torsional buckling L_b (mm); defaults to the span L", gt=0, le=100000)
-    w_Ed: float = Field(description="Total design uniformly distributed load w_Ed (kN/m) — including the beam self-weight; the module does not add it", gt=0, le=10000)
-    w_SLS: Optional[float] = Field(default=None, description="Serviceability uniformly distributed load w_SLS (kN/m) for the deflection check; omit to skip deflection", gt=0, le=10000)
+    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m) — including the beam self-weight; the module does not add it. Supply this OR load_buildup, not both", gt=0, le=10000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design load — self-weight + finishes + partitions + imposed, as the question gives them. Supply this OR w_Ed, not both; the beam converts the design load into moments itself, so leave effect 'none' and span_mm unset (or equal to L)")
+    w_SLS: Optional[float] = Field(default=None, description="Serviceability uniformly distributed load w_SLS (kN/m) for the deflection check; omit to skip deflection — when load_buildup is given and w_SLS is omitted, the build-up's serviceability load is used", gt=0, le=10000)
 
     # ── Section properties (check mode only: explicit published properties) ───
+    section: Optional[str] = Field(default=None, description="Section designation, e.g. 'UB 457×191×67' (BS 4-1 table) or 'IPE 300' (Blueprints database) — check mode only. Supply this OR the explicit properties, not both")
     D: Optional[float] = Field(default=None, description="Overall depth D (mm) — check mode only", gt=0, le=100000)
     bf: Optional[float] = Field(default=None, description="Flange width b_f (mm) — check mode only", gt=0, le=100000)
     tf: Optional[float] = Field(default=None, description="Flange thickness t_f (mm) — check mode only", gt=0, le=100000)
@@ -125,6 +129,15 @@ class SteelBeamInput(BaseModel):
         if self.L_b is None:
             self.L_b = self.L
 
+        # H1 — one demand path: a direct w_Ed or the component build-up.
+        if (self.w_Ed is None) == (self.load_buildup is None):
+            raise ValueError("supply exactly one of w_Ed (direct design load) or load_buildup (component loads)")
+        if self.load_buildup is not None:
+            if self.load_buildup.effect != "none":
+                raise ValueError("the steel beam module converts the design load into moments itself — send the component loads only (effect 'none')")
+            if self.load_buildup.span_mm is not None and self.load_buildup.span_mm != self.L:
+                raise ValueError("the load build-up span must equal the beam span L")
+
         if self.solve_for == "design":
             given = [f for f in _SECTION_FIELDS if getattr(self, f) is not None]
             if given:
@@ -134,32 +147,40 @@ class SteelBeamInput(BaseModel):
                 )
             if self.J is not None or self.Cw is not None or self.r is not None:
                 raise ValueError("design (solve_for='design') does not use section properties — do not supply r, J or Cw either")
+            if self.section is not None:
+                raise ValueError("design (solve_for='design') sizes the section from S_req — do not also supply a section designation")
         else:  # check
-            missing = [f for f in _SECTION_FIELDS if getattr(self, f) is None]
-            if missing:
-                raise ValueError(
-                    "check (solve_for='check') requires the explicit section properties "
-                    f"({', '.join(missing)} missing)"
-                )
-            # Physical consistency of the supplied published properties.
-            # Published tables round values, so the checks allow 10%.
-            if self.Sx <= self.Zx:
-                raise ValueError("plastic section modulus S_x must exceed the elastic modulus Z_x for an I-section")
-            if self.D <= 2.0 * self.tf:
-                raise ValueError("overall depth D must exceed twice the flange thickness (no web left)")
-            if self.bf <= self.tw:
-                raise ValueError("flange width b_f must exceed the web thickness t_w")
-            ry_from_iy = (self.Iy / self.A) ** 0.5
-            if abs(ry_from_iy - self.ry) / self.ry > 0.10:
-                raise ValueError(
-                    f"r_y = {self.ry:g} mm is inconsistent with I_y and A "
-                    f"(√(I_y/A) = {ry_from_iy:.1f} mm) — check the published properties"
-                )
-            zx_from_ix = self.Ix / (self.D / 2.0)
-            if abs(zx_from_ix - self.Zx) / self.Zx > 0.10:
-                raise ValueError(
-                    f"Z_x = {self.Zx:g} mm³ is inconsistent with I_x and D "
-                    f"(I_x/(D/2) = {zx_from_ix:.0f} mm³) — check the published properties"
-                )
+            # H4 — one section path: the designation or the explicit properties.
+            given = [f for f in _SECTION_FIELDS if getattr(self, f) is not None]
+            if self.section is not None:
+                if given or self.r is not None or self.J is not None or self.Cw is not None:
+                    raise ValueError("supply exactly one of section (a designation) or the explicit section properties — not both")
+            else:
+                missing = [f for f in _SECTION_FIELDS if getattr(self, f) is None]
+                if missing:
+                    raise ValueError(
+                        "check (solve_for='check') requires the explicit section properties "
+                        f"({', '.join(missing)} missing) — or supply a section designation instead"
+                    )
+                # Physical consistency of the supplied published properties.
+                # Published tables round values, so the checks allow 10%.
+                if self.Sx <= self.Zx:
+                    raise ValueError("plastic section modulus S_x must exceed the elastic modulus Z_x for an I-section")
+                if self.D <= 2.0 * self.tf:
+                    raise ValueError("overall depth D must exceed twice the flange thickness (no web left)")
+                if self.bf <= self.tw:
+                    raise ValueError("flange width b_f must exceed the web thickness t_w")
+                ry_from_iy = (self.Iy / self.A) ** 0.5
+                if abs(ry_from_iy - self.ry) / self.ry > 0.10:
+                    raise ValueError(
+                        f"r_y = {self.ry:g} mm is inconsistent with I_y and A "
+                        f"(√(I_y/A) = {ry_from_iy:.1f} mm) — check the published properties"
+                    )
+                zx_from_ix = self.Ix / (self.D / 2.0)
+                if abs(zx_from_ix - self.Zx) / self.Zx > 0.10:
+                    raise ValueError(
+                        f"Z_x = {self.Zx:g} mm³ is inconsistent with I_x and D "
+                        f"(I_x/(D/2) = {zx_from_ix:.0f} mm³) — check the published properties"
+                    )
 
         return self

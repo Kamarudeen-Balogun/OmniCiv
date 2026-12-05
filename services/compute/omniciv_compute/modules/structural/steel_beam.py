@@ -68,6 +68,11 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    compute_load_buildup,
+    lookup_steel_section,
+    steel_self_weight_kn_m,
+)
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.steel_beam import SteelBeamInput
@@ -296,13 +301,88 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
     L_mm = model.L
     L_m = L_mm / 1000.0
     L_b = model.L_b  # mm (schema defaults it to L)
-    w = model.w_Ed            # kN/m
-    w_sls = model.w_SLS       # kN/m or None
     fy = model.fy
     E = model.E if model.E is not None else _E_DEFAULT[code]
     defl_limit = model.defl_limit
     restrained = model.restrained
     le_factor = model.LE_factor
+
+    # ── Classroom givens → design values (H1–H5) ─────────────────────────────
+    # Resolved first, so the worked steps run in classroom order: givens →
+    # combine loads → design/check. A direct value still works exactly as
+    # before — the derivations only run when the givens are given instead.
+    section_props = None
+    section_mass_kg_m = None
+    if model.section is not None:
+        section_props = lookup_steel_section(model.section)
+        # The same 10% consistency checks the schema runs on hand-typed
+        # properties — a published table must pass them too.
+        ry_from_iy = (section_props["Iy"] / section_props["A"]) ** 0.5
+        zx_from_ix = section_props["Ix"] / (section_props["D"] / 2.0)
+        if section_props["Sx"] <= section_props["Zx"]:
+            raise ValueError(f"the looked-up properties for {model.section!r} fail the S_x > Z_x check — the section table is inconsistent")
+        if abs(ry_from_iy - section_props["ry"]) / section_props["ry"] > 0.10:
+            raise ValueError(f"the looked-up properties for {model.section!r} fail the √(I_y/A) = r_y check — the section table is inconsistent")
+        if abs(zx_from_ix - section_props["Zx"]) / section_props["Zx"] > 0.10:
+            raise ValueError(f"the looked-up properties for {model.section!r} fail the I_x/(D/2) = Z_x check — the section table is inconsistent")
+        section_mass_kg_m = section_props["mass_kg_m"]
+        steps.append(_step(
+            "Section properties from the designation",
+            r"D,\ b_f,\ t_f,\ t_w,\ A,\ I_x,\ I_y,\ Z_x,\ S_x,\ r_y",
+            f"{section_props['designation']} ({section_props['source']}):  "
+            f"D = {section_props['D']:g} mm, b_f = {section_props['bf']:g} mm, "
+            f"t_f = {section_props['tf']:g} mm, t_w = {section_props['tw']:g} mm, "
+            f"A = {section_props['A']:.0f} mm², I_x = {section_props['Ix'] / 1e4:.0f} cm⁴, "
+            f"I_y = {section_props['Iy'] / 1e4:.0f} cm⁴, Z_x = {section_props['Zx'] / 1000:.0f} cm³, "
+            f"S_x = {section_props['Sx'] / 1000:.0f} cm³, r_y = {section_props['ry']:.1f} mm, "
+            f"mass {section_mass_kg_m:g} kg/m",
+            section_props["A"], _MM2, "steel_section_lookup", cite,
+        ))
+    w = model.w_Ed
+    w_sls = model.w_SLS
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        sw = bu.self_weight
+        sw_label = bu.self_weight_label
+        if sw is None:
+            if section_mass_kg_m is not None:
+                # H5 — the beam's own weight, from the looked-up section mass.
+                sw = steel_self_weight_kn_m(section_mass_kg_m)
+                sw_label = f"self-weight ({section_mass_kg_m:g} kg/m × 9.81/1000)"
+            elif model.A is not None:
+                # H5 — from the hand-typed area (steel 7850 kg/m³).
+                mass = model.A * 7850.0 / 1.0e6
+                sw = steel_self_weight_kn_m(mass)
+                sw_label = f"self-weight (A = {model.A:g} mm² × 7850 kg/m³ = {mass:.2f} kg/m)"
+            elif solve_for == "design":
+                limitations.append(
+                    "self-weight is NOT included in the load build-up — the section "
+                    "is not known yet in design mode, so its weight could not be "
+                    "derived; add the beam's own weight as a dead component "
+                    "(e.g. 0.66 kN/m for a UB 457×191×67) or check the chosen "
+                    "section afterwards"
+                )
+            else:
+                limitations.append(
+                    "self-weight is NOT included in the load build-up — no section "
+                    "was given, so the beam's own weight could not be derived; add "
+                    "it as a dead component or supply a section designation"
+                )
+        bu_out = compute_load_buildup(
+            bu.components, code, "kN/m",
+            self_weight=sw, self_weight_label=sw_label,
+            effect="none", imposed_category=bu.imposed_category,
+            citation=(
+                "BS 5950-1:2000, Table 2 (§2.4.1.2)" if code == "BS5950"
+                else "EN 1990:2002, §6.4.3.2 (Eq. 6.10)" if code == "EC3"
+                else "ASCE/SEI 7-16, §2.3 (LRFD) / §2.4 (ASD)" if code == "AISC"
+                else None
+            ),
+        )
+        steps.extend(bu_out["steps"])
+        w = bu_out["w_ed"]
+        if w_sls is None:
+            w_sls = bu_out["w_sls"]
 
     if L_b != L_mm:
         limitations.append(
@@ -403,7 +483,9 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
         ]
         assumptions = [
             "design mode: the section is sized from S_req (cross-section level) and I_req (deflection) — pick a section meeting both, then re-run in check mode for bending, shear and lateral-torsional buckling",
-            "the design load w_Ed is the total design load including the beam self-weight — the module does not add it",
+            ("the design load w_Ed is the total design load including the beam self-weight — the module adds it from the section mass when the component loads are given"
+             if model.load_buildup is not None
+             else "the design load w_Ed is the total design load including the beam self-weight — the module does not add it"),
         ]
         limitations.append(
             "design mode reports no capacities (M_Rd, M_b,Rd, V_Rd are 0) and no utilisation — they need a section; re-run in check mode with the picked section"
@@ -427,25 +509,45 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
         }
 
     # ── Check mode: section geometry ──────────────────────────────────────────
-    D = model.D
-    bf = model.bf
-    tf = model.tf
-    tw = model.tw
-    r_root = model.r if model.r is not None else 0.0
-    A = model.A
-    Ix = model.Ix
-    Iy = model.Iy
-    Zx = model.Zx
-    Sx = model.Sx
-    ry = model.ry
+    if section_props is not None:
+        # H4 — the designation was looked up in the preamble.
+        D = section_props["D"]
+        bf = section_props["bf"]
+        tf = section_props["tf"]
+        tw = section_props["tw"]
+        r_root = section_props["r"]
+        A = section_props["A"]
+        Ix = section_props["Ix"]
+        Iy = section_props["Iy"]
+        Zx = section_props["Zx"]
+        Sx = section_props["Sx"]
+        ry = section_props["ry"]
+        J = section_props["J"]
+        Cw = section_props["Cw"]
+    else:
+        D = model.D
+        bf = model.bf
+        tf = model.tf
+        tw = model.tw
+        r_root = model.r if model.r is not None else 0.0
+        A = model.A
+        Ix = model.Ix
+        Iy = model.Iy
+        Zx = model.Zx
+        Sx = model.Sx
+        ry = model.ry
+        J = model.J
+        Cw = model.Cw
     h_o = D - tf
     d_web = D - 2.0 * tf - 2.0 * r_root  # clear web depth between fillets
     # Torsion and warping constants when not supplied: J ≈ Σbt³/3 (slightly
     # conservative — it omits the fillets), C_w = I_y·h_o²/4 (exact for a
     # doubly symmetric I). Both are used for LTB only (EC3/AISC).
-    J = model.J if model.J is not None else (2.0 * bf * tf ** 3 + d_web * tw ** 3) / 3.0
-    Cw = model.Cw if model.Cw is not None else Iy * h_o ** 2 / 4.0
-    if model.J is None or model.Cw is None:
+    if J is None:
+        J = (2.0 * bf * tf ** 3 + d_web * tw ** 3) / 3.0
+    if Cw is None:
+        Cw = Iy * h_o ** 2 / 4.0
+    if section_props is None and (model.J is None or model.Cw is None):
         limitations.append(
             "torsion constant J and/or warping constant C_w estimated, not "
             "supplied (J ≈ Σbt³/3, C_w = I_y·h_o²/4) — type the published "
@@ -982,11 +1084,15 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
 
     assumptions = [
         "hot-rolled I-section beam under a uniformly distributed vertical load; moments and shear from elastic analysis of the stated single-span support condition",
-        "the design load w_Ed is the total design load including the beam self-weight — the module does not add it",
+        ("the design load w_Ed is the total design load including the beam self-weight — the module adds it from the section mass when the component loads are given"
+         if model.load_buildup is not None
+         else "the design load w_Ed is the total design load including the beam self-weight — the module does not add it"),
         ("BS 5950-1:2000 §4.2/§4.3.6; p_y is the Table 9 design strength for the section thickness, supplied as fy" if code == "BS5950"
          else "BS EN 1993-1-1 §§6.2/6.3.2 with the UK National Annex; M_cr by NCCI SN003a-EN-EU, load at the top flange" if code == "EC3"
          else "AISC 360 Ch. F/G; no transverse stiffeners (Ch. G §G2.1)"),
-        "section properties are the published values typed in by the user — no section database is used",
+        ("section properties are the published BS 4-1 / Blueprints values for the stated designation"
+         if section_props is not None
+         else "section properties are the published values typed in by the user — no section database is used"),
         "the compression flange is taken as restrained only where the user says so (restrained); otherwise the full unrestrained length L_b is used for LTB",
     ]
     if code == "BS5950":
@@ -1078,6 +1184,11 @@ registry.register(
             "sb_aisc_ltb",
             "sb_aisc_shear",
             "sb_deflection",
+            "load_buildup_gk",
+            "load_buildup_qk",
+            "load_buildup_uls",
+            "load_buildup_sls",
+            "steel_section_lookup",
         ],
     )
 )

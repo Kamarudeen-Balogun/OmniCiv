@@ -107,6 +107,13 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    bar_area,
+    effective_depth,
+    parse_bar_spec,
+    propose_bars,
+    propose_bar_spacing,
+)
 from ...core.validation import Checks
 from ...schemas.structural.combined_footing import CombinedFootingInput
 
@@ -323,8 +330,41 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
     s_mm = model.s
     q_allow = model.q_allow  # kPa (= kN/m²)
     bc1, hc1, bc2, hc2 = model.bc1, model.hc1, model.bc2, model.hc2
-    d = model.d
+    # ── H2/H3 preamble: resolve the depth and the steel first ───────────────
     h = model.h
+    if model.d_from is not None:
+        dd = effective_depth(model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers)
+        steps.append(_step(
+            "Effective depth d from the overall depth",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm",
+            dd["d"], _MM, "effective_depth", cite,
+        ))
+        d = dd["d"]
+        if h is None:
+            h = model.d_from.h
+    else:
+        d = model.d
+    as_long_input = model.As_prov_long
+    as_trans_input = model.As_prov_trans
+    if model.bars_long is not None:
+        spec = parse_bar_spec(model.bars_long.text)
+        steps.append(_step(
+            "Provided longitudinal steel from the bar notation (BS 4449 Table 7 bar areas)",
+            r"A_s = n\,A_\phi",
+            f"{spec['label']} → A_s = {spec['n']} × {bar_area(spec['dia']):g} = {spec['area']:.1f} mm²",
+            spec["area"], _MM2, "bars_to_area", cite,
+        ))
+        as_long_input = spec["area"]
+    if model.bars_trans is not None:
+        spec = parse_bar_spec(model.bars_trans.text)
+        steps.append(_step(
+            "Provided transverse steel from the bar spacing (BS 4449 Table 7 bar areas)",
+            r"A_s = \dfrac{1000\,A_\phi}{s}",
+            f"{spec['label']} → A_s = 1000·{bar_area(spec['dia']):g}/{spec['spacing']:g} = {spec['area_per_m']:.1f} mm²/m",
+            spec["area_per_m"], _MM2M, "bars_to_area", cite,
+        ))
+        as_trans_input = spec["area_per_m"]
     fck, fyk = model.fck, model.fyk
 
     R = N1 + N2  # kN
@@ -867,7 +907,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
                  model.As_prov_long if solve_for == "check" else None, _MM2),
         round(as_long_req, 1), _MM2, "rc_min_steel", cite,
     ))
-    as_long_used = model.As_prov_long if solve_for == "check" else as_long_req
+    as_long_used = as_long_input if solve_for == "check" else as_long_req
     util_long = None
     if solve_for == "check":
         util_long = as_long_req / as_long_used
@@ -977,7 +1017,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         min_sub + (("  " + _gov_sub(gov_t["flex"]["As"], as_min_trans, as_trans_req, "design", None, _MM2M)) if as_min_trans is not None else ""),
         round(as_min_trans, 1) if as_min_trans is not None else 0.0, _MM2M, min_fid, cite,
     ))
-    as_trans_used = model.As_prov_trans if solve_for == "check" else as_trans_req
+    as_trans_used = as_trans_input if solve_for == "check" else as_trans_req
     util_trans = None
     if solve_for == "check":
         util_trans = as_trans_req / as_trans_used
@@ -986,6 +1026,18 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             as_trans_used >= as_trans_req,
             f"provided transverse steel {as_trans_used:.1f} mm²/m must reach required {as_trans_req:.1f} mm²/m",
         )
+    if solve_for == "design":
+        # H3 — propose bars for the longitudinal and transverse steel.
+        prop_long = propose_bars(as_long_req)
+        prop_trans = propose_bar_spacing(as_trans_req)
+        steps.append(_step(
+            "Proposed reinforcement (BS 4449 Table 7 bar areas)",
+            r"A_{s,prov} = n\,A_\phi \ge A_{s,req}",
+            f"longitudinal A_s,long,req {as_long_req:.1f} mm² → {prop_long['label']} = {prop_long['as_prov']:.1f} mm²; "
+            f"transverse A_s,trans,req {as_trans_req:.1f} mm²/m → {prop_trans['label']} = {prop_trans['as_prov']:.1f} mm²/m. "
+            "A proposal — the student may choose any arrangement giving at least the required area.",
+            None, None, "bar_area", cite,
+        ))
 
     # ── One-way (longitudinal) shear at d from each column face ───────────────
     # The critical section is at d from the FACE of the column (BS 8110-1

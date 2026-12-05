@@ -74,6 +74,13 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    bar_area,
+    compute_load_buildup,
+    effective_depth,
+    parse_bar_spec,
+    propose_bar_spacing,
+)
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.raft_foundation import RaftFoundationInput
@@ -284,15 +291,61 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
     solve_for = model.solve_for
     cite = standard_citation
 
-    N = model.N_total       # kN
+    # ── H1/H2/H3 preamble: resolve the load, the depth and the steel first ───
+    h = model.h
+    if model.d_from is not None:
+        dd = effective_depth(model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers)
+        steps.append(_step(
+            "Effective depth d from the overall depth",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm",
+            dd["d"], _MM, "effective_depth", cite,
+        ))
+        d = dd["d"]
+        if h is None:
+            h = model.d_from.h
+    else:
+        d = model.d
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        bu_out = compute_load_buildup(
+            bu.components, code, "kN",
+            self_weight=bu.self_weight, self_weight_label=bu.self_weight_label,
+            effect="none", imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        N = bu_out["w_ed"]  # kN
+        if solve_for == "design":
+            limitations.append(
+                "the raft's own self-weight is not in N_total — the plan size is the answer, so its weight cannot be derived before sizing; add it if it is material"
+            )
+        elif model.B is not None and model.L is not None and h is not None:
+            sw_kn = 25.0 * (model.B / 1000.0) * (model.L / 1000.0) * (h / 1000.0)
+            steps.append(_step(
+                "Raft self-weight (25 kN/m³)",
+                r"W = \gamma_c\,B\,L\,h",
+                f"W = 25 × {model.B / 1000.0:g} × {model.L / 1000.0:g} × {h / 1000.0:g} = {sw_kn:.1f} kN — "
+                "stated for the record; it is NOT added to N_total, which the exam gives as the sum of the column loads",
+                round(sw_kn, 1), _KN, "self_weight", cite,
+            ))
+    else:
+        N = model.N_total       # kN
+    as_prov_input = model.As_prov
+    if model.bars is not None:
+        spec = parse_bar_spec(model.bars.text)
+        steps.append(_step(
+            "Provided steel from the bar spacing (BS 4449 Table 7 bar areas)",
+            r"A_s = \dfrac{1000\,A_\phi}{s}",
+            f"{spec['label']} → A_s = 1000·{bar_area(spec['dia']):g}/{spec['spacing']:g} = {spec['area_per_m']:.1f} mm²/m",
+            spec["area_per_m"], _MM2M, "bars_to_area", cite,
+        ))
+        as_prov_input = spec["area_per_m"]
     Mx, My = abs(model.M_x), abs(model.M_y)  # kN·m, magnitudes only — the maxima add
     q_allow = model.q_allow  # kPa (= kN/m²)
     N_col = model.N_col     # kN, governing column
     bc, hc = model.bc, model.hc
     edge_B_m = model.edge_B / 1000.0  # m, B-direction cantilever
     edge_L_m = model.edge_L / 1000.0  # m, L-direction cantilever
-    d = model.d
-    h = model.h
     fck, fyk = model.fck, model.fyk
 
     # ── Design basis: stress-block parameters and design strengths per code ────
@@ -676,7 +729,7 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
 
     # Provided steel per metre (check mode) or the designed steel (design mode).
     if solve_for == "check":
-        as_prov_B = as_prov_L = model.As_prov
+        as_prov_B = as_prov_L = as_prov_input
         util_steel = max(as_req_B / as_prov_B, as_req_L / as_prov_L)
         checks.assert_true(
             "steel_adequate",
@@ -686,6 +739,15 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
     else:
         as_prov_B, as_prov_L = as_req_B, as_req_L
         util_steel = None
+        # H3 — propose the bar spacing for the governing required steel.
+        prop = propose_bar_spacing(as_req_gov)
+        steps.append(_step(
+            "Proposed reinforcement (BS 4449 Table 7 bar areas)",
+            r"A_{s,prov} = \dfrac{1000}{s}\,A_b \ge A_{s,req}",
+            f"A_s,req {as_req_gov:.1f} mm²/m → {prop['label']} = {prop['as_prov']:.1f} mm²/m (each direction). "
+            "A proposal — the student may choose any arrangement giving at least the required area.",
+            None, None, "bar_area", cite,
+        ))
 
     # ── One-way (beam) shear of the edge strip, per direction ─────────────────
     # Critical section at d from the column face; the shear per metre of strip
@@ -1003,7 +1065,7 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
     parameters.append({"symbol": "A_{s,tot}", "name": "Required total bottom steel, B-direction", "value": f"{as_req_B * L / 1000:.0f}", "unit": _MM2, "role": "derived"})
     parameters.append({"symbol": "A_{s,tot}", "name": "Required total bottom steel, L-direction", "value": f"{as_req_L * B / 1000:.0f}", "unit": _MM2, "role": "derived"})
     if solve_for == "check":
-        parameters.append({"symbol": "A_{s,prov}", "name": "Provided bottom steel (per metre, both directions)", "value": f"{model.As_prov:.1f}", "unit": _MM2M, "role": "given"})
+        parameters.append({"symbol": "A_{s,prov}", "name": "Provided bottom steel (per metre, both directions)", "value": f"{as_prov_input:.1f}", "unit": _MM2M, "role": "given"})
     parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": ("f_{yk}" if code == "EC2" else "f_y"), "name": "Steel yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": "q_{avg}", "name": "Average bearing pressure", "value": f"{q_avg:.2f}", "unit": _KPA, "role": "derived"})

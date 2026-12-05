@@ -11,10 +11,10 @@ Scope (v0.1.0)
   area — if q_min < 0 (the raft would lift off at one edge) the run is an
   anomaly, not a re-solved contact problem.
 * Design mode sizes the rectangular plan from N_total/q_allow and the
-  aspect ratio r = L/B (rounded up to the next 50 mm); moments default to
-  0 in design mode and are not used to size the plan — they are checked
-  against q_allow on the sized plan, and a plan that then exceeds
-  q_allow is reported as an anomaly, not silently enlarged.
+  aspect ratio r = L/B (rounded up to the next 50 mm); moments supplied
+  in design mode enlarge the plan, keeping r, until q_max ≤ q_allow and
+  q_min ≥ 0 — a plan that cannot be enlarged enough is reported as an
+  anomaly, not silently enlarged beyond the cap.
 * Check mode verifies a given raft and provided steel (mm²/m).
 * Only the edge cantilever strip (at the governing column) and that
   column's punching are checked. Interior spans between columns are NOT
@@ -84,6 +84,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.core.derivations import effective_depth
+from omniciv_compute.schemas.shared_derivations import (
+    BarSpec,
+    EffectiveDepthInput,
+    LoadBuildup,
+)
+
 
 class RaftFoundationInput(BaseModel):
     # ── Code & mode ───────────────────────────────────────────────────────────
@@ -97,9 +104,10 @@ class RaftFoundationInput(BaseModel):
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    N_total: float = Field(description="Total vertical load on the raft N_total (kN) — the sum of all column loads; self-weight not included", gt=0, le=1000000)
-    M_x: float = Field(default=0.0, description="Total moment about the plan x-axis M_x (kN·m) — bends the raft along L; default 0 (concentric in design mode). Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
-    M_y: float = Field(default=0.0, description="Total moment about the plan y-axis M_y (kN·m) — bends the raft along B; default 0 (concentric in design mode). Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
+    N_total: Optional[float] = Field(default=None, description="Total vertical load on the raft N_total (kN) — the sum of all column loads; self-weight not included. Give this OR load_buildup, not both", gt=0, le=1000000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component column loads (kN) the exam gives — the dead and imposed loads summed over all columns — combined into the total load N_total as the first worked steps. Give this OR N_total, not both")
+    M_x: float = Field(default=0.0, description="Total moment about the plan x-axis M_x (kN·m) — bends the raft along L; default 0 (concentric); in design mode a supplied moment enlarges the plan until q_max ≤ q_allow and q_min ≥ 0. Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
+    M_y: float = Field(default=0.0, description="Total moment about the plan y-axis M_y (kN·m) — bends the raft along B; default 0 (concentric); in design mode a supplied moment enlarges the plan until q_max ≤ q_allow and q_min ≥ 0. Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
     q_allow: float = Field(description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user", gt=0, le=100000)
 
     # ── Raft plan ─────────────────────────────────────────────────────────────
@@ -117,8 +125,10 @@ class RaftFoundationInput(BaseModel):
     edge_L: float = Field(description="Distance from the governing column face to the raft edge along L, edge_L (mm) — the L-direction cantilever of the edge strip", gt=0, le=100000)
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: float = Field(description="Effective depth d to the bottom-steel centroid (mm)", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the bottom-steel centroid (mm). Give this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
     h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI Table 24.4.3.2 minima are on the gross area and run only when h is supplied", gt=0, le=100000)
+    bars: Optional[BarSpec] = Field(default=None, description="Provided bottom steel as bars, e.g. \"T12 @ 200\" — the spacing form (per metre). Check mode: give this OR As_prov, not both")
 
     # ── Provided steel (check mode only: per metre of strip, both directions) ─
     As_prov: Optional[float] = Field(default=None, description="Provided bottom steel As_prov (mm²/m) — check mode only, the same per metre in both directions", gt=0, le=100000)
@@ -137,9 +147,16 @@ class RaftFoundationInput(BaseModel):
         # Defaults that depend on other fields.
         if self.hc is None:
             self.hc = self.bc
-        if self.h is not None and self.h <= self.d:
+        if (self.N_total is None) == (self.load_buildup is None):
+            raise ValueError("give the total load N_total OR the component loads (load_buildup), not both and not neither")
+        if self.load_buildup is not None and self.load_buildup.effect != "none":
+            raise ValueError("the raft sizes itself from the factored load — load_buildup.effect must be 'none' (no span and no effect conversion)")
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
+        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if self.h is not None and self.h <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
-        if self.N_col > self.N_total:
+        if self.N_col > (self.N_total if self.N_total is not None else float("inf")):
             raise ValueError("the governing column load N_col cannot exceed the total load N_total")
 
         if self.solve_for == "design":
@@ -147,13 +164,15 @@ class RaftFoundationInput(BaseModel):
                 raise ValueError("design (solve_for='design') sizes the plan — do not also supply B or L")
             if self.As_prov is not None:
                 raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov")
+            if self.bars is not None:
+                raise ValueError("design (solve_for='design') computes the steel — do not also supply bars; the run proposes them")
         else:  # check
             if self.B is None:
                 raise ValueError("check (solve_for='check') requires the raft width B")
             if self.L is None:
                 raise ValueError("check (solve_for='check') requires the raft length L")
-            if self.As_prov is None:
-                raise ValueError("check (solve_for='check') requires the provided bottom steel As_prov")
+            if (self.As_prov is None) == (self.bars is None):
+                raise ValueError("check (solve_for='check') requires the provided bottom steel As_prov OR the bar spacing (bars), not both and not neither")
             if self.B <= self.bc or self.L <= self.hc:
                 raise ValueError("the raft must project beyond the governing column (B > b_c and L > h_c)")
 

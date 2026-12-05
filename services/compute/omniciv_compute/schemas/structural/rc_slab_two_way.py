@@ -75,6 +75,12 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.core.derivations import effective_depth
+from omniciv_compute.schemas.shared_derivations import (
+    EffectiveDepthInput,
+    LoadBuildup,
+)
+
 EdgeCondition = Literal[
     "simply_supported",
     "interior",
@@ -97,11 +103,13 @@ class RcSlabTwoWayInput(BaseModel):
     )
     lx: float = Field(description="Effective span in the short direction l_x (mm) — the SHORTER span", gt=0, le=100000)
     ly: float = Field(description="Effective span in the long direction l_y (mm) — the LONGER span; ly/lx must not exceed 2.0", gt=0, le=100000)
-    w_Ed: float = Field(description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it", gt=0, le=10000)
+    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Give this OR load_buildup, not both", gt=0, le=10000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) the exam gives — self-weight, finishes, partitions, imposed — combined into the design load w_Ed as the first worked steps. Give this OR w_Ed, not both")
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: float = Field(description="Effective depth d to the short-span (outer-layer) steel (mm)", gt=0, le=100000)
-    dy: Optional[float] = Field(default=None, description="Effective depth d_y to the long-span (inner-layer) steel (mm) — defaults to d; supply it (usually d minus one bar diameter) when the long direction governs", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the short-span (outer-layer) steel (mm). Give this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
+    dy: Optional[float] = Field(default=None, description="Effective depth d_y to the long-span (inner-layer) steel (mm) — defaults to d, or to d minus one bar diameter when d_from gives the diameter; supply it (usually d minus one bar diameter) when the long direction governs", gt=0, le=100000)
     h: Optional[float] = Field(default=None, description="Overall depth h (mm) — the BS 8110 Table 3.25 minimum steel is on the gross area and runs only when h is supplied", gt=0, le=100000)
 
     # ── Material strengths ────────────────────────────────────────────────────
@@ -110,6 +118,12 @@ class RcSlabTwoWayInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSlabTwoWayInput":
+        if (self.w_Ed is None) == (self.load_buildup is None):
+            raise ValueError("give the design load w_Ed OR the component loads (load_buildup), not both and not neither")
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
+        if self.load_buildup is not None and self.load_buildup.effect != "none":
+            raise ValueError("the two-way slab converts the factored load into moments itself — load_buildup.effect must be 'none' (no span and no effect conversion)")
         if self.lx > self.ly:
             raise ValueError("lx is the shorter span — swap lx and ly so that lx <= ly")
         ratio = self.ly / self.lx
@@ -118,10 +132,13 @@ class RcSlabTwoWayInput(BaseModel):
                 f"ly/lx = {ratio:.3f} exceeds 2.0 — the slab is one-way, not two-way; "
                 "use struct.rc_slab (one-way strip) instead"
             )
-        if self.h is not None and self.h <= self.d:
+        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if self.h is not None and self.h <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
-        if self.dy is not None and self.dy > self.d:
+        if self.dy is not None and self.dy > d_eff:
             raise ValueError("the long-span depth dy (inner layer) must not exceed d (outer layer)")
         if self.dy is None:
-            self.dy = self.d
+            # Inner layer sits one bar diameter below the outer layer when the
+            # diameter is known (d_from); otherwise the old default, dy = d.
+            self.dy = d_eff - self.d_from.bar_dia if self.d_from is not None else d_eff
         return self

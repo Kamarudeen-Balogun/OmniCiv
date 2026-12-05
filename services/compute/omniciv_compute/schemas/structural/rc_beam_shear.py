@@ -46,6 +46,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.core.derivations import effective_depth, parse_bar_spec
+from omniciv_compute.schemas.shared_derivations import (
+    BarSpec,
+    EffectiveDepthInput,
+    LoadBuildup,
+)
+
 
 class RcBeamShearInput(BaseModel):
     # ── Code & section configuration ──────────────────────────────────────────
@@ -64,19 +71,25 @@ class RcBeamShearInput(BaseModel):
 
     # ── Geometry ──────────────────────────────────────────────────────────────
     b: float = Field(description="Section / web width b (mm) — used as b_w for rectangular sections", gt=0, le=100000)
-    d: float = Field(description="Effective depth d to the tension-steel centroid (mm)", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the tension-steel centroid (mm). Supply this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the stated section — overall depth h, nominal cover and main bar diameter. Supply this OR d, not both")
     bw: Optional[float] = Field(default=None, description="Web width b_w (mm) — T/L flanged sections", gt=0, le=100000)
 
     # ── Links / stirrups (analysis mode supplies these) ────────────────────────
-    Asw: Optional[float] = Field(default=None, description="Area of shear reinforcement per set A_sw / A_v (mm²) — all legs", gt=0, le=1000000)
-    s: Optional[float] = Field(default=None, description="Link / stirrup spacing s along the member (mm)", gt=0, le=100000)
+    Asw: Optional[float] = Field(default=None, description="Area of shear reinforcement per set A_sw / A_v (mm²) — all legs. Supply this AND s, OR links_bars, not both", gt=0, le=1000000)
+    s: Optional[float] = Field(default=None, description="Link / stirrup spacing s along the member (mm). Supply this AND Asw, OR links_bars, not both", gt=0, le=100000)
+    links_bars: Optional[BarSpec] = Field(default=None, description="Links as bars at centres, e.g. 'T10 @ 150' — 2-leg links by default (set legs for 4-leg). Supply this OR Asw + s, not both")
+    legs: int = Field(default=2, description="Legs per link set when links_bars is used (2 or 4)", ge=1, le=4)
     theta_deg: Optional[float] = Field(default=None, description="Strut inclination θ (degrees, EC2) — 21.8°..45°; default 21.8° (cot θ = 2.5)", ge=21.8, le=45.0)
 
     # ── Design demand (design mode) ────────────────────────────────────────────
-    V_Ed: Optional[float] = Field(default=None, description="Design shear force V_Ed / V_u (kN) — required when solving for links", gt=0, le=1000000)
+    V_Ed: Optional[float] = Field(default=None, description="Design shear force V_Ed / V_u (kN) — required when solving for links. Supply this OR load_buildup, not both", gt=0, le=1000000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design shear — self-weight + finishes + partitions + imposed, as the question gives them, with the span and support. Supply this OR V_Ed, not both")
+    propose_links_bars: bool = Field(default=False, description="Design mode only: propose link bars for the required A_sw/s (e.g. 'T10 @ 150, 2 legs') — a suggestion the student can change")
 
     # ── Longitudinal steel & axial force (for the concrete term V_Rd,c / V_c) ──
-    Asl: Optional[float] = Field(default=None, description="Area of tension longitudinal steel A_sl anchored past the section (mm²) — EC2 V_Rd,c; REQUIRED for BS 8110 (Table 3.8 v_c)", ge=0, le=1000000)
+    Asl: Optional[float] = Field(default=None, description="Area of tension longitudinal steel A_sl anchored past the section (mm²) — EC2 V_Rd,c; REQUIRED for BS 8110 (Table 3.8 v_c). Supply this OR bars, not both", ge=0, le=1000000)
+    bars: Optional[BarSpec] = Field(default=None, description="Tension longitudinal steel as bars, e.g. '4T20' — converted to A_sl. Supply this OR Asl, not both")
     N_Ed: float = Field(default=0.0, description="Axial force N_Ed (kN, + compression) for the concrete-term axial-stress bonus", ge=-1000000, le=1000000)
 
     # ── Material strengths ─────────────────────────────────────────────────────
@@ -91,22 +104,56 @@ class RcBeamShearInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcBeamShearInput":
+        # H2 — one depth path: a direct d or the derivation from h/cover/Ø.
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("supply exactly one of d (direct effective depth) or d_from (h + cover + bar diameter)")
+        d_eff = self.d if self.d is not None else effective_depth(
+            self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers
+        )["d"]
         # 1) Geometry must be complete for the chosen shape.
         if self.shape in ("T", "L"):
             if self.bw is None:
                 raise ValueError(f"{self.shape}-section requires the web width bw")
 
+        # H3 — the longitudinal steel: a direct A_sl or the bar notation.
+        if self.Asl is not None and self.bars is not None:
+            raise ValueError("supply exactly one of Asl (mm²) or bars ('4T20') for the longitudinal steel")
+        if self.bars is not None:
+            spec = parse_bar_spec(self.bars.text)
+            if spec["kind"] != "count":
+                raise ValueError("longitudinal steel takes bars as a count (e.g. '4T20') — bars at centres ('T12 @ 150') are for slabs")
+        # H3 — the links: a direct A_sw + s or the bar notation.
+        if self.links_bars is not None:
+            spec = parse_bar_spec(self.links_bars.text)
+            if spec["kind"] != "spacing":
+                raise ValueError("links take bars at centres (e.g. 'T10 @ 150') — a count like '4T10' does not give a spacing")
+
         # 2) The inputs the chosen solve target depends on must be present.
         if self.solve_for == "capacity":
-            if self.Asw is None or self.s is None:
-                raise ValueError("analysis (solve_for='capacity') requires the link area A_sw and spacing s")
+            direct = self.Asw is not None and self.s is not None
+            if direct == (self.links_bars is not None):
+                raise ValueError("analysis (solve_for='capacity') requires exactly one of A_sw + s or links_bars ('T10 @ 150')")
+            if (self.Asw is None) != (self.s is None):
+                raise ValueError("analysis (solve_for='capacity') needs both A_sw and s together")
+            if self.load_buildup is not None:
+                raise ValueError("analysis (solve_for='capacity') takes the links, not a load build-up")
         else:  # links (design)
-            if self.V_Ed is None:
-                raise ValueError("design (solve_for='links') requires the design shear V_Ed")
+            # H1 — one demand path: a direct V_Ed or the component build-up.
+            if (self.V_Ed is None) == (self.load_buildup is None):
+                raise ValueError("design (solve_for='links') requires exactly one of V_Ed (kN) or load_buildup (component loads + span)")
+            if self.load_buildup is not None:
+                if self.load_buildup.effect != "shear":
+                    raise ValueError("the shear design takes the design shear from the build-up — set effect 'shear'")
+                if self.load_buildup.span_mm is None:
+                    raise ValueError("the load build-up needs the span to convert the design load into V_Ed")
+            if self.Asw is not None or self.s is not None or self.links_bars is not None:
+                raise ValueError("design (solve_for='links') computes the links — do not also supply A_sw, s or links_bars")
             if self.Asw is not None or self.s is not None:
                 raise ValueError("design (solve_for='links') computes A_sw/s — do not also supply A_sw or s")
 
         # 3) BS 8110 cannot compute v_c without the longitudinal tension steel.
-        if self.code == "BS8110" and (self.Asl is None or self.Asl <= 0):
-            raise ValueError("BS 8110 v_c (Table 3.8) needs the longitudinal tension steel A_sl — supply A_sl")
+        if self.code == "BS8110" and self.Asl is None and self.bars is None:
+            raise ValueError("BS 8110 v_c (Table 3.8) needs the longitudinal tension steel A_sl — supply A_sl or bars ('4T20')")
+        if self.code == "BS8110" and self.Asl is not None and self.Asl <= 0 and self.bars is None:
+            raise ValueError("BS 8110 v_c (Table 3.8) needs the longitudinal tension steel A_sl — supply A_sl or bars ('4T20')")
         return self

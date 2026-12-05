@@ -51,6 +51,13 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    bar_area,
+    compute_load_buildup,
+    effective_depth,
+    parse_bar_spec,
+    propose_bar_spacing,
+)
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.strip_footing import StripFootingInput
@@ -255,11 +262,57 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
     solve_for = model.solve_for
     cite = standard_citation
 
-    N = model.N_Ed            # kN/m
+    # ── H1/H2/H3 preamble: resolve the load, the depth and the steel first ───
+    h = model.h
+    if model.d_from is not None:
+        dd = effective_depth(model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers)
+        steps.append(_step(
+            "Effective depth d from the overall depth",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm",
+            dd["d"], _MM, "effective_depth", cite,
+        ))
+        d = dd["d"]
+        if h is None:
+            h = model.d_from.h
+    else:
+        d = model.d
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        bu_out = compute_load_buildup(
+            bu.components, code, "kN/m",
+            self_weight=bu.self_weight, self_weight_label=bu.self_weight_label,
+            effect="none", imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        N = bu_out["w_ed"]  # kN/m
+        if solve_for == "design":
+            limitations.append(
+                "the strip's own self-weight is not in N_Ed — the width is the answer, so its weight cannot be derived before sizing; add it if it is material"
+            )
+        elif model.B is not None and h is not None:
+            sw_kn_m = 25.0 * (model.B / 1000.0) * (h / 1000.0)
+            steps.append(_step(
+                "Strip self-weight (25 kN/m³)",
+                r"w_{sw} = \gamma_c\,B\,h",
+                f"w_sw = 25 × {model.B / 1000.0:g} × {h / 1000.0:g} = {sw_kn_m:.2f} kN/m — "
+                "stated for the record; it is NOT added to N_Ed, which the exam gives as the wall load",
+                round(sw_kn_m, 2), "kN/m", "self_weight", cite,
+            ))
+    else:
+        N = model.N_Ed            # kN/m
+    as_prov_input = model.As_prov
+    if model.bars is not None:
+        spec = parse_bar_spec(model.bars.text)
+        steps.append(_step(
+            "Provided steel from the bar spacing (BS 4449 Table 7 bar areas)",
+            r"A_s = \dfrac{1000\,A_\phi}{s}",
+            f"{spec['label']} → A_s = 1000·{bar_area(spec['dia']):g}/{spec['spacing']:g} = {spec['area_per_m']:.1f} mm²/m",
+            spec["area_per_m"], _MM2M, "bars_to_area", cite,
+        ))
+        as_prov_input = spec["area_per_m"]
     q_allow = model.q_allow  # kPa (= kN/m²)
     t = model.t
-    d = model.d
-    h = model.h
     fck, fyk = model.fck, model.fyk
 
     # ── Design basis: stress-block parameters and design strengths per code ────
@@ -554,7 +607,7 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
 
     # Provided steel per metre run (check mode) or the designed steel (design mode).
     if solve_for == "check":
-        as_prov = model.As_prov
+        as_prov = as_prov_input
         util_steel = as_req / as_prov
         checks.assert_true(
             "steel_adequate",
@@ -564,6 +617,15 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
     else:
         as_prov = as_req
         util_steel = None
+        # H3 — propose the bar spacing for the required steel.
+        prop = propose_bar_spacing(as_req)
+        steps.append(_step(
+            "Proposed reinforcement (BS 4449 Table 7 bar areas)",
+            r"A_{s,prov} = \dfrac{1000}{s}\,A_b \ge A_{s,req}",
+            f"A_s,req {as_req:.1f} mm²/m → {prop['label']} = {prop['as_prov']:.1f} mm²/m. "
+            "A proposal — the student may choose any arrangement giving at least the required area.",
+            None, None, "bar_area", cite,
+        ))
 
     # ── Longitudinal (distribution) steel along the strip (audit G2) ──────
     # The footing bends only across its width; along its length the steel

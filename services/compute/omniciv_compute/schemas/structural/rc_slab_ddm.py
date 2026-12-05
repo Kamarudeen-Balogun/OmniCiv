@@ -69,7 +69,15 @@ under ACI 318 §5.3.1), but the module does not recompute qu from them.
 """
 from __future__ import annotations
 
+from typing import Optional
+
 from pydantic import BaseModel, Field, model_validator
+
+from omniciv_compute.core.derivations import effective_depth
+from omniciv_compute.schemas.shared_derivations import (
+    EffectiveDepthInput,
+    LoadBuildup,
+)
 
 
 class RcSlabDdmInput(BaseModel):
@@ -82,13 +90,15 @@ class RcSlabDdmInput(BaseModel):
     spans_2: int = Field(default=3, description="Number of continuous spans in the l_2 direction — DDM needs at least 3 (§8.10.2.1)", ge=3, le=100)
 
     # ── Loads ────────────────────────────────────────────────────────────────
-    qu: float = Field(description="Total factored uniformly distributed load q_u (kN/m²)", gt=0, le=10000)
-    D: float = Field(description="Unfactored dead load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only", ge=0, le=10000)
-    L: float = Field(description="Unfactored live load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only", ge=0, le=10000)
+    qu: Optional[float] = Field(default=None, description="Total factored uniformly distributed load q_u (kN/m²). Give this OR load_buildup, not both", gt=0, le=10000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) the exam gives — self-weight, finishes, partitions, imposed — combined into the factored load q_u as the first worked steps, and the unfactored dead and live loads D and L for the §8.10.2.6 limit. Give this OR qu, not both")
+    D: Optional[float] = Field(default=None, description="Unfactored dead load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given", ge=0, le=10000)
+    L: Optional[float] = Field(default=None, description="Unfactored live load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given", ge=0, le=10000)
 
     # ── Section ──────────────────────────────────────────────────────────────
     h: float = Field(description="Overall slab thickness h (mm)", gt=0, le=100000)
-    d: float = Field(description="Effective depth d (mm) — the depth to the steel in the direction being designed", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d (mm) — the depth to the steel in the direction being designed. Give this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
 
     # ── Materials ────────────────────────────────────────────────────────────
     fc: float = Field(description="Concrete cylinder strength f'_c (MPa)", gt=0, le=70)
@@ -96,6 +106,17 @@ class RcSlabDdmInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSlabDdmInput":
+        if (self.qu is None) == (self.load_buildup is None):
+            raise ValueError("give the factored load q_u OR the component loads (load_buildup), not both and not neither")
+        if self.load_buildup is not None:
+            if self.load_buildup.effect != "none":
+                raise ValueError("the DDM converts the factored load into moments itself — load_buildup.effect must be 'none' (no span and no effect conversion)")
+            if self.D is not None or self.L is not None:
+                raise ValueError("D and L are derived from the component loads when load_buildup is given — do not supply them as well")
+        elif self.D is None or self.L is None:
+            raise ValueError("give the unfactored dead and live loads D and L with a direct q_u (they drive the §8.10.2.6 L/D ≤ 2 limit)")
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
         if self.c1 >= self.l1:
             raise ValueError("column dimension c_1 must be smaller than the span l_1")
         if self.c2 >= self.l2:
@@ -106,14 +127,18 @@ class RcSlabDdmInput(BaseModel):
                 f"longer/shorter span ratio = {ratio:.3f} exceeds 2.0 — the DDM "
                 "needs rectangular panels with a ratio not over 2 (§8.10.2.3)"
             )
-        if self.h <= self.d:
+        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if self.h <= d_eff:
             raise ValueError("overall thickness h must exceed the effective depth d")
-        if self.D <= 0 and self.L <= 0:
-            raise ValueError("D and L cannot both be zero — the factored load qu must come from dead and live load")
-        if self.D <= 0 and self.L > 0:
-            raise ValueError("unfactored dead load D must be positive when there is live load — L/D ≤ 2 cannot be checked against D = 0")
-        if self.L > 2.0 * self.D:
-            raise ValueError(
+        # The D/L checks run here only for a direct q_u; with a build-up the
+        # derived D and L are checked in the module after the build-up.
+        if self.D is not None and self.L is not None:
+            if self.D <= 0 and self.L <= 0:
+                raise ValueError("D and L cannot both be zero — the factored load qu must come from dead and live load")
+            if self.D <= 0 and self.L > 0:
+                raise ValueError("unfactored dead load D must be positive when there is live load — L/D ≤ 2 cannot be checked against D = 0")
+            if self.L > 2.0 * self.D:
+                raise ValueError(
                 f"unfactored L/D = {self.L / self.D:.3f} exceeds 2.0 — the Direct "
                 "Design Method does not apply (§8.10.2.6)"
             )

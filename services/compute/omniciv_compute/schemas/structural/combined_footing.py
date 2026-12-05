@@ -87,6 +87,9 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.core.derivations import effective_depth
+from omniciv_compute.schemas.shared_derivations import BarSpec, EffectiveDepthInput
+
 
 class CombinedFootingInput(BaseModel):
     # ── Code, mode & shape ────────────────────────────────────────────────────
@@ -122,8 +125,11 @@ class CombinedFootingInput(BaseModel):
     hc2: Optional[float] = Field(default=None, description="Column 2 depth h_c2 along the footing, L-direction (mm); defaults to b_c2 (square column)", gt=0, le=100000)
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: float = Field(description="Effective depth d to the bottom-steel centroid (mm)", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the bottom-steel centroid (mm). Give this OR d_from, not both", gt=0, le=100000)
+    d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
     h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI Table 24.4.3.2 minima are on the gross area and run only when h is supplied", gt=0, le=100000)
+    bars_long: Optional[BarSpec] = Field(default=None, description="Provided total longitudinal steel as bars, e.g. \"6T20\" — the count form. Check mode: give this OR As_prov_long, not both")
+    bars_trans: Optional[BarSpec] = Field(default=None, description="Provided transverse steel as bars, e.g. \"T12 @ 150\" — the spacing form (per metre). Check mode: give this OR As_prov_trans, not both")
 
     # ── Provided steel (check mode only) ──────────────────────────────────────
     As_prov_long: Optional[float] = Field(default=None, description="Provided total longitudinal steel at the maximum-moment section (mm²) — check mode only", gt=0, le=10000000)
@@ -147,7 +153,10 @@ class CombinedFootingInput(BaseModel):
             self.bc2 = self.bc1
         if self.hc2 is None:
             self.hc2 = self.bc2
-        if self.h is not None and self.h <= self.d:
+        if (self.d is None) == (self.d_from is None):
+            raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
+        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if self.h is not None and self.h <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
 
         if self.solve_for == "design":
@@ -155,6 +164,8 @@ class CombinedFootingInput(BaseModel):
                 raise ValueError("design (solve_for='design') sizes the plan — do not also supply B, L, B1 or B2")
             if self.As_prov_long is not None or self.As_prov_trans is not None:
                 raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov_long or As_prov_trans")
+            if self.bars_long is not None or self.bars_trans is not None:
+                raise ValueError("design (solve_for='design') computes the steel — do not also supply bars; the run proposes them")
         else:  # check
             if self.L is None:
                 raise ValueError("check (solve_for='check') requires the footing length L")
@@ -168,9 +179,9 @@ class CombinedFootingInput(BaseModel):
                     raise ValueError("trapezoidal check takes B1/B2, not B")
                 if self.B1 is None or self.B2 is None:
                     raise ValueError("check (solve_for='check') on a trapezoidal footing requires both end widths B1 and B2")
-            if self.As_prov_long is None:
-                raise ValueError("check (solve_for='check') requires the provided longitudinal steel As_prov_long")
-            if self.As_prov_trans is None:
-                raise ValueError("check (solve_for='check') requires the provided transverse steel As_prov_trans")
+            if (self.As_prov_long is None) == (self.bars_long is None):
+                raise ValueError("check (solve_for='check') requires the provided longitudinal steel As_prov_long OR the bar notation (bars_long), not both and not neither")
+            if (self.As_prov_trans is None) == (self.bars_trans is None):
+                raise ValueError("check (solve_for='check') requires the provided transverse steel As_prov_trans OR the bar spacing (bars_trans), not both and not neither")
 
         return self

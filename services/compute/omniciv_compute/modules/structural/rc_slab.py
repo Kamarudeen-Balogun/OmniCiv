@@ -56,6 +56,14 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import (
+    bar_area,
+    compute_load_buildup,
+    concrete_self_weight_kn_m2,
+    effective_depth,
+    parse_bar_spec,
+    propose_bar_spacing,
+)
 from ...core.validation import Checks
 from ...schemas.structural.rc_slab import RcSlabInput
 
@@ -329,10 +337,58 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
 
     L_mm = model.L
     L_m = L_mm / 1000.0
-    w = model.w_Ed            # kN/m² = kN/m per 1 m strip
-    d = model.d
-    h = model.h
     fck, fyk = model.fck, model.fyk
+
+    # ── Classroom givens → design values (H1–H5) ─────────────────────────────
+    # Resolved first, so the worked steps run in classroom order: givens →
+    # combine loads → design/check. A direct value still works exactly as
+    # before — the derivations only run when the givens are given instead.
+    h = model.h
+    if model.d_from is not None:
+        dd = effective_depth(
+            model.d_from.h, model.d_from.cover, model.d_from.bar_dia, model.d_from.layers
+        )
+        steps.append(_step(
+            "Effective depth d",
+            dd["formula"],
+            dd["substituted"] + f" = {dd['d']:.1f} mm",
+            dd["d"], _MM, "effective_depth", cite,
+            note=("one layer of main steel — the centroid sits Ø/2 below the cover"
+                  if model.d_from.layers == 1
+                  else "two layers — the inner (second) layer governs, its centroid sits 3Ø/2 below the cover"),
+        ))
+        d = dd["d"]
+        if h is None:
+            h = model.d_from.h
+    else:
+        d = model.d
+    if model.load_buildup is not None:
+        bu = model.load_buildup
+        sw = bu.self_weight
+        sw_label = bu.self_weight_label
+        if sw is None and h is not None:
+            # H5 — the slab's own weight, derived from its depth (25 kN/m³).
+            sw = concrete_self_weight_kn_m2(h)
+            sw_label = f"self-weight (25 kN/m³ × {h:g} mm)"
+        bu_out = compute_load_buildup(
+            bu.components, code, "kN/m²",
+            self_weight=sw, self_weight_label=sw_label,
+            effect="none", imposed_category=bu.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        w = bu_out["w_ed"]  # kN/m² = kN/m per 1 m strip
+    else:
+        w = model.w_Ed
+    as_prov_input = model.As_prov
+    if model.bars is not None:
+        spec = parse_bar_spec(model.bars.text)
+        steps.append(_step(
+            "Provided steel from the bar spacing",
+            r"A_s = \dfrac{1000\,A_\phi}{s}",
+            f"T{spec['dia']} @ {spec['spacing']:g} → A_s = 1000·{bar_area(spec['dia']):g}/{spec['spacing']:g} = {spec['area_per_m']:.1f} {_MM2M}",
+            spec["area_per_m"], _MM2M, "bars_to_area", cite,
+        ))
+        as_prov_input = spec["area_per_m"]
 
     # ── Design basis: stress-block parameters and design strengths per code ────
     if code == "EC2":
@@ -536,7 +592,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
                 round(as_flex_gov, 1), _MM2M, "slab_design_steel", cite,
             ))
     else:  # check — capacity of the provided steel
-        as_prov = model.As_prov
+        as_prov = as_prov_input
         m_rd, x_gov, z_gov, eps_t_gov, phi_gov, z_unc_gov = flex_capacity(as_prov, d)
         if code == "ACI":
             if eps_t_gov < 0.004:
@@ -746,13 +802,26 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         "Required steel — flexure or minimum governs",
         r"A_{s,req} = \max(A_{s,flex},\, A_{s,min})",
         _gov_sub(as_flex_gov, as_min, as_req, solve_for,
-                 model.As_prov if solve_for == "check" else None, _MM2M),
+                 as_prov_input if solve_for == "check" else None, _MM2M),
         round(as_req, 1), _MM2M, "rc_min_steel", cite,
     ))
 
+    # H3 — propose bars for the required steel (design mode, when asked).
+    bars_proposal = None
+    if solve_for == "design" and model.propose_bars:
+        bars_proposal = propose_bar_spacing(as_req)
+        steps.append(_step(
+            "Bar proposal for the required steel (a suggestion — change it if you like)",
+            r"A_s = \dfrac{1000\,A_\phi}{s}",
+            f"A_s,req = {as_req:.1f} {_MM2M} → {bars_proposal['label']} gives "
+            f"A_s,prov = {bars_proposal['as_prov']:.1f} {_MM2M}",
+            bars_proposal["as_prov"], _MM2M, "bars_proposal", cite,
+            note="Smallest-excess arrangement from T10–T20 at 25 mm spacing steps (100–300 mm); any arrangement with A_s,prov ≥ A_s,req works.",
+        ))
+
     # Provided main steel (check mode) or the designed steel (design mode).
     if solve_for == "check":
-        as_prov = model.As_prov
+        as_prov = as_prov_input
         util_flex = m_gov / m_rd if m_rd else float("inf")
         checks.assert_true("flexure_adequate", m_gov <= m_rd,
                            f"demand M_Ed = {m_gov:.3f} kN·m/m must not exceed capacity M_Rd = {m_rd:.3f} kN·m/m")
@@ -1251,6 +1320,8 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         if as_sup_flex is not None:
             parameters.append({"symbol": "A_s", "name": "Required top steel, support", "value": f"{as_sup_flex:.1f}", "unit": _MM2M, "role": "derived"})
     parameters.append({"symbol": "A_s", "name": "Required main steel (governing)", "value": f"{as_req:.1f}", "unit": _MM2M, "role": "derived"})
+    if bars_proposal is not None:
+        parameters.append({"symbol": "A_{s,prov}", "name": "Proposed bars (suggestion)", "value": f"{bars_proposal['label']} ({bars_proposal['as_prov']:.1f} {_MM2M})", "unit": "", "role": "derived"})
     if as_dist is not None:
         parameters.append({"symbol": "A_{s,trans}", "name": "Transverse / distribution steel", "value": f"{as_dist:.1f}", "unit": _MM2M, "role": "derived"})
     if solve_for == "check":
@@ -1267,7 +1338,9 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
 
     assumptions = [
         "one-way slab designed as a 1 m wide strip; moments and shears from elastic analysis of the stated single-span support condition",
-        "the design load w_Ed is the total design load including the slab self-weight — the module does not add self-weight",
+        ("the design load w_Ed is the total design load including the slab self-weight — the module adds it from the slab depth when the component loads are given"
+         if model.load_buildup is not None
+         else "the design load w_Ed is the total design load including the slab self-weight — the module does not add self-weight"),
         ("EC2 rectangular concrete stress block; plane sections remain plane" if code == "EC2"
          else "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x); plane sections remain plane" if code == "BS8110"
          else "ACI 318 Whitney stress block; plane sections remain plane"),
@@ -1321,6 +1394,13 @@ registry.register(
             "slab_moments",
             "slab_design_steel",
             "slab_moment_capacity",
+            "load_buildup_gk",
+            "load_buildup_qk",
+            "load_buildup_uls",
+            "load_buildup_sls",
+            "effective_depth",
+            "bars_to_area",
+            "bars_proposal",
             "rc_min_steel",
             "bs8110_min_steel",
             "aci_min_slab_steel",
