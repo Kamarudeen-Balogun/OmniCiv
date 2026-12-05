@@ -3267,6 +3267,205 @@ def test_retrieve_keyword_fallback_does_not_merge_twice(monkeypatch):
     assert meta["keyword_merged"] == 0
 
 
+def _method_chunk(method, n):
+    return {
+        "id": f"method-{n}",
+        "content": f"BS 8110-1 — Method: {method}. Summary. Standards: BS 8110-1.",
+        "metadata": {
+            "standard_code": "BS 8110-1",
+            "title": method,
+            "href": f"/analyses/new?method={method}",
+        },
+        "standard_id": None,
+        "domain": None,
+        "source_type": "method",
+        "similarity": 0.9,
+        "retrieval": "vector",
+    }
+
+
+def test_retrieve_drops_method_summaries_when_reference_passages_cover(monkeypatch):
+    # Live failure 2026-12-04: 11 of 18 gate survivors were method
+    # summaries — short texts the cross-encoder scores ~0.999 while the
+    # long lessons stating Table 3.25 / 0.13% score ~0.001 — so the top
+    # 5 held no rule-stating passage and the answer led with a worked
+    # example's numbers. A method summary states no rule, value or
+    # clause; it is fallback content, dropped when reference passages
+    # (standards, formulas, lessons) cover the question.
+    lesson = dict(MINSTEEL_LESSON, source_type="lesson")
+    methods = [_method_chunk("rc-slab", 1), _method_chunk("strip-footing", 2)]
+    rows = {
+        "vector": methods + [lesson],
+        "keyword": [],
+        "codes": [("BS 8110-1",)],
+    }
+    monkeypatch.setattr(rag, "_connect", lambda: _RetrieveFakeConn(rows))
+    monkeypatch.setattr(
+        rag, "embed_texts", lambda texts, retries=0: [[0.0] * 768])
+    chunks, meta = rag.retrieve(MINSTEEL_QUESTION)
+    assert [c["id"] for c in chunks] == [lesson["id"]]
+    assert meta["methods_dropped"] == 2
+
+
+def test_retrieve_keeps_method_summaries_when_nothing_else_covers(monkeypatch):
+    # The fallback: when only method summaries pass the gate, they still
+    # answer — dropping them would decline a question nothing else
+    # covers.
+    methods = [_method_chunk("rc-slab", 1)]
+    rows = {
+        "vector": methods,
+        "keyword": [],
+        "codes": [("BS 8110-1",)],
+    }
+    monkeypatch.setattr(rag, "_connect", lambda: _RetrieveFakeConn(rows))
+    monkeypatch.setattr(
+        rag, "embed_texts", lambda texts, retries=0: [[0.0] * 768])
+    chunks, meta = rag.retrieve(MINSTEEL_QUESTION)
+    assert [c["id"] for c in chunks] == ["method-1"]
+    assert "methods_dropped" not in meta
+
+
+def test_citations_for_prefers_standard_knowledge_page(monkeypatch):
+    # A chunk that names its standard cites the standard's Knowledge
+    # page, never a run-analysis or lesson page. Chunks ingested
+    # before the slug landed keep their stored href (the web tier
+    # rewrites those); _citations_for itself never invents a slug.
+    lesson = {
+        "id": "lesson-1",
+        "content": "Lesson: Combined footings. BS 8110 Table 3.25.",
+        "metadata": {
+            "standard_code": "",
+            "title": "Combined footings — two columns, one slab",
+            "href": "/learn/deep-foundations/lessons/combined-footing",
+            "standard_slug": "bs-8110-1",
+        },
+    }
+    stale_method = {
+        "id": "method-1",
+        "content": "Method: RC slab.",
+        "metadata": {
+            "standard_code": "BS 8110-1",
+            "title": "RC slab — one-way design & punching check",
+            "href": "/analyses/new?method=rc-slab",
+        },
+    }
+    citations = rag._citations_for([lesson, stale_method])
+    assert citations[0] == {
+        "code": "",
+        "title": "Combined footings — two columns, one slab",
+        "href": "/knowledge/bs-8110-1",
+    }
+    assert citations[1]["href"] == "/analyses/new?method=rc-slab"
+
+
+def test_build_rag_message_states_rule_first():
+    # The precision failure, 2026-12-04: the draft led with a worked
+    # example's numbers and wrote that Table 3.25 "gives" 2,873 mm² —
+    # an example's computed minimum, not the table's 0.13% rule. The
+    # prompt must order the answer rule-first and forbid presenting an
+    # example's numbers as the rule's.
+    msg = rag.build_rag_message(MINSTEEL_QUESTION, [MINSTEEL_LESSON])
+    assert "open with the general rule itself" in msg
+    assert "never write that a table 'gives' a number" in msg
+
+
+def test_slugify_code_mirrors_web_slug():
+    assert rag._slugify_code("BS 8110-1") == "bs-8110-1"
+    assert rag._slugify_code("BS EN 1992-1-1") == "bs-en-1992-1-1"
+    assert rag._slugify_code("ACI 318") == "aci-318"
+    assert rag._slug_for_code("BS 8110", {"BS 8110-1": "bs-8110-1"}) == "bs-8110-1"
+    assert rag._slug_for_code("BS 9999", {"BS 8110-1": "bs-8110-1"}) is None
+
+
+class _BuildChunksFakeCursor:
+    """Dispatches canned dict rows by what the SQL asks for."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.sql = ""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.sql = sql
+
+    def fetchall(self):
+        if "lesson_references" in self.sql:
+            return list(self.rows["refs"])
+        if "from standards" in self.sql:
+            return list(self.rows["standards"])
+        if "from formulas" in self.sql:
+            return list(self.rows.get("formulas", []))
+        if "from lessons" in self.sql:
+            return list(self.rows["lessons"])
+        if "lesson_blocks" in self.sql:
+            return list(self.rows.get("blocks", []))
+        if "from method_catalog" in self.sql:
+            return list(self.rows["methods"])
+        return []
+
+
+class _BuildChunksFakeConn:
+    def __init__(self, rows):
+        self.cur = _BuildChunksFakeCursor(rows)
+
+    def cursor(self, row_factory=None):
+        return self.cur
+
+    def close(self):
+        pass
+
+
+def test_build_chunks_cites_standard_knowledge_page():
+    # Live failure 2026-12-04: a standards answer's Sources linked to
+    # /analyses/new run pages and a lesson — never to the table. The
+    # ingest must carry the standard's Knowledge slug on every chunk:
+    # the method's stored href IS its standard's page, the lesson's
+    # slug comes from its primary lesson_references row (its content
+    # and standard_code are untouched, so no embedding is reset), and
+    # even the standard chunk itself resolves when its slug is NULL.
+    rows = {
+        "standards": [{
+            "id": "std-1", "code": "BS 8110-1",
+            "title": "Structural use of concrete — Part 1",
+            "family": "British Standards", "domain": "structures",
+            "publisher": "BSI", "edition_year": 1997,
+            "source_url": None, "slug": None,
+        }],
+        "formulas": [],
+        "lessons": [{
+            "id": "lesson-1",
+            "title": "Combined footings — two columns, one slab",
+            "objective": None, "summary": None,
+            "slug": "deep-foundations:combined-footing",
+            "standard_id": None, "domain": "structures",
+            "course_slug": "deep-foundations",
+        }],
+        "blocks": [],
+        "methods": [{
+            "id": "m-1", "name": "RC beam — flexural analysis & design",
+            "summary": "Flexure.", "standards": ["BS 8110-1"],
+            "status": "live", "href": "/analyses/new?method=rc-beam-flexure",
+        }],
+        "refs": [{"lesson_id": "lesson-1", "code": "BS 8110-1", "slug": None}],
+    }
+    chunks = rag._build_chunks(_BuildChunksFakeConn(rows))
+    by_key = {c["chunk_key"]: c for c in chunks}
+    lesson = by_key["lesson:lesson-1"]
+    assert lesson["metadata"]["standard_slug"] == "bs-8110-1"
+    assert lesson["metadata"]["standard_code"] == ""
+    assert "Standard:" not in lesson["content"]
+    method = by_key["method:m-1"]
+    assert method["metadata"]["href"] == "/knowledge/bs-8110-1"
+    assert method["metadata"]["standard_slug"] == "bs-8110-1"
+    standard = by_key["standard:std-1"]
+    assert standard["metadata"]["href"] == "/knowledge/bs-8110-1"
+
+
 def test_ask_standards_declines_named_code_not_held(monkeypatch):
     monkeypatch.setattr(
         rag, "retrieve",

@@ -663,6 +663,19 @@ def retrieve(question: str, standard_code: str | None = None,
                 meta["no_relevant"] = True
                 meta["named_codes"] = _resolve_named_codes(conn, asked)
             chunks = relevant
+        # Method summaries are fallback passages (live failure
+        # 2026-12-04): a method summary states no rule, value or
+        # clause — it only points at a calculation — yet the
+        # cross-encoder scores short summaries ~0.999 while the long
+        # lessons that state the rule score ~0.001, so 11 of 18 gate
+        # survivors were methods and the top 5 held no passage stating
+        # Table 3.25 / 0.13%. A standards answer is built from
+        # reference passages (standards, formulas, lessons); method
+        # summaries answer only when nothing else covers the question.
+        reference = [c for c in chunks if c.get("source_type") != "method"]
+        if reference:
+            meta["methods_dropped"] = len(chunks) - len(reference)
+            chunks = reference
         # Rerank the pool down to k: the cross-encoder reads the question
         # against each passage, so the passages that answer the question
         # win over passages that merely share its words.
@@ -711,13 +724,44 @@ def build_rag_message(question: str, chunks: list[dict]) -> str:
         "and only what the question asks: no background the question did "
         "not ask for, no restating of the whole clause. The full clause is "
         "linked alongside this answer, so this reply is the answer, not "
-        "the clause. End with the source codes you used, as a short list."
+        "the clause. When the question asks what a standard says about a "
+        "topic in general, open with the general rule itself — the clause "
+        "or table's own statement and its numbers, in plain words — "
+        "before any worked example. A worked example's computed numbers "
+        "belong to that example, never to the rule: never write that a "
+        "table 'gives' a number that only an example computed from it. "
+        "State the rule first, then the example as an illustration, if "
+        "the question needs one. End with the source codes you used, as "
+        "a short list."
     )
     return "\n".join(lines)
 
 
 def _norm_code(code: str) -> str:
     return re.sub(r"\s+", " ", code.strip()).upper()
+
+
+def _slugify_code(code: str) -> str:
+    """Canonical slug for a standard code — mirrors the web's
+    knowledge-slug.ts and the SQL slug backfill exactly (lowercase,
+    runs of non-alphanumerics to one dash, no leading/trailing dash),
+    so a standard row with a NULL slug still resolves to the same
+    /knowledge/<slug> URL the web serves."""
+    return re.sub(r"[^a-z0-9]+", "-", code.lower()).strip("-")
+
+
+def _slug_for_code(code: str, slug_by_code: dict[str, str]) -> str | None:
+    """Knowledge slug for a cited code — exact match first, then the
+    prefix-tolerant rule the rest of the module uses ("BS 8110" names
+    "BS 8110-1"). None when the library holds no such standard."""
+    if not code:
+        return None
+    if code in slug_by_code:
+        return slug_by_code[code]
+    for held, slug in slug_by_code.items():
+        if _codes_match(code, held):
+            return slug
+    return None
 
 
 def _cited_codes(text: str) -> list[str]:
@@ -731,7 +775,14 @@ def _citations_for(chunks: list[dict]) -> list[dict]:
         meta = c.get("metadata") or {}
         code = meta.get("standard_code") or ""
         title = meta.get("title") or ""
-        href = meta.get("href")
+        # A standards answer's Sources point at the reference, never
+        # at a run-analysis page: a chunk that names its standard (slug
+        # in metadata, set at ingest) cites the standard's Knowledge
+        # page. Chunks ingested before the slug landed keep their
+        # stored href; the web tier rewrites those too
+        # (citation-links.ts), so no stale row can surface a run link.
+        slug = meta.get("standard_slug") or ""
+        href = f"/knowledge/{slug}" if slug else meta.get("href")
         key = f"{code}|{title}|{href or ''}"
         if key in seen:
             continue
@@ -964,7 +1015,15 @@ def _build_chunks(conn) -> list[dict]:
     Metadata carries the citation the chat renders (code, title, href).
     Lesson hrefs resolve through the course slug (lesson slugs are
     namespaced "course:lesson", as in knowledge.ts); a lesson without a
-    course gets no href rather than a broken one.
+    course gets no href rather than a broken one. Every chunk also
+    carries standard_slug — the Knowledge page of the standard it
+    cites — so a standards answer's Sources point at the reference:
+    _citations_for prefers /knowledge/<standard_slug> over the stored
+    href, and a method chunk's stored href IS its standard's page (a
+    run link must never appear as a citation). A lesson's slug comes
+    from its primary lesson_references row; its standard_code stays ""
+    and its content is untouched, so the relevance gate and the
+    embeddings are unaffected.
     """
     chunks: list[dict] = []
     with conn.cursor(row_factory=dict_row) as cur:
@@ -997,6 +1056,26 @@ def _build_chunks(conn) -> list[dict]:
             "from method_catalog order by name"
         )
         methods = cur.fetchall()
+        cur.execute(
+            "select lr.lesson_id, s.code, s.slug "
+            "from lesson_references lr join standards s "
+            "on s.id = lr.standard_id "
+            "order by lr.lesson_id, lr.sort_order"
+        )
+        # A lesson's primary standard (first by sort_order) — lessons
+        # carry no standard_id, so without this their chunks cite no
+        # standard at all. Stored as metadata only: the chunk CONTENT
+        # is untouched, so no embedding is reset on re-ingest.
+        lesson_standard: dict[str, dict] = {}
+        for r in cur.fetchall():
+            lesson_standard.setdefault(str(r["lesson_id"]), r)
+
+    # Code -> Knowledge slug for citation resolution. A standard row
+    # with a NULL slug resolves through the slugified code, mirroring
+    # the web's knowledge-slug fallback exactly.
+    slug_by_code: dict[str, str] = {}
+    for s in standards.values():
+        slug_by_code[s["code"]] = s.get("slug") or _slugify_code(s["code"])
 
     for r in standards.values():
         code = r["code"]
@@ -1018,7 +1097,8 @@ def _build_chunks(conn) -> list[dict]:
             "metadata": {
                 "standard_code": code,
                 "title": r["title"] or code,
-                "href": f"/knowledge/{r['slug']}" if r.get("slug") else None,
+                "href": f"/knowledge/{slug_by_code[code]}",
+                "standard_slug": slug_by_code[code],
             },
         })
     for r in formulas:
@@ -1040,7 +1120,8 @@ def _build_chunks(conn) -> list[dict]:
             "metadata": {
                 "standard_code": std["code"] if std else "",
                 "title": r["name"],
-                "href": f"/knowledge/{std['slug']}" if std and std.get("slug") else None,
+                "href": f"/knowledge/{slug_by_code[std['code']]}" if std else None,
+                "standard_slug": slug_by_code.get(std["code"]) if std else None,
             },
         })
     for r in lessons:
@@ -1054,6 +1135,13 @@ def _build_chunks(conn) -> list[dict]:
             body,
         )[:3000]
         bare = (r["slug"] or "").split(":", 1)[-1]
+        # The lesson's primary standard, for citation resolution only.
+        # standard_code stays "" on purpose: the relevance gate treats
+        # code-less chunks by their text (a comparison lesson names
+        # several codes), and this metadata must not change that.
+        # Content is untouched, so no embedding is reset on re-ingest.
+        ref = lesson_standard.get(str(r["id"]))
+        ref_slug = _slug_for_code(ref["code"], slug_by_code) if ref else None
         chunks.append({
             "chunk_key": f"lesson:{r['id']}",
             "source_type": "lesson",
@@ -1068,6 +1156,7 @@ def _build_chunks(conn) -> list[dict]:
                     f"/learn/{r['course_slug']}/lessons/{bare}"
                     if r.get("course_slug") and bare else None
                 ),
+                "standard_slug": ref_slug,
             },
         })
     for r in methods:
@@ -1078,6 +1167,7 @@ def _build_chunks(conn) -> list[dict]:
             f"Standards: {', '.join(stds)}." if stds else None,
             f"Status: {r['status']}." if r.get("status") else None,
         )
+        first_slug = _slug_for_code(stds[0], slug_by_code) if stds else None
         chunks.append({
             "chunk_key": f"method:{r['id']}",
             "source_type": "method",
@@ -1088,7 +1178,12 @@ def _build_chunks(conn) -> list[dict]:
             "metadata": {
                 "standard_code": stds[0] if stds else "",
                 "title": r["name"],
-                "href": r.get("href") or "/methods",
+                # A method chunk cites the standard it applies, not the
+                # run page: a standards answer's Sources must point at
+                # the reference. The run link lives on the method's own
+                # page, not in a citation.
+                "href": f"/knowledge/{first_slug}" if first_slug else (r.get("href") or "/methods"),
+                "standard_slug": first_slug,
             },
         })
     return chunks
