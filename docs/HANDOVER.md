@@ -21260,3 +21260,105 @@ shows the "—" note under the table. Solving while the engine
 hibernates absorbs the 429 in the retry loop (no "error 429"
 shown); if it still fails, the message says the engine is
 busy, not that the inputs are wrong.
+
+## 2026-12-05 — Image + text: pick a photo, type alongside it, send both in one message (coordinator, pushed fc849909 + f6056555)
+
+Owner's request (2026-12-04 ~18:39 WAT): "when we first
+upload the image it shows at the top of the chat bar in a
+small form with a cancel button to delete the image, and then
+we can type what we want together with that image before
+sending. For example the image I have might just be the
+diagram and the value and I need to type the assumption and
+all."
+
+### What changed
+
+**Web (4 files)**
+
+- `ChatThread.tsx` — new `pendingPhoto` state: picking a
+  photo only *stages* it and closes the attach sheet; nothing
+  is read until Send. `sendText` branches on the staged
+  photo: it appends ONE `user-image` turn carrying the typed
+  words as `text` and calls `extractPhoto(image, name,
+  trimmed)` — the words reach the photo reader as context.
+  Empty draft + staged photo still sends (photo-only, exactly
+  as before). The dead `appendImageTurn` parameter is gone
+  (its only call sites were the pick handler and retry). Both
+  error turns carry `retry: { type: "photo", image, name,
+  context }`, so a retry is a fresh extraction of the same
+  photo + notes. The `user-image` turn gains optional `text`,
+  rendered as the same blue bubble under the photo;
+  `threadTitle` uses the words when a thread starts with
+  photo + text. Composer placeholder with a staged photo:
+  "Add notes about the photo — assumptions or values it
+  doesn't show…". The staged photo is component state, never
+  persisted.
+- `ChatComposer.tsx` — new `pendingPhoto` +
+  `onRemovePendingPhoto` props: 48px thumbnail + file name +
+  X (`aria-label="Remove photo"`) above the input. `send()`
+  and the Send button allow an empty draft while a photo is
+  staged; Enter sends it too.
+- `lib/orchestrator/extract.ts` — `extractFromPhoto(image,
+  context?)` sends `context` in the `/extract` body only
+  when present.
+- `app/api/solve-from-photo/route.ts` — accepts optional
+  `context` (trimmed, capped at 2000 chars) and forwards it.
+
+**Orchestrator (3 files)**
+
+- `extract.py` — `build_extract_messages(..., context?)`
+  gains a notes section: the user's own words; a value they
+  state may be used as a parameter, an assumption they state
+  goes in `assumptions` prefixed "Your note: "; notes never
+  override what the photo clearly shows (contradiction →
+  `unclear`, photo preferred). Without context the prompt is
+  byte-identical to the old shape.
+  `extract_from_photo_live(..., context?)` routes on
+  transcribed text **plus** the typed notes — a diagram-only
+  photo (transcription NONE) now routes on what the user
+  typed instead of declining with "no readable text". The
+  transcription call stays a pure copy of the photo.
+- `main.py` — `ExtractRequest` gains optional `context`;
+  `/extract` passes it through.
+- `tests/test_orchestrator.py` — +4 tests.
+
+Deliberately untouched: routeOnly wizard card, design mode,
+settledNote form, confirm form, SolveFromPhoto page. No guard
+weakened, no value invented.
+
+### Verification (this batch, all green)
+
+- **Orchestrator suite: 292 passed** (was 288; +4 new
+  tests — no-context prompt unchanged; context carried as
+  the user's own with photo preferred; context reaches the
+  extraction call but not the transcription call;
+  NONE-transcription + notes routes on the notes). Parent
+  re-ran the suite.
+- **Smoke `image-text-smoke.mts`: 23 passed, 0 failed**
+  (parent re-ran) — composer renders staged thumbnail +
+  file name + X, Send enabled with empty draft while staged
+  / disabled without; ThreadTurn renders photo + words as
+  one message; `extractFromPhoto` forwards context (and
+  omits the key when none); source wiring for stage /
+  one-message send / photo-only / retry-with-context / route
+  forwarding.
+- **Regressions: `no-response-smoke.mts` 20/20,
+  `chat-followup-render-smoke.mts` 13/13.** Typecheck exit 0
+  (~71 s real). Build exit 0 (~2 m 28 s), sequential after
+  typecheck.
+- Parent verified both manifests (web 4 entries,
+  orchestrator 3 entries, NUL-separated, single trailing
+  NUL, all exist) and remote HEAD (5a787e41) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/image-text-evidence.md`.
+
+### Live verification owed after deploy (owner's phone)
+
+Pick a photo → thumbnail above the input with file name and
+X; nothing sent yet; X removes it. Type "simply supported,
+assume f_y 460" with the exam photo staged and Send → one
+message (photo + words under it), then the confirm form with
+the typed assumption shown. Photo-only send works as before.
+A failed photo read retries with the same typed notes (fresh
+extraction). Reload with a staged-but-unsent photo → the
+staged photo is gone; sent photo + words survive in the
+thread.
