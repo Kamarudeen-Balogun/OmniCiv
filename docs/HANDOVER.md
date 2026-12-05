@@ -22050,3 +22050,99 @@ text only; **no golden moved**.
   prerequisite met). The audit-fix batch (S3–S17, W1–W7,
   C1–C7 minus C7/C1, G1–G3) runs in the recorded order
   alongside.
+
+## 2026-12-05 — Phase 2 clickable tables, FIRST PASS (coordinator, pushed web 089fd73b)
+
+22 of 58 tables built; 36 left for pass 2.
+
+### Inventory
+
+Full inventory in
+`~/workspace/omniciv-diagnosis/phase2-inventory.md` — **58
+distinct tables/figures** (BS 8110: 15, ACI: 7, BS 5950:
+8, EC3: 6, ASCE 7: 6, EC2: 1, EN 1991-1-4: 2, EN 1998-1:
+2, EN 1990: 1, AASHTO: 1, IStructE: 1, non-code charts:
+5). The three user-named gaps (bar areas, nominal cover,
+fire-resistance) had nothing in the tree and were sourced
+from published secondary sources this pass.
+
+### What was built
+
+**22 structured pages** at `/knowledge/tables/[slug]`
+(index at `/knowledge/tables`): bar areas (BS 4449 Table
+7 + 1–10 bar grid), BS 8110 Tables 3.25, 3.8, 3.7, 3.15,
+3.13, 3.14, 3.9, 3.10, 3.22, 2.2, 2.1, 3.3, 3.4 + Fig 3.2
+(fire), EC2 Tables 4.4N, 7.4N, ACI Tables 22.5.5.1,
+22.6.5.2, 24.4.3.2, 7.3.1.1, 8.3.1.1, 8.10.4.2. Each page:
+our own structured data, clause citation, link out to the
+publisher/WorldCat — no copyrighted text reproduced.
+
+**Values verified, never from memory:** engine grids
+generated from the engine's own dicts/functions
+(`gen-phase2-tables.py` → `tables-engine.ts`, "do not
+hand-edit", dump in `phase2-engine-tables.json`).
+Spot-checks match the published tables (Table 3.8
+ρ=1.0/f_cu=25 → 0.63; bar areas exact vs BS 4449 Table
+7). The three gap tables were each verified against
+**three agreeing sources**; the fire conflict is resolved
+— the 1985 handbook values were excluded, the 1997 Table
+3.4 + Fig 3.2 values win on three agreeing sources.
+
+**Linking:** pure matcher
+(`lib/orchestrator/table-links.ts`) — qualified mentions
+link anywhere; bare "Table N" links only with the
+calculation's `provenance.standard` context; unmatched
+mentions stay plain text, never a wrong link. Wired into
+`ChatResultCard` (labels + notes + citations +
+assumptions), `WorkedCalculation` (via `VerifiablePanel`),
+and `LessonContent` prose + callouts. Discoverability:
+"Tables" section on `/knowledge`, "Tables in this
+standard" on each standard detail page.
+
+### Verification (this batch, all green)
+
+- **Engine suite: 1,574 passed** (baseline, no engine
+  files changed). Parent re-ran the suite: **1,574
+  passed**.
+- **Typecheck: 0 errors** (3 rounds; 6 typed-route `as
+  Route` fixes + 1 import).
+- **Build: exit 0** — all 22 pages + index prerendered
+  static.
+- **Linkifier smoke: 25/25 PASS**
+  (`scripts/smoke-table-links.mts`), incl. wrong-code
+  guard (Table 7 + BS 8110 context does NOT link) and
+  unbuilt/nonexistent tables staying plain. Parent re-ran
+  the smoke: **all PASS**.
+- **390px mobile: PASS** — real component + real data +
+  real built CSS in Chromium at 390×844
+  (`phase2-tables-repro/run.sh`): bodyScrollWidth 390 on
+  the 6 widest pages; all 13 tables present; the wide
+  ones (9-col 3.14/3.15, 11-col bar areas, 10-col fire
+  dimensions) scroll **inside** their containers. Caveat:
+  the app shell requires auth and the sandboxed Chromium
+  has no network, so this is a standalone render inside
+  the AppShell's `<main class="min-w-0 flex-1 p-4">` — the
+  live authed-app render is owed as a phone check after
+  deploy. Sticky first column is in markup, not visually
+  confirmed.
+- Regen `--check` not run (no engine data changed);
+  Publish **not owed** (static typed data, no DB catalog
+  change).
+- Parent verified the manifest (15 entries,
+  NUL-separated, single trailing NUL, all exist) and
+  remote HEAD (7a40ad98) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/phase2-tables-evidence.md`.
+
+### Notes
+
+- The ACI pages surface three audit findings as page
+  notes (S3, S4, W2) — flagged, not fixed; they belong
+  to the audit batch.
+- Follow-ups from this pass: `GuidedSolvePanel` labels
+  not wired; table-page bookmarks need a Saved-page slug
+  mapping; live phone check owed (tap "Table 3.25" in a
+  flexure result → page opens, no sideways scroll).
+- Coverage: **22 of 58 tables built**; 36 left for pass 2
+  (steel, loads, geotech charts — listed in evidence §8,
+  incl. the ASCE 7-10 vs 7-16/22 edition decision and the
+  DB knowledge-chunks re-check).
