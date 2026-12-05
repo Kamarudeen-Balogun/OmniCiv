@@ -2216,6 +2216,11 @@ export function NewAnalysisWizard({
   const [rcAsPrime, setRcAsPrime] = useState<number | null>(0);
   const [rcDPrime, setRcDPrime] = useState<number | null>(50);
   const [rcMEd, setRcMEd] = useState<number | null>(247.56);
+  // Span + support for the H1 load build-up path only (effect "moment"):
+  // the section itself needs no span, but converting component loads
+  // (kN/m²) into a design moment does (M_Ed = w_Ed·L²/8, simply supported).
+  const [rcSpan, setRcSpan] = useState<number | null>(6000);
+  const [rcSupport, setRcSupport] = useState<"simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever">("simply_supported");
 
   // Pad footing (struct.pad_footing) inputs — a concentric square/rectangular
   // pad under a square/rectangular column. Defaults reproduce the BS 8110
@@ -2485,6 +2490,280 @@ export function NewAnalysisWizard({
   const [slFck, setSlFck] = useState<number | null>(30);
   const [slFyk, setSlFyk] = useState<number | null>(defaultRcCode === "BS8110" ? 460 : defaultRcCode === "ACI" ? 420 : 500);
 
+  // Shared H1–H5 derivations — one set, reused by whichever headline module
+  // form is showing (only one module form is visible at a time). The values
+  // map to the shared ComputeBody fields (lb*, df*, barsText,
+  // sectionDesignation) in lib/compute/run.ts; the engine ignores the direct
+  // value when its derivation is present, so the two input styles never fight.
+  type DerivationComponent = { label: string; kind: "dead" | "imposed"; value: number | null };
+  const [dvUseBuildup, setDvUseBuildup] = useState(false);
+  const [dvComponents, setDvComponents] = useState<DerivationComponent[]>([
+    { label: "Finishes", kind: "dead", value: 1.0 },
+    { label: "Partitions", kind: "dead", value: 1.0 },
+    { label: "Imposed", kind: "imposed", value: 3.0 },
+  ]);
+  const [dvSelfWeight, setDvSelfWeight] = useState<number | null>(null);
+  const [dvSelfWeightLabel, setDvSelfWeightLabel] = useState("Self-weight");
+  const [dvImposedCategory, setDvImposedCategory] = useState("A");
+  const [dvUseDFrom, setDvUseDFrom] = useState(false);
+  const [dvH, setDvH] = useState<number | null>(null);
+  const [dvCover, setDvCover] = useState<number | null>(25);
+  const [dvBarDia, setDvBarDia] = useState<number | null>(12);
+  const [dvLayers, setDvLayers] = useState<1 | 2>(1);
+  const [dvBarsText, setDvBarsText] = useState("");
+  const [dvSection, setDvSection] = useState("");
+  // The derivation fields that belong on the current module's ComputeBody.
+  // effect: "none" (slab/steel beam — the module converts the load itself),
+  // "moment" (flexure), "shear" (shear). spanMm/support come from the
+  // module's own span and support fields.
+  const derivationBodyFields = (effect: "none" | "moment" | "shear", spanMm: number | null, support: string): Partial<ComputeBody> => {
+    const out: Partial<ComputeBody> = {};
+    if (dvUseBuildup) {
+      const components = dvComponents
+        .filter((c) => c.label.trim() && c.value != null && Number(c.value) > 0)
+        .map((c) => ({ label: c.label.trim(), kind: c.kind, value: Number(c.value) }));
+      if (components.length > 0) {
+        out.lbComponents = components;
+        if (dvSelfWeight != null && Number(dvSelfWeight) > 0) out.lbSelfWeight = Number(dvSelfWeight);
+        if (dvSelfWeightLabel.trim()) out.lbSelfWeightLabel = dvSelfWeightLabel.trim();
+        if (dvImposedCategory.trim()) out.lbImposedCategory = dvImposedCategory.trim();
+        if (spanMm != null && Number(spanMm) > 0) out.lbSpanMm = Number(spanMm);
+        out.lbSupport = support;
+        out.lbEffect = effect;
+      }
+    }
+    if (dvUseDFrom && dvH != null && Number(dvH) > 0 && dvCover != null && Number(dvCover) >= 0 && dvBarDia != null && Number(dvBarDia) > 0) {
+      out.dfH = Number(dvH);
+      out.dfCover = Number(dvCover);
+      out.dfBarDia = Number(dvBarDia);
+      out.dfLayers = dvLayers;
+    }
+    if (dvBarsText.trim()) out.barsText = dvBarsText.trim();
+    if (dvSection.trim()) out.sectionDesignation = dvSection.trim();
+    return out;
+  };
+  const dvBuildupReady =
+    dvUseBuildup &&
+    dvComponents.some((c) => c.label.trim() && c.value != null && Number(c.value) > 0);
+  const dvDFromReady =
+    dvUseDFrom && dvH != null && Number(dvH) > 0 && dvCover != null && Number(dvCover) >= 0 && dvBarDia != null && Number(dvBarDia) > 0;
+  const setDvComponent = (i: number, patch: Partial<DerivationComponent>) =>
+    setDvComponents((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // Shared H1–H5 form section, rendered inside the headline module forms.
+  // showBuildup: component loads (kN/m²) → factored effect; spanProps carry
+  // the module's span + support when the module has no span of its own
+  // (flexure/shear — slab and steel beam reuse their own span/support).
+  const derivationFields = (opts: {
+    showBuildup: boolean;
+    buildupUnit: string;
+    spanProps?: {
+      span: number | null;
+      setSpan: (v: number | null) => void;
+      support: "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever";
+      setSupport: (v: "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever") => void;
+    };
+    showDFrom: boolean;
+    showBars: boolean;
+    barsLabel: string;
+    barsHint: string;
+    showSection: boolean;
+  }) => (
+    <>
+      {opts.showBuildup && (
+        <div>
+          <p className="mb-1 text-xs font-medium text-faint">Load build-up — or give the design load directly</p>
+          <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+            Exam questions give the loads in {opts.buildupUnit} — self-weight, finishes, partitions, imposed — and a
+            span. Give the components here and the engine combines them into the factored load first, then designs.
+            Leave this off and give the factored load directly instead.
+          </p>
+          <button
+            type="button"
+            onClick={() => setDvUseBuildup(!dvUseBuildup)}
+            className={`h-7 rounded-md border px-2.5 text-xs ${dvUseBuildup ? "border-primary bg-primary text-primary-fg" : "border-border text-muted"}`}
+          >
+            {dvUseBuildup ? "Using component loads" : "Use component loads"}
+          </button>
+          {dvUseBuildup && (
+            <div className="mt-3 space-y-2">
+              {dvComponents.map((c, i) => (
+                <div key={i} className="grid grid-cols-[1fr_110px_110px_28px] items-end gap-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Load {i + 1}</span>
+                    <input
+                      value={c.label}
+                      onChange={(e) => setDvComponent(i, { label: e.target.value })}
+                      placeholder="e.g. Finishes"
+                      className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Kind</span>
+                    <select
+                      value={c.kind}
+                      onChange={(e) => setDvComponent(i, { kind: e.target.value as "dead" | "imposed" })}
+                      className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm outline-none focus:border-primary"
+                    >
+                      <option value="dead">Dead</option>
+                      <option value="imposed">Imposed</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Value ({opts.buildupUnit})</span>
+                    <NumberField
+                      step="0.5"
+                      value={c.value}
+                      min={0}
+                      onChange={(v) => setDvComponent(i, { value: v })}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label="Remove load"
+                    onClick={() => setDvComponents((rows) => rows.filter((_, j) => j !== i))}
+                    className="mb-0.5 h-9 w-7 rounded-md border border-border text-sm text-muted hover:bg-surface-2"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDvComponents((rows) => [...rows, { label: "", kind: "dead", value: null }])}
+                  className="h-7 rounded-md border border-border px-2.5 text-xs text-muted hover:bg-surface-2"
+                >
+                  + Add a load
+                </button>
+                <label className="flex items-center gap-1.5 text-xs text-faint">
+                  Self-weight ({opts.buildupUnit})
+                  <NumberField
+                    step="0.5"
+                    value={dvSelfWeight}
+                    min={0}
+                    onChange={setDvSelfWeight}
+                    placeholder="auto from h"
+                    className="mono h-7 w-20 rounded-md border border-border bg-surface px-2 text-xs outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="flex items-center gap-1.5 text-xs text-faint">
+                  Imposed category
+                  <input
+                    value={dvImposedCategory}
+                    onChange={(e) => setDvImposedCategory(e.target.value)}
+                    className="h-7 w-14 rounded-md border border-border bg-surface px-2 text-xs outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              {opts.spanProps && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Span L (mm)</span>
+                    <NumberField
+                      step="100"
+                      value={opts.spanProps.span}
+                      min={0}
+                      onChange={opts.spanProps.setSpan}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Support condition</span>
+                    <select
+                      value={opts.spanProps.support}
+                      onChange={(e) => opts.spanProps!.setSupport(e.target.value as "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever")}
+                      className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm outline-none focus:border-primary"
+                    >
+                      <option value="simply_supported">Simply supported</option>
+                      <option value="one_end_continuous">One end continuous</option>
+                      <option value="both_ends_continuous">Both ends continuous</option>
+                      <option value="cantilever">Cantilever</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+              <p className="text-[0.65rem] leading-snug text-faint">
+                Leave the self-weight blank and the engine derives it from the depth (25 kN/m³ concrete) where the
+                depth is known. The imposed category picks the combination factors (default A — domestic).
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+      {opts.showDFrom && (
+        <div>
+          <p className="mb-1 text-xs font-medium text-faint">Effective depth — from h, cover and bar size, or give d directly</p>
+          <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+            Exam questions give the overall depth, the cover and the bar diameter — d = h − cover − Ø/2 (one layer).
+            Give those here and the engine derives d and shows the step. Leave this off and give d directly instead.
+          </p>
+          <button
+            type="button"
+            onClick={() => setDvUseDFrom(!dvUseDFrom)}
+            className={`h-7 rounded-md border px-2.5 text-xs ${dvUseDFrom ? "border-primary bg-primary text-primary-fg" : "border-border text-muted"}`}
+          >
+            {dvUseDFrom ? "Deriving d from h / cover / Ø" : "Derive d from h / cover / Ø"}
+          </button>
+          {dvUseDFrom && (
+            <div className="mt-3 grid gap-4 sm:grid-cols-4">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
+                <NumberField step="5" value={dvH} min={0} onChange={setDvH} className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary" />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Cover (mm)</span>
+                <NumberField step="5" value={dvCover} min={0} onChange={setDvCover} className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary" />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Bar diameter Ø (mm)</span>
+                <NumberField step="1" value={dvBarDia} min={0} onChange={setDvBarDia} className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary" />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Layers</span>
+                <select
+                  value={dvLayers}
+                  onChange={(e) => setDvLayers(e.target.value === "2" ? 2 : 1)}
+                  className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm outline-none focus:border-primary"
+                >
+                  <option value={1}>1 layer</option>
+                  <option value={2}>2 layers</option>
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+      {opts.showBars && (
+        <div>
+          <p className="mb-1 text-xs font-medium text-faint">{opts.barsLabel}</p>
+          <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">{opts.barsHint}</p>
+          <input
+            value={dvBarsText}
+            onChange={(e) => setDvBarsText(e.target.value)}
+            placeholder="e.g. 4T20 or T12 @ 150"
+            className="mono h-9 w-full max-w-xs rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+          />
+        </div>
+      )}
+      {opts.showSection && (
+        <div>
+          <p className="mb-1 text-xs font-medium text-faint">Steel section — by designation, or give the properties by hand</p>
+          <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+            Give the designation (e.g. UB 457×191×67 or UC 203×203×46) and the engine looks the properties up from
+            the published BS 4-1 tables. Leave it blank and fill in the properties by hand instead.
+          </p>
+          <input
+            value={dvSection}
+            onChange={(e) => setDvSection(e.target.value)}
+            placeholder="e.g. UB 457×191×67"
+            className="mono h-9 w-full max-w-xs rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+          />
+        </div>
+      )}
+    </>
+  );
+
   // RC slab DDM (struct.rc_slab_ddm) inputs — one direction of a two-way
   // flat-plate floor by the ACI 318 Direct Design Method (§8.10). Defaults
   // reproduce the SkyCiv golden floor (6.0 × 4.0 m, 500 mm square columns,
@@ -2645,6 +2924,11 @@ export function NewAnalysisWizard({
   const [rsAsw, setRsAsw] = useState<number | null>(157);
   const [rsS, setRsS] = useState<number | null>(200);
   const [rsAsl, setRsAsl] = useState<number | null>(1470);
+  // Span + support for the H1 load build-up path only (effect "shear"):
+  // the section itself needs no span, but converting component loads
+  // (kN/m²) into a design shear does (V_Ed = w_Ed·L/2, simply supported).
+  const [rsSpan, setRsSpan] = useState<number | null>(6000);
+  const [rsSupport, setRsSupport] = useState<"simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever">("simply_supported");
 
   // Column-buckling (struct.column_buckling) inputs — scalar section properties.
   // Defaults reproduce the golden example: 100×100 solid steel, pinned–pinned,
@@ -5856,11 +6140,16 @@ export function NewAnalysisWizard({
         shearSpecimens.filter((s) => isPos(s.normalLoad) && isPos(s.shearRingReading)).length >= 2
       );
     if (method === "rc-beam-flexure") {
-      const matOk = isPos(rcD) && isPos(rcFck) && isPos(rcFyk);
+      // The depth comes from d_from OR a direct d; the demand moment from
+      // the load build-up OR a direct M_Ed; the steel from bars OR A_s.
+      const matOk = (dvDFromReady || isPos(rcD)) && isPos(rcFck) && isPos(rcFyk);
       const geomOk =
         rcShape === "rectangular" ? isPos(rcB) : isPos(rcBf) && isPos(rcHf) && isPos(rcBw) && numLt(rcHf, rcD) && rcBf >= rcBw;
       // Analysis needs the tension steel; design needs the demand moment instead.
-      const demandOk = rcSolveFor === "steel" ? isPos(rcMEd) : isPos(rcAs);
+      const demandOk =
+        rcSolveFor === "steel"
+          ? dvBuildupReady && isPos(rcSpan) || isPos(rcMEd)
+          : dvBarsText.trim().length > 0 || isPos(rcAs);
       // Doubly-reinforced analysis needs d' when A_s' is given.
       const compOk = rcSolveFor === "steel" || !(isPos(rcAsPrime)) || isPos(rcDPrime);
       return matOk && geomOk && demandOk && compOk;
@@ -6015,10 +6304,12 @@ export function NewAnalysisWizard({
       // h ≤ d, and the two-way/DDM siblings already refuse it here; without
       // this a Design run with h ≤ d reaches the engine and dies on its
       // bare "Value error" with no field named (live 2026-12-04).
-      const baseOk = isPos(slL) && isPos(slWEd) && isPos(slD) && isPos(slFck) && isPos(slFyk);
-      const checkOk = slSolveFor === "check" ? isPos(slAsProv) : true;
+      // The load comes from the build-up OR a direct w_Ed; the depth from
+      // d_from OR a direct d; the check-mode steel from bars OR A_s,prov.
+      const baseOk = isPos(slL) && (dvBuildupReady || isPos(slWEd)) && (dvDFromReady || isPos(slD)) && isPos(slFck) && isPos(slFyk);
+      const checkOk = slSolveFor === "check" ? dvBarsText.trim().length > 0 || isPos(slAsProv) : true;
       const punchOk = (isPos(slNEd)) === (isPos(slBc));
-      const depthOk = slH == null || slH <= 0 || slH > (slD ?? 0);
+      const depthOk = slH == null || slH <= 0 || slH > (slD ?? 0) || dvUseDFrom;
       return baseOk && checkOk && punchOk && depthOk;
     }
     if (method === "rc-slab-ddm") {
@@ -6096,13 +6387,15 @@ export function NewAnalysisWizard({
     }
     if (method === "steel-beam") {
       // Span, load and steel strength are always required; check mode
-      // additionally needs the full explicit section (the engine also
-      // enforces the published-property consistency). Design mode must NOT
-      // be given a section — the engine sizes it from S_req.
-      const baseOk = isPos(sbL) && isPos(sbWEd) && isPos(sbFy);
+      // additionally needs the section — by designation OR the full explicit
+      // properties (the engine also enforces the published-property
+      // consistency). The load comes from the build-up OR a direct w_Ed.
+      // Design mode must NOT be given a section — the engine sizes it from S_req.
+      const baseOk = isPos(sbL) && (dvBuildupReady || isPos(sbWEd)) && isPos(sbFy);
       const checkOk =
         sbSolveFor === "check"
-          ? isPos(sbD) && isPos(sbBf) && isPos(sbTf) && isPos(sbTw) && isPos(sbA) && isPos(sbIx) && isPos(sbIy) && isPos(sbZx) && isPos(sbSx) && isPos(sbRy)
+          ? dvSection.trim().length > 0 ||
+            (isPos(sbD) && isPos(sbBf) && isPos(sbTf) && isPos(sbTw) && isPos(sbA) && isPos(sbIx) && isPos(sbIy) && isPos(sbZx) && isPos(sbSx) && isPos(sbRy))
           : true;
       return baseOk && checkOk;
     }
@@ -6141,13 +6434,18 @@ export function NewAnalysisWizard({
       return cnMemberKn == null || isPos(cnMemberKn);
     }
     if (method === "rc-beam-shear") {
+      // The depth comes from d_from OR a direct d. BS 8110 v_c (Table 3.8)
+      // needs the longitudinal steel — the engine rejects a BS 8110 run
+      // without it, so the form must ask for it (A_sl or bars).
       const matOk =
-        isPos(rsBw) && isPos(rsD) && isPos(rsFck) && isPos(rsFywk) && (rsCode !== "EC2" || (isPos(rsAlphaCc) && rsAlphaCc <= 1)) &&
-        // BS 8110 v_c (Table 3.8) needs the longitudinal steel — the engine
-        // rejects a BS 8110 run without it, so the form must ask for it.
-        (rsCode !== "BS8110" || isPos(rsAsl));
-      // Design (links) needs the demand shear; analysis (capacity) needs the links.
-      const demandOk = rsSolveFor === "links" ? isPos(rsVEd) : isPos(rsAsw) && isPos(rsS);
+        isPos(rsBw) && (dvDFromReady || isPos(rsD)) && isPos(rsFck) && isPos(rsFywk) && (rsCode !== "EC2" || (isPos(rsAlphaCc) && rsAlphaCc <= 1)) &&
+        (rsCode !== "BS8110" || isPos(rsAsl) || dvBarsText.trim().length > 0);
+      // Design (links) needs the demand shear (build-up or direct); analysis
+      // (capacity) needs the links (bars or A_sw @ s).
+      const demandOk =
+        rsSolveFor === "links"
+          ? dvBuildupReady && isPos(rsSpan) || isPos(rsVEd)
+          : dvBarsText.trim().length > 0 || (isPos(rsAsw) && isPos(rsS));
       return matOk && demandOk;
     }
     if (method === "manning") {
@@ -6960,6 +7258,9 @@ export function NewAnalysisWizard({
           body.rcDPrime = rcDPrime ?? 0;
         }
       }
+      // H1–H5 derivations: component loads → M_Ed ("moment"), d from
+      // h/cover/Ø, bars. In analysis mode the bars supply A_s.
+      Object.assign(body, derivationBodyFields("moment", rcSpan, rcSupport));
       return body;
     }
     if (method === "pad-footing") {
@@ -7290,6 +7591,9 @@ export function NewAnalysisWizard({
         body.slBc = slBc;
         if (isPos(slHc)) body.slHc = slHc;
       }
+      // H1–H5 derivations: component loads, d from h/cover/Ø, bars. The
+      // engine prefers the derivation over the direct value when both are set.
+      Object.assign(body, derivationBodyFields("none", slL, slSupport));
       return body;
     }
     if (method === "rc-slab-ddm")
@@ -7373,6 +7677,10 @@ export function NewAnalysisWizard({
       if (isPos(sbDeflLimit)) body.sbDeflLimit = sbDeflLimit;
       if (sbRestrained) body.sbRestrained = true;
       if (isPos(sbLEFactor)) body.sbLEFactor = sbLEFactor;
+      // H1–H5 derivations: component loads ("none" — the beam converts the
+      // load itself) and the section by designation. A designation replaces
+      // the hand-typed properties in check mode.
+      Object.assign(body, derivationBodyFields("none", sbL, sbSupport));
       return body;
     }
     if (method === "tension-member") {
@@ -7455,6 +7763,16 @@ export function NewAnalysisWizard({
       // required for the BS 8110 v_c (Table 3.8) — the form only lets a
       // BS 8110 run through with A_sl given (see inputsValid).
       if ((rsCode === "EC2" || rsCode === "BS8110") && isPos(rsAsl)) body.rsAsl = rsAsl;
+      // H1–H5 derivations: component loads → V_Ed ("shear"), d from
+      // h/cover/Ø, links as bars, longitudinal steel as bars.
+      const rsDeriv = derivationBodyFields("shear", rsSpan, rsSupport);
+      if (dvBarsText.trim() && rsSolveFor === "links") {
+        // The shared bars field is the links notation in capacity mode; in
+        // design mode the same notation supplies the longitudinal steel.
+        rsDeriv.barsTextAsl = dvBarsText.trim();
+        delete rsDeriv.barsText;
+      }
+      Object.assign(body, rsDeriv);
       return body;
     }
     if (method === "column-buckling") {
@@ -10564,6 +10882,17 @@ export function NewAnalysisWizard({
               )}
             </div>
 
+            {derivationFields({
+              showBuildup: rcSolveFor === "steel",
+              buildupUnit: "kN/m",
+              spanProps: { span: rcSpan, setSpan: setRcSpan, support: rcSupport, setSupport: setRcSupport },
+              showDFrom: true,
+              showBars: rcSolveFor === "moment",
+              barsLabel: "Tension steel — as bars, or give A_s directly",
+              barsHint: "Exam questions give the steel as bars (e.g. 4T20). Give the notation here and the engine converts it to mm². Leave it blank and give A_s directly instead.",
+              showSection: false,
+            })}
+
             {/* Material strengths */}
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
@@ -13657,6 +13986,16 @@ export function NewAnalysisWizard({
               </p>
             </div>
 
+            {derivationFields({
+              showBuildup: true,
+              buildupUnit: "kN/m²",
+              showDFrom: true,
+              showBars: slSolveFor === "check",
+              barsLabel: "Provided steel — as bars, or give A_s,prov directly",
+              barsHint: "Exam questions give the steel as bars (e.g. T12 @ 150). Give the spacing notation here and the engine converts it to mm²/m. Leave it blank and give A_s,prov directly instead.",
+              showSection: false,
+            })}
+
             {/* Slab geometry */}
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Slab geometry</p>
@@ -14336,6 +14675,16 @@ export function NewAnalysisWizard({
                 self-weight, because in design mode the section is part of the answer.
               </p>
             </div>
+
+            {derivationFields({
+              showBuildup: true,
+              buildupUnit: "kN/m",
+              showDFrom: false,
+              showBars: false,
+              barsLabel: "",
+              barsHint: "",
+              showSection: sbSolveFor === "check",
+            })}
 
             {/* Section properties (check mode) */}
             {sbSolveFor === "check" && (
@@ -15265,6 +15614,23 @@ export function NewAnalysisWizard({
                 </div>
               )}
             </div>
+
+            {derivationFields({
+              showBuildup: rsSolveFor === "links",
+              buildupUnit: "kN/m",
+              spanProps: { span: rsSpan, setSpan: setRsSpan, support: rsSupport, setSupport: setRsSupport },
+              showDFrom: true,
+              showBars: true,
+              barsLabel:
+                rsSolveFor === "capacity"
+                  ? "Links — as bars, or give A_sw @ s directly"
+                  : "Longitudinal steel — as bars, or give A_sl directly",
+              barsHint:
+                rsSolveFor === "capacity"
+                  ? "Give the links as bars at a spacing (e.g. T10 @ 150, 2 legs) and the engine converts them to A_sw/s. Leave it blank and give A_sw and s directly instead."
+                  : "BS 8110 v_c (Table 3.8) needs the longitudinal steel — give it as bars (e.g. 4T20) or as A_sl below. On EC2 it feeds the concrete-alone check.",
+              showSection: false,
+            })}
 
             {/* Material strengths */}
             <div>

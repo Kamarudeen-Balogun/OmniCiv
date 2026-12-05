@@ -4,6 +4,7 @@ import { TESTING_INPUTS } from "@/lib/compute/testing-inputs";
 import { LEVELLING_CASES, levellingCaseBody } from "@/lib/compute/levelling-cases";
 import { TRAVERSE_CASES, traverseCaseBody } from "@/lib/compute/traverse-cases";
 import { GEOTECH_CASES, geotechCaseBody } from "@/lib/compute/geotech-cases";
+import { STRUCT_CASES, structCaseBody } from "@/lib/compute/struct-cases";
 import {
   getComputeModules,
   resolveModuleKey,
@@ -46,6 +47,10 @@ export function getTestingExamples(): TestingExample[] {
       const module = modules.find((m) => m.key === resolveModuleKey(scenario.inputs.module))!;
       return { ...module, title: scenario.title, exampleId: scenario.id };
     }),
+    ...STRUCT_CASES.map((scenario) => {
+      const module = modules.find((m) => m.key === resolveModuleKey(scenario.inputs.module))!;
+      return { ...module, title: scenario.title, exampleId: scenario.id };
+    }),
   ];
 }
 
@@ -60,14 +65,17 @@ export async function computeTestingExample(spec: TestingExample) {
         ? LEVELLING_CASES.find((item) => item.id === spec.exampleId)
         : spec.key === "svy.traverse_bowditch"
           ? TRAVERSE_CASES.find((item) => item.id === spec.exampleId)
-          : GEOTECH_CASES.find((item) => item.id === spec.exampleId))
+          : GEOTECH_CASES.find((item) => item.id === spec.exampleId) ??
+            STRUCT_CASES.find((item) => item.id === spec.exampleId))
     : undefined;
   const body = scenario
     ? (spec.key === "svy.levelling"
         ? levellingCaseBody(scenario.id)
         : spec.key === "svy.traverse_bowditch"
           ? traverseCaseBody(scenario.id)
-          : geotechCaseBody(scenario.id))
+          : GEOTECH_CASES.some((item) => item.id === spec.exampleId)
+            ? geotechCaseBody(scenario.id)
+            : structCaseBody(scenario.id))
     : TESTING_INPUTS.find(
     (item) => resolveModuleKey(item.module) === spec.key,
   );

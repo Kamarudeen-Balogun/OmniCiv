@@ -17,14 +17,14 @@ import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 
 /**
- * "Solve from a photo" — the FORM-SPEC registry for the 16 bulk-form
+ * "Solve from a photo" — the FORM-SPEC registry for the 17 bulk-form
  * methods. This is NOT the chat's vocabulary any more: routing comes
  * from the live catalog via the orchestrator's /route-methods, joined
  * to these specs by engine moduleKey (see
  * lib/orchestrator/routed-methods.ts) — a method the catalog knows but
  * has no spec here is routable but not formable (routeOnly), and the
  * caller offers its wizard link instead of a form. What these specs
- * still own, for the 16 methods that have them:
+ * still own, for the 17 methods that have them:
  *   1. the vocabulary the vision model extracts into (sent to the
  *      orchestrator's /extract endpoint),
  *   2. the confirmation form the user reviews and edits before any solve,
@@ -308,6 +308,52 @@ function num(v: number | string | undefined): number {
   return typeof v === "number" ? v : Number(v);
 }
 
+/**
+ * H1–H5 derivations for photo specs. Exam photos give component loads
+ * (dead + imposed), h + cover + bar diameter, bars ("4T20"), or a section
+ * designation — the same derivations the wizard offers. Each helper reads
+ * the flat photo values and returns the shared ComputeBody fields, or
+ * nothing when the photo did not give that derivation.
+ *
+ * - buildUpFields: dead + imposed component loads (the photo gives them as
+ *   two totals; the engine splits them into the two components). spanMm /
+ *   support / effect come from the spec (slab/steel-beam: "none" + the
+ *   spec's own span/support; flexure: "moment"; shear: "shear").
+ * - dFromFields: h + cover + bar diameter → d = h − cover − Ø/2 (one layer).
+ * - barsField: a bar notation string → { text }.
+ */
+function buildUpFields(
+  v: Record<string, number | string>,
+  opts: { spanMm: number; support: string; effect: "none" | "moment" | "shear"; unit: string },
+): Partial<ComputeBody> {
+  const dead = num(v.dead_load);
+  const imposed = num(v.imposed_load);
+  if (!(dead > 0 || imposed > 0)) return {};
+  const components: { label: string; kind: "dead" | "imposed"; value: number }[] = [];
+  if (dead > 0) components.push({ label: "Dead load", kind: "dead", value: dead });
+  if (imposed > 0) components.push({ label: "Imposed load", kind: "imposed", value: imposed });
+  if (components.length === 0 || !(opts.spanMm > 0)) return {};
+  return {
+    lbComponents: components,
+    lbSpanMm: opts.spanMm,
+    lbSupport: opts.support,
+    lbEffect: opts.effect,
+  };
+}
+
+function dFromFields(v: Record<string, number | string>): Partial<ComputeBody> {
+  const h = num(v.h);
+  const cover = num(v.cover);
+  const barDia = num(v.bar_dia);
+  if (!(h > 0 && cover >= 0 && barDia > 0)) return {};
+  return { dfH: h, dfCover: cover, dfBarDia: barDia, dfLayers: 1 };
+}
+
+function barsField(v: Record<string, number | string>): Partial<ComputeBody> {
+  const text = String(v.bars ?? "").trim();
+  return text ? { barsText: text } : {};
+}
+
 export const PHOTO_METHODS: PhotoMethodSpec[] = [
   {
     key: "beam",
@@ -367,7 +413,13 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     family: "beam",
     params: [
       { name: "b", label: "Section width b", unit: "mm", required: true, kind: "number" },
-      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
+      { name: "d", label: "Effective depth d", unit: "mm", required: false, kind: "number", hint: "Leave blank when the question gives h, cover and the bar size — d is derived." },
+      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "With cover + bar size, d is derived as h − cover − Ø/2." },
+      { name: "cover", label: "Concrete cover", unit: "mm", required: false, kind: "number", hint: "With h + bar size, d is derived." },
+      { name: "bar_dia", label: "Bar diameter Ø", unit: "mm", required: false, kind: "number", hint: "With h + cover, d is derived." },
+      { name: "span", label: "Span L", unit: "mm", required: false, kind: "number", hint: "Needed only when the question gives component loads instead of a design moment." },
+      { name: "dead_load", label: "Dead load (components)", unit: "kN/m", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct M_Ed." },
+      { name: "imposed_load", label: "Imposed load", unit: "kN/m", required: false, kind: "number", hint: "Combined with the dead load instead of a direct M_Ed." },
       { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
       // Either the steel or the moment — never both demanded, never either
@@ -386,6 +438,16 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
           "The answer — calculated from the design moment. Clear the moment to enter steel instead.",
       },
       {
+        name: "bars",
+        label: "Tension steel as bars",
+        unit: "",
+        required: false,
+        kind: "text",
+        hint: "e.g. 4T20 — the question's own wording, converted to mm². Use this or A_s, not both.",
+        settledNote:
+          "The answer — calculated from the design moment. Clear the moment to enter bars instead.",
+      },
+      {
         name: "M_Ed",
         label: "Design moment M_Ed",
         unit: "kN·m",
@@ -397,42 +459,47 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
           "Not needed — the steel given decides the solve. Clear the steel to design from a moment instead.",
       },
     ],
-    needsOneOf: [["As", "M_Ed"]],
+    needsOneOf: [["As", "bars", "M_Ed", "dead_load"]],
     buildBody: (v, standard, code) => {
       const b = num(v.b);
-      const d = num(v.d);
       const fck = num(v.fck);
       const fyk = num(v.fyk);
-      if (!(b > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
+      const dFrom = dFromFields(v);
+      const d = num(v.d);
+      if (!(b > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(Object.keys(dFrom).length > 0 || d > 0)) return null;
       const As = num(v.As);
+      const bars = barsField(v);
       const mEd = num(v.M_Ed);
+      const buildup = buildUpFields(v, { spanMm: num(v.span), support: "simply_supported", effect: "moment", unit: "kN/m" });
       // Steel given → analysis (the steel is known, the capacity is the
       // question). Moment given without steel → design (the steel is the
       // question). Both given: analysis — discarding given steel to
       // design would throw away what the question states.
-      if (As > 0) {
+      if (As > 0 || Object.keys(bars).length > 0) {
         return {
           module: "rc-beam-flexure",
           rcCode: code ?? "EC2",
           rcShape: "rectangular",
           rcSolveFor: "moment",
           b,
-          d,
+          ...(Object.keys(dFrom).length > 0 ? dFrom : { d }),
           fck,
           fyk,
-          As,
+          ...(As > 0 ? { As } : bars),
           standard,
         };
       }
-      if (mEd > 0) {
+      if (mEd > 0 || Object.keys(buildup).length > 0) {
         return {
           module: "rc-beam-flexure",
           rcCode: code ?? "EC2",
           rcShape: "rectangular",
           rcSolveFor: "steel",
-          rcMEd: mEd,
+          ...(mEd > 0 ? { rcMEd: mEd } : {}),
+          ...buildup,
           b,
-          d,
+          ...(Object.keys(dFrom).length > 0 ? dFrom : { d }),
           fck,
           fyk,
           standard,
@@ -463,40 +530,64 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     family: "beam",
     params: [
       { name: "b", label: "Section width b", unit: "mm", required: true, kind: "number" },
-      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
-      { name: "V_Ed", label: "Design shear V_Ed", unit: "kN", required: true, kind: "number" },
+      { name: "d", label: "Effective depth d", unit: "mm", required: false, kind: "number", hint: "Leave blank when the question gives h, cover and the bar size — d is derived." },
+      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "With cover + bar size, d is derived as h − cover − Ø/2." },
+      { name: "cover", label: "Concrete cover", unit: "mm", required: false, kind: "number", hint: "With h + bar size, d is derived." },
+      { name: "bar_dia", label: "Bar diameter Ø", unit: "mm", required: false, kind: "number", hint: "With h + cover, d is derived." },
+      { name: "span", label: "Span L", unit: "mm", required: false, kind: "number", hint: "Needed only when the question gives component loads instead of a design shear." },
+      { name: "dead_load", label: "Dead load (components)", unit: "kN/m", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct V_Ed." },
+      { name: "imposed_load", label: "Imposed load", unit: "kN/m", required: false, kind: "number", hint: "Combined with the dead load instead of a direct V_Ed." },
+      { name: "V_Ed", label: "Design shear V_Ed", unit: "kN", required: false, kind: "number", hint: "Leave blank when the question gives component loads + a span — V_Ed is derived." },
       { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
       {
         name: "Asl",
         label: "Longitudinal steel Asl",
         unit: "mm²",
-        required: true,
+        required: false,
         kind: "number",
-        hint: "Needed for the BS 8110 concrete shear stress; for EC2 it sets the concrete-alone resistance.",
+        hint: "Needed for the BS 8110 concrete shear stress; for EC2 it sets the concrete-alone resistance. Give bars instead when the question states them.",
+      },
+      {
+        name: "bars",
+        label: "Longitudinal steel as bars",
+        unit: "",
+        required: false,
+        kind: "text",
+        hint: "e.g. 4T20 — the question's own wording, converted to mm². Use this or A_sl, not both.",
       },
     ],
+    needsOneOf: [["V_Ed", "dead_load"], ["Asl", "bars"]],
     buildBody: (v, standard, code) => {
       const b = num(v.b);
-      const d = num(v.d);
-      const vEd = num(v.V_Ed);
       const fck = num(v.fck);
       const fyk = num(v.fyk);
+      const dFrom = dFromFields(v);
+      const d = num(v.d);
+      if (!(b > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(Object.keys(dFrom).length > 0 || d > 0)) return null;
+      const vEd = num(v.V_Ed);
+      const buildup = buildUpFields(v, { spanMm: num(v.span), support: "simply_supported", effect: "shear", unit: "kN/m" });
+      if (!(vEd > 0 || Object.keys(buildup).length > 0)) return null;
       const asl = num(v.Asl);
-      if (!(b > 0 && d > 0 && vEd > 0 && fck > 0 && fyk > 0 && asl > 0)) return null;
-      return {
+      const bars = String(v.bars ?? "").trim();
+      if (!(asl > 0 || bars)) return null;
+      const body: ComputeBody = {
         module: "rc-beam-shear",
         rsCode: code ?? "EC2",
         rsShape: "rectangular",
         rsSolveFor: "links",
         b,
-        rsD: d,
-        rsVEd: vEd,
+        ...(Object.keys(dFrom).length > 0 ? dFrom : { rsD: d }),
+        ...(vEd > 0 ? { rsVEd: vEd } : {}),
+        ...buildup,
         fck,
         fyk,
-        rsAsl: asl,
         standard,
       };
+      if (asl > 0) body.rsAsl = asl;
+      else body.barsTextAsl = bars;
+      return body;
     },
   },
   {
@@ -506,30 +597,53 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     blurb: "Square pad footing sized from the column load and bearing pressure, bottom steel at the column face.",
     family: "foundation",
     params: [
-      { name: "N_Ed", label: "Column load N_Ed", unit: "kN", required: true, kind: "number" },
+      { name: "N_Ed", label: "Column load N_Ed", unit: "kN", required: false, kind: "number", hint: "Leave blank when the question gives the dead + imposed column loads — they are combined instead." },
+      { name: "dead_load", label: "Dead column load", unit: "kN", required: false, kind: "number", hint: "Combined with the imposed load instead of a direct N_Ed." },
+      { name: "imposed_load", label: "Imposed column load", unit: "kN", required: false, kind: "number", hint: "Combined with the dead load instead of a direct N_Ed." },
       { name: "q_allow", label: "Allowable bearing pressure q_allow", unit: "kPa", required: true, kind: "number" },
       { name: "bc", label: "Column width b_c", unit: "mm", required: true, kind: "number" },
-      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
-      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; leave blank to skip it." },
+      { name: "d", label: "Effective depth d", unit: "mm", required: false, kind: "number", hint: "Leave blank when the question gives h, cover and the bar size — d is derived." },
+      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; with cover + bar size, d is derived as h − cover − Ø/2." },
+      { name: "cover", label: "Concrete cover", unit: "mm", required: false, kind: "number", hint: "With h + bar size, d is derived." },
+      { name: "bar_dia", label: "Bar diameter Ø", unit: "mm", required: false, kind: "number", hint: "With h + cover, d is derived." },
       { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number", codeDefault: true },
     ],
+    needsOneOf: [["N_Ed", "dead_load"]],
     buildBody: (v, standard, code) => {
-      const nEd = num(v.N_Ed);
       const qAllow = num(v.q_allow);
       const bc = num(v.bc);
-      const d = num(v.d);
       const fck = num(v.fck);
       const fyk = num(v.fyk);
-      if (!(nEd > 0 && qAllow > 0 && bc > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
+      const dFrom = dFromFields(v);
+      const d = num(v.d);
+      if (!(qAllow > 0 && bc > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(Object.keys(dFrom).length > 0 || d > 0)) return null;
+      const nEd = num(v.N_Ed);
+      // A pad's build-up has no span: the column loads are already effects
+      // (kN), so the components combine without a span.
+      const dead = num(v.dead_load);
+      const imposed = num(v.imposed_load);
+      const buildup =
+        dead > 0 || imposed > 0
+          ? {
+              lbComponents: [
+                ...(dead > 0 ? [{ label: "Dead load", kind: "dead" as const, value: dead }] : []),
+                ...(imposed > 0 ? [{ label: "Imposed load", kind: "imposed" as const, value: imposed }] : []),
+              ],
+              lbEffect: "none" as const,
+            }
+          : {};
+      if (!(nEd > 0 || Object.keys(buildup).length > 0)) return null;
       const body: ComputeBody = {
         module: "pad-footing",
         pdCode: code ?? "BS8110",
         pdSolveFor: "design",
-        pdNEd: nEd,
+        ...(nEd > 0 ? { pdNEd: nEd } : {}),
+        ...buildup,
         pdQAllow: qAllow,
         pdBc: bc,
-        pdD: d,
+        ...(Object.keys(dFrom).length > 0 ? dFrom : { pdD: d }),
         fck,
         fyk,
         standard,
@@ -692,27 +806,37 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     family: "slab",
     params: [
       { name: "L", label: "Effective span L", unit: "mm", required: true, kind: "number" },
-      { name: "w_Ed", label: "Total design load w_Ed", unit: "kN/m²", required: true, kind: "number", hint: "Total load including self-weight." },
-      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
-      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; leave blank to skip it." },
+      { name: "w_Ed", label: "Total design load w_Ed", unit: "kN/m²", required: false, kind: "number", hint: "Total load including self-weight. Leave blank when the question gives the component loads — they are combined instead." },
+      { name: "dead_load", label: "Dead load (components)", unit: "kN/m²", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct w_Ed." },
+      { name: "imposed_load", label: "Imposed load", unit: "kN/m²", required: false, kind: "number", hint: "Combined with the dead load instead of a direct w_Ed." },
+      { name: "d", label: "Effective depth d", unit: "mm", required: false, kind: "number", hint: "Leave blank when the question gives h, cover and the bar size — d is derived." },
+      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; with cover + bar size, d is derived as h − cover − Ø/2." },
+      { name: "cover", label: "Concrete cover", unit: "mm", required: false, kind: "number", hint: "With h + bar size, d is derived." },
+      { name: "bar_dia", label: "Bar diameter Ø", unit: "mm", required: false, kind: "number", hint: "With h + cover, d is derived." },
       { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number", codeDefault: true },
     ],
+    needsOneOf: [["w_Ed", "dead_load"]],
     buildBody: (v, standard, code) => {
       const span = num(v.L);
-      const wEd = num(v.w_Ed);
-      const d = num(v.d);
       const fck = num(v.fck);
       const fyk = num(v.fyk);
-      if (!(span > 0 && wEd > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
+      const dFrom = dFromFields(v);
+      const d = num(v.d);
+      if (!(span > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(Object.keys(dFrom).length > 0 || d > 0)) return null;
+      const wEd = num(v.w_Ed);
+      const buildup = buildUpFields(v, { spanMm: span, support: "simply_supported", effect: "none", unit: "kN/m²" });
+      if (!(wEd > 0 || Object.keys(buildup).length > 0)) return null;
       const body: ComputeBody = {
         module: "rc-slab",
         slCode: code ?? "BS8110",
         slSolveFor: "design",
         slSupport: "simply_supported",
         slL: span,
-        slWEd: wEd,
-        slD: d,
+        ...(wEd > 0 ? { slWEd: wEd } : {}),
+        ...buildup,
+        ...(Object.keys(dFrom).length > 0 ? dFrom : { slD: d }),
         fck,
         fyk,
         standard,
@@ -883,55 +1007,43 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     params: [
       { name: "L", label: "Span L", unit: "mm", required: true, kind: "number" },
       { name: "Lb", label: "Unrestrained length L_b", unit: "mm", required: false, kind: "number", hint: "Defaults to the span — leave blank if unrestrained for the full span." },
-      { name: "w_Ed", label: "Design load w_Ed", unit: "kN/m", required: true, kind: "number", hint: "Total load including self-weight." },
+      { name: "w_Ed", label: "Design load w_Ed", unit: "kN/m", required: false, kind: "number", hint: "Total load including self-weight. Leave blank when the question gives the component loads — they are combined instead." },
+      { name: "dead_load", label: "Dead load (components)", unit: "kN/m", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct w_Ed." },
+      { name: "imposed_load", label: "Imposed load", unit: "kN/m", required: false, kind: "number", hint: "Combined with the dead load instead of a direct w_Ed." },
       { name: "w_SLS", label: "Service load w_SLS", unit: "kN/m", required: false, kind: "number", hint: "Leave blank to skip the deflection check." },
-      { name: "D", label: "Section depth D", unit: "mm", required: true, kind: "number" },
-      { name: "bf", label: "Flange width b_f", unit: "mm", required: true, kind: "number" },
-      { name: "tf", label: "Flange thickness t_f", unit: "mm", required: true, kind: "number" },
-      { name: "tw", label: "Web thickness t_w", unit: "mm", required: true, kind: "number" },
+      { name: "section", label: "Section designation", unit: "", required: false, kind: "text", hint: "e.g. UB 457×191×67 — the properties are looked up from the published tables. Use this or the hand-typed properties, not both." },
+      { name: "D", label: "Section depth D", unit: "mm", required: false, kind: "number", hint: "Leave blank when the designation is given — the properties are looked up." },
+      { name: "bf", label: "Flange width b_f", unit: "mm", required: false, kind: "number", hint: "Leave blank when the designation is given." },
+      { name: "tf", label: "Flange thickness t_f", unit: "mm", required: false, kind: "number", hint: "Leave blank when the designation is given." },
+      { name: "tw", label: "Web thickness t_w", unit: "mm", required: false, kind: "number", hint: "Leave blank when the designation is given." },
       { name: "r", label: "Root radius r", unit: "mm", required: false, kind: "number", hint: "Used for the web depth and warping constant; estimated when blank." },
-      { name: "A", label: "Area A", unit: "mm²", required: true, kind: "number" },
-      { name: "Ix", label: "Second moment I_x", unit: "mm⁴", required: true, kind: "number" },
-      { name: "Iy", label: "Second moment I_y", unit: "mm⁴", required: true, kind: "number" },
-      { name: "Zx", label: "Elastic modulus Z_x", unit: "mm³", required: true, kind: "number" },
-      { name: "Sx", label: "Plastic modulus S_x", unit: "mm³", required: true, kind: "number" },
-      { name: "ry", label: "Radius of gyration r_y", unit: "mm", required: true, kind: "number" },
+      { name: "A", label: "Area A", unit: "mm²", required: false, kind: "number", hint: "Leave blank when the designation is given." },
+      { name: "Ix", label: "Second moment I_x", unit: "mm⁴", required: false, kind: "number", hint: "Leave blank when the designation is given." },
+      { name: "Iy", label: "Second moment I_y", unit: "mm⁴", required: false, kind: "number", hint: "Leave blank when the designation is given." },
+      { name: "Zx", label: "Elastic modulus Z_x", unit: "mm³", required: false, kind: "number", hint: "Leave blank when the designation is given." },
+      { name: "Sx", label: "Plastic modulus S_x", unit: "mm³", required: false, kind: "number", hint: "Leave blank when the designation is given." },
+      { name: "ry", label: "Radius of gyration r_y", unit: "mm", required: false, kind: "number", hint: "Leave blank when the designation is given." },
       { name: "J", label: "Torsion constant J", unit: "mm⁴", required: false, kind: "number", hint: "Estimated as Σbt³/3 when blank." },
       { name: "Cw", label: "Warping constant C_w", unit: "mm⁶", required: false, kind: "number", hint: "Estimated as I_y·h_o²/4 when blank." },
       { name: "fy", label: "Steel grade p_y / f_y", unit: "MPa", required: true, kind: "number" },
     ],
+    needsOneOf: [["w_Ed", "dead_load"], ["section", "D"]],
     buildBody: (v, standard) => {
       const span = num(v.L);
-      const wEd = num(v.w_Ed);
-      const d = num(v.D);
-      const bf = num(v.bf);
-      const tf = num(v.tf);
-      const tw = num(v.tw);
-      const a = num(v.A);
-      const ix = num(v.Ix);
-      const iy = num(v.Iy);
-      const zx = num(v.Zx);
-      const sx = num(v.Sx);
-      const ry = num(v.ry);
       const fy = num(v.fy);
-      if (!(span > 0 && wEd > 0 && d > 0 && bf > 0 && tf > 0 && tw > 0 && a > 0 && ix > 0 && iy > 0 && zx > 0 && sx > 0 && ry > 0 && fy > 0)) return null;
+      const section = String(v.section ?? "").trim();
+      if (!(span > 0 && fy > 0)) return null;
+      const wEd = num(v.w_Ed);
+      const buildup = buildUpFields(v, { spanMm: span, support: "simply_supported", effect: "none", unit: "kN/m" });
+      if (!(wEd > 0 || Object.keys(buildup).length > 0)) return null;
       const body: ComputeBody = {
         module: "steel-beam",
         sbCode: "BS5950",
         sbSolveFor: "check",
         sbSupport: "simply_supported",
         sbL: span,
-        sbWEd: wEd,
-        sbD: d,
-        sbBf: bf,
-        sbTf: tf,
-        sbTw: tw,
-        sbA: a,
-        sbIx: ix,
-        sbIy: iy,
-        sbZx: zx,
-        sbSx: sx,
-        sbRy: ry,
+        ...(wEd > 0 ? { sbWEd: wEd } : {}),
+        ...buildup,
         sbFy: fy,
         standard,
       };
@@ -939,6 +1051,31 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       if (lb > 0) body.sbLb = lb;
       const wSls = num(v.w_SLS);
       if (wSls > 0) body.sbWSLS = wSls;
+      if (section) {
+        body.sectionDesignation = section;
+      } else {
+        const d = num(v.D);
+        const bf = num(v.bf);
+        const tf = num(v.tf);
+        const tw = num(v.tw);
+        const a = num(v.A);
+        const ix = num(v.Ix);
+        const iy = num(v.Iy);
+        const zx = num(v.Zx);
+        const sx = num(v.Sx);
+        const ry = num(v.ry);
+        if (!(d > 0 && bf > 0 && tf > 0 && tw > 0 && a > 0 && ix > 0 && iy > 0 && zx > 0 && sx > 0 && ry > 0)) return null;
+        body.sbD = d;
+        body.sbBf = bf;
+        body.sbTf = tf;
+        body.sbTw = tw;
+        body.sbA = a;
+        body.sbIx = ix;
+        body.sbIy = iy;
+        body.sbZx = zx;
+        body.sbSx = sx;
+        body.sbRy = ry;
+      }
       const r = num(v.r);
       if (r > 0) body.sbR = r;
       const j = num(v.J);
@@ -1061,6 +1198,53 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       };
     },
   },
+  {
+    key: "load-combinations",
+    moduleKey: "struct.load_combinations",
+    name: "Load combinations — governing design effect",
+    blurb: "Combine the load cases into the governing factored effect (EN 1990, BS 8110 Table 2.1, ASCE 7 LRFD/ASD).",
+    family: "structural",
+    params: [
+      { name: "effect_label", label: "Design effect", unit: "", required: true, kind: "text", defaultValue: "Design effect", hint: "What is being combined — e.g. midspan moment, support shear." },
+      { name: "effect_unit", label: "Effect unit", unit: "", required: true, kind: "text", defaultValue: "kN·m", hint: "kN·m for a moment, kN for a force." },
+      { name: "category", label: "Imposed-load category", unit: "", required: false, kind: "text", options: ["A", "B", "C", "D", "E", "H"], defaultValue: "A", hint: "EN 1990 imposed category (A domestic); BS 8110 has no categories." },
+      { name: "case1_name", label: "Case 1 name", unit: "", required: true, kind: "text", defaultValue: "Dead", hint: "e.g. Dead, Imposed, Wind." },
+      { name: "case1_type", label: "Case 1 type", unit: "", required: true, kind: "text", options: ["dead", "imposed", "wind", "snow", "rain", "seismic"], defaultValue: "dead" },
+      { name: "case1_value", label: "Case 1 effect", unit: "", required: true, kind: "number", hint: "The unfactored effect of this case, in the effect unit." },
+      { name: "case2_name", label: "Case 2 name", unit: "", required: false, kind: "text", hint: "A second case — e.g. Imposed." },
+      { name: "case2_type", label: "Case 2 type", unit: "", required: false, kind: "text", options: ["dead", "imposed", "wind", "snow", "rain", "seismic"], defaultValue: "imposed" },
+      { name: "case2_value", label: "Case 2 effect", unit: "", required: false, kind: "number" },
+      { name: "case3_name", label: "Case 3 name", unit: "", required: false, kind: "text", hint: "A third case — e.g. Wind." },
+      { name: "case3_type", label: "Case 3 type", unit: "", required: false, kind: "text", options: ["dead", "imposed", "wind", "snow", "rain", "seismic"], defaultValue: "wind" },
+      { name: "case3_value", label: "Case 3 effect", unit: "", required: false, kind: "number" },
+      { name: "case4_name", label: "Case 4 name", unit: "", required: false, kind: "text", hint: "A fourth case, when the question gives one." },
+      { name: "case4_type", label: "Case 4 type", unit: "", required: false, kind: "text", options: ["dead", "imposed", "wind", "snow", "rain", "seismic"], defaultValue: "snow" },
+      { name: "case4_value", label: "Case 4 effect", unit: "", required: false, kind: "number" },
+    ],
+    buildBody: (v, standard, code) => {
+      const effectLabel = String(v.effect_label ?? "").trim() || "Design effect";
+      const effectUnit = String(v.effect_unit ?? "").trim() || "kN·m";
+      const category = String(v.category ?? "A");
+      const cases: { name: string; type: string; value: number }[] = [];
+      for (let i = 1; i <= 4; i++) {
+        const name = String(v[`case${i}_name`] ?? "").trim();
+        const type = String(v[`case${i}_type`] ?? "dead");
+        const value = num(v[`case${i}_value`]);
+        if (name && Number.isFinite(value)) cases.push({ name, type, value });
+      }
+      if (cases.length < 1) return null;
+      const lcCode = code === "BS8110" ? "BS8110" : code === "ACI" ? "ASCE7" : "EC0";
+      return {
+        module: "load-combinations",
+        lcCode,
+        lcEffectLabel: effectLabel,
+        lcEffectUnit: effectUnit,
+        lcCategory: category,
+        lcCases: cases,
+        standard,
+      };
+    },
+  },
 ];
 
 export function photoMethod(key: string | null | undefined): PhotoMethodSpec | null {
@@ -1068,7 +1252,7 @@ export function photoMethod(key: string | null | undefined): PhotoMethodSpec | n
   return PHOTO_METHODS.find((m) => m.key === key) ?? null;
 }
 
-/** The form specs for the 16 bulk-form methods, as the orchestrator's
+/** The form specs for the 17 bulk-form methods, as the orchestrator's
  *  /pick-method endpoint expects them — the registry the routed top-k
  *  is joined to (see lib/orchestrator/routed-methods.ts), NOT the pick
  *  vocabulary itself: that is the live catalog via /route-methods.
@@ -1149,7 +1333,7 @@ export function keywordsForMethod(key: string, name: string): string[] {
   return methodKeywords(key, name);
 }
 
-/** The slim list for the 16 bulk-form methods, as the orchestrator's
+/** The slim list for the 17 bulk-form methods, as the orchestrator's
  *  /follow-up endpoint expects it: key, name, blurb, family and
  *  keywords only, no parameters — so a follow-up asking for a different
  *  calculation can be routed to one of them. This is the FALLBACK

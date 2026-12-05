@@ -2599,6 +2599,25 @@ export type ComputeBody = {
   b?: number;
   d?: number;
   As?: number;
+  // H1–H5 derivations (shared — a body carries one module at a time, so one
+  // set of fields serves every wired module; run.ts maps them into the
+  // engine's load_buildup / d_from / bars / section inputs).
+  lbComponents?: { label: string; kind: string; value: number }[]; // component loads: {label, kind: dead|imposed|wind|snow|roof_live, value}
+  lbSelfWeight?: number; // explicit self-weight override (same unit as the components); omit to derive it from the section
+  lbSelfWeightLabel?: string;
+  lbImposedCategory?: string; // EN 1990 Table A1.1 category ("A".."H") — the ψ₀ factor; default "A"
+  lbSpanMm?: number; // span for the load→effect conversion (mm) — moment/shear only
+  lbSupport?: string; // "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever"
+  lbEffect?: string; // "none" | "moment" | "shear"
+  dfH?: number; // overall depth h (mm) — derive d from this
+  dfCover?: number; // cover (mm)
+  dfBarDia?: number; // bar diameter Ø (mm)
+  dfLayers?: number; // 1 | 2 layers of main steel
+  barsText?: string; // steel as bars, e.g. "4T20" or "T12 @ 150"
+  barsTextAsl?: string; // shear: longitudinal steel as bars, e.g. "4T20" (separate from the links notation)
+  barsTextLong?: string; // combined footing: longitudinal bars, e.g. "6T20"
+  barsTextTrans?: string; // combined footing: transverse bars, e.g. "T12 @ 150"
+  sectionDesignation?: string; // steel section, e.g. "UB 457×191×67" or "IPE 300"
   fck?: number;
   fyk?: number;
   alphaCc?: number;
@@ -3588,6 +3607,72 @@ export function normalizeAlphaCc(v: unknown): number {
   return Math.round(n * 1e4) / 1e4;
 }
 
+/**
+ * H1–H5 derivation helpers — one set of body fields serves every wired
+ * module (a body carries one module at a time). Each helper returns null
+ * when the body carries no derivation, so the direct path is untouched.
+ */
+export type LoadBuildupBody = {
+  components: { label: string; kind: string; value: number }[];
+  self_weight?: number;
+  self_weight_label?: string;
+  span_mm?: number;
+  support?: string;
+  effect?: string;
+  imposed_category?: string;
+};
+
+/** Build the engine `load_buildup` from the shared body fields, or null. */
+export function buildLoadBuildup(b: ComputeBody, effect: "none" | "moment" | "shear"): LoadBuildupBody | null {
+  const comps = Array.isArray(b.lbComponents)
+    ? b.lbComponents.filter((c) => Number(c.value) > 0 && (c.label ?? "").trim() !== "")
+    : [];
+  if (comps.length === 0) return null;
+  const out: LoadBuildupBody = {
+    components: comps.map((c) => ({ label: c.label.trim(), kind: c.kind, value: Number(c.value) })),
+    effect,
+  };
+  if (b.lbSelfWeight != null && Number(b.lbSelfWeight) >= 0) out.self_weight = Number(b.lbSelfWeight);
+  if (b.lbSelfWeightLabel) out.self_weight_label = b.lbSelfWeightLabel;
+  if (b.lbSpanMm != null && Number(b.lbSpanMm) > 0) out.span_mm = Number(b.lbSpanMm);
+  if (b.lbSupport) out.support = b.lbSupport;
+  if (b.lbImposedCategory) out.imposed_category = b.lbImposedCategory;
+  return out;
+}
+
+/** Build the engine `d_from` from the shared body fields, or null. */
+export function buildEffectiveDepth(b: ComputeBody): { h: number; cover: number; bar_dia: number; layers: number } | null {
+  const h = Number(b.dfH);
+  const cover = Number(b.dfCover);
+  const dia = Number(b.dfBarDia);
+  if (!(h > 0 && cover >= 0 && dia > 0)) return null;
+  return { h, cover, bar_dia: dia, layers: b.dfLayers === 2 ? 2 : 1 };
+}
+
+/** The bar-notation input for the engine, or null when the body has none. */
+export function buildBars(b: ComputeBody): { text: string } | null {
+  const t = typeof b.barsText === "string" ? b.barsText.trim() : "";
+  return t ? { text: t } : null;
+}
+
+/** One-line summary rows for a derivation the body carries. */
+export function derivationSummaryRows(b: ComputeBody): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  if (Array.isArray(b.lbComponents) && b.lbComponents.length > 0) {
+    rows.push({
+      label: "Component loads",
+      value: b.lbComponents.map((c) => `${c.label} ${c.value} (${c.kind})`).join(" + "),
+    });
+  }
+  const df = buildEffectiveDepth(b);
+  if (df) rows.push({ label: "Depth from h / cover / Ø", value: `h ${df.h} · cover ${df.cover} · Ø${df.bar_dia}${df.layers === 2 ? " · 2 layers" : ""} mm` });
+  if (typeof b.barsText === "string" && b.barsText.trim()) rows.push({ label: "Steel as bars", value: b.barsText.trim() });
+  if (typeof b.barsTextLong === "string" && b.barsTextLong.trim()) rows.push({ label: "Longitudinal bars", value: b.barsTextLong.trim() });
+  if (typeof b.barsTextTrans === "string" && b.barsTextTrans.trim()) rows.push({ label: "Transverse bars", value: b.barsTextTrans.trim() });
+  if (typeof b.sectionDesignation === "string" && b.sectionDesignation.trim()) rows.push({ label: "Section", value: b.sectionDesignation.trim() });
+  return rows;
+}
+
 const MODULES: Record<string, ModuleSpec> = {
   "geotech.triaxial": {
     engineKey: "geotech.triaxial",
@@ -3910,15 +3995,20 @@ const MODULES: Record<string, ModuleSpec> = {
           : RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const width = Number(b.b);
-      const depth = Number(b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // Geometry + materials are always required and must be positive.
-      if (!(width > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const dFrom = buildEffectiveDepth(b);
+      const depth = Number(b.d);
+      // Geometry + materials are always required and must be positive;
+      // the depth comes from d_from OR a direct d.
+      if (!(width > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
       const code = b.rcCode === "ACI" ? "ACI" : b.rcCode === "BS8110" ? "BS8110" : "EC2";
       const shape = b.rcShape === "T" || b.rcShape === "L" ? b.rcShape : "rectangular";
       const solveFor = b.rcSolveFor === "steel" ? "steel" : "moment";
-      const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, b: width, d: depth, fck, fyk };
+      const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, b: width, fck, fyk };
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
 
       // Flanged sections need the full flange/web geometry.
       if (shape === "T" || shape === "L") {
@@ -3933,9 +4023,11 @@ const MODULES: Record<string, ModuleSpec> = {
 
       // Analysis needs the tension steel; design needs the demand (and forbids A_s).
       if (solveFor === "moment") {
+        const bars = buildBars(b);
         const as = Number(b.As);
-        if (!(as > 0)) return null;
-        inputs.As = as;
+        if (bars) inputs.bars = bars;
+        else if (as > 0) inputs.As = as;
+        else return null;
         // Optional compression steel (doubly-reinforced analysis).
         if (b.rcAsPrime != null && Number(b.rcAsPrime) > 0) {
           const dp = Number(b.rcDPrime);
@@ -3944,9 +4036,11 @@ const MODULES: Record<string, ModuleSpec> = {
           inputs.d_prime = dp;
         }
       } else {
+        const buildup = buildLoadBuildup(b, "moment");
         const med = Number(b.rcMEd);
-        if (!(med > 0)) return null;
-        inputs.M_Ed = med;
+        if (buildup) inputs.load_buildup = buildup;
+        else if (med > 0) inputs.M_Ed = med;
+        else return null;
         // Optional d' for doubly-reinforced design (engine assumes 0.1d otherwise).
         if (b.rcDPrime != null && Number(b.rcDPrime) > 0) inputs.d_prime = Number(b.rcDPrime);
       }
@@ -3973,15 +4067,16 @@ const MODULES: Record<string, ModuleSpec> = {
       } else {
         rows.push({ label: "Section width b", value: `${b.b ?? "?"} mm` });
       }
-      rows.push({ label: "Effective depth d", value: `${b.d ?? "?"} mm` });
+      rows.push({ label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.d ?? "?"} mm` });
       if (solveFor === "steel") {
-        rows.push({ label: "Design moment M_Ed", value: `${b.rcMEd ?? "?"} kN·m` });
+        if (!buildLoadBuildup(b, "moment")) rows.push({ label: "Design moment M_Ed", value: `${b.rcMEd ?? "?"} kN·m` });
       } else {
-        rows.push({ label: "Tension steel A_s", value: `${b.As ?? "?"} mm²` });
+        rows.push({ label: "Tension steel A_s", value: `${b.As ?? b.barsText ?? "?"} mm²` });
         if (b.rcAsPrime != null && Number(b.rcAsPrime) > 0) {
           rows.push({ label: "Compression steel A_s'", value: `${b.rcAsPrime} mm² @ d' = ${b.rcDPrime ?? "?"} mm` });
         }
       }
+      rows.push(...derivationSummaryRows(b));
       rows.push({ label: b.rcCode === "ACI" ? "Concrete strength f′_c" : b.rcCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.rcCode === "ACI" || b.rcCode === "BS8110" ? "Steel strength f_y" : "Steel strength f_yk", value: `${b.fyk ?? "?"} MPa` });
       return rows;
@@ -4005,17 +4100,26 @@ const MODULES: Record<string, ModuleSpec> = {
           ? "BS EN 1992-1-1:2004, §6.4"
           : "BS 8110-1:1997, §3.11",
     buildInputs: (b) => {
-      const nEd = Number(b.pdNEd);
       const qAllow = Number(b.pdQAllow);
       const bc = Number(b.pdBc);
-      const depth = Number(b.pdD ?? b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // Load + pressure + column + depth + materials are always required.
-      if (!(nEd > 0 && qAllow > 0 && bc > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const buildup = buildLoadBuildup(b, "none");
+      const dFrom = buildEffectiveDepth(b);
+      const nEd = Number(b.pdNEd);
+      const depth = Number(b.pdD ?? b.d);
+      // Pressure + column + materials are always required; the load comes
+      // from the build-up OR a direct N_Ed, the depth from d_from OR direct d.
+      if (!(qAllow > 0 && bc > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(buildup || nEd > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
       const code = b.pdCode === "ACI" ? "ACI" : b.pdCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.pdSolveFor === "check" ? "check" : "design";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_Ed: nEd, q_allow: qAllow, bc, d: depth, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, q_allow: qAllow, bc, fck, fyk };
+      if (buildup) inputs.load_buildup = buildup;
+      else inputs.N_Ed = nEd;
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
 
       // Optional column depth (square column when omitted) and overall depth
       // (enables the BS 8110 Table 3.25 / ACI Table 24.4.3.2 minima).
@@ -4026,11 +4130,14 @@ const MODULES: Record<string, ModuleSpec> = {
       // computes the plan and the steel and must NOT be given them.
       if (solveFor === "check") {
         const footingB = Number(b.pdB);
+        const bars = buildBars(b);
         const asProv = Number(b.pdAsProv);
-        if (!(footingB > 0 && asProv > 0)) return null;
+        if (!(footingB > 0)) return null;
+        if (!(bars || asProv > 0)) return null;
         inputs.B = footingB;
         if (b.pdL != null && Number(b.pdL) > 0) inputs.L = Number(b.pdL);
-        inputs.As_prov = asProv;
+        if (bars) inputs.bars = bars;
+        else inputs.As_prov = asProv;
         if (b.pdAsProvL != null && Number(b.pdAsProvL) > 0) inputs.As_prov_L = Number(b.pdAsProvL);
       }
 
@@ -4048,14 +4155,15 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size plan + steel)" },
-        { label: "Column load N_Ed", value: `${b.pdNEd ?? "?"} kN` },
+        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Column load N_Ed", value: `${b.pdNEd ?? "?"} kN` }]),
         { label: "Bearing pressure q_allow", value: `${b.pdQAllow ?? "?"} kPa` },
         { label: "Column b_c × h_c", value: `${b.pdBc ?? "?"} × ${b.pdHc ?? b.pdBc ?? "?"} mm` },
-        { label: "Effective depth d", value: `${b.pdD ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.pdD ?? b.d ?? "?"} mm` },
+        ...derivationSummaryRows(b),
       ];
       if (solveFor === "check") {
         rows.push({ label: "Footing B × L", value: `${b.pdB ?? "?"} × ${b.pdL ?? b.pdB ?? "?"} mm` });
-        rows.push({ label: "Provided steel A_s,prov", value: `${b.pdAsProv ?? "?"} mm²` });
+        rows.push({ label: "Provided steel A_s,prov", value: `${b.pdAsProv ?? b.barsText ?? "?"} mm²` });
       }
       if (b.pdH != null && Number(b.pdH) > 0) rows.push({ label: "Overall depth h", value: `${b.pdH} mm` });
       rows.push({ label: b.pdCode === "ACI" ? "Concrete strength f′_c" : b.pdCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
@@ -4081,17 +4189,27 @@ const MODULES: Record<string, ModuleSpec> = {
           ? "BS EN 1992-1-1:2004, §6.4"
           : "BS 8110-1:1997, §3.11",
     buildInputs: (b) => {
-      const nEd = Number(b.stNEd);
       const qAllow = Number(b.stQAllow);
       const t = Number(b.stT);
-      const depth = Number(b.stD ?? b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // Load + allowable pressure + wall thickness + depth + materials are always required.
-      if (!(nEd > 0 && qAllow > 0 && t > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const buildup = buildLoadBuildup(b, "none");
+      const dFrom = buildEffectiveDepth(b);
+      const nEd = Number(b.stNEd);
+      const depth = Number(b.stD ?? b.d);
+      // Allowable pressure + wall thickness + materials are always required;
+      // the load comes from the build-up OR a direct N_Ed, the depth from
+      // d_from OR a direct d.
+      if (!(qAllow > 0 && t > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(buildup || nEd > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
       const code = b.stCode === "ACI" ? "ACI" : b.stCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.stSolveFor === "check" ? "check" : "design";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_Ed: nEd, q_allow: qAllow, t, d: depth, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, q_allow: qAllow, t, fck, fyk };
+      if (buildup) inputs.load_buildup = buildup;
+      else inputs.N_Ed = nEd;
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
 
       // Overall depth enables the BS 8110 Table 3.25 / ACI §13.3.3.2
       // gross-area minima.
@@ -4101,10 +4219,13 @@ const MODULES: Record<string, ModuleSpec> = {
       // the width and must NOT be given them.
       if (solveFor === "check") {
         const width = Number(b.stB);
+        const bars = buildBars(b);
         const asProv = Number(b.stAsProv);
-        if (!(width > 0 && asProv > 0)) return null;
+        if (!(width > 0)) return null;
+        if (!(bars || asProv > 0)) return null;
         inputs.B = width;
-        inputs.As_prov = asProv;
+        if (bars) inputs.bars = bars;
+        else inputs.As_prov = asProv;
         if (b.stAsProvLong != null && Number(b.stAsProvLong) > 0) inputs.As_prov_long = Number(b.stAsProvLong);
       }
 
@@ -4122,14 +4243,15 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size width + steel)" },
-        { label: "Wall line load N_Ed", value: `${b.stNEd ?? "?"} kN/m` },
+        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Wall line load N_Ed", value: `${b.stNEd ?? "?"} kN/m` }]),
         { label: "Bearing pressure q_allow", value: `${b.stQAllow ?? "?"} kPa` },
         { label: "Wall thickness t", value: `${b.stT ?? "?"} mm` },
-        { label: "Effective depth d", value: `${b.stD ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.stD ?? b.d ?? "?"} mm` },
+        ...derivationSummaryRows(b),
       ];
       if (solveFor === "check") {
         rows.push({ label: "Strip width B", value: `${b.stB ?? "?"} mm` });
-        rows.push({ label: "Provided steel A_s,prov", value: `${b.stAsProv ?? "?"} mm²/m` });
+        rows.push({ label: "Provided steel A_s,prov", value: `${b.stAsProv ?? b.barsText ?? "?"} mm²/m` });
         if (b.stAsProvLong != null) rows.push({ label: "Provided longitudinal steel A_s,prov,long", value: `${b.stAsProvLong} mm²/m` });
       }
       if (b.stH != null && Number(b.stH) > 0) rows.push({ label: "Overall depth h", value: `${b.stH} mm` });
@@ -4555,13 +4677,22 @@ const MODULES: Record<string, ModuleSpec> = {
     fallbackFor: () => STEEL_COLUMN_EXAMPLE,
     standardFor: () => "BS 5950-1:2000, §4.7",
     buildInputs: (b) => {
-      const ag = Number(b.scAg);
-      const rx = Number(b.scRx);
-      const ry = Number(b.scRy);
       const lex = Number(b.scLex);
       const ley = Number(b.scLey);
-      if (!(ag > 0 && rx > 0 && ry > 0 && lex > 0 && ley > 0)) return null;
-      const inputs: Record<string, unknown> = { Ag: ag, r_x: rx, r_y: ry, L_ex: lex, L_ey: ley };
+      if (!(lex > 0 && ley > 0)) return null;
+      const designation = typeof b.sectionDesignation === "string" ? b.sectionDesignation.trim() : "";
+      const inputs: Record<string, unknown> = { L_ex: lex, L_ey: ley };
+      if (designation) {
+        inputs.section = designation;
+      } else {
+        const ag = Number(b.scAg);
+        const rx = Number(b.scRx);
+        const ry = Number(b.scRy);
+        if (!(ag > 0 && rx > 0 && ry > 0)) return null;
+        inputs.Ag = ag;
+        inputs.r_x = rx;
+        inputs.r_y = ry;
+      }
       if (b.scPy != null && Number(b.scPy) > 0) inputs.py = Number(b.scPy);
       if (b.scE != null && Number(b.scE) > 0) inputs.E = Number(b.scE);
       if (b.scCurveX) inputs.curve_x = b.scCurveX;
@@ -4575,15 +4706,21 @@ const MODULES: Record<string, ModuleSpec> = {
       return inputs;
     },
     inputsSummary: (b) => {
+      const designation = typeof b.sectionDesignation === "string" ? b.sectionDesignation.trim() : "";
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: "BS 5950-1:2000 §4.7" },
-        { label: "Gross area A_g", value: `${b.scAg ?? "?"} mm²` },
-        { label: "Radius of gyration r_x", value: `${b.scRx ?? "?"} mm` },
-        { label: "Radius of gyration r_y", value: `${b.scRy ?? "?"} mm` },
+        ...(designation
+          ? [{ label: "Section", value: designation }]
+          : [
+              { label: "Gross area A_g", value: `${b.scAg ?? "?"} mm²` },
+              { label: "Radius of gyration r_x", value: `${b.scRx ?? "?"} mm` },
+              { label: "Radius of gyration r_y", value: `${b.scRy ?? "?"} mm` },
+            ]),
         { label: "Effective length L_ex", value: `${b.scLex ?? "?"} mm` },
         { label: "Effective length L_ey", value: `${b.scLey ?? "?"} mm` },
         { label: "Design strength p_y", value: `${b.scPy ?? "275"} N/mm²` },
         { label: "Strut curve x–x / y–y", value: `${b.scCurveX ?? "b"} / ${b.scCurveY ?? "c"}` },
+        ...derivationSummaryRows(b),
       ];
       if (b.scAxialLoad != null && Number(b.scAxialLoad) > 0) {
         rows.push({ label: "Applied axial load F_c", value: `${b.scAxialLoad} kN` });
@@ -4771,21 +4908,30 @@ const MODULES: Record<string, ModuleSpec> = {
           ? "BS EN 1992-1-1:2004, §6.4"
           : "BS 8110-1:1997, §3.11",
     buildInputs: (b) => {
-      const nTotal = Number(b.rfNTotal);
       const qAllow = Number(b.rfQAllow);
       const nCol = Number(b.rfNCol);
       const bc = Number(b.rfBc);
       const edgeB = Number(b.rfEdgeB);
       const edgeL = Number(b.rfEdgeL);
-      const depth = Number(b.rfD ?? b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // Total load + allowable pressure + governing column + edges + depth +
-      // materials are always required (the edge strip is checked in both modes).
-      if (!(nTotal > 0 && qAllow > 0 && nCol > 0 && bc > 0 && edgeB > 0 && edgeL > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const buildup = buildLoadBuildup(b, "none");
+      const dFrom = buildEffectiveDepth(b);
+      const nTotal = Number(b.rfNTotal);
+      const depth = Number(b.rfD ?? b.d);
+      // Allowable pressure + governing column + edges + materials are always
+      // required; the total load comes from the build-up OR a direct
+      // N_total, the depth from d_from OR a direct d.
+      if (!(qAllow > 0 && nCol > 0 && bc > 0 && edgeB > 0 && edgeL > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(buildup || nTotal > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
       const code = b.rfCode === "ACI" ? "ACI" : b.rfCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.rfSolveFor === "check" ? "check" : "design";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_total: nTotal, q_allow: qAllow, N_col: nCol, bc, edge_B: edgeB, edge_L: edgeL, d: depth, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, q_allow: qAllow, N_col: nCol, bc, edge_B: edgeB, edge_L: edgeL, fck, fyk };
+      if (buildup) inputs.load_buildup = buildup;
+      else inputs.N_total = nTotal;
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
 
       // Design mode sizes the plan from the aspect ratio, enlarging it in
       // 50 mm steps while keeping the aspect ratio when moments make
@@ -4796,11 +4942,14 @@ const MODULES: Record<string, ModuleSpec> = {
       } else {
         const width = Number(b.rfB);
         const length = Number(b.rfL);
+        const bars = buildBars(b);
         const asProv = Number(b.rfAsProv);
-        if (!(width > 0 && length > 0 && asProv > 0)) return null;
+        if (!(width > 0 && length > 0)) return null;
+        if (!(bars || asProv > 0)) return null;
         inputs.B = width;
         inputs.L = length;
-        inputs.As_prov = asProv;
+        if (bars) inputs.bars = bars;
+        else inputs.As_prov = asProv;
       }
       const mx = Number(b.rfMx);
       if (Number.isFinite(mx) && mx !== 0) inputs.M_x = mx;
@@ -4826,12 +4975,13 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given raft" : "design (size plan + steel)" },
-        { label: "Total load N_total", value: `${b.rfNTotal ?? "?"} kN` },
+        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Total load N_total", value: `${b.rfNTotal ?? "?"} kN` }]),
         { label: "Bearing pressure q_allow", value: `${b.rfQAllow ?? "?"} kPa` },
         { label: "Governing column N_col", value: `${b.rfNCol ?? "?"} kN` },
         { label: "Column b_c × h_c", value: `${b.rfBc ?? "?"} × ${b.rfHc ?? b.rfBc ?? "?"} mm` },
         { label: "Edge distances e_B / e_L", value: `${b.rfEdgeB ?? "?"} / ${b.rfEdgeL ?? "?"} mm` },
-        { label: "Effective depth d", value: `${b.rfD ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.rfD ?? b.d ?? "?"} mm` },
+        ...derivationSummaryRows(b),
       ];
       if (solveFor === "design") {
         rows.push({ label: "Aspect ratio r = L/B", value: `${b.rfAspectRatio ?? 1.0}` });
@@ -4868,28 +5018,38 @@ const MODULES: Record<string, ModuleSpec> = {
       const s = Number(b.cbS);
       const qAllow = Number(b.cbQAllow);
       const bc1 = Number(b.cbBc1);
-      const depth = Number(b.cbD ?? b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // Both column loads + spacing + allowable pressure + column 1 + depth +
-      // materials are always required.
-      if (!(n1 > 0 && n2 > 0 && s > 0 && qAllow > 0 && bc1 > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const dFrom = buildEffectiveDepth(b);
+      const depth = Number(b.cbD ?? b.d);
+      // Both column loads + spacing + allowable pressure + column 1 +
+      // materials are always required; the depth comes from d_from OR direct d.
+      if (!(n1 > 0 && n2 > 0 && s > 0 && qAllow > 0 && bc1 > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
       const code = b.cbCode === "ACI" ? "ACI" : b.cbCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.cbSolveFor === "check" ? "check" : "design";
       const shape = b.cbShape === "trapezoidal" ? "trapezoidal" : "rectangular";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, shape, N1: n1, N2: n2, s, q_allow: qAllow, bc1, d: depth, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, shape, N1: n1, N2: n2, s, q_allow: qAllow, bc1, fck, fyk };
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
 
       // Check mode needs the given plan + provided steel; design mode sizes
       // the plan and must NOT be given them. A trapezoidal check takes B1/B2,
       // a rectangular check takes B.
       if (solveFor === "check") {
         const length = Number(b.cbL);
+        const barsLong = typeof b.barsTextLong === "string" && b.barsTextLong.trim() ? { text: b.barsTextLong.trim() } : null;
+        const barsTrans = typeof b.barsTextTrans === "string" && b.barsTextTrans.trim() ? { text: b.barsTextTrans.trim() } : null;
         const asLong = Number(b.cbAsProvLong);
         const asTrans = Number(b.cbAsProvTrans);
-        if (!(length > 0 && asLong > 0 && asTrans > 0)) return null;
+        if (!(length > 0)) return null;
+        if (!(barsLong || asLong > 0)) return null;
+        if (!(barsTrans || asTrans > 0)) return null;
         inputs.L = length;
-        inputs.As_prov_long = asLong;
-        inputs.As_prov_trans = asTrans;
+        if (barsLong) inputs.bars_long = barsLong;
+        else inputs.As_prov_long = asLong;
+        if (barsTrans) inputs.bars_trans = barsTrans;
+        else inputs.As_prov_trans = asTrans;
         if (shape === "trapezoidal") {
           const b1 = Number(b.cbB1);
           const b2 = Number(b.cbB2);
@@ -4932,7 +5092,8 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Bearing pressure q_allow", value: `${b.cbQAllow ?? "?"} kPa` },
         { label: "Column 1 b_c1 × h_c1", value: `${b.cbBc1 ?? "?"} × ${b.cbHc1 ?? b.cbBc1 ?? "?"} mm` },
         { label: "Column 2 b_c2 × h_c2", value: `${b.cbBc2 ?? b.cbBc1 ?? "?"} × ${b.cbHc2 ?? b.cbBc2 ?? b.cbBc1 ?? "?"} mm` },
-        { label: "Effective depth d", value: `${b.cbD ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.cbD ?? b.d ?? "?"} mm` },
+        ...derivationSummaryRows(b),
       ];
       if (solveFor === "check") {
         if (shape === "trapezoidal") {
@@ -4941,8 +5102,8 @@ const MODULES: Record<string, ModuleSpec> = {
           rows.push({ label: "Footing width B", value: `${b.cbB ?? "?"} mm` });
         }
         rows.push({ label: "Footing length L", value: `${b.cbL ?? "?"} mm` });
-        rows.push({ label: "Provided long. steel A_s,prov", value: `${b.cbAsProvLong ?? "?"} mm²` });
-        rows.push({ label: "Provided trans. steel A_s,prov", value: `${b.cbAsProvTrans ?? "?"} mm²/m` });
+        rows.push({ label: "Provided long. steel A_s,prov", value: `${b.cbAsProvLong ?? b.barsTextLong ?? "?"} mm²` });
+        rows.push({ label: "Provided trans. steel A_s,prov", value: `${b.cbAsProvTrans ?? b.barsTextTrans ?? "?"} mm²/m` });
       }
       if (b.cbH != null && Number(b.cbH) > 0) rows.push({ label: "Overall depth h", value: `${b.cbH} mm` });
       rows.push({ label: b.cbCode === "ACI" ? "Concrete strength f′_c" : b.cbCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
@@ -4969,12 +5130,17 @@ const MODULES: Record<string, ModuleSpec> = {
           : "BS 8110-1:1997, §3.5",
     buildInputs: (b) => {
       const span = Number(b.slL);
-      const wEd = Number(b.slWEd);
       const depth = Number(b.slD ?? b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // Span + load + depth + materials are always required.
-      if (!(span > 0 && wEd > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const buildup = buildLoadBuildup(b, "none");
+      const dFrom = buildEffectiveDepth(b);
+      const wEd = Number(b.slWEd);
+      // Span + materials are always required; the load comes from the
+      // build-up OR a direct w_Ed, the depth from d_from OR a direct d.
+      if (!(span > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(buildup || wEd > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
       const code = b.slCode === "ACI" ? "ACI" : b.slCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.slSolveFor === "check" ? "check" : "design";
       const support =
@@ -4985,7 +5151,11 @@ const MODULES: Record<string, ModuleSpec> = {
             : b.slSupport === "cantilever"
               ? "cantilever"
               : "simply_supported";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, w_Ed: wEd, d: depth, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, fck, fyk };
+      if (buildup) inputs.load_buildup = buildup;
+      else inputs.w_Ed = wEd;
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
 
       // Overall depth enables the BS 8110 Table 3.25 / ACI Table 24.4.3.2
       // gross-area minima and the ACI Table 7.3.1.1 deflection check.
@@ -4994,9 +5164,11 @@ const MODULES: Record<string, ModuleSpec> = {
       // Check mode needs the provided steel; design mode computes the steel
       // and must NOT be given it.
       if (solveFor === "check") {
+        const bars = buildBars(b);
         const asProv = Number(b.slAsProv);
-        if (!(asProv > 0)) return null;
-        inputs.As_prov = asProv;
+        if (bars) inputs.bars = bars;
+        else if (asProv > 0) inputs.As_prov = asProv;
+        else return null;
         if (b.slAsProvTrans != null && Number(b.slAsProvTrans) > 0) inputs.As_prov_trans = Number(b.slAsProvTrans);
       }
 
@@ -5035,11 +5207,16 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Mode", value: solveFor === "check" ? "check a given slab" : "design (size depth + steel)" },
         { label: "Support condition", value: support },
         { label: "Effective span L", value: `${b.slL ?? "?"} mm` },
-        { label: "Total design load w_Ed", value: `${b.slWEd ?? "?"} kN/m²` },
-        { label: "Effective depth d", value: `${b.slD ?? b.d ?? "?"} mm` },
+        ...(buildLoadBuildup(b, "none")
+          ? []
+          : [{ label: "Total design load w_Ed", value: `${b.slWEd ?? "?"} kN/m²` }]),
+        ...(buildEffectiveDepth(b)
+          ? []
+          : [{ label: "Effective depth d", value: `${b.slD ?? b.d ?? "?"} mm` }]),
+        ...derivationSummaryRows(b),
       ];
       if (b.slH != null && Number(b.slH) > 0) rows.push({ label: "Overall depth h", value: `${b.slH} mm` });
-      if (solveFor === "check") rows.push({ label: "Provided steel A_s,prov", value: `${b.slAsProv ?? "?"} mm²/m` });
+      if (solveFor === "check") rows.push({ label: "Provided steel A_s,prov", value: `${b.slAsProv ?? b.barsText ?? "?"} mm²/m` });
       const nEd = Number(b.slNEd);
       const bc = Number(b.slBc);
       if (nEd > 0 && bc > 0) {
@@ -5060,13 +5237,17 @@ const MODULES: Record<string, ModuleSpec> = {
     buildInputs: (b) => {
       const lx = Number(b.twLx);
       const ly = Number(b.twLy);
-      const wEd = Number(b.twWEd);
-      const depth = Number(b.twD ?? b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // Spans + load + depth + materials are always required; the edge
-      // condition must be one of the Table 3.13/3.14 panel types.
-      if (!(lx > 0 && ly > 0 && wEd > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const buildup = buildLoadBuildup(b, "none");
+      const dFrom = buildEffectiveDepth(b);
+      const wEd = Number(b.twWEd);
+      const depth = Number(b.twD ?? b.d);
+      // Spans + materials are always required; the load comes from the
+      // build-up OR a direct w_Ed, the depth from d_from OR a direct d.
+      if (!(lx > 0 && ly > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(buildup || wEd > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
       const edge =
         b.twEdge === "simply_supported"
           ? "simply_supported"
@@ -5090,7 +5271,11 @@ const MODULES: Record<string, ModuleSpec> = {
                             ? "interior"
                             : null;
       if (edge === null) return null;
-      const inputs: Record<string, unknown> = { edge_condition: edge, lx, ly, w_Ed: wEd, d: depth, fcu: fck, fy: fyk };
+      const inputs: Record<string, unknown> = { edge_condition: edge, lx, ly, fcu: fck, fy: fyk };
+      if (buildup) inputs.load_buildup = buildup;
+      else inputs.w_Ed = wEd;
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
 
       // Inner-layer depth for the long-span steel; defaults to d (the
       // engine applies the same default when dy is omitted).
@@ -5126,8 +5311,9 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Edge condition", value: edge },
         { label: "Short span l_x", value: `${b.twLx ?? "?"} mm` },
         { label: "Long span l_y", value: `${b.twLy ?? "?"} mm` },
-        { label: "Total design load w_Ed", value: `${b.twWEd ?? "?"} kN/m²` },
-        { label: "Effective depth d", value: `${b.twD ?? b.d ?? "?"} mm` },
+        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Total design load w_Ed", value: `${b.twWEd ?? "?"} kN/m²` }]),
+        ...(buildEffectiveDepth(b) ? [] : [{ label: "Effective depth d", value: `${b.twD ?? b.d ?? "?"} mm` }]),
+        ...derivationSummaryRows(b),
       ];
       if (b.twDy != null && Number(b.twDy) > 0) rows.push({ label: "Inner-layer depth d_y", value: `${b.twDy} mm` });
       if (b.twH != null && Number(b.twH) > 0) rows.push({ label: "Overall depth h", value: `${b.twH} mm` });
@@ -5147,19 +5333,32 @@ const MODULES: Record<string, ModuleSpec> = {
       const l2 = Number(b.ddmL2);
       const c1 = Number(b.ddmC1);
       const c2 = Number(b.ddmC2);
+      const h = Number(b.ddmH);
+      const fc = Number(b.fck);
+      const fy = Number(b.fyk);
+      const buildup = buildLoadBuildup(b, "none");
+      const dFrom = buildEffectiveDepth(b);
       const qu = Number(b.ddmQu);
       const D = Number(b.ddmD);
       const L = Number(b.ddmL);
-      const h = Number(b.ddmH);
       const depth = Number(b.ddmDepth ?? b.d);
-      const fc = Number(b.fck);
-      const fy = Number(b.fyk);
-      // Geometry + load + section + materials are always required; D and
-      // L must be present (the engine enforces L/D ≤ 2 and refuses D = 0
-      // with live load). Spans default to 3 in the engine when omitted.
-      if (!(l1 > 0 && l2 > 0 && c1 > 0 && c2 > 0 && qu > 0 && h > 0 && depth > 0 && fc > 0 && fy > 0)) return null;
-      if (!(D >= 0 && L >= 0)) return null;
-      const inputs: Record<string, unknown> = { l1, l2, c1, c2, qu, D, L, h, d: depth, fc, fy };
+      // Geometry + section + materials are always required; the load comes
+      // from the build-up (which also derives D and L) OR a direct q_u with
+      // D and L. Spans default to 3 in the engine when omitted.
+      if (!(l1 > 0 && l2 > 0 && c1 > 0 && c2 > 0 && h > 0 && fc > 0 && fy > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
+      if (buildup) {
+        // D and L are derived from the components — do not send direct ones.
+      } else if (!(qu > 0 && D >= 0 && L >= 0)) return null;
+      const inputs: Record<string, unknown> = { l1, l2, c1, c2, h, fc, fy };
+      if (buildup) inputs.load_buildup = buildup;
+      else {
+        inputs.qu = qu;
+        inputs.D = D;
+        inputs.L = L;
+      }
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
       if (b.ddmSpans1 != null && Number(b.ddmSpans1) > 0) inputs.spans_1 = Number(b.ddmSpans1);
       if (b.ddmSpans2 != null && Number(b.ddmSpans2) > 0) inputs.spans_2 = Number(b.ddmSpans2);
       return inputs;
@@ -5171,12 +5370,17 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Span l_1 (direction of the moments)", value: `${b.ddmL1 ?? "?"} mm` },
         { label: "Span l_2 (design-strip width)", value: `${b.ddmL2 ?? "?"} mm` },
         { label: "Column dimensions c_1 × c_2", value: `${b.ddmC1 ?? "?"} × ${b.ddmC2 ?? "?"} mm` },
-        { label: "Total factored load q_u", value: `${b.ddmQu ?? "?"} kN/m²` },
-        { label: "Unfactored dead load D", value: `${b.ddmD ?? "?"} kN/m²` },
-        { label: "Unfactored live load L", value: `${b.ddmL ?? "?"} kN/m²` },
+        ...(buildLoadBuildup(b, "none")
+          ? []
+          : [
+              { label: "Total factored load q_u", value: `${b.ddmQu ?? "?"} kN/m²` },
+              { label: "Unfactored dead load D", value: `${b.ddmD ?? "?"} kN/m²` },
+              { label: "Unfactored live load L", value: `${b.ddmL ?? "?"} kN/m²` },
+            ]),
         { label: "Continuous spans (l_1 × l_2)", value: `${b.ddmSpans1 ?? 3} × ${b.ddmSpans2 ?? 3}` },
         { label: "Overall thickness h", value: `${b.ddmH ?? "?"} mm` },
-        { label: "Effective depth d", value: `${b.ddmDepth ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.ddmDepth ?? b.d ?? "?"} mm` },
+        ...derivationSummaryRows(b),
         { label: "Concrete strength f′_c", value: `${b.fck ?? "?"} MPa` },
         { label: "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` },
       ];
@@ -5202,10 +5406,13 @@ const MODULES: Record<string, ModuleSpec> = {
           : "BS 5950-1:2000, §4.2/§4.3.6",
     buildInputs: (b) => {
       const span = Number(b.sbL);
-      const wEd = Number(b.sbWEd);
       const fy = Number(b.sbFy);
-      // Span + load + steel strength are always required.
-      if (!(span > 0 && wEd > 0 && fy > 0)) return null;
+      const buildup = buildLoadBuildup(b, "none");
+      const wEd = Number(b.sbWEd);
+      // Span + steel strength are always required; the load comes from the
+      // build-up OR a direct w_Ed.
+      if (!(span > 0 && fy > 0)) return null;
+      if (!(buildup || wEd > 0)) return null;
       const code = b.sbCode === "AISC" ? "AISC" : b.sbCode === "EC3" ? "EC3" : "BS5950";
       const solveFor = b.sbSolveFor === "design" ? "design" : "check";
       const support =
@@ -5216,33 +5423,41 @@ const MODULES: Record<string, ModuleSpec> = {
             : b.sbSupport === "cantilever"
               ? "cantilever"
               : "simply_supported";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, w_Ed: wEd, fy };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, fy };
+      if (buildup) inputs.load_buildup = buildup;
+      else inputs.w_Ed = wEd;
 
       // Unrestrained length defaults to the span (the engine does the same).
       if (b.sbLb != null && Number(b.sbLb) > 0) inputs.L_b = Number(b.sbLb);
       // Service load enables the deflection check and I_req; omit to skip it.
       if (b.sbWSLS != null && Number(b.sbWSLS) > 0) inputs.w_SLS = Number(b.sbWSLS);
 
-      // Check mode needs the explicit section properties; design mode must
-      // NOT be given them — the engine sizes the section from S_req.
+      // Check mode needs the section — by designation OR the explicit
+      // properties; design mode must NOT be given either — the engine
+      // sizes the section from S_req.
       if (solveFor === "check") {
-        const section = {
-          D: Number(b.sbD),
-          bf: Number(b.sbBf),
-          tf: Number(b.sbTf),
-          tw: Number(b.sbTw),
-          A: Number(b.sbA),
-          Ix: Number(b.sbIx),
-          Iy: Number(b.sbIy),
-          Zx: Number(b.sbZx),
-          Sx: Number(b.sbSx),
-          ry: Number(b.sbRy),
-        };
-        if (!Object.values(section).every((v) => v > 0)) return null;
-        Object.assign(inputs, section);
-        if (b.sbR != null && Number(b.sbR) > 0) inputs.r = Number(b.sbR);
-        if (b.sbJ != null && Number(b.sbJ) > 0) inputs.J = Number(b.sbJ);
-        if (b.sbCw != null && Number(b.sbCw) > 0) inputs.Cw = Number(b.sbCw);
+        const designation = typeof b.sectionDesignation === "string" ? b.sectionDesignation.trim() : "";
+        if (designation) {
+          inputs.section = designation;
+        } else {
+          const section = {
+            D: Number(b.sbD),
+            bf: Number(b.sbBf),
+            tf: Number(b.sbTf),
+            tw: Number(b.sbTw),
+            A: Number(b.sbA),
+            Ix: Number(b.sbIx),
+            Iy: Number(b.sbIy),
+            Zx: Number(b.sbZx),
+            Sx: Number(b.sbSx),
+            ry: Number(b.sbRy),
+          };
+          if (!Object.values(section).every((v) => v > 0)) return null;
+          Object.assign(inputs, section);
+          if (b.sbR != null && Number(b.sbR) > 0) inputs.r = Number(b.sbR);
+          if (b.sbJ != null && Number(b.sbJ) > 0) inputs.J = Number(b.sbJ);
+          if (b.sbCw != null && Number(b.sbCw) > 0) inputs.Cw = Number(b.sbCw);
+        }
       }
 
       // Only override the per-code E default when given.
@@ -5278,9 +5493,10 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Span L", value: `${b.sbL ?? "?"} mm` },
       ];
       if (b.sbLb != null && Number(b.sbLb) > 0) rows.push({ label: "Unrestrained length L_b", value: `${b.sbLb} mm` });
-      rows.push({ label: "Total design load w_Ed", value: `${b.sbWEd ?? "?"} kN/m` });
+      if (!buildLoadBuildup(b, "none")) rows.push({ label: "Total design load w_Ed", value: `${b.sbWEd ?? "?"} kN/m` });
+      rows.push(...derivationSummaryRows(b));
       if (b.sbWSLS != null && Number(b.sbWSLS) > 0) rows.push({ label: "Service load w_SLS", value: `${b.sbWSLS} kN/m` });
-      if (solveFor === "check") {
+      if (solveFor === "check" && !b.sectionDesignation) {
         rows.push({ label: "Section", value: `${b.sbD ?? "?"} × ${b.sbBf ?? "?"} mm, t_f ${b.sbTf ?? "?"}, t_w ${b.sbTw ?? "?"}` });
         rows.push({ label: "Plastic modulus S_x", value: `${b.sbSx ?? "?"} mm³` });
         rows.push({ label: "Second moment I_x", value: `${b.sbIx ?? "?"} mm⁴` });
@@ -5473,15 +5689,19 @@ const MODULES: Record<string, ModuleSpec> = {
           ? "BS 8110-1:1997, §3.4.5"
           : RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
-      const depth = Number(b.rsD ?? b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // Effective depth + materials are always required and must be positive.
-      if (!(depth > 0 && fck > 0 && fyk > 0)) return null;
+      const dFrom = buildEffectiveDepth(b);
+      const depth = Number(b.rsD ?? b.d);
+      // Materials are always required; the depth comes from d_from OR a direct d.
+      if (!(fck > 0 && fyk > 0)) return null;
+      if (!(dFrom || depth > 0)) return null;
       const code = b.rsCode === "ACI" ? "ACI" : b.rsCode === "BS8110" ? "BS8110" : "EC2";
       const shape = b.rsShape === "T" || b.rsShape === "L" ? b.rsShape : "rectangular";
       const solveFor = b.rsSolveFor === "links" ? "links" : "capacity";
-      const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, d: depth, fck, fyk };
+      const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, fck, fyk };
+      if (dFrom) inputs.d_from = dFrom;
+      else inputs.d = depth;
 
       // Rectangular: b is the web width. Flanged: the web b_w carries the shear.
       if (shape === "T" || shape === "L") {
@@ -5499,23 +5719,31 @@ const MODULES: Record<string, ModuleSpec> = {
       // Analysis (capacity) needs the links; design (links) needs the demand and
       // must NOT supply links.
       if (solveFor === "capacity") {
+        const bars = buildBars(b);
         const asw = Number(b.rsAsw);
         const s = Number(b.rsS);
-        if (!(asw > 0 && s > 0)) return null;
-        inputs.Asw = asw;
-        inputs.s = s;
+        if (bars) inputs.links_bars = bars;
+        else if (asw > 0 && s > 0) {
+          inputs.Asw = asw;
+          inputs.s = s;
+        } else return null;
         if (code === "EC2" && b.rsTheta != null && Number(b.rsTheta) > 0) inputs.theta_deg = Number(b.rsTheta);
       } else {
+        const buildup = buildLoadBuildup(b, "shear");
         const ved = Number(b.rsVEd);
-        if (!(ved > 0)) return null;
-        inputs.V_Ed = ved;
+        if (buildup) inputs.load_buildup = buildup;
+        else if (ved > 0) inputs.V_Ed = ved;
+        else return null;
       }
 
       // Optional EC2 concrete-alone check (needs longitudinal steel) + axial force.
       // BS 8110 v_c (Table 3.8) needs the longitudinal steel too — it is
       // required, not optional, on a BS 8110 run (the form enforces it).
+      // The longitudinal steel takes its own notation (barsTextAsl): the
+      // shared barsText already supplies the links in capacity mode.
       if (code === "EC2" || code === "BS8110") {
         if (b.rsAsl != null && Number(b.rsAsl) > 0) inputs.Asl = Number(b.rsAsl);
+        else if (typeof b.barsTextAsl === "string" && b.barsTextAsl.trim()) inputs.bars = { text: b.barsTextAsl.trim() };
       }
       if (code === "EC2") {
         if (b.rsNEd != null && Number(b.rsNEd) !== 0) inputs.N_Ed = Number(b.rsNEd);
@@ -5543,11 +5771,12 @@ const MODULES: Record<string, ModuleSpec> = {
       } else {
         rows.push({ label: "Section width b", value: `${b.b ?? "?"} mm` });
       }
-      rows.push({ label: "Effective depth d", value: `${b.rsD ?? b.d ?? "?"} mm` });
+      rows.push({ label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.rsD ?? b.d ?? "?"} mm` });
+      rows.push(...derivationSummaryRows(b));
       if (solveFor === "links") {
-        rows.push({ label: "Design shear V_Ed", value: `${b.rsVEd ?? "?"} kN` });
+        if (!buildLoadBuildup(b, "shear")) rows.push({ label: "Design shear V_Ed", value: `${b.rsVEd ?? "?"} kN` });
       } else {
-        rows.push({ label: "Links A_sw @ s", value: `${b.rsAsw ?? "?"} mm² @ ${b.rsS ?? "?"} mm` });
+        rows.push({ label: "Links A_sw @ s", value: b.barsText ? `${b.barsText} (links)` : `${b.rsAsw ?? "?"} mm² @ ${b.rsS ?? "?"} mm` });
         if (code === "EC2" && b.rsTheta != null && Number(b.rsTheta) > 0) {
           rows.push({ label: "Strut angle θ", value: `${b.rsTheta}°` });
         }
@@ -5603,36 +5832,50 @@ const MODULES: Record<string, ModuleSpec> = {
       const code = b.rcolCode === "ACI" ? "ACI" : b.rcolCode === "BS8110" ? "BS8110" : "EC2";
       const shape = b.rcolShape === "circular" ? "circular" : "rectangular";
       const solveFor = b.rcolSolveFor === "check" ? "check" : b.rcolSolveFor === "biaxial" ? "biaxial" : "moment";
-      if (b.rcolNEd == null || !Number.isFinite(Number(b.rcolNEd))) return null;
+      const buildup = buildLoadBuildup(b, "none");
+      const nEdDirect = Number(b.rcolNEd);
+      if (!buildup && !Number.isFinite(nEdDirect)) return null;
       const inputs: Record<string, unknown> = {
         code,
         shape,
         solve_for: solveFor,
-        N_Ed: Number(b.rcolNEd),
         fck,
         fyk,
       };
+      if (buildup) inputs.load_buildup = buildup;
+      else inputs.N_Ed = nEdDirect;
       if (b.rcolCover != null && Number(b.rcolCover) > 0) inputs.cover = Number(b.rcolCover);
 
-      // Section geometry + reinforcement per shape.
+      // Section geometry + reinforcement per shape. The bar notation
+      // replaces the numeric steel on both shapes.
       if (shape === "rectangular") {
         const width = Number(b.rcolB);
         const depth = Number(b.rcolH);
+        const bars = buildBars(b);
         const as1 = Number(b.rcolAs1);
-        if (!(width > 0 && depth > 0 && as1 > 0)) return null;
+        if (!(width > 0 && depth > 0)) return null;
+        if (!(bars || as1 > 0)) return null;
         inputs.b = width;
         inputs.h = depth;
-        inputs.As1 = as1;
-        // Compression-face steel — defaults to As1 (symmetric) when omitted.
-        if (b.rcolAs2 != null && Number(b.rcolAs2) >= 0) inputs.As2 = Number(b.rcolAs2);
+        if (bars) inputs.bars = bars;
+        else {
+          inputs.As1 = as1;
+          // Compression-face steel — defaults to As1 (symmetric) when omitted.
+          if (b.rcolAs2 != null && Number(b.rcolAs2) >= 0) inputs.As2 = Number(b.rcolAs2);
+        }
       } else {
         const D = Number(b.rcolD);
+        const bars = buildBars(b);
         const n = Number(b.rcolNBars);
         const asTot = Number(b.rcolAsTotal);
-        if (!(D > 0 && n >= 4 && asTot > 0)) return null;
+        if (!(D > 0)) return null;
+        if (!(bars || (n >= 4 && asTot > 0))) return null;
         inputs.D = D;
-        inputs.n_bars = Math.round(n);
-        inputs.As_total = asTot;
+        if (bars) inputs.bars = bars;
+        else {
+          inputs.n_bars = Math.round(n);
+          inputs.As_total = asTot;
+        }
       }
 
       // Check mode needs the moment demand.
@@ -5677,10 +5920,10 @@ const MODULES: Record<string, ModuleSpec> = {
       ];
       if (shape === "rectangular") {
         rows.push({ label: "Section b × h", value: `${b.rcolB ?? "?"} × ${b.rcolH ?? "?"} mm` });
-        rows.push({ label: "Steel per face A_s", value: `${b.rcolAs1 ?? "?"} mm²${b.rcolAs2 != null ? ` / ${b.rcolAs2} mm²` : ""}` });
+        rows.push({ label: "Steel per face A_s", value: b.barsText ? `${b.barsText} (bars, split equally per face)` : `${b.rcolAs1 ?? "?"} mm²${b.rcolAs2 != null ? ` / ${b.rcolAs2} mm²` : ""}` });
       } else {
         rows.push({ label: "Diameter D", value: `${b.rcolD ?? "?"} mm` });
-        rows.push({ label: "Bars", value: `${b.rcolNBars ?? "?"} × total ${b.rcolAsTotal ?? "?"} mm²` });
+        rows.push({ label: "Bars", value: b.barsText ? `${b.barsText}` : `${b.rcolNBars ?? "?"} × total ${b.rcolAsTotal ?? "?"} mm²` });
       }
       rows.push({ label: "Cover to bar centre", value: `${b.rcolCover ?? 40} mm` });
       if (b.rcolCode === "BS8110") {
@@ -5689,7 +5932,8 @@ const MODULES: Record<string, ModuleSpec> = {
           value: b.rcolCastDirection === "horizontal" ? "Horizontally cast (max 8% A_g)" : "Vertically cast (max 6% A_g)",
         });
       }
-      rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} kN` });
+      if (!buildLoadBuildup(b, "none")) rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} kN` });
+      rows.push(...derivationSummaryRows(b));
       if (solveFor === "check") {
         rows.push({ label: "Moment demand M_Ed", value: `${b.rcolMEd ?? "?"} kN·m` });
       }
@@ -6014,29 +6258,37 @@ const MODULES: Record<string, ModuleSpec> = {
       }
 
       // Pile-cap check: all-or-nothing (the engine enforces it); the load
-      // is required for the cap, and the grid must be square.
+      // is required for the cap, and the grid must be square. The cap depth
+      // comes from cap_d_from OR a direct cap_d; the cap steel from
+      // cap_bars OR a direct cap_As_prov.
       const capB = b.pcCapB != null ? Number(b.pcCapB) : NaN;
       const capBc = b.pcCapBc != null ? Number(b.pcCapBc) : NaN;
       const capD = b.pcCapD != null ? Number(b.pcCapD) : NaN;
+      const capDFrom = buildEffectiveDepth(b);
       const capFck = b.fck != null ? Number(b.fck) : NaN;
       const capFyk = b.fyk != null ? Number(b.fyk) : NaN;
+      const capBars = buildBars(b);
       const capAsProv = b.pcCapAsProv != null ? Number(b.pcCapAsProv) : NaN;
       const capNPiles = b.pcCapNPiles != null ? Number(b.pcCapNPiles) : NaN;
       const capSpacing = b.pcCapSpacing != null ? Number(b.pcCapSpacing) : NaN;
-      const capGiven = [capB, capBc, capD, capAsProv, capNPiles, capSpacing].some((v) => v > 0);
+      const capGiven = [capB, capBc, capD, capAsProv, capNPiles, capSpacing].some((v) => v > 0) || capDFrom != null || capBars != null;
       if (capGiven) {
-        if (!(capB > 0 && capBc > 0 && capD > 0 && capFck > 0 && capFyk > 0 && capAsProv > 0 && capSpacing > 0)) return null;
+        if (!(capB > 0 && capBc > 0 && capFck > 0 && capFyk > 0 && capSpacing > 0)) return null;
+        if (!(capDFrom || capD > 0)) return null;
+        if (!(capBars || capAsProv > 0)) return null;
         if (![1, 4, 9, 16, 25].includes(capNPiles)) return null;
         if (!(load > 0)) return null;
         inputs.cap_B = capB;
         if (b.pcCapL != null && Number(b.pcCapL) > 0) inputs.cap_L = Number(b.pcCapL);
         inputs.cap_bc = capBc;
         if (b.pcCapHc != null && Number(b.pcCapHc) > 0) inputs.cap_hc = Number(b.pcCapHc);
-        inputs.cap_d = capD;
+        if (capDFrom) inputs.cap_d_from = capDFrom;
+        else inputs.cap_d = capD;
         if (b.pcCapH != null && Number(b.pcCapH) > 0) inputs.cap_h = Number(b.pcCapH);
         inputs.cap_fck = capFck;
         inputs.cap_fyk = capFyk;
-        inputs.cap_As_prov = capAsProv;
+        if (capBars) inputs.cap_bars = capBars;
+        else inputs.cap_As_prov = capAsProv;
         if (b.pcCapAsProvL != null && Number(b.pcCapAsProvL) > 0) inputs.cap_As_prov_L = Number(b.pcCapAsProvL);
         inputs.cap_n_piles = capNPiles;
         inputs.cap_spacing = capSpacing;
@@ -6081,8 +6333,9 @@ const MODULES: Record<string, ModuleSpec> = {
       if (b.pcCapB != null && Number(b.pcCapB) > 0) {
         rows.push({
           label: "Pile cap",
-          value: `${b.pcCapB} × ${b.pcCapL ?? b.pcCapB} mm on ${b.pcCapNPiles ?? "?"} piles at ${b.pcCapSpacing ?? "?"} mm`,
+          value: `${b.pcCapB} × ${b.pcCapL ?? b.pcCapB} mm on ${b.pcCapNPiles ?? "?"} piles at ${b.pcCapSpacing ?? "?"} mm · d ${buildEffectiveDepth(b) ? "derived from h / cover / Ø" : `${b.pcCapD ?? "?"} mm`} · steel ${b.barsText ?? `${b.pcCapAsProv ?? "?"} mm²`}`,
         });
+        rows.push(...derivationSummaryRows(b));
       }
       return rows;
     },
