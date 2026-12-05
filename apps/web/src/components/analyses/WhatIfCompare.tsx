@@ -50,12 +50,15 @@ export function WhatIfCompare({
   const fmtValue = fmtInputValue;
   // Governing checks (shutdown re-run improvement, Grace): which check
   // changed status between the baseline and this variation. A newly
-  // failing check is the one that now governs the design.
+  // failing check is the one that now governs the design. Advisory checks
+  // never govern — a slope below its design target but above FS = 1 still
+  // stands — so they are excluded from both lists (a changed advisory
+  // check still shows as "a check changed" below).
   const checkDiffs = diffChecks(baseline.checks, variant.checks);
-  const newlyFailing = checkDiffs.filter((c) => c.variant === false);
+  const newlyFailing = checkDiffs.filter((c) => c.variant === false && c.level !== "advisory");
   const newlyPassing = checkDiffs.filter((c) => c.variant === true);
   const stillFailing = (variant.checks ?? []).filter(
-    (c) => !c.passed && !checkDiffs.some((d) => d.name === c.name),
+    (c) => !c.passed && c.level !== "advisory" && !checkDiffs.some((d) => d.name === c.name),
   );
 
   return (

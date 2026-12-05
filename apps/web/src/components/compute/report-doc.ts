@@ -109,6 +109,7 @@ const MUTED = "#475569";
 const FAINT = "#94a3b8";
 const ACCENT = "#0f766e"; // teal-700 — OmniCiv's verified accent, print-safe
 const DANGER = "#b91c1c";
+const WARNING = "#b7791f"; // amber-700 — advisory design notes, print-safe
 const BORDER = "#e2e8f0";
 const ZEBRA = "#f8fafc";
 const HEAD_BG = "#f1f5f9";
@@ -272,7 +273,9 @@ function checksBlock(ex: WorkedExample): string {
   const items = ex.checks
     .map(
       (c) =>
-        `<li><span class="mark ${c.passed ? "pass" : "fail"}">${c.passed ? "✓" : "✕"}</span> ${esc(c.detail)}</li>`,
+        // Advisory checks (e.g. a slope below its design target but above
+        // FS = 1) are design notes, not failures — "!" in amber, never "✕" in red.
+        `<li><span class="mark ${c.passed ? "pass" : c.level === "advisory" ? "advisory" : "fail"}">${c.passed ? "✓" : c.level === "advisory" ? "!" : "✕"}</span> ${esc(c.detail)}</li>`,
     )
     .join("");
   return `<h3>Engine self-checks</h3><ul class="checks">${items}</ul>`;
@@ -549,6 +552,7 @@ function stylesFor(accent: string, templateKey: ReportTemplateKey): string {
   .mark { display: inline-block; width: 15px; font-weight: 700; }
   .mark.pass { color: ${ACCENT}; }
   .mark.fail { color: ${DANGER}; }
+  .mark.advisory { color: ${WARNING}; }
 
   figure.fig { margin: 10px 0 14px; padding: 10px; border: 1px solid ${BORDER};
     border-radius: 6px; background: #fff; page-break-inside: avoid; text-align: center; }

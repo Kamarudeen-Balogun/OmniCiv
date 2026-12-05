@@ -28,6 +28,11 @@ export type ComputeCheck = {
   name: string;
   passed: boolean;
   detail: string;
+  /** "advisory" checks are reported like any check but never drive the
+   *  result's status — e.g. a slope below its design target but above
+   *  FS = 1 still stands. Render them as a design note (amber), never as a
+   *  failure (red). Absent means a required check. */
+  level?: "advisory";
 };
 
 export type ResultValue = {

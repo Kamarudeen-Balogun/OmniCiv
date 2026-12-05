@@ -78,7 +78,10 @@ export async function computeTestingExample(spec: TestingExample) {
     throw new Error(`The engine returned ${spec.key} v${outcome.example.provenance.moduleVersion}; this app expects v${spec.version}. Deploy the matching engine and retry.`);
   }
   const expectedFailures = scenario?.expectedFailures ?? body.expectedFailures ?? [];
-  const failures = outcome.example.checks.filter((check) => !check.passed).map((check) => check.name).sort();
+  // Advisory checks (level "advisory") never drive the status — a slope below
+  // its design target but above FS = 1 still stands — so they are not
+  // failures of the calculation and never appear in expectedFailures.
+  const failures = outcome.example.checks.filter((check) => !check.passed && check.level !== "advisory").map((check) => check.name).sort();
   if (outcome.example.status !== (expectedFailures.length ? "anomaly" : "ok") ||
       JSON.stringify(failures) !== JSON.stringify([...expectedFailures].sort())) {
     throw new Error(`${spec.title}: calculation checks differ from the expected example outcome.`);

@@ -27,7 +27,10 @@ import type { WorkedExample } from "./types";
  * The same closed form, swept over the slope angle, gives the FS-vs-angle curve:
  * FS falls past 1.0 and reaches 0 near 57° — the limiting angle a wet cohesionless
  * soil can stand at this pore pressure. FS = 1.094 passes the stability check
- * (FS ≥ 1); a slope below 1.0 fails it and reports status anomaly.
+ * (FS ≥ 1); a slope below 1.0 fails it and reports status anomaly. It is below
+ * the 1.5 design target for a permanent slope (BS 6031:2009), so the advisory
+ * design-target check states the shortfall — the result still reads ok, because
+ * the slope stands.
  */
 
 const CITE = "Das — Principles of Geotechnical Engineering, Ch. 15";
@@ -71,6 +74,8 @@ export const SLOPE_STABILITY_EXAMPLE: WorkedExample = {
     { label: "Cohesion c′", value: "0 kPa (cohesionless)" },
     { label: "Slip depth z", value: "4 m" },
     { label: "Pore-pressure ratio rᵤ", value: "0.3" },
+    { label: "Slope class", value: "Permanent slope" },
+    { label: "Design target FS", value: "1.5 (BS 6031:2009)" },
   ],
   parameters: [
     { symbol: "method", name: "Method", value: "Infinite slope", unit: "", role: "given" },
@@ -132,6 +137,16 @@ export const SLOPE_STABILITY_EXAMPLE: WorkedExample = {
       citation: CITE,
       note: "FS stands above 1.0 with margin 0.094, so the slope holds as configured. This is the limiting-equilibrium line, not a design target: design practice aims at 1.3–1.5 (BS 6031:2009), so a small margin is not a design pass.",
     },
+    {
+      label: "Design-target check — factor of safety against 1.5 (permanent slope, BS 6031:2009)",
+      expression: "FS \\ge 1.5",
+      substituted: "FS = 1.094 vs 1.5 — stable (FS ≥ 1) but below the design target (permanent slope, BS 6031:2009)",
+      value: 1.094,
+      unit: "",
+      formulaId: "ss_design_target",
+      citation: CITE,
+      note: "the slope stands — it passes the FS ≥ 1 stability check — but FS = 1.094 does not carry the design margin of 1.5 for a permanent slope, BS 6031:2009. Raise FS above 1.5 by flattening the slope (smaller β), lowering the height, draining the pore pressure (smaller r_u), or adding strength (cohesion, friction). Eurocode 7 takes a different route: partial factors on actions, soil parameters and resistances, with no single global FS.",
+    },
   ],
   plot: {
     kind: "slope_stability",
@@ -146,6 +161,9 @@ export const SLOPE_STABILITY_EXAMPLE: WorkedExample = {
   checks: [
     { name: "fs_positive", passed: true, detail: "the factor of safety must be positive" },
     { name: "fs_stable", passed: true, detail: "the factor of safety FS = 1.094 must be at least 1.0 — at FS = 1 the slope is at limiting equilibrium" },
+    // Advisory: below the 1.5 design target but above FS = 1, so the slope
+    // stands and the result reads ok — the check states the shortfall only.
+    { name: "fs_design_target", passed: false, level: "advisory", detail: "the factor of safety FS = 1.094 is below the design target 1.5 (permanent slope, BS 6031:2009) — the slope is stable (FS ≥ 1) but does not meet the design margin" },
   ],
   provenance: {
     moduleKey: "geotech.slope_stability",

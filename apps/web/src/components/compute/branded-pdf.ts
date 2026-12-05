@@ -393,7 +393,7 @@ function buildSectionPage(
     b.addHeading("checks_h", "Engine self-checks", accent);
     b.addText(
       "checks",
-      ex.checks.map((c) => `${c.passed ? "✓" : "✕"}  ${c.detail}`).join("\n"),
+      ex.checks.map((c) => `${c.passed ? "✓" : c.level === "advisory" ? "!" : "✕"}  ${c.detail}`).join("\n"),
       { fontSize: 10, lineHeight: 1.5 },
     );
   }

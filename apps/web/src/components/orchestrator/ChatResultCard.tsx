@@ -270,7 +270,7 @@ export function ChatResultCard({
           <li key={c.name} className="flex items-start gap-2 text-xs">
             <span
               className={`mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full ${
-                c.passed ? "bg-accent-soft text-accent" : "bg-danger-soft text-danger"
+                c.passed ? "bg-accent-soft text-accent" : c.level === "advisory" ? "bg-warning-soft text-warning" : "bg-danger-soft text-danger"
               }`}
             >
               <Icon name="check" size={11} />

@@ -120,6 +120,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "FS is resistance over demand along the slip surface: FS = Σ resisting / Σ driving.",
         "FS > 1 stands with margin, FS = 1 is limiting equilibrium, FS < 1 has already moved.",
         "The platform reports this as a check: FS ≥ 1 passes the stability check; FS < 1 fails it and the result reads anomaly.",
+        "A bare pass is not a design pass: the platform also runs an advisory design-target check — FS ≥ 1.5 for a permanent slope, FS ≥ 1.3 for temporary works (BS 6031:2009). A stable slope below its target still reads ok, with the shortfall stated.",
         "Pore pressure u cuts the effective normal stress σ_n − u, so it removes frictional strength τ_f = c′ + (σ_n − u)·tan φ′.",
         "The driving shear is unchanged by u, so a rising water table shrinks the numerator of FS while the demand stays put.",
       ],

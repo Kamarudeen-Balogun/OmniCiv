@@ -256,6 +256,9 @@ export type CheckDiff = {
   baseline: boolean | null;
   variant: boolean | null;
   detail: string;
+  /** Carried through from the variant check: an advisory check (e.g. a slope
+   *  below its design target but above FS = 1) never governs the design. */
+  level?: "advisory";
 };
 
 /**
@@ -267,8 +270,8 @@ export type CheckDiff = {
  * as before.
  */
 export function diffChecks(
-  baseline: { name: string; passed: boolean; detail: string }[] | null | undefined,
-  variant: { name: string; passed: boolean; detail: string }[] | null | undefined,
+  baseline: { name: string; passed: boolean; detail: string; level?: string }[] | null | undefined,
+  variant: { name: string; passed: boolean; detail: string; level?: string }[] | null | undefined,
 ): CheckDiff[] {
   const base = new Map((baseline ?? []).map((c) => [c.name, c]));
   const seen = new Set<string>();
@@ -277,12 +280,14 @@ export function diffChecks(
     seen.add(v.name);
     const b = base.get(v.name);
     if (!b || b.passed !== v.passed) {
-      out.push({ name: v.name, baseline: b?.passed ?? null, variant: v.passed, detail: v.detail });
+      out.push({ name: v.name, baseline: b?.passed ?? null, variant: v.passed, detail: v.detail,
+                 ...(v.level === "advisory" ? { level: "advisory" as const } : {}) });
     }
   }
   for (const b of baseline ?? []) {
     if (!seen.has(b.name)) {
-      out.push({ name: b.name, baseline: b.passed, variant: null, detail: b.detail });
+      out.push({ name: b.name, baseline: b.passed, variant: null, detail: b.detail,
+                 ...(b.level === "advisory" ? { level: "advisory" as const } : {}) });
     }
   }
   return out;

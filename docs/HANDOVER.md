@@ -22874,3 +22874,79 @@ the new ones.
   URL until the owner edits it, and the new Render services have
   auto-deploy OFF. Vercel auto-deploys on the push, so the fixed code
   reaches omni-civ.vercel.app on its own.
+
+## 2026-12-05 — Slope design-target check (coordinator, pushed as ONE bulk push per the bulk-push rule)
+
+The user approved this after the stability check: FS ≥ 1 is the
+stability line, but a slope at FS 1.05 passes and reads "ok" while real
+design practice wants more. A bare pass is not a design pass.
+
+### What was built
+
+A second slope check, `fs_design_target`, at a new **advisory level**
+in the engine's `Checks`. Target: BS 6031:2009 — FS ≥ 1.5 permanent /
+1.3 temporary (USACE EM 1110-2-1902 corroborates the same two
+numbers; the step states EC7 uses partial factors and no global FS, so
+EC7 users read it as BS 6031 practice for comparison). Inputs:
+`slope_class` (permanent/temporary, default permanent) + optional
+`design_target_fs` override (validated > 1.0, ≤ 3.0, wins when given).
+Four step branches (≥ target / 1 ≤ FS < target / FS < 1 / unbounded);
+FS judged as reported (3 decimals), like `fs_stable`. Module VERSION
+stays 0.1.0 — no migration.
+
+**Why advisory, not a hard check or a separate result:** a hard check
+would silently turn a stable slope into a failure (misleading); a
+separate result field would ripple through every surface for one
+module's nuance. An advisory check lives where checks live, states the
+shortfall in the same language, and is structurally incapable of
+flipping the verdict — `all_passed`/`failures`, the web harness,
+what-if diff, and orchestrator summaries all exclude advisory items.
+Failed advisory checks render amber (not red) in
+VerifiablePanel/ChatResultCard, `!` amber in reports/PDF, and under a
+separate "Advisory notes" heading in orchestrator narration. The
+wizard refusal panel needed no change (gated on `isRefusal`). Carried
+through: Learn lesson callout, core quiz question
+`ss-design-target-check`, methods summary, guide intro, exam marking
+guide, hand-copied example (verified field-by-field against live
+engine output), wizard "Design target" section, regenerated fallback
+JSON (91 entries).
+
+**A slope at FS 1.2 now reads:** status **ok** — `fs_stable` passes,
+`fs_design_target` fails advisory: "FS = 1.184 vs 1.5 — stable
+(FS ≥ 1) but below the design target (permanent slope,
+BS 6031:2009)". Probed: planar H = 6.5 (FS 1.427) fails permanent 1.5
+but passes temporary 1.3; planar H = 6 (FS 1.506) passes explicit 1.4,
+fails explicit 1.7 advisory; planar wet 0.778 stays anomaly with
+exactly `fs_stable` required. `fs_stable` behaviour unchanged; no
+number changed anywhere.
+
+### Verification (all green)
+
+- Engine suite: **1,642 passed** (baseline 1,632 + 10 net: 6
+  design-target + 1 validation + 3 sweep tests). Parent re-ran the
+  suite: **1,642 passed**.
+- Regen `--check`: **91/91** (835,473 bytes; planar-wet-ru anomaly
+  and INF_RU ok-with-advisory-fail confirmed in the JSON). Parent
+  verified the JSON (91 entries; planar-wet-ru status `anomaly` with
+  `fs_positive` passed, `fs_stable` failed, `fs_design_target`
+  failed).
+- Typecheck: 0 errors (real binary, run alone, ~75 s). Orchestrator
+  suite: **292 passed**. Web build: exit 0 (167 files precached, 0
+  warnings; SW regenerated). Course smoke: **2,031 checks, 0
+  failures** — after fixing a real failure it caught: adding the core
+  design-target question pushed core 5→6 while `quizAskCount` stayed
+  5 ("attempt asks 6, expected 5"). Fixed by adding two non-core
+  questions grounded in lesson text already written
+  (`ss-temporary-target`, `ss-critical-height`); bank 8→10, ask count
+  5→6 = core count.
+- Parent verified both manifests (engine 7 entries, web 16 entries,
+  NUL-separated, single trailing NUL, all exist) and HEAD (23ae6ef8,
+  the owner's workflow APP_URL commit) before pushing.
+- **This is the first push WITHOUT `[skip ci]`** (kept
+  `[skip render]`) since the hosting move, so the auto-publish
+  workflow runs: wait-web against the Vercel URL, publish, recalculate,
+  regen, commit-back. The engine must be deployed promptly after the
+  push — the workflow's refresh step checks the deployed engine's
+  versions (30-min deadline). `refresh-testing-account --apply` runs
+  after this batch is pushed and the engine re-deployed.
+- Evidence: `~/workspace/omniciv-diagnosis/slope-design-target-check-evidence.md`.
