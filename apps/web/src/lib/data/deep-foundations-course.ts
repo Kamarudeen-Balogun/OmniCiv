@@ -442,6 +442,12 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
           text: "A bored pile remoulds the clay as it is drilled, so α = 0.7 here. A driven pile displaces and densifies the soil instead, and takes a higher α — sometimes above 1.0 in soft clay. The installation method is part of the calculation, not an afterthought.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "EC7's two defaults — confirm them",
+          text: "Under Eurocode 7 the calculated resistance is divided by a correlation factor ξ and a total resistance factor γ_t, both defaulting to 1.4 in the engine — EC7 leaves both to the National Annex by pile type, design approach and number of ground investigations, so confirm them there before relying on the design resistance. The pile cap itself is a small footing on piles: its face moment, flexure steel (K against K′, the 0.95d cap), governing steel, one-way and punching shear and bar concentration are all stated the same way as a pad footing's.",
+        },
+        {
           kind: "worked",
           example: PILE_EXAMPLE,
           note: "Engine example — module geotech.pile_capacity, BS 8004 (α-method).",

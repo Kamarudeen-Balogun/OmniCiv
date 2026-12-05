@@ -176,6 +176,12 @@ export const SETTLEMENT_COURSE: Course = {
           text: "**C1 = 1 − 0.5·σ'_v0/Δp** corrects for embedment — soil already sitting at the founding level has pre-compressed the ground, so a deep footing settles less — and it never goes below 0.5 (Schmertmann's own floor). **C2 = 1 + 0.2·log₁₀(t/0.1)** allows for creep with time: ten years after loading, C2 = 1.4, forty percent more settlement than at once. If the layer stack is thinner than the influence depth, the deepest layer's E_s is extended to it and the assumption says so.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "When the corrections bite — and when they don't",
+          text: "Both corrections state whether they bite. C1 never goes below Schmertmann's floor of 0.5 — a deep footing under a small load hits the floor and the step says so; a shallow footing under a large load keeps its calculated value. C2 is 1.0 for the first 0.1 years (no creep allowance yet) and only then follows the log formula — ten years gives 1.4.",
+        },
+        {
           kind: "worked",
           example: SETTLEMENT_SCHMERTMANN_EXAMPLE,
           note: "Engine example — module geotech.settlement, Schmertmann method. I_zp = 0.6667, C1 = 0.91, the two layer integrals sum to 0.000111 m/kPa, and S_i = 10.11 mm — within 0.1 mm of the elastic 10.21 mm on the same footing.",
