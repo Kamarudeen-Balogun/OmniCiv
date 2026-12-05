@@ -444,8 +444,8 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         {
           kind: "callout",
           tone: "note",
-          title: "EC7's two defaults — confirm them",
-          text: "Under Eurocode 7 the calculated resistance is divided by a correlation factor ξ and a total resistance factor γ_t, both defaulting to 1.4 in the engine — EC7 leaves both to the National Annex by pile type, design approach and number of ground investigations, so confirm them there before relying on the design resistance. The pile cap itself is a small footing on piles: its face moment, flexure steel (K against K′, the 0.95d cap), governing steel, one-way and punching shear and bar concentration are all stated the same way as a pad footing's.",
+          title: "EC7's design approach is stated — DA1-C2",
+          text: "Under Eurocode 7 the module follows Design Approach 1, Combination 2 (DA1-C2, UK National Annex): the M2 soil factors (γ_cu 1.4, γ_φ′ 1.25), then the correlation factor ξ = 1.55 (UK NA Table A.NA.10, one ground-test profile) and the total resistance factor γ_t by pile type — bored 2.0 (Table A.NA.7), driven 1.7 (Table A.NA.6), CFA 2.0 (Table A.NA.8), all R4 without explicit SLS verification — so the lumped divisor is 3.10 for a bored or CFA pile and 2.64 for a driven one. Supply ξ or γ_t explicitly to override (more profiles lower ξ; explicit SLS verification lowers γ_t). No model factor γ_Rd is applied — confirm whether the National Annex requires one for the project. The pile cap itself is a small footing on piles: its face moment, flexure steel (K against K′, the 0.95d cap), governing steel, one-way and punching shear and bar concentration are all stated the same way as a pad footing's.",
         },
         {
           kind: "worked",

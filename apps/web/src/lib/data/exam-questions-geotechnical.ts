@@ -29,7 +29,7 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * (struct.pad_footing): calc-10–15 are the BS 8110 design of the worked
  * pad, calc-16/17 the EC2 and ACI minima on the same footing. Deep-foundations
  * calc-7/8 come from the pile module's other code-path goldens: calc-7 is
- * the EC7 design resistance (507.0 kN) and calc-8 the ACI sand-pile
+ * the EC7 design resistance (320.5 kN) and calc-8 the ACI sand-pile
  * capacity (885.4 kN). Foundation-settlement calc questions come from this
  * course's three worked examples (elastic 10.21 mm / I = 1.1222, Schmertmann
  * 10.57 mm / I_zp = 0.6667, total 55.21 mm / U = 2.208).
@@ -830,8 +830,8 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "deep-foundations-calc-7",
       prompt:
-        "The same bored pile (D = 0.6 m, L = 15 m, c_u = 60 kPa shaft / 80 kPa base, α = 0.7, N_c = 9) is checked to Eurocode 7 with γ_cu = 1.4, ξ = 1.4 and γ_t = 1.4. The calculated resistance is R_c;cal = 993.6 kN. Calculate the design resistance R_c;d = R_c;cal / (ξ × γ_t) in kN.",
-      expected: 507.0,
+        "The same bored pile (D = 0.6 m, L = 15 m, c_u = 60 kPa shaft / 80 kPa base, α = 0.7, N_c = 9) is checked to Eurocode 7, Design Approach 1 Combination 2 (UK National Annex) with γ_cu = 1.4, ξ = 1.55 (Table A.NA.10, one ground-test profile) and γ_t = 2.0 (Table A.NA.7, bored pile). The calculated resistance is R_c;cal = 993.6 kN. Calculate the design resistance R_c;d = R_c;cal / (ξ × γ_t) in kN.",
+      expected: 320.5,
       unit: "kN",
       tolerance: 0.02,
       points: 1,

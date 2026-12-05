@@ -349,7 +349,7 @@ export const METHODS: Method[] = [
     abbrev: "Q_s · Q_b · Q_u",
     standards: ["BS 8004", "BS EN 1997-1", "ACI 318"],
     summary:
-      "Axial compressive capacity of a single pile — shaft friction plus end bearing by the α-method in clay or the β-method in sand, factored per code (global factor of safety under BS 8004 and ACI, partial factors + ξ + γ_t under Eurocode 7 §7) — solving for the capacity of a given pile or the least pile length that carries a load, with utilisation against the applied load. An optional pile-cap check treats the cap as a pad on piles (bending at the column face, one-way shear, punching and face shear to BS 8110-1 §3.11, EC2 §6.4 or ACI 318 Ch. 13). Single pile only — groups, lateral loading, negative skin friction and settlement are out of scope.",
+      "Axial compressive capacity of a single pile — shaft friction plus end bearing by the α-method in clay or the β-method in sand, factored per code (global factor of safety under BS 8004 and ACI, partial factors + ξ + γ_t under Eurocode 7 §7, Design Approach 1 Combination 2 per the UK National Annex — ξ = 1.55 for one ground-test profile, γ_t by pile type: bored 2.0, driven 1.7, CFA 2.0) — solving for the capacity of a given pile or the least pile length that carries a load, with utilisation against the applied load. An optional pile-cap check treats the cap as a pad on piles (bending at the column face, one-way shear, punching and face shear to BS 8110-1 §3.11, EC2 §6.4 or ACI 318 Ch. 13). Single pile only — groups, lateral loading, negative skin friction and settlement are out of scope.",
     outputs: ["Q_s", "Q_b", "Q_ult", "Q_all / R_d", "L_req", "U", "FS_mob", "cap U"],
     status: "live",
     moduleKey: "geotech.pile_capacity",

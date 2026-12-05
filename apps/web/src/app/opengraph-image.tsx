@@ -121,7 +121,7 @@ export default function OpengraphImage() {
 
         {/* Feature chips */}
         <div style={{ display: "flex", gap: 16 }}>
-          {["16 verified modules", "7 disciplines", "In-app standards & guides"].map((t) => (
+          {["82 verified modules", "7 disciplines", "In-app standards & guides"].map((t) => (
             <div
               key={t}
               style={{

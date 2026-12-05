@@ -31,7 +31,7 @@
  *                  checkout (no network, no token) and print them instead
  *                  of sending anything. Requires apps/web/node_modules.
  *
- * How wait-web proves the new build is live (no Render API key needed):
+ * How wait-web proves the new build is live (no Vercel API key needed):
  * the plan GET returns the testing examples with their module versions,
  * which come from the deployed web code's bundled example files. The script
  * computes the expected versions from the local checkout (same loader the
@@ -113,7 +113,7 @@ function checkSecrets() {
   if (!process.env.SEED_TOKEN) {
     fail(
       `Missing secret: SEED_TOKEN. Set the same random value as the SEED_TOKEN ` +
-        `env var on the omniciv-web service in Render AND as a GitHub repo secret ` +
+        `env var in the Vercel project AND as a GitHub repo secret ` +
         `(Settings → Secrets and variables → Actions). Add it, then re-run this ` +
         `workflow from the Actions tab (Run workflow).`,
     );
@@ -212,7 +212,7 @@ async function waitWeb() {
     if (Date.now() > deadline) {
       fail(
         `Timed out after ${timeoutMin} min waiting for the deployed web build to match this checkout. ` +
-          `The Render deploy may still be building, or auto-deploy may be off — check the omniciv-web deploys in the Render dashboard, then re-run this workflow from the Actions tab.`,
+          `The Vercel deploy may still be building — check the Deployments tab in the Vercel dashboard, then re-run this workflow from the Actions tab.`,
       );
     }
     await sleep(pollSec * 1000);
@@ -233,7 +233,7 @@ async function seedPost(path, label) {
   const { status, text, json } = await timedFetch(url, { method: "POST", headers: seedHeaders() });
   if (status === 401 || status === 403)
     throw new Error(
-      `${label}: the seed endpoint rejected the token (HTTP ${status}). The SEED_TOKEN GitHub secret must match the SEED_TOKEN env var on the omniciv-web service in Render.`,
+      `${label}: the seed endpoint rejected the token (HTTP ${status}). The SEED_TOKEN GitHub secret must match the SEED_TOKEN env var in the Vercel project.`,
     );
   if (status < 200 || status >= 300)
     throw new Error(`${label}: HTTP ${status}: ${(json && json.error) || text.slice(0, 300)}`);
@@ -244,7 +244,7 @@ async function seedPost(path, label) {
 
 /**
  * A seed POST failure worth retrying: the live site answered with a
- * transient 5xx (502/503/504 — Render free tier under load, or a deploy
+ * transient 5xx (502/503/504 — the host under load, or a deploy
  * transition). Runs #23/#24 (2026-12-04) both died in publish() on
  * exactly this: an HTTP 502 HTML page from /api/dev/seed, a different
  * batch each time, after 28 and 34 batches had already succeeded — a
@@ -368,10 +368,10 @@ async function getPlan() {
   const url = `${APP_URL}/api/dev/seed`;
   const { status, text, json } = await timedFetch(url, { headers: seedHeaders() });
   if (status === 401 || status === 403)
-    throw new Error(`Plan GET: the seed endpoint rejected the token (HTTP ${status}). The SEED_TOKEN GitHub secret must match the SEED_TOKEN env var on the omniciv-web service in Render.`);
+    throw new Error(`Plan GET: the seed endpoint rejected the token (HTTP ${status}). The SEED_TOKEN GitHub secret must match the SEED_TOKEN env var in the Vercel project.`);
   if (status < 200 || status >= 300 || !json || json.ok !== true)
     // Throw (do NOT fail()) so waitWeb can treat this as transient and keep
-    // polling to its deadline: during a Render deploy transition the site can
+    // polling to its deadline: during a Vercel deploy transition the site can
     // briefly answer the plan GET with its HTML app shell (HTTP 200) instead
     // of JSON. Failing fast here killed run #2 in 3s for exactly that. The
     // token case above still fails fast via waitWeb's /rejected the token/ check.

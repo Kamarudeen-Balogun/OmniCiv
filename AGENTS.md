@@ -1,7 +1,10 @@
 # Working on OmniCiv
 
 Read `docs/HANDOVER.md` first for the current task, verification results, and
-database deployment state. Read `docs/GUARDRAILS.md` and `docs/CONTRIBUTING.md`
+database deployment state — it is the frozen archive of everything up to
+2026-12-05. Batch records after that live in `docs/handovers/YYYY-MM-DD-<slug>.md`
+(one small file per batch); read the newest dated file for the latest batch.
+Read `docs/GUARDRAILS.md` and `docs/CONTRIBUTING.md`
 before implementation.
 
 ## Standing user instructions
@@ -9,6 +12,10 @@ before implementation.
 - Inspect and preserve existing uncommitted work when taking over.
 - Keep handover records current after material changes: record what changed,
   checks actually run, database changes actually applied, and remaining work.
+  Write each batch's record to a NEW dated file in `docs/handovers/`
+  (`YYYY-MM-DD-<slug>.md`) — never append to `docs/HANDOVER.md` again. It is
+  1.9 MB and the push tool sends full file contents, so re-pushing it in full
+  on every batch wastes space and once forced a batch into three pushes.
 - Update the OmniCiv Supabase database when authorized code changes require it.
   The user authorized routine database synchronization on 2026-10-28; additional
   confirmation is not needed for those updates within the agreed task.

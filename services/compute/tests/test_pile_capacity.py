@@ -13,11 +13,16 @@ pile, so the engine reproduces the lesson numbers exactly):
 Per code (all by hand):
 * BS 8004 (FS = 2.5, Q = 500 kN): Q_all = 1,391.1/2.5 = 556.4 kN,
   utilisation 500/556.4 = 0.899, FS_mob = 1,391.1/500 = 2.78.
-* EC7 (γ_cu = 1.4, ξ = 1.4, γ_t = 1.4, Q = 500 kN): c_u,d = 60/1.4 =
-  42.86 kPa (shaft), 80/1.4 = 57.14 kPa (base); f_s,d = 0.7·42.86 =
-  30.0 kPa → Q_s,cal = 848.2 kN; q_b,d = 9·57.14 = 514.29 kPa →
-  Q_b,cal = 145.4 kN; R_c;cal = 993.6 kN; R_c;k = 993.6/1.4 = 709.7 kN;
-  R_c;d = 709.7/1.4 = 507.0 kN; utilisation 500/507.0 = 0.986.
+* EC7 (γ_cu = 1.4, DA1-C2, UK National Annex: ξ = 1.55 for one
+  ground-test profile, γ_t = 2.0 for a bored pile, Q = 500 kN):
+  c_u,d = 60/1.4 = 42.86 kPa (shaft), 80/1.4 = 57.14 kPa (base);
+  f_s,d = 0.7·42.86 = 30.0 kPa → Q_s,cal = 848.2 kN; q_b,d = 9·57.14
+  = 514.29 kPa → Q_b,cal = 145.4 kN; R_c;cal = 993.6 kN;
+  R_c;k = 993.6/1.55 = 641.0 kN; R_c;d = 641.0/2.0 = 320.5 kN;
+  utilisation 500/320.5 = 1.560 — the lesson pile FAILS to EC7 (the
+  old 1.96 divisor called it 507.0 kN / 0.986, unconservative by 37%).
+  Driven: γ_t = 1.7 → R_c;d = 377.1 kN, utilisation 1.326. CFA takes
+  the bored γ_t = 2.0.
 * ACI sand (a different pile — D = 0.5 m, L = 12 m, φ′ = 32°,
   γ′ = 10 kN/m³, β = 0.3, FS = 3, Q = 250 kN): N_q = 23.18;
   f_s,avg = 0.3·10·12/2 = 18 kPa → Q_s = 18·18.850 = 339.3 kN;
@@ -52,9 +57,13 @@ column, concentric load shared equally — all by hand):
 * ACI cap, same pile and load, cap 3000×3000 mm, 2×2 piles at
   s = 2400 mm, f′_c = 30, f_y = 420: m = 200 kN·m/m; R_n = 0.6173 MPa
   → A_s,flex = 892.8 mm²/m, §13.3.3.2 minimum 1,260.0 mm²/m governs
-  (steel utilisation 0.945, governing); one-way φV_c = 1,257.0 kN
-  vs V = 600 kN; punching v_u = 0.5000 MPa vs φv_c = 1.3556 MPa
-  (b_o = 4000 mm).
+  (steel utilisation 0.945); one-way φV_c = 491.2 kN vs V = 600 kN —
+  λ_s = √(2/(1+600/254)) = 0.7713 (§22.5.5.1.3; the §13.2.6.2
+  λ_s = 1.0 exemption is for footings on soil, not pile caps), so the
+  cap FAILS one-way shear (utilisation 1.222 governs, status anomaly);
+  punching v_u = 0.5000 MPa vs φv_c = 1.0455 MPa (b_o = 4000 mm,
+  λ_s applied to all three Table 22.6.5.2 expressions — the old code
+  omitted it while the formula printed it).
 
 Honest failures: a 2,000 kN load on the 556.4 kN-allowable lesson pile
 reports utilisation 3.594 with FS_mob = 0.70 and status "anomaly"
@@ -135,19 +144,68 @@ def test_bs8004_clay_capacity_no_load():
 def test_ec7_clay_capacity_golden():
     out = _result({"code": "EC7", "solve_for": "capacity", "soil": "clay",
                    "Q": 500.0, **CLAY}, citation="BS EN 1997-1:2004, §7")
-    assert out["status"] == "ok"
+    # The lesson pile FAILS to EC7: the corrected DA1-C2 divisor (3.10)
+    # gives R_c;d = 320.5 kN against a 500 kN action — the old 1.96
+    # divisor called it 507.0 kN / 0.986 and passed it.
+    assert out["status"] == "anomaly"
     v = _vals(out)
     assert v["Qs"] == pytest.approx(848.2, abs=0.1)
     assert v["Qb"] == pytest.approx(145.4, abs=0.1)
     assert v["Qult"] == pytest.approx(993.6, abs=0.1)
-    assert v["R_d"] == pytest.approx(507.0, abs=0.1)
-    assert v["utilization"] == pytest.approx(0.986, abs=0.001)
+    assert v["R_d"] == pytest.approx(320.5, abs=0.1)
+    assert v["utilization"] == pytest.approx(1.560, abs=0.001)
     assert "Qall" not in v  # EC7 has no working-stress allowable
     assert "FS_mob" not in v
     # Design strengths on the design c_u: f_s,d = 30.0 kPa, q_b,d = 514.29 kPa.
     assert v["fs"] == pytest.approx(30.0, abs=0.01)
     assert v["qb"] == pytest.approx(514.29, abs=0.01)
-    assert all(c["passed"] for c in out["checks"])
+    assert any(not c["passed"] and c["name"] == "design_resistance_ok" for c in out["checks"])
+    # The approach is stated in the steps, not just the docstring:
+    # DA1-C2, UK NA Table A.NA.10 (ξ = 1.55, n = 1) and Table A.NA.7
+    # (γ_t = 2.0, bored, R4 without explicit SLS verification).
+    xi_step = next(s for s in out["steps"] if s["formula_id"] == "pile_ec7_resistance" and "R_c;k" in s["substituted"])
+    gt_step = next(s for s in out["steps"] if s["formula_id"] == "pile_ec7_resistance" and "R_c;d" in s["substituted"])
+    assert "1.55" in xi_step["substituted"] and "Table A.NA.10" in xi_step["substituted"]
+    assert "DA1-C2" in xi_step["substituted"]
+    assert "Table A.NA.7" in gt_step["substituted"]
+    assert "3.10" in gt_step["substituted"]  # the lumped divisor ξ·γ_t
+
+
+def test_ec7_gamma_t_by_pile_type():
+    # γ_t follows the pile type (UK NA Tables A.NA.6–8, R4, no SLS):
+    # driven 1.7 → R_c;d = 377.1 kN; CFA takes the bored 2.0 → 320.5 kN.
+    driven = _result({"code": "EC7", "solve_for": "capacity", "soil": "clay",
+                      "Q": 500.0, "pile_type": "driven", **CLAY},
+                     citation="BS EN 1997-1:2004, §7")
+    assert _vals(driven)["R_d"] == pytest.approx(377.1, abs=0.1)
+    assert _vals(driven)["utilization"] == pytest.approx(1.326, abs=0.001)
+    cfa = _result({"code": "EC7", "solve_for": "capacity", "soil": "clay",
+                   "Q": 500.0, "pile_type": "cfa", **CLAY},
+                  citation="BS EN 1997-1:2004, §7")
+    assert _vals(cfa)["R_d"] == pytest.approx(320.5, abs=0.1)
+
+
+def test_ec7_explicit_factors_win():
+    # An explicitly supplied ξ or γ_t overrides the type default.
+    out = _result({"code": "EC7", "solve_for": "capacity", "soil": "clay",
+                   "Q": 500.0, "xi": 1.4, "gamma_t": 1.5, **CLAY},
+                  citation="BS EN 1997-1:2004, §7")
+    assert _vals(out)["R_d"] == pytest.approx(993.6 / 1.4 / 1.5, abs=0.1)
+
+
+def test_ec7_pile_length_design_golden():
+    # Same lesson pile, EC7, Q = 500 kN: R_c;cal(L) = 56.55·L + 145.4
+    # must reach 500 × 3.10 = 1,550 kN → L = 24.84 m → 25.0 m
+    # (the old 1.96 divisor gave 15.0 m).
+    out = _result({"code": "EC7", "solve_for": "pile_length", "soil": "clay",
+                   "D": 0.6, "cu": 60.0, "cu_base": 80.0, "alpha": 0.7, "Nc": 9.0,
+                   "Q": 500.0}, citation="BS EN 1997-1:2004, §7")
+    assert out["status"] == "ok"
+    v = _vals(out)
+    assert v["L_req"] == pytest.approx(25.0, abs=0.01)
+    assert v["Qult"] == pytest.approx(1559.1, abs=0.5)
+    assert v["R_d"] == pytest.approx(502.9, abs=0.5)
+    assert v["R_d"] >= 500.0
 
 
 # --------------------------------------------------------------------------- #
@@ -256,10 +314,16 @@ def test_cap_ec2_golden():
                    "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 500.0,
                    "cap_As_prov": 4000.0, "cap_n_piles": 4, "cap_spacing": 3200.0},
                   citation="BS EN 1997-1:2004, §7")
-    assert out["status"] == "ok"
+    # EC7 cap: the corrected DA1-C2 divisor (3.10) gives
+    # R_c;d = 776.6 kN against the 1,200 kN action — utilisation 1.545,
+    # so the cap FAILS the design-resistance check (the old 1.96
+    # divisor called it 1,228.2 kN / 0.977 and passed it). The cap
+    # checks themselves are unchanged (steel governs at 0.904); only
+    # the pile utilisation fails.
+    assert out["status"] == "anomaly"
     v = _vals(out)
-    assert v["R_d"] == pytest.approx(1228.2, abs=0.5)
-    assert v["utilization"] == pytest.approx(0.977, abs=0.002)
+    assert v["R_d"] == pytest.approx(776.6, abs=0.5)
+    assert v["utilization"] == pytest.approx(1.545, abs=0.002)
     assert v["cap_M_face"] == pytest.approx(210.0, abs=0.05)
     assert v["cap_As_req"] == pytest.approx(903.7, abs=0.5)  # §9.2.1.1 minimum governs
     assert v["cap_V_Ed"] == pytest.approx(600.0, abs=0.05)
@@ -267,7 +331,8 @@ def test_cap_ec2_golden():
     assert v["cap_v_Ed"] == pytest.approx(0.2516, abs=0.0005)
     assert v["cap_v_Rd"] == pytest.approx(0.3798, abs=0.0005)
     assert v["cap_utilization"] == pytest.approx(0.904, abs=0.002)  # steel governs
-    assert all(c["passed"] for c in out["checks"])
+    assert any(not c["passed"] and c["name"] == "design_resistance_ok" for c in out["checks"])
+    assert all(c["passed"] for c in out["checks"] if c["name"] != "design_resistance_ok")
 
 
 def test_cap_aci_golden():
@@ -278,16 +343,28 @@ def test_cap_aci_golden():
                    "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 420.0,
                    "cap_As_prov": 4000.0, "cap_n_piles": 4, "cap_spacing": 2400.0},
                   citation="ACI 318-19, Ch. 13")
-    assert out["status"] == "ok"
+    # λ_s = √(2/(1+600/254)) = 0.7713 (§22.5.5.1.3) applies to a pile
+    # cap — the §13.2.6.2 exemption is for footings on soil, not pile
+    # caps — so one-way φV_c = 491.2 kN against V = 600 kN: the cap
+    # FAILS one-way shear and one-way governs (utilisation 1.222).
+    # Punching: φv_c = 1.0455 MPa (λ_s on all three Table 22.6.5.2
+    # expressions), still passing at v_u = 0.5000 MPa.
+    assert out["status"] == "anomaly"
     v = _vals(out)
     assert v["cap_M_face"] == pytest.approx(200.0, abs=0.05)
     assert v["cap_As_req"] == pytest.approx(1260.0, abs=0.5)  # §13.3.3.2 minimum governs
     assert v["cap_V_Ed"] == pytest.approx(600.0, abs=0.05)
-    assert v["cap_V_Rd"] == pytest.approx(636.8, abs=0.5)
+    assert v["cap_V_Rd"] == pytest.approx(491.2, abs=0.5)
     assert v["cap_v_Ed"] == pytest.approx(0.5000, abs=0.0005)
-    assert v["cap_v_Rd"] == pytest.approx(1.3556, abs=0.0005)
-    assert v["cap_utilization"] == pytest.approx(0.945, abs=0.002)  # steel governs
-    assert all(c["passed"] for c in out["checks"])
+    assert v["cap_v_Rd"] == pytest.approx(1.0455, abs=0.0005)
+    assert v["cap_utilization"] == pytest.approx(1.222, abs=0.002)  # one-way shear governs
+    assert any(not c["passed"] and c["name"] == "cap_oneway_shear_adequate" for c in out["checks"])
+    assert all(c["passed"] for c in out["checks"] if c["name"] != "cap_oneway_shear_adequate")
+    # The steps state λ_s and why it applies.
+    one_way = next(s for s in out["steps"] if s["formula_id"] == "pile_cap_oneway_shear")
+    assert "0.7713" in one_way["substituted"] and "§13.2.6.2" in one_way["substituted"]
+    punch = next(s for s in out["steps"] if s["formula_id"] == "pile_aci_punching")
+    assert "0.7713" in punch["substituted"] and "§13.2.6.2" in punch["substituted"]
 
 
 def test_cap_not_run_without_cap_inputs():

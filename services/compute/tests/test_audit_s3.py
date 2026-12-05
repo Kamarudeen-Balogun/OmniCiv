@@ -227,10 +227,13 @@ def test_raft_foundation_aci_oneway_is_row_c():
 def test_pile_cap_aci_oneway_is_row_c():
     """Pile-cap golden (ACI, cap 3000×3000 mm, d = 600 mm,
     cap_As_prov = 4000 mm² → 1333.3 mm²/m): ρ_w = 1333.3/(1000·600)
-    = 0.00222 → v_c = 0.4717 MPa →
-    φV_c = 0.75·0.4717·3000·600/10³ = 636.8 kN (was 1257.0 kN).
-    Steel still governs the cap utilisation (1260/1333.3 = 0.945 vs
-    one-way 600/636.8 = 0.942), so cap_utilization stays 0.945."""
+    = 0.00222; λ_s = √(2/(1+600/254)) = 0.7713 (§22.5.5.1.3 — the
+    §13.2.6.2 λ_s = 1.0 exemption is for footings on soil, not pile
+    caps) → v_c = 0.66·0.7713·ρ_w^(1/3)·√30 = 0.3638 MPa →
+    φV_c = 0.75·0.3638·3000·600/10³ = 491.2 kN (was 636.8 kN with
+    λ_s = 1.0). One-way shear now governs the cap utilisation
+    (600/491.2 = 1.222 vs steel 1260/1333.3 = 0.945), so the cap
+    FAILS one-way shear and cap_utilization is 1.222."""
     out = _run("geotech.pile_capacity", {
         "code": "ACI", "solve_for": "capacity", "soil": "clay",
         "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
@@ -239,10 +242,15 @@ def test_pile_cap_aci_oneway_is_row_c():
         "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 420.0,
         "cap_As_prov": 4000.0, "cap_n_piles": 4, "cap_spacing": 2400.0,
     })
-    assert out["status"] == "ok"
+    assert out["status"] == "anomaly"
     vals = _vals(out)
-    assert math.isclose(vals["cap_V_Rd"], 636.8, abs_tol=0.5)
+    assert math.isclose(vals["cap_V_Rd"], 491.2, abs_tol=0.5)
     assert math.isclose(vals["cap_V_Ed"], 600.0, abs_tol=0.05)
-    assert math.isclose(vals["cap_utilization"], 0.945, abs_tol=0.002)
-    _assert_row_c_wording(_oneway_step(out))
-    assert "ρ_w = 0.0022 — below the cap of 0.02, so the cap does not bite" in _oneway_step(out)["substituted"]
+    assert math.isclose(vals["cap_utilization"], 1.222, abs_tol=0.002)
+    step = _oneway_step(out)
+    assert "Table 22.5.5.1 row (c)" in step["substituted"]
+    assert "no shear reinforcement (A_v = 0 < A_v,min), so row (c) applies" in step["substituted"]
+    assert "0.66" in step["expression"] and "0.17" not in step["expression"]
+    assert "λ_s = √(2/(1+d/254)) = 0.7713" in step["substituted"]
+    assert "not pile caps" in step["substituted"]
+    assert "ρ_w = 0.0022 — below the cap of 0.02, so the cap does not bite" in step["substituted"]

@@ -35,15 +35,20 @@ Code
 * ``BS8004`` — BS 8004 (piles / foundations) with a global factor of safety
   (default 2.5): ``Q_all = Q_ult / FS``. The pile cap is checked to
   BS 8110-1 §3.11 (bases) with punching on the 1.5d perimeter (§3.7.7).
-* ``EC7`` — BS EN 1997-1 §7 (pile foundations): partial factors on the
-  ground strength (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'``), the
-  correlation factor ``ξ`` on the calculated resistance, then the total
-  resistance factor ``γ_t`` — giving a **design** resistance ``R_c;d``,
-  checked directly against the design action. The cap is checked to
-  BS EN 1992-1-1 §6.4 (punching, control perimeter at 2d, β = 1.15).
-  The ``ξ`` and ``γ_t`` defaults (1.4) are stated assumptions: EN 1997-1
-  Annex A sets them by pile type and by the number and kind of ground
-  investigations — confirm the project values against the National Annex.
+* ``EC7`` — BS EN 1997-1 §7 (pile foundations), **Design Approach 1,
+  Combination 2 (DA1-C2, UK National Annex)**: partial factors on the
+  ground strength (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'`` — the M2
+  set), the correlation factor ``ξ`` on the calculated resistance, then
+  the total resistance factor ``γ_t`` — giving a **design** resistance
+  ``R_c;d``, checked directly against the design action. Defaults:
+  ``ξ = 1.55`` (UK NA Table A.NA.10, one ground-test profile, n = 1) and
+  ``γ_t`` by pile type (UK NA Tables A.NA.6–8, R4, no explicit SLS
+  verification: bored 2.0, driven 1.7, CFA 2.0) — so the lumped divisor
+  is 3.10 for a bored or CFA pile and 2.64 for a driven pile. The cap is
+  checked to BS EN 1992-1-1 §6.4 (punching, control perimeter at 2d,
+  β = 1.15). Supply ``xi`` / ``gamma_t`` explicitly to override the
+  defaults (more ground-test profiles lower ξ; explicit SLS verification
+  lowers γ_t); confirm the project values against the National Annex.
 * ``ACI`` — the geotechnical capacity uses the same α/β static methods
   with a global factor of safety (ACI 318 does not prescribe a
   geotechnical pile-capacity method; the FHWA LRFD pile methods were not
@@ -164,14 +169,18 @@ class PileCapacityInput(BaseModel):
     )
     gamma_cu: float = Field(default=1.4, description="EC7 partial factor on undrained strength c_u", ge=1.0, le=3)
     gamma_phi: float = Field(default=1.25, description="EC7 partial factor on tanφ′", ge=1.0, le=3)
-    xi: float = Field(
-        default=1.4,
-        description="EC7 correlation factor ξ applied to the calculated resistance (EN 1997-1 §7.6.2.3); confirm against the National Annex",
+    pile_type: Literal["bored", "driven", "cfa"] = Field(
+        default="bored",
+        description="Pile installation type — sets the EC7 total resistance factor γ_t default (UK NA Tables A.NA.6–8, R4, no explicit SLS verification): bored 2.0, driven 1.7, CFA 2.0. Only the EC7 path uses it.",
+    )
+    xi: Optional[float] = Field(
+        default=None,
+        description="EC7 correlation factor ξ (EN 1997-1 §7.6.2.3); defaults to 1.55 — UK NA Table A.NA.10 for a single ground-test profile (n = 1). Supply the project value when more profiles were tested (ξ falls as n grows).",
         ge=1.0, le=3,
     )
-    gamma_t: float = Field(
-        default=1.4,
-        description="EC7 total resistance factor γ_t (EN 1997-1 §7.6.2.3 / Annex A); confirm against the National Annex",
+    gamma_t: Optional[float] = Field(
+        default=None,
+        description="EC7 total resistance factor γ_t (EN 1997-1 §7.6.2.3 / Annex A); defaults by pile type (UK NA Tables A.NA.6–8, R4, DA1-C2, no explicit SLS verification): bored 2.0, driven 1.7, CFA 2.0. Supply the project value to override.",
         ge=1.0, le=3,
     )
 
@@ -221,6 +230,21 @@ class PileCapacityInput(BaseModel):
             self.cu_base = self.cu
         if self.alpha is None:
             self.alpha = 0.7
+
+        # 3b) EC7 DA1-C2 defaults (UK National Annex): ξ = 1.55 for a
+        # single ground-test profile (Table A.NA.10, n = 1); γ_t by pile
+        # type (Tables A.NA.6–8, R4, no explicit SLS verification:
+        # bored 2.0, driven 1.7, CFA 2.0). An explicitly supplied value
+        # always wins. Resolved here so the rest of the module — and the
+        # provenance — always see the numbers actually used.
+        if self.xi is None:
+            self.xi = 1.55
+        if self.gamma_t is None:
+            self.gamma_t = {"bored": 2.0, "driven": 1.7, "cfa": 2.0}[self.pile_type]
+        if not (1.0 <= self.xi <= 3.0):
+            raise ValueError("EC7 correlation factor ξ must lie between 1.0 and 3.0")
+        if not (1.0 <= self.gamma_t <= 3.0):
+            raise ValueError("EC7 total resistance factor γ_t must lie between 1.0 and 3.0")
 
         # 4) The cap check is all-or-nothing.
         cap_fields = (

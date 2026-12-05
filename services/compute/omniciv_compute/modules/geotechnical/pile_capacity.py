@@ -27,14 +27,18 @@ Code
   (default 2.5): ``Q_all = Q_ult / FS``. The cap is checked to
   BS 8110-1 §3.11 (punching on the 1.5d perimeter, §3.7.7). Target edition
   for the cap: the final amended BS 8110-1:1997 (Amendment 3, 2005).
-* **EC7** (BS EN 1997-1 §7) — partial factors on the ground strength
-  (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'``), the correlation factor
-  ``ξ`` on the calculated resistance, then the total resistance factor
-  ``γ_t``: ``R_c;d = R_c;cal / (ξ·γ_t)``, checked directly against the
-  design action. The cap is checked to BS EN 1992-1-1 §6.4 (control
-  perimeter at 2d, β = 1.15). The ``ξ`` and ``γ_t`` defaults (1.4) are
-  stated assumptions — EN 1997-1 Annex A sets them by pile type and by
-  the number and kind of ground investigations.
+* **EC7** (BS EN 1997-1 §7) — **Design Approach 1, Combination 2
+  (DA1-C2, UK National Annex)**: partial factors on the ground strength
+  (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'`` — the M2 set), the
+  correlation factor ``ξ`` on the calculated resistance, then the total
+  resistance factor ``γ_t``: ``R_c;d = R_c;cal / (ξ·γ_t)``, checked
+  directly against the design action. Defaults: ``ξ = 1.55`` (UK NA
+  Table A.NA.10, one ground-test profile, n = 1) and ``γ_t`` by pile
+  type (UK NA Tables A.NA.6–8, R4, no explicit SLS verification:
+  bored 2.0, driven 1.7, CFA 2.0) — a lumped divisor of 3.10 for a
+  bored or CFA pile, 2.64 for a driven pile. An explicitly supplied
+  ``xi`` / ``gamma_t`` always wins. The cap is checked to
+  BS EN 1992-1-1 §6.4 (control perimeter at 2d, β = 1.15).
 * **ACI** — the geotechnical capacity uses the same α/β static methods
   with a global factor of safety (ACI 318 does not prescribe a
   geotechnical pile-capacity method; the FHWA LRFD pile methods were not
@@ -104,6 +108,18 @@ def _nq(phi_deg: float) -> float:
         return 1.0
     phi = math.radians(phi_deg)
     return math.exp(math.pi * math.tan(phi)) * math.tan(math.pi / 4.0 + phi / 2.0) ** 2
+
+
+def _aci_lambda_s(d: float) -> float:
+    """ACI 318-19 §22.5.5.1.3 size factor λ_s = √(2/(1 + d/254)) ≤ 1.0
+    (d in mm) — the same implementation as struct.rc_slab_ddm, repeated
+    here so the geotechnical module does not import a structural
+    module's private helper. Note the scope: §13.2.6.2 lets the size
+    factor be neglected ONLY for one-way shallow foundations, two-way
+    isolated footings, combined footings and mat foundations — a pile
+    cap is none of those (its load arrives as concentrated pile
+    reactions, not distributed soil reaction), so λ_s applies here."""
+    return min(math.sqrt(2.0 / (1.0 + d / 254.0)), 1.0)
 
 
 def _bs8110_vc(as_per_m: float, d: float, fcu: float) -> float:
@@ -489,16 +505,20 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Characteristic resistance (correlation factor ξ)",
             r"R_{c;k}=\dfrac{R_{c;cal}}{\xi}",
-            f"R_c;k = {Qult:.1f}/{model.xi:g} = {Rk:.1f} kN;  ξ = {model.xi:g} is the module default — EC7 leaves ξ to the National Annex by pile type and number of ground investigations, so confirm it there before relying on this resistance",
+            f"R_c;k = {Qult:.1f}/{model.xi:g} = {Rk:.1f} kN;  DA1-C2 (UK National Annex), one ground-test profile (n = 1) → ξ = {model.xi:g} (Table A.NA.10)"
+            + (" — the project value was supplied, so the 1.55 default does not apply" if model.xi != 1.55 else ""),
             round(Rk, 1), _KN, "pile_ec7_resistance", geo_cite,
         ))
         Rd = Rk / model.gamma_t
         allowable = Rd
         allowable_label = "R_{c;d}"
+        _GT_TABLE = {"bored": "Table A.NA.7", "driven": "Table A.NA.6", "cfa": "Table A.NA.8"}[model.pile_type]
         steps.append(_step(
             "Design resistance (total resistance factor γ_t)",
             r"R_{c;d}=\dfrac{R_{c;k}}{\gamma_t}",
-            f"R_c;d = {Rk:.1f}/{model.gamma_t:g} = {Rd:.1f} kN;  γ_t = {model.gamma_t:g} is the module default — EC7 leaves γ_t to the National Annex by design approach, so confirm it there before relying on this resistance",
+            f"R_c;d = {Rk:.1f}/{model.gamma_t:g} = {Rd:.1f} kN;  DA1-C2 (UK National Annex), {model.pile_type} pile, R4 without explicit SLS verification → γ_t = {model.gamma_t:g} ({_GT_TABLE})"
+            + (" — the project value was supplied, so the pile-type default does not apply" if model.gamma_t != {"bored": 2.0, "driven": 1.7, "cfa": 2.0}[model.pile_type] else "")
+            + f"; lumped divisor ξ·γ_t = {model.xi * model.gamma_t:.2f}",
             round(Rd, 1), _KN, "pile_ec7_resistance", geo_cite,
         ))
         results.append({"key": "Qs", "symbol": "Q_s", "value": round(Qs, 1), "unit": _KN, "classification": "result"})
@@ -796,24 +816,28 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                 return {"V": V, "V_Rd": V_Rd, "lv": lv_m,
                         "detail": _bs_vc_detail(as_per_m, d, fck, vc)}
             # ACI — Table 22.5.5.1 row (c), no shear reinforcement
-            # (A_v = 0 < A_v,min), so row (c) applies; λ_s = 1.0 for footings
-            # (§13.2.6.2). ρ_w uses the flexure steel for this direction
-            # (as_prov: provided cap steel per metre).
+            # (A_v = 0 < A_v,min), so row (c) applies. λ_s is the
+            # §22.5.5.1.3 size factor — the §13.2.6.2 exemption (λ_s = 1.0)
+            # covers shallow foundations, isolated footings, combined
+            # footings and mats only, NOT pile caps, whose load arrives as
+            # concentrated pile reactions. ρ_w uses the flexure steel for
+            # this direction (as_prov: provided cap steel per metre).
+            lam_s = _aci_lambda_s(d)
             rho_w_raw = as_per_m / (1000.0 * d)
             rho_w = min(rho_w_raw, 0.02)
-            vc_calc = 0.66 * 1.0 * 1.0 * rho_w ** (1.0 / 3.0) * math.sqrt(fck)
+            vc_calc = 0.66 * lam_s * 1.0 * rho_w ** (1.0 / 3.0) * math.sqrt(fck)
             vc_cap = 0.42 * 1.0 * math.sqrt(fck)  # §22.5.5.1.1 upper limit
             vc = min(vc_calc, vc_cap)
             V_Rd = 0.75 * vc * width_mm * d / 1e3
             rho_note = (f"ρ_w = {rho_w_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
                         if rho_w_raw > 0.02 else
                         f"ρ_w = {rho_w:.4f} — below the cap of 0.02, so the cap does not bite")
-            cap_note = (f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = 0.66·1.0·1.0·{rho_w:.4f}^(1/3)·√{fck:g} = {vc_calc:.4f} MPa — above the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap governs"
+            cap_note = (f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = 0.66·{lam_s:.4f}·1.0·{rho_w:.4f}^(1/3)·√{fck:g} = {vc_calc:.4f} MPa — above the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap governs"
                         if vc_calc > vc_cap else
-                        f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = 0.66·1.0·1.0·{rho_w:.4f}^(1/3)·√{fck:g} = {vc_calc:.4f} MPa — below the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap does not bite")
+                        f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = 0.66·{lam_s:.4f}·1.0·{rho_w:.4f}^(1/3)·√{fck:g} = {vc_calc:.4f} MPa — below the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap does not bite")
             return {"V": V, "V_Rd": V_Rd, "lv": lv_m,
                     "detail": f"Table 22.5.5.1 row (c) — no shear reinforcement (A_v = 0 < A_v,min), so row (c) applies; {rho_note}; {cap_note} "
-                              f"(λ_s = 1.0 for footings, ACI §13.2.6.2, so the size effect does not reduce v_c); φV_c with φ = 0.75"}
+                              f"(λ_s = √(2/(1+d/254)) = {lam_s:.4f} at d = {d:g} mm, ACI §22.5.5.1.3 — the §13.2.6.2 λ_s = 1.0 exemption is for footings on soil, not pile caps); φV_c with φ = 0.75"}
 
         lc_B = (B - bc) / 2.0
         lc_L = (Lcap - hc) / 2.0
@@ -949,9 +973,15 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             v_u = v_net * 1e3 / (bo * d) if v_net > 0 else 0.0
             beta_c = max(bc, hc) / min(bc, hc)
             alpha_s = 40.0  # interior column
-            vc1 = 0.33 * math.sqrt(fck)
-            vc2 = 0.17 * (1.0 + 2.0 / beta_c) * math.sqrt(fck)
-            vc3 = 0.083 * (2.0 + alpha_s * d / bo) * math.sqrt(fck)
+            # Table 22.6.5.2: λ_s multiplies ALL THREE expressions. The
+            # §13.2.6.2 exemption (λ_s = 1.0) covers shallow foundations,
+            # isolated footings, combined footings and mats — not pile
+            # caps — so λ_s is the §22.5.5.1.3 size factor here, as in
+            # the one-way branch above. λ = 1.0 (normalweight concrete).
+            lam_s = _aci_lambda_s(d)
+            vc1 = 0.33 * lam_s * 1.0 * math.sqrt(fck)
+            vc2 = 0.17 * (1.0 + 2.0 / beta_c) * lam_s * 1.0 * math.sqrt(fck)
+            vc3 = 0.083 * (2.0 + alpha_s * d / bo) * lam_s * 1.0 * math.sqrt(fck)
             vc = min(vc1, vc2, vc3)
             phi_vc = 0.75 * vc
             aci_gov = min([("0.33√f'_c", vc1), ("0.17(1+2/β)", vc2), ("0.083(2+α_s d/b_o)", vc3)], key=lambda t: t[1])[0]
@@ -960,7 +990,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                 r"v_u = \dfrac{V_u}{b_o\,d},\quad v_c = \min\!\left(0.33,\ 0.17(1+\tfrac{2}{\beta}),\ 0.083(2+\tfrac{\alpha_s d}{b_o})\right)\lambda_s\lambda\sqrt{f'_c}",
                 f"b_o = 2({bc:g}+{hc:g}) + 4·{d:g} = {bo:.0f} mm; {inside_count(half_in)} pile(s) inside the perimeter → "
                 f"V_u,net = {N:g} − {inside_count(half_in)}·{R:.1f} = {v_net:.1f} kN; "
-                f"v_u = {v_u:.4f} MPa;  v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa;  "
+                f"v_u = {v_u:.4f} MPa;  λ_s = √(2/(1+d/254)) = {lam_s:.4f} at d = {d:g} mm (§22.5.5.1.3 — the §13.2.6.2 λ_s = 1.0 exemption is for footings on soil, not pile caps);  "
+                f"v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa;  "
                 f"the {aci_gov} expression governs"
                 + ("; v_u ≤ φv_c, so punching is adequate"
                    if v_u <= phi_vc else
@@ -1069,7 +1100,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
          "the supplied β carries the installation effect through K·tanδ"),
     ]
     if code == "EC7":
-        assumptions.append("EC7 partial factors on the ground strength (material-factor approach); ξ and γ_t default to 1.4 — confirm both against the National Annex for the pile type and the ground investigations")
+        assumptions.append("EC7 Design Approach 1, Combination 2 (DA1-C2, UK National Annex): M2 soil factors (γ_cu 1.4, γ_φ′ 1.25); ξ = 1.55 (Table A.NA.10, one ground-test profile) and γ_t by pile type (bored 2.0 / driven 1.7 / CFA 2.0, Tables A.NA.6–8, R4 without explicit SLS verification) unless supplied — no model factor γ_Rd is applied, so confirm whether the National Annex requires one for the project before relying on R_c;d")
     if model.cap_B is not None:
         assumptions.append("pile cap: concentric column load shared equally between the piles; the cap is checked, never sized, by this module")
     if model.solve_for == "pile_length":
