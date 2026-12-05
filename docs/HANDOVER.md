@@ -21156,3 +21156,107 @@ floors beam-calculus for any question containing
 "calculation" ("calculus" matches "calculation" on the
 5-letter prefix rule). It is inert in all 15 eval cases and
 predates this fix.
+
+## 2026-12-05 — No-response: follow-up failures surface as words, 429 joins the retry set (coordinator, pushed 09cc5eea + a362c759)
+
+Owner's report (2026-12-04 ~18:33 WAT, confirmed live in
+the item-7 re-check): the AI sometimes doesn't respond.
+Observed live: solve attempt 1 "engine couldn't be reached",
+attempt 2 error 429, attempt 3 after 60s succeeded; plus 4/13
+what-if variations returned no numbers (all "—"). Three
+distinct silences, not one.
+
+### What was silently failing
+
+1. **The empty bubble (core bug):** the orchestrator's
+   `/follow-up` returned HTTP 200 with `{kind: null, answer:
+   "", unavailable: "..."}` when the what-if engine call
+   failed, the classifier failed, or the baseline had no
+   provenance — and both web layers accepted `""` as a valid
+   answer, so ChatThread appended an empty follow-up bubble
+   with no words and no retry. Every other orchestrator client
+   already checked `unavailable`; the follow-up path was the
+   only one that didn't.
+2. **429 read as bad inputs:** `run.ts` retried only
+   502/503/504/404, so an engine 429 (Render's hibernate
+   rate-limit while a sleeping engine boots) fell through to
+   "couldn't process these inputs (error 429). Review the
+   values and rerun." The LLM lanes had the same shape — one
+   429 failed that provider's call at once.
+3. **The "—" table:** a what-if whose variant shared no
+   headline result with the baseline rendered a comparison
+   table of all dashes with no explanation (the live As
+   1500→1600 attempt, twice).
+
+### What changed
+
+- **Orchestrator** (`main.py`, `llm.py`, tests): new
+  `_followup_unavailable` helper — every `/follow-up`
+  unavailable return now also carries the plain message in
+  `answer` with kind `"declined"`, so any caller that only
+  reads kind/answer shows the reason. What-if engine failure
+  distinguishes `EngineUnreachable` (plain waking message, no
+  httpx internals) from other `EngineError`. New: a variant
+  sharing no headline result key with the baseline is declined
+  in words instead of a table of dashes. `llm.py`: one retry
+  of the same provider after 5 s on a rate limit (RateLimit
+  class / 429 / "rate limit"), wired into both
+  `complete_with_fallback` and `complete_vision`; delay is
+  module-level so tests set it to 0.
+- **Web** (`followup.ts`, `followup-client.ts`,
+  `ChatThread.tsx`, `run.ts`): server `postFollowUp` and
+  browser client both throw on `unavailable`, so the one
+  automatic retry runs and then an honest error turn with a
+  retry shows. ChatThread refuses to append an empty
+  follow-up answer (backstop), and adds 5 s waking labels to
+  the follow-up ("Waking the orchestrator…") and photo
+  ("Waking the photo service…") paths, mirroring the solve
+  path. The what-if table computes the diff once and shows a
+  one-line note ("A result only one run produced shows — in
+  the other column.") when a row lacks a counterpart.
+  `run.ts`: 429 joins the transient retry set with escalating
+  timeouts; last attempt says "The compute engine is busy
+  right now — too many requests at once."
+- Deliberately untouched: the photo path already showed an
+  error turn with retry; `/orchestrate` unavailable returns
+  are already read by narrate.ts. No guard weakened, no value
+  invented.
+
+### Verification (this batch, all green)
+
+- **Orchestrator suite: 288 passed** (was 284; +4 new
+  tests) — rate-limit retry (429 once then success, 2
+  calls), non-rate-limit no-retry (1 call), classify-failure
+  carries words, variant-with-no-comparable-results
+  declines; two old tests updated (they asserted the silent
+  `answer == ""` contract). Parent re-ran the suite.
+- **Smoke `no-response-smoke.mts`: 20 passed, 0 failed**
+  (parent re-ran) — client throws on 200+unavailable
+  (reason unreachable/other) and on empty
+  answer+unavailable; server retries once then answers,
+  throws when both attempts fail; runCompute solves after
+  429, 429, 200 (source "engine", 3 calls), 429×3 ends
+  unavailable with "too many requests" (never "Review the
+  values"), a 400 is not retried; ThreadTurn renders the "—"
+  note for a dropped result and none for full overlap, plus
+  source checks for the empty-answer guard and both waking
+  labels.
+- **Regression `chat-followup-render-smoke.mts`: 13/13.**
+  Typecheck exit 0 (~73 s real). Build exit 0 (~2 m 37 s),
+  sequential after typecheck.
+- Parent verified both manifests (orchestrator 3 entries,
+  web 4 entries, NUL-separated, single trailing NUL, all
+  exist) and remote HEAD (ff39c87d) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/no-response-evidence.md`.
+
+### Live verification owed after deploy (owner's phone)
+
+Ask a follow-up while the engine is asleep: the bubble shows
+"Waking the orchestrator…" while it waits, then either the
+answer or an honest error turn with a retry — never an empty
+bubble. A what-if the engine cannot run declines in words
+with a retry instead of dashes; a variant dropping a result
+shows the "—" note under the table. Solving while the engine
+hibernates absorbs the 429 in the retry loop (no "error 429"
+shown); if it still fails, the message says the engine is
+busy, not that the inputs are wrong.
