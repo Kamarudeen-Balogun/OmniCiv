@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
 import { askStandards } from "@/lib/orchestrator/ask-standards";
+import { resolveStandardsCitationHrefs } from "@/lib/orchestrator/citation-links";
 
 /**
  * "Ask the standards" proxy for the orchestrator chat: a question about
@@ -42,7 +43,13 @@ export async function POST(req: Request) {
       : undefined;
   try {
     const answer = await askStandards(question, standardCode, domain);
-    return NextResponse.json(answer);
+    // A standards answer's Sources point at the reference — the
+    // standard's Knowledge page — never at a run-analysis form. The
+    // orchestrator resolves what it can at ingest; this rewrites
+    // every citation through the live catalogue, so a stale stored
+    // href can never surface a run link either.
+    const citations = await resolveStandardsCitationHrefs(answer.citations);
+    return NextResponse.json({ ...answer, citations });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Could not answer this question.";
     const reason = msg.includes("not set up yet")
