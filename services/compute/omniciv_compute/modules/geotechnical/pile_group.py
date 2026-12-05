@@ -48,6 +48,7 @@ itself.
 from __future__ import annotations
 
 from ...core import provenance, registry
+from ...core.derivations import upstream_step
 from ...core.validation import Checks
 from ...schemas.geotechnical.pile_group import PileGroupInput
 
@@ -84,6 +85,15 @@ def run(model: PileGroupInput, standard_citation: str | None = None) -> dict:
     s, D, L = model.spacing, model.diameter, model.length
     qu_single = model.single_capacity
     fs, qb = model.shaft_friction, model.base_pressure
+    if model.upstream is not None:
+        # H6 — the single-pile values carried forward from pile capacity.
+        _KEYS = {"Qult": "single_capacity", "fs": "shaft_friction", "qb": "base_pressure"}
+        _UNITS = {"Qult": "kN", "fs": "kPa", "qb": "kPa"}
+        _LOCALS = {"Qult": qu_single, "fs": fs, "qb": qb}
+        for up in model.upstream:
+            _LOCALS[up.output_key] = float(up.value)
+            steps.append(upstream_step(up.module_key, up.output_key, float(up.value), _UNITS[up.output_key], up.label))
+        qu_single, fs, qb = _LOCALS["Qult"], _LOCALS["fs"], _LOCALS["qb"]
 
     # Block sides: (count − 1) spacings plus one diameter each way.
     bx = (cols - 1) * s + D

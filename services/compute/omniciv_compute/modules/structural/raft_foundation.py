@@ -80,6 +80,8 @@ from ...core.derivations import (
     effective_depth,
     parse_bar_spec,
     propose_bar_spacing,
+    raft_resultants_from_columns,
+    upstream_step,
 )
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
@@ -287,6 +289,13 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
     steps: list[dict] = []
     limitations: list[str] = []
 
+    if model.upstream is not None:
+        # H6 — the allowable bearing pressure carried forward from the
+        # bearing-capacity run.
+        up = model.upstream
+        model = model.model_copy(update={"q_allow": float(up.value)})
+        steps.append(upstream_step(up.module_key, up.output_key, float(up.value), "kPa", up.label))
+
     code = model.code
     solve_for = model.solve_for
     cite = standard_citation
@@ -306,7 +315,13 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             h = model.d_from.h
     else:
         d = model.d
-    if model.load_buildup is not None:
+    if model.columns is not None:
+        # H10 — N_total, M_x and M_y from the column list (their resultants).
+        res = raft_resultants_from_columns([c.model_dump() for c in model.columns])
+        steps.extend(res["steps"])
+        N = res["N_total_kn"]  # kN
+        Mx_raw, My_raw = res["Mx_knm"], res["My_knm"]  # kN·m, signed (datum: the plan origin the columns were given from)
+    elif model.load_buildup is not None:
         bu = model.load_buildup
         bu_out = compute_load_buildup(
             bu.components, code, "kN",
@@ -315,6 +330,7 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         )
         steps.extend(bu_out["steps"])
         N = bu_out["w_ed"]  # kN
+        Mx_raw, My_raw = model.M_x, model.M_y
         if solve_for == "design":
             limitations.append(
                 "the raft's own self-weight is not in N_total — the plan size is the answer, so its weight cannot be derived before sizing; add it if it is material"
@@ -330,6 +346,7 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             ))
     else:
         N = model.N_total       # kN
+        Mx_raw, My_raw = model.M_x, model.M_y
     as_prov_input = model.As_prov
     if model.bars is not None:
         spec = parse_bar_spec(model.bars.text)
@@ -340,7 +357,7 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             spec["area_per_m"], _MM2M, "bars_to_area", cite,
         ))
         as_prov_input = spec["area_per_m"]
-    Mx, My = abs(model.M_x), abs(model.M_y)  # kN·m, magnitudes only — the maxima add
+    Mx, My = abs(Mx_raw), abs(My_raw)  # kN·m, magnitudes only — the maxima add
     q_allow = model.q_allow  # kPa (= kN/m²)
     N_col = model.N_col     # kN, governing column
     bc, hc = model.bc, model.hc
@@ -1045,10 +1062,10 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
     # ── Parameters (nomenclature) ─────────────────────────────────────────────
     parameters: list[dict] = []
     parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1 + BS EN 1997-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"), "unit": "", "role": "given"})
-    parameters.append({"symbol": "N_{total}", "name": "Total vertical load", "value": f"{N:g}", "unit": _KN, "role": "given"})
-    parameters.append({"symbol": "M_x", "name": "Total moment about the x-axis", "value": f"{model.M_x:g}", "unit": _KNM, "role": "given"})
-    parameters.append({"symbol": "M_y", "name": "Total moment about the y-axis", "value": f"{model.M_y:g}", "unit": _KNM, "role": "given"})
-    parameters.append({"symbol": "q_{allow}", "name": "Design / allowable bearing pressure", "value": f"{q_allow:g}", "unit": _KPA, "role": "given"})
+    parameters.append({"symbol": "N_{total}", "name": "Total vertical load", "value": f"{N:g}", "unit": _KN, "role": "derived" if model.columns is not None or model.load_buildup is not None else "given"})
+    parameters.append({"symbol": "M_x", "name": "Total moment about the x-axis", "value": f"{Mx_raw:g}", "unit": _KNM, "role": "derived" if model.columns is not None else "given"})
+    parameters.append({"symbol": "M_y", "name": "Total moment about the y-axis", "value": f"{My_raw:g}", "unit": _KNM, "role": "derived" if model.columns is not None else "given"})
+    parameters.append({"symbol": "q_{allow}", "name": "Design / allowable bearing pressure", "value": f"{q_allow:g}", "unit": _KPA, "role": "derived" if model.upstream is not None else "given"})
     parameters.append({"symbol": "N_{col}", "name": "Governing column load", "value": f"{N_col:g}", "unit": _KN, "role": "given"})
     if solve_for == "design":
         parameters.append({"symbol": "r", "name": "Aspect ratio L/B of the sized plan", "value": f"{model.aspect_ratio:g}", "unit": "", "role": "given"})

@@ -103,8 +103,12 @@ class RcSlabTwoWayInput(BaseModel):
     )
     lx: float = Field(description="Effective span in the short direction l_x (mm) — the SHORTER span", gt=0, le=100000)
     ly: float = Field(description="Effective span in the long direction l_y (mm) — the LONGER span; ly/lx must not exceed 2.0", gt=0, le=100000)
-    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Give this OR load_buildup, not both", gt=0, le=10000)
-    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) the exam gives — self-weight, finishes, partitions, imposed — combined into the design load w_Ed as the first worked steps. Give this OR w_Ed, not both")
+    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Give this OR load_buildup OR the four moments, not more than one", gt=0, le=10000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) the exam gives — self-weight, finishes, partitions, imposed — combined into the design load w_Ed as the first worked steps. Give this OR w_Ed OR the four moments, not more than one")
+    M_sx_sup: Optional[float] = Field(default=None, description="H11 — design support moment, short span (kN·m/m, hogging) given directly, with the other three moments: the steel is sized for these four moments instead of deriving them from the load and the Table 3.13/3.14 coefficients. Shear is then not checked (it needs the load) — stated as a limitation. Give all four moments OR w_Ed OR load_buildup, not more than one (0 is allowed — a simply supported edge has no support moment)", ge=0, le=1000000)
+    M_sx_span: Optional[float] = Field(default=None, description="H11 — design span moment, short span (kN·m/m, sagging) given directly, with the other three moments (see M_sx_sup)", ge=0, le=1000000)
+    M_sy_sup: Optional[float] = Field(default=None, description="H11 — design support moment, long span (kN·m/m, hogging) given directly, with the other three moments (see M_sx_sup; 0 is allowed)", ge=0, le=1000000)
+    M_sy_span: Optional[float] = Field(default=None, description="H11 — design span moment, long span (kN·m/m, sagging) given directly, with the other three moments (see M_sx_sup)", ge=0, le=1000000)
 
     # ── Depths ────────────────────────────────────────────────────────────────
     d: Optional[float] = Field(default=None, description="Effective depth d to the short-span (outer-layer) steel (mm). Give this OR d_from, not both", gt=0, le=100000)
@@ -118,8 +122,15 @@ class RcSlabTwoWayInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSlabTwoWayInput":
-        if (self.w_Ed is None) == (self.load_buildup is None):
-            raise ValueError("give the design load w_Ed OR the component loads (load_buildup), not both and not neither")
+        # H11 — one demand path: a direct w_Ed, the component build-up, or
+        # the four design moments given directly as a set.
+        moments_given = [self.M_sx_sup, self.M_sx_span, self.M_sy_sup, self.M_sy_span]
+        moments = any(m is not None for m in moments_given)
+        if moments and any(m is None for m in moments_given):
+            raise ValueError("the moments come as a set — give all four (M_sx_sup, M_sx_span, M_sy_sup, M_sy_span) or none")
+        demand = [self.w_Ed is not None, self.load_buildup is not None, moments]
+        if sum(demand) != 1:
+            raise ValueError("give exactly one of the design load w_Ed, the component loads (load_buildup) or the four moments (M_sx_sup, M_sx_span, M_sy_sup, M_sy_span)")
         if (self.d is None) == (self.d_from is None):
             raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
         if self.load_buildup is not None and self.load_buildup.effect != "none":

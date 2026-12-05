@@ -56,6 +56,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from ..shared_derivations import UpstreamResult
+
 
 class SettlementLayer(BaseModel):
     """One soil layer below the footing base (top-down), for the Schmertmann
@@ -81,8 +83,14 @@ class SettlementInput(BaseModel):
     )
 
     # ── Loading & geometry ────────────────────────────────────────────────────
-    q: float = Field(
-        description="Net applied contact pressure at founding level Δp (kPa) — the pressure increase the footing imposes on the soil",
+    q: float | None = Field(
+        default=None,
+        description="Net applied contact pressure at founding level Δp (kPa) — the pressure increase the footing imposes on the soil. Give this OR q_gross_kpa, not both",
+        gt=0, le=1_000_000,
+    )
+    q_gross_kpa: float | None = Field(
+        default=None,
+        description="H7 — gross contact pressure at founding level (kPa), the form exams give: the net pressure is derived as Δp = q_gross − γ·D_f (the overburden at founding level is deducted). Needs γ when D_f > 0. Give this OR q, not both",
         gt=0, le=1_000_000,
     )
     B: float = Field(
@@ -95,8 +103,12 @@ class SettlementInput(BaseModel):
     )
     Df: float = Field(
         default=0.0,
-        description="Founding depth D_f, base below ground level (m) — used for the Schmertmann overburden stresses; the elastic method ignores embedment (conservative)",
-        ge=0, le=100,
+        description="Founding depth D_f, base below ground level — in the unit given by Df_unit (default m); at most 100 m in either unit. Used for the Schmertmann overburden stresses; the elastic method ignores embedment (conservative)",
+        ge=0, le=100_000,
+    )
+    Df_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit Df is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
     )
 
     # ── Soil ──────────────────────────────────────────────────────────────────
@@ -130,8 +142,12 @@ class SettlementInput(BaseModel):
     # ── Total settlement & the allowable ──────────────────────────────────────
     Sc_mm: Optional[float] = Field(
         default=None,
-        description="Primary consolidation settlement S_c (mm) — take it from geotech.consolidation for the compressible layer below the footing; added to the immediate settlement for the total",
+        description="Primary consolidation settlement S_c (mm) — take it from geotech.consolidation for the compressible layer below the footing; added to the immediate settlement for the total. Give this OR upstream, not both",
         ge=0, le=100_000,
+    )
+    upstream: UpstreamResult | None = Field(
+        default=None,
+        description="H6 — the primary consolidation settlement carried forward from geotech.consolidation (output_key 'Sc', in m or mm): it is added to the immediate settlement for the total instead of being re-typed. Give this OR Sc_mm, not both",
     )
     S_allow_mm: float = Field(
         default=25.0,
@@ -141,6 +157,22 @@ class SettlementInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SettlementInput":
+        # H13 — the founding-depth cap is 100 m in the canonical unit.
+        if (self.Df / 1000.0 if self.Df_unit == "mm" else self.Df) > 100:
+            raise ValueError("the founding depth is at most 100 m (100,000 mm)")
+        if (self.q is None) == (self.q_gross_kpa is None):
+            raise ValueError("give the net contact pressure q OR the gross pressure q_gross_kpa, not both and not neither")
+        # H6 — one consolidation-settlement path: a direct Sc_mm or the
+        # carried-forward consolidation result.
+        if self.upstream is not None:
+            if self.Sc_mm is not None:
+                raise ValueError("give the consolidation settlement Sc_mm OR the carried-forward result (upstream), not both")
+            if self.upstream.output_key != "Sc":
+                raise ValueError(f"this module can only carry forward a consolidation 'Sc' result, not '{self.upstream.output_key}'")
+            if self.upstream.unit not in ("m", "mm"):
+                raise ValueError(f"the carried consolidation settlement must be in 'm' or 'mm', not '{self.upstream.unit}'")
+        if self.q_gross_kpa is not None and self.Df > 0 and self.gamma is None:
+            raise ValueError("the gross pressure needs the soil unit weight γ to deduct the overburden γ·D_f — give γ (or the net pressure q directly)")
         # 1) A rectangular footing needs its length, and L is the long side.
         if self.shape == "rectangular":
             if self.L is None:

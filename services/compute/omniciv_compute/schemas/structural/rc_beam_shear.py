@@ -51,6 +51,8 @@ from omniciv_compute.schemas.shared_derivations import (
     BarSpec,
     EffectiveDepthInput,
     LoadBuildup,
+    SpanLoadInput,
+    UpstreamResult,
 )
 
 
@@ -83,13 +85,18 @@ class RcBeamShearInput(BaseModel):
     theta_deg: Optional[float] = Field(default=None, description="Strut inclination θ (degrees, EC2) — 21.8°..45°; default 21.8° (cot θ = 2.5)", ge=21.8, le=45.0)
 
     # ── Design demand (design mode) ────────────────────────────────────────────
-    V_Ed: Optional[float] = Field(default=None, description="Design shear force V_Ed / V_u (kN) — required when solving for links. Supply this OR load_buildup, not both", gt=0, le=1000000)
-    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design shear — self-weight + finishes + partitions + imposed, as the question gives them, with the span and support. Supply this OR V_Ed, not both")
+    V_Ed: Optional[float] = Field(default=None, description="Design shear force V_Ed / V_u (kN) — required when solving for links. Supply this OR load_buildup OR span_load, not more than one", gt=0, le=1000000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design shear — self-weight + finishes + partitions + imposed, as the question gives them, with the span and support. Supply this OR V_Ed OR span_load, not more than one")
+    span_load: Optional[SpanLoadInput] = Field(default=None, description="H8 — derive the design shear from a uniform line load instead (w, span, support — the form exams give; effect must be 'shear'). Supply this OR V_Ed OR load_buildup, not more than one")
     propose_links_bars: bool = Field(default=False, description="Design mode only: propose link bars for the required A_sw/s (e.g. 'T10 @ 150, 2 legs') — a suggestion the student can change")
 
     # ── Longitudinal steel & axial force (for the concrete term V_Rd,c / V_c) ──
-    Asl: Optional[float] = Field(default=None, description="Area of tension longitudinal steel A_sl anchored past the section (mm²) — EC2 V_Rd,c; REQUIRED for BS 8110 (Table 3.8 v_c). Supply this OR bars, not both", ge=0, le=1000000)
-    bars: Optional[BarSpec] = Field(default=None, description="Tension longitudinal steel as bars, e.g. '4T20' — converted to A_sl. Supply this OR Asl, not both")
+    Asl: Optional[float] = Field(default=None, description="Area of tension longitudinal steel A_sl anchored past the section (mm²) — EC2 V_Rd,c; REQUIRED for BS 8110 (Table 3.8 v_c). Supply this OR bars OR upstream, not more than one", ge=0, le=1000000)
+    bars: Optional[BarSpec] = Field(default=None, description="Tension longitudinal steel as bars, e.g. '4T20' — converted to A_sl. Supply this OR Asl OR upstream, not more than one")
+    upstream: UpstreamResult | None = Field(
+        default=None,
+        description="H6 — the tension steel carried forward from struct.rc_beam_flexure (output_key 'A_s_req', in mm²): the flexure design's steel feeds this shear check instead of being re-typed. Give this OR Asl OR bars, not more than one",
+    )
     N_Ed: float = Field(default=0.0, description="Axial force N_Ed (kN, + compression) for the concrete-term axial-stress bonus", ge=-1000000, le=1000000)
 
     # ── Material strengths ─────────────────────────────────────────────────────
@@ -115,9 +122,13 @@ class RcBeamShearInput(BaseModel):
             if self.bw is None:
                 raise ValueError(f"{self.shape}-section requires the web width bw")
 
-        # H3 — the longitudinal steel: a direct A_sl or the bar notation.
-        if self.Asl is not None and self.bars is not None:
-            raise ValueError("supply exactly one of Asl (mm²) or bars ('4T20') for the longitudinal steel")
+        # H3/H6 — the longitudinal steel: a direct A_sl, the bar notation,
+        # or the flexure design carried forward.
+        given = [self.Asl is not None, self.bars is not None, self.upstream is not None]
+        if sum(given) > 1:
+            raise ValueError("supply exactly one of Asl (mm²), bars ('4T20') or upstream (the flexure A_s_req) for the longitudinal steel")
+        if self.upstream is not None and self.upstream.output_key != "A_s_req":
+            raise ValueError(f"this module can only carry forward a flexure 'A_s_req' result, not '{self.upstream.output_key}'")
         if self.bars is not None:
             spec = parse_bar_spec(self.bars.text)
             if spec["kind"] != "count":
@@ -137,23 +148,28 @@ class RcBeamShearInput(BaseModel):
                 raise ValueError("analysis (solve_for='capacity') needs both A_sw and s together")
             if self.load_buildup is not None:
                 raise ValueError("analysis (solve_for='capacity') takes the links, not a load build-up")
+            if self.span_load is not None:
+                raise ValueError("analysis (solve_for='capacity') takes the links, not a span load")
         else:  # links (design)
-            # H1 — one demand path: a direct V_Ed or the component build-up.
-            if (self.V_Ed is None) == (self.load_buildup is None):
-                raise ValueError("design (solve_for='links') requires exactly one of V_Ed (kN) or load_buildup (component loads + span)")
+            # H1/H8 — one demand path: a direct V_Ed, the component build-up, or the span load.
+            demand = [self.V_Ed is not None, self.load_buildup is not None, self.span_load is not None]
+            if sum(demand) != 1:
+                raise ValueError("design (solve_for='links') requires exactly one of V_Ed (kN), load_buildup (component loads + span) or span_load (uniform load + span)")
             if self.load_buildup is not None:
                 if self.load_buildup.effect != "shear":
                     raise ValueError("the shear design takes the design shear from the build-up — set effect 'shear'")
                 if self.load_buildup.span_mm is None:
                     raise ValueError("the load build-up needs the span to convert the design load into V_Ed")
+            if self.span_load is not None and self.span_load.effect != "shear":
+                raise ValueError("the shear design takes the design shear from the span load — set effect 'shear'")
             if self.Asw is not None or self.s is not None or self.links_bars is not None:
                 raise ValueError("design (solve_for='links') computes the links — do not also supply A_sw, s or links_bars")
             if self.Asw is not None or self.s is not None:
                 raise ValueError("design (solve_for='links') computes A_sw/s — do not also supply A_sw or s")
 
         # 3) BS 8110 cannot compute v_c without the longitudinal tension steel.
-        if self.code == "BS8110" and self.Asl is None and self.bars is None:
-            raise ValueError("BS 8110 v_c (Table 3.8) needs the longitudinal tension steel A_sl — supply A_sl or bars ('4T20')")
+        if self.code == "BS8110" and self.Asl is None and self.bars is None and self.upstream is None:
+            raise ValueError("BS 8110 v_c (Table 3.8) needs the longitudinal tension steel A_sl — supply A_sl, bars ('4T20') or upstream (the flexure A_s_req)")
         if self.code == "BS8110" and self.Asl is not None and self.Asl <= 0 and self.bars is None:
             raise ValueError("BS 8110 v_c (Table 3.8) needs the longitudinal tension steel A_sl — supply A_sl or bars ('4T20')")
         return self

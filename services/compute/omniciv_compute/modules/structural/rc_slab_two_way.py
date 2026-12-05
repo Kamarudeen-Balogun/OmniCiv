@@ -386,54 +386,75 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
         round(fyd, 3), _MPA, "bs8110_fyd", cite,
     ))
 
-    # ── Coefficients from the verified table ──────────────────────────────────
-    if edge == "simply_supported":
-        a_sx = _interp(_TABLE_313[0], ratio)
-        a_sy = _interp(_TABLE_313[1], ratio)
-        b_sx_neg = b_sy_neg = None
-        b_sx_pos, b_sy_pos = a_sx, a_sy
-        table = "Table 3.13"
+    moments_direct = model.M_sx_sup is not None
+    if moments_direct:
+        # H11 — the four design moments given directly: no coefficients, no
+        # load, so no shear demand follows from them.
+        m_sx_sup, m_sx_span = model.M_sx_sup, model.M_sx_span
+        m_sy_sup, m_sy_span = model.M_sy_sup, model.M_sy_span
+        m_gov = max(m_sx_sup, m_sx_span, m_sy_sup, m_sy_span)
+        table = "given directly"
         steps.append(_step(
-            "Moment coefficients (BS 8110-1 Table 3.13, §3.5.3.3)",
-            r"m_{sx} = \alpha_{sx}\,n\,l_x^{2},\quad m_{sy} = \alpha_{sy}\,n\,l_x^{2}",
-            f"simply supported on four sides, ly/lx = {ly_mm:g}/{lx_mm:g} = {ratio:.3f} → "
-            f"α_sx = {a_sx:.4f}, α_sy = {a_sy:.4f} (linearly interpolated between the tabulated ratios; "
-            f"corners free to lift, no torsion provision — no support moments)",
-            round(ratio, 3), None, "slab_twoway_moments", cite,
+            "Design moments per unit width (given directly)",
+            r"m_{sx,sup},\ m_{sx,span},\ m_{sy,sup},\ m_{sy,span} = \text{given}",
+            f"m_sx,sup = {m_sx_sup:.3f}, m_sx,span = {m_sx_span:.3f}, "
+            f"m_sy,sup = {m_sy_sup:.3f}, m_sy,span = {m_sy_span:.3f} {_KNM_M} "
+            f"(middle strips only, §3.5.3.5; no redistribution) — the moments the question gives, used directly for the steel",
+            round(m_gov, 3), _KNM_M, "slab_twoway_moments", cite,
+            note="The Table 3.13/3.14 coefficient step is skipped — the moments were given, not derived from a load.",
         ))
+        limitations.append(
+            "shear not checked — the design load w_Ed was not given, only the moments, so the Table 3.15 shear demand cannot be formed; give w_Ed (or the component loads) to check it"
+        )
     else:
-        neg, pos, sy_neg, sy_pos = _TABLE_314[edge]
-        b_sx_neg = _interp(neg, ratio) if neg is not None else None
-        b_sx_pos = _interp(pos, ratio)
-        b_sy_neg, b_sy_pos = sy_neg, sy_pos
-        table = "Table 3.14"
-        neg_txt = f"β_sx,neg = {b_sx_neg:.4f}" if b_sx_neg is not None else "β_sx,neg — (no continuous edge in the short-span direction)"
-        neg_y_txt = f"β_sy,neg = {b_sy_neg:.4f}" if b_sy_neg is not None else "β_sy,neg — (no continuous edge in the long-span direction)"
-        steps.append(_step(
-            "Moment coefficients (BS 8110-1 Table 3.14, §3.5.3.4)",
-            r"m_{sx} = \beta_{sx}\,n\,l_x^{2},\quad m_{sy} = \beta_{sy}\,n\,l_x^{2}",
-            f"{_EDGE_LABEL[edge]}, ly/lx = {ly_mm:g}/{lx_mm:g} = {ratio:.3f} → "
-            f"{neg_txt}; β_sx,pos = {b_sx_pos:.4f}; {neg_y_txt}; β_sy,pos = {b_sy_pos:.4f} "
-            f"(linearly interpolated between the tabulated ratios; corners prevented from lifting, provision for torsion)",
-            round(b_sx_neg if b_sx_neg is not None else b_sx_pos, 4), None, "slab_twoway_moments", cite,
-        ))
+        # ── Coefficients from the verified table ──────────────────────────────────
+        if edge == "simply_supported":
+            a_sx = _interp(_TABLE_313[0], ratio)
+            a_sy = _interp(_TABLE_313[1], ratio)
+            b_sx_neg = b_sy_neg = None
+            b_sx_pos, b_sy_pos = a_sx, a_sy
+            table = "Table 3.13"
+            steps.append(_step(
+                "Moment coefficients (BS 8110-1 Table 3.13, §3.5.3.3)",
+                r"m_{sx} = \alpha_{sx}\,n\,l_x^{2},\quad m_{sy} = \alpha_{sy}\,n\,l_x^{2}",
+                f"simply supported on four sides, ly/lx = {ly_mm:g}/{lx_mm:g} = {ratio:.3f} → "
+                f"α_sx = {a_sx:.4f}, α_sy = {a_sy:.4f} (linearly interpolated between the tabulated ratios; "
+                f"corners free to lift, no torsion provision — no support moments)",
+                round(ratio, 3), None, "slab_twoway_moments", cite,
+            ))
+        else:
+            neg, pos, sy_neg, sy_pos = _TABLE_314[edge]
+            b_sx_neg = _interp(neg, ratio) if neg is not None else None
+            b_sx_pos = _interp(pos, ratio)
+            b_sy_neg, b_sy_pos = sy_neg, sy_pos
+            table = "Table 3.14"
+            neg_txt = f"β_sx,neg = {b_sx_neg:.4f}" if b_sx_neg is not None else "β_sx,neg — (no continuous edge in the short-span direction)"
+            neg_y_txt = f"β_sy,neg = {b_sy_neg:.4f}" if b_sy_neg is not None else "β_sy,neg — (no continuous edge in the long-span direction)"
+            steps.append(_step(
+                "Moment coefficients (BS 8110-1 Table 3.14, §3.5.3.4)",
+                r"m_{sx} = \beta_{sx}\,n\,l_x^{2},\quad m_{sy} = \beta_{sy}\,n\,l_x^{2}",
+                f"{_EDGE_LABEL[edge]}, ly/lx = {ly_mm:g}/{lx_mm:g} = {ratio:.3f} → "
+                f"{neg_txt}; β_sx,pos = {b_sx_pos:.4f}; {neg_y_txt}; β_sy,pos = {b_sy_pos:.4f} "
+                f"(linearly interpolated between the tabulated ratios; corners prevented from lifting, provision for torsion)",
+                round(b_sx_neg if b_sx_neg is not None else b_sx_pos, 4), None, "slab_twoway_moments", cite,
+            ))
 
-    # ── Design moments per unit width ─────────────────────────────────────────
-    n_lx2 = w * lx_m ** 2
-    m_sx_sup = b_sx_neg * n_lx2 if b_sx_neg is not None else 0.0
-    m_sx_span = b_sx_pos * n_lx2
-    m_sy_sup = b_sy_neg * n_lx2 if b_sy_neg is not None else 0.0
-    m_sy_span = b_sy_pos * n_lx2
-    m_gov = max(m_sx_sup, m_sx_span, m_sy_sup, m_sy_span)
-    steps.append(_step(
-        "Design moments per unit width (BS 8110-1 §3.5.3.4, eqs 14–15)",
-        r"m_{sx} = \beta_{sx}\,n\,l_x^{2},\quad m_{sy} = \beta_{sy}\,n\,l_x^{2}",
-        f"n·l_x² = {w:g}·{lx_m:g}² = {n_lx2:.3f} kN·m/m:  "
-        f"m_sx,sup = {m_sx_sup:.3f}, m_sx,span = {m_sx_span:.3f}, "
-        f"m_sy,sup = {m_sy_sup:.3f}, m_sy,span = {m_sy_span:.3f} {_KNM_M} "
-        f"(middle strips only, §3.5.3.5; no redistribution)",
-        round(m_gov, 3), _KNM_M, "slab_twoway_moments", cite,
-    ))
+        # ── Design moments per unit width ─────────────────────────────────────────
+        n_lx2 = w * lx_m ** 2
+        m_sx_sup = b_sx_neg * n_lx2 if b_sx_neg is not None else 0.0
+        m_sx_span = b_sx_pos * n_lx2
+        m_sy_sup = b_sy_neg * n_lx2 if b_sy_neg is not None else 0.0
+        m_sy_span = b_sy_pos * n_lx2
+        m_gov = max(m_sx_sup, m_sx_span, m_sy_sup, m_sy_span)
+        steps.append(_step(
+            "Design moments per unit width (BS 8110-1 §3.5.3.4, eqs 14–15)",
+            r"m_{sx} = \beta_{sx}\,n\,l_x^{2},\quad m_{sy} = \beta_{sy}\,n\,l_x^{2}",
+            f"n·l_x² = {w:g}·{lx_m:g}² = {n_lx2:.3f} kN·m/m:  "
+            f"m_sx,sup = {m_sx_sup:.3f}, m_sx,span = {m_sx_span:.3f}, "
+            f"m_sy,sup = {m_sy_sup:.3f}, m_sy,span = {m_sy_span:.3f} {_KNM_M} "
+            f"(middle strips only, §3.5.3.5; no redistribution)",
+            round(m_gov, 3), _KNM_M, "slab_twoway_moments", cite,
+        ))
 
     def flex_steel(m_knm: float, d_try: float):
         """Required main steel per metre for moment ``m_knm`` (kN·m/m) at
@@ -569,6 +590,15 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
             "no shear check — Table 3.15 covers restrained panels only; the simply-supported panel (Table 3.13) has no shear coefficients",
             0.0, _KN_M, "slab_twoway_shear", cite,
         ))
+    elif moments_direct:
+        # H11 — the Table 3.15 shear demand needs the load w; the moments
+        # alone cannot form it (limitation already stated with the moments).
+        steps.append(_step(
+            "Shear — not evaluated (BS 8110-1 Table 3.15)",
+            r"V = \beta_v\,n\,l_x",
+            "no shear check — the design load w_Ed was not given, only the moments, so the Table 3.15 shear demand cannot be formed",
+            0.0, _KN_M, "slab_twoway_shear", cite,
+        ))
     else:
         vx_cont, vx_disc, vy_cont, vy_disc = _TABLE_315[edge]
         vx_vals = []
@@ -702,7 +732,7 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
 
     # ── Governing utilisation ─────────────────────────────────────────────────
     utils = {}
-    if edge != "simply_supported":
+    if edge != "simply_supported" and not moments_direct:
         utils["shear"] = u_shear
     if ld_allow is not None:
         utils["deflection"] = ld_actual / ld_allow
@@ -781,7 +811,8 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": "l_x", "name": "Effective span, short direction", "value": f"{lx_mm:g}", "unit": _MM, "role": "given"})
     parameters.append({"symbol": "l_y", "name": "Effective span, long direction", "value": f"{ly_mm:g}", "unit": _MM, "role": "given"})
     parameters.append({"symbol": "l_y/l_x", "name": "Span ratio", "value": f"{ratio:.3f}", "unit": "", "role": "derived"})
-    parameters.append({"symbol": "n", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m²", "role": "given"})
+    if w is not None:
+        parameters.append({"symbol": "n", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m²", "role": "given"})
     parameters.append({"symbol": "d", "name": "Effective depth (short-span steel)", "value": f"{d:g}", "unit": _MM, "role": "given"})
     if dy != d:
         parameters.append({"symbol": "d_y", "name": "Effective depth (long-span steel)", "value": f"{dy:g}", "unit": _MM, "role": "given"})
@@ -799,19 +830,26 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": "A_{sy}", "name": "Required steel, long direction (governing)", "value": f"{as_y_req:.1f}", "unit": _MM2M, "role": "derived"})
     parameters.append({"symbol": "f_{cu}", "name": "Concrete cube strength", "value": f"{fcu:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": "f_y", "name": "Steel yield strength", "value": f"{fy:g}", "unit": _MPA, "role": "given"})
-    parameters.append({"symbol": "V_{Ed}", "name": "Design shear (per metre, governing)", "value": f"{v_ed:.1f}", "unit": _KN_M, "role": "derived"})
+    if edge != "simply_supported" and not moments_direct:
+        parameters.append({"symbol": "V_{Ed}", "name": "Design shear (per metre, governing)", "value": f"{v_ed:.1f}", "unit": _KN_M, "role": "derived"})
     parameters.append({"symbol": "d_{req}", "name": "Required effective depth (flexure + deflection)", "value": f"{d_req:.1f}", "unit": _MM, "role": "derived"})
     parameters.append({"symbol": "U", "name": f"Governing utilisation ({gov_name})", "value": f"{utilisation:.3f}", "unit": "", "role": "derived"})
 
     assumptions = [
-        f"two-way slab by the BS 8110-1:1997 coefficient tables ({table} for moments"
-        + (", Table 3.15 for shear" if edge != "simply_supported" else "")
-        + "); coefficients linearly interpolated between the tabulated ly/lx ratios",
-        "the design load w_Ed is the total design load including the slab self-weight — the module does not add self-weight",
+        ("the four design moments were given directly — no Table 3.13/3.14 coefficients were used"
+         if moments_direct
+         else f"two-way slab by the BS 8110-1:1997 coefficient tables ({table} for moments"
+        + (", Table 3.15 for shear" if edge != "simply_supported" and not moments_direct else "")
+        + "); coefficients linearly interpolated between the tabulated ly/lx ratios"),
+        ("the design load w_Ed was not given — the moments were given directly"
+         if moments_direct
+         else "the design load w_Ed is the total design load including the slab self-weight — the module does not add self-weight"),
         "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x); plane sections remain plane",
         "moments apply to the middle strips only (§3.5.3.5: middle strip 3/4 of the width, each edge strip 1/8) and no redistribution is made",
         "no shear reinforcement in the slab — shear is carried by the concrete alone",
-        "shear is checked at the support (conservative — no deduction for the load within d of the support)",
+        ("shear is checked at the support (conservative — no deduction for the load within d of the support)"
+         if edge != "simply_supported" and not moments_direct
+         else "shear is not checked in this run — the load w_Ed was not given (see limitations)"),
         "rectangular panel supported on four sides under a uniformly distributed load; "
         + ("corners free to lift, no torsion provision (Table 3.13)" if edge == "simply_supported" else "corners prevented from lifting, provision for torsion (Table 3.14)"),
         "for continuous panels, the §3.5.3.5 conditions are assumed: loads on adjacent panels approximately the same, and adjacent spans approximately the same",

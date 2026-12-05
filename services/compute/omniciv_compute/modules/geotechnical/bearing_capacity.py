@@ -302,6 +302,18 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
     steps: list[dict] = []
     limitations: list[str] = []
 
+    if model.Df_unit == "mm" and model.Df != 0:
+        # H13 — the founding depth in the unit the exam drawing gave it.
+        df_m = model.Df / 1000.0
+        model = model.model_copy(update={"Df": df_m})
+        steps.append(_step(
+            "Founding depth in metres",
+            r"D_f = D_{f,mm} / 1000",
+            f"D_f = {model.Df * 1000:g} mm ÷ 1000 = {df_m:g} m",
+            round(df_m, 3), "m", "unit-depth-mm-m", standard_citation,
+            note="The drawing gives the founding depth in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+
     method = model.method
     shape = model.shape
     drained = model.drainage == "drained"

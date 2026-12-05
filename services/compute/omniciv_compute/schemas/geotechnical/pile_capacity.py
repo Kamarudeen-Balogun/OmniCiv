@@ -118,8 +118,12 @@ class PileCapacityInput(BaseModel):
         description="clay = undrained, α-method shaft + N_c end bearing; sand = drained, β-method shaft + N_q end bearing",
     )
 
-    # ── Pile geometry (m) ─────────────────────────────────────────────────────
-    D: float = Field(description="Pile diameter D (m)", gt=0, le=10)
+    # ── Pile geometry ─────────────────────────────────────────────────────────
+    D: float = Field(description="Pile diameter D — in the unit given by D_unit (default m); at most 10 m in either unit", gt=0, le=10_000)
+    D_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit D is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
+    )
     L: Optional[float] = Field(
         default=None,
         description="Pile length L (m) — capacity mode only; pile_length mode solves for it",
@@ -223,6 +227,9 @@ class PileCapacityInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "PileCapacityInput":
+        # H13 — the diameter cap is 10 m in the canonical unit.
+        if (self.D / 1000.0 if self.D_unit == "mm" else self.D) > 10:
+            raise ValueError("the pile diameter is at most 10 m (10,000 mm)")
         # 1) Strength must be meaningful for the soil model.
         if self.soil == "clay":
             if self.cu <= 0:

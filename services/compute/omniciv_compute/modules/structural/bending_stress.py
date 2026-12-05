@@ -37,6 +37,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import single_span_effect
 from ...core.validation import Checks
 from ...schemas.structural.bending_stress import BendingStressInput
 
@@ -77,7 +78,19 @@ def run(model: BendingStressInput, standard_citation: str | None = None) -> dict
 
     cite = standard_citation
 
-    M_knm = model.moment_knm
+    # ── H8: the moment from the span load when given ─────────────────────────
+    if model.span_load is not None:
+        eff = single_span_effect(model.span_load.w_kn_m, model.span_load.span_m, model.span_load.support, "moment")
+        M_knm = eff["value"]
+        steps.append(_step(
+            f"Design moment M ({eff['support_label']})",
+            eff["formula"],
+            eff["substituted"],
+            M_knm, "kN·m", eff["formula_id"], cite,
+            note="Single-span elastic analysis under the uniform line load — the moment the exam's load produces, before any stress is calculated.",
+        ))
+    else:
+        M_knm = model.moment_knm
     b = model.width_mm
     d = model.depth_mm
 
@@ -159,7 +172,7 @@ def run(model: BendingStressInput, standard_citation: str | None = None) -> dict
     parameters: list[dict] = [
         {"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": "mm", "role": "given"},
         {"symbol": "d", "name": "Section depth", "value": f"{d:g}", "unit": "mm", "role": "given"},
-        {"symbol": "M", "name": "Bending moment", "value": f"{M_knm:g}", "unit": "kN·m", "role": "given"},
+        {"symbol": "M", "name": "Bending moment", "value": f"{M_knm:g}", "unit": "kN·m", "role": "derived" if model.span_load is not None else "given"},
         {"symbol": "I", "name": "Second moment of area", "value": f"{I}", "unit": _MM4, "role": "derived"},
         {"symbol": "Z", "name": "Section modulus", "value": f"{Z}", "unit": _MM3, "role": "derived"},
         {"symbol": r"\sigma_{max}", "name": "Maximum fibre stress", "value": f"{sigma}", "unit": _MPA, "role": "derived"},

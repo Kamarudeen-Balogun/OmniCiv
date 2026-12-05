@@ -36,7 +36,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from ..shared_derivations import AxleLoad
 
 
 class PavementTrafficInput(BaseModel):
@@ -59,7 +61,19 @@ class PavementTrafficInput(BaseModel):
         description="Lane distribution factor LDF — share of the directional traffic using the design lane (0–1; 0.8 = two lanes each way)",
         gt=0, le=1,
     )
-    truck_factor: float = Field(description="Truck factor TF — ESALs per heavy vehicle (80 kN standard axles)", gt=0, le=100)
+    truck_factor: float | None = Field(default=None, description="Truck factor TF — ESALs per heavy vehicle (80 kN standard axles). Give this OR axles, not both", gt=0, le=100)
+    axles: list[AxleLoad] | None = Field(
+        default=None,
+        description="H9 — the truck's axle loads (single/tandem/tridem, kN): the truck factor is derived from them by the AASHTO 4th-power rule instead of being given. Give this OR truck_factor, not both",
+    )
+
+    @model_validator(mode="after")
+    def _well_posed(self) -> "PavementTrafficInput":
+        if (self.truck_factor is None) == (self.axles is None):
+            raise ValueError("give the truck factor truck_factor OR the axle loads (axles), not both and not neither")
+        if self.axles is not None and len(self.axles) == 0:
+            raise ValueError("the axle list must not be empty")
+        return self
 
     # ── Growth and life ─────────────────────────────────────────────────────
     growth_rate: float = Field(description="Traffic growth rate r (percent per year, e.g. 3.0 for 3%)", ge=0, le=50)

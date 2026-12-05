@@ -53,6 +53,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from ..shared_derivations import UpstreamResult
+
 
 class PavementFlexibleInput(BaseModel):
     # ── Standard ────────────────────────────────────────────────────────────
@@ -62,7 +64,11 @@ class PavementFlexibleInput(BaseModel):
     )
 
     # ── Demand and subgrade ─────────────────────────────────────────────────
-    W18: float = Field(description="Design ESALs W18 over the design life (from transport.pavement_traffic)", gt=0, le=1e12)
+    W18: float | None = Field(default=None, description="Design ESALs W18 over the design life (from transport.pavement_traffic). Give this OR upstream, not both", gt=0, le=1e12)
+    upstream: UpstreamResult | None = Field(
+        default=None,
+        description="H6 — the design ESALs carried forward from transport.pavement_traffic (output_key 'W18'): the traffic result feeds this design instead of being re-typed. Give this OR W18, not both",
+    )
     CBR: float = Field(description="Subgrade California bearing ratio CBR (%) — resilient modulus is M_r = 10 × CBR (MPa)", gt=0, le=100)
 
     # ── AASHTO design parameters ────────────────────────────────────────────
@@ -85,4 +91,9 @@ class PavementFlexibleInput(BaseModel):
     def _well_posed(self) -> "PavementFlexibleInput":
         if self.pt >= self.p0:
             raise ValueError("terminal serviceability pt must be below the initial serviceability p0 (ΔPSI must be positive)")
+        # H6 — one W18 path: a direct value or the carried-forward result.
+        if (self.W18 is None) == (self.upstream is None):
+            raise ValueError("give the design ESALs W18 OR the carried-forward result (upstream), not both and not neither")
+        if self.upstream is not None and self.upstream.output_key != "W18":
+            raise ValueError(f"this module can only carry forward a 'W18' result, not '{self.upstream.output_key}'")
         return self

@@ -37,6 +37,7 @@ itself.
 from __future__ import annotations
 
 from ...core import provenance, registry
+from ...core.derivations import truck_factor_from_axles
 from ...core.validation import Checks
 from ...schemas.transportation.pavement_traffic import PavementTrafficInput
 
@@ -72,7 +73,13 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
     pct_hv = model.pct_heavy / 100.0
     dd = model.directional_distribution
     ldf = model.lane_distribution
-    tf = model.truck_factor
+    if model.truck_factor is not None:
+        tf = model.truck_factor
+    else:
+        # H9 — the truck factor from the axle loads (4th-power rule).
+        tf_out = truck_factor_from_axles([a.model_dump() for a in model.axles])
+        tf = tf_out["truck_factor"]
+        steps.extend(tf_out["steps"])
     r = model.growth_rate / 100.0
     n = model.design_life
 
@@ -171,7 +178,7 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
         {"symbol": "\\%HV", "name": "Heavy vehicles", "value": f"{model.pct_heavy:g}", "unit": "% of AADT", "role": "given"},
         {"symbol": "DD", "name": "Directional distribution", "value": f"{dd:g}", "unit": "", "role": "given"},
         {"symbol": "LDF", "name": "Lane distribution factor", "value": f"{ldf:g}", "unit": "", "role": "given"},
-        {"symbol": "TF", "name": "Truck factor", "value": f"{tf:g}", "unit": "ESALs/HV", "role": "given"},
+        {"symbol": "TF", "name": "Truck factor", "value": f"{tf:g}", "unit": "ESALs/HV", "role": "derived" if model.axles is not None else "given"},
         {"symbol": "r", "name": "Traffic growth rate", "value": f"{model.growth_rate:g}", "unit": "%/year", "role": "given"},
         {"symbol": "n", "name": "Design life", "value": f"{n:g}", "unit": "years", "role": "given"},
         {"symbol": "ESAL_{day}", "name": "Daily ESALs in the design lane", "value": f"{esal_day:.2f}", "unit": _ESAL_DAY, "role": "derived"},
@@ -182,7 +189,9 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
     assumptions = [
         "AASHTO 1993 traffic method — ESALs are 80 kN standard-axle passes",
         "growth is compound at a constant rate — a planning assumption, not a measurement",
-        "the truck factor converts mixed heavy traffic into standard axles; it is supplied by the user, not derived from a vehicle count here",
+        ("the truck factor converts mixed heavy traffic into standard axles; it was derived from the axle loads by the 4th-power rule (see the axle steps)"
+         if model.axles is not None
+         else "the truck factor converts mixed heavy traffic into standard axles; it is supplied by the user, not derived from a vehicle count here"),
         "damage grows with the fourth power of axle load — the truck factor already hides this, so the design ESALs are only as honest as the enforcement behind them",
     ]
     limitations.extend([

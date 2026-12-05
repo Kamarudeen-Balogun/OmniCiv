@@ -45,6 +45,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from ..shared_derivations import UpstreamResult
+
 
 class PumpSizingInput(BaseModel):
     # ── Law ───────────────────────────────────────────────────────────────────
@@ -124,8 +126,12 @@ class PumpSizingInput(BaseModel):
     )
     h_f_suction: float = Field(
         default=0.0,
-        description="Friction + minor loss in the suction line (m) — from a hyd.pipe_flow run on the suction pipe, or 0 when negligible",
+        description="Friction + minor loss in the suction line (m) — from a hyd.pipe_flow run on the suction pipe, or 0 when negligible. Give this OR upstream, not both",
         ge=0, le=1000,
+    )
+    upstream: UpstreamResult | None = Field(
+        default=None,
+        description="H6 — the suction-line head loss carried forward from hyd.pipe_flow (output_key 'hf', in m): it feeds the NPSHa check instead of being re-typed. Give this OR h_f_suction, not both",
     )
     p_atm_head: float = Field(
         default=10.33,
@@ -142,4 +148,13 @@ class PumpSizingInput(BaseModel):
     def _well_posed(self) -> "PumpSizingInput":
         if self.method == "hazen_williams" and self.hw_C is None:
             raise ValueError("the Hazen–Williams method requires the roughness coefficient hw_C")
+        # H6 — one suction-loss path: a direct h_f_suction or the
+        # carried-forward pipe-flow result.
+        if self.upstream is not None:
+            if "h_f_suction" in self.model_fields_set:
+                raise ValueError("give the suction loss h_f_suction OR the carried-forward result (upstream), not both")
+            if self.upstream.output_key != "hf":
+                raise ValueError(f"this module can only carry forward a pipe-flow 'hf' result, not '{self.upstream.output_key}'")
+            if self.upstream.unit != "m":
+                raise ValueError(f"the carried head loss must be in 'm', not '{self.upstream.unit}'")
         return self

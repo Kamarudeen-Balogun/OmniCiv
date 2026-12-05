@@ -38,6 +38,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from ...schemas.shared_derivations import SectionGeometry
+
 Case = Literal[
     "ss_udl",
     "ss_point_mid",
@@ -52,12 +54,21 @@ Case = Literal[
 
 class BeamDeflectionInput(BaseModel):
     case: Case = Field(description="Load case (see module docstring)")
-    span_m: float = Field(description="Span L between supports — for a cantilever, the length from the fixed end to the free end (m)", gt=0, le=1000)
+    span_m: float = Field(description="Span L between supports — for a cantilever, the length from the fixed end to the free end. In the unit given by span_unit (default m); at most 1000 m in either unit", gt=0, le=1_000_000)
+    span_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit span_m (and a_m) are given in: 'm' (default) or 'mm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed",
+    )
     E_MPa: float = Field(description="Young's modulus E (MPa) — e.g. 200000 for steel, 25000–30000 for concrete", gt=0, le=1000000)
-    I_mm4: float = Field(description="Second moment of area I (mm⁴) — e.g. b·h³/12 for a rectangle", gt=0, le=1e15)
+    I_mm4: float | None = Field(default=None, description="Second moment of area I — e.g. b·h³/12 for a rectangle. In the unit given by I_unit (default mm⁴). Give this OR section, not both", gt=0, le=1e15)
+    I_unit: Literal["mm4", "cm4"] = Field(
+        default="mm4",
+        description="H13 — the unit I_mm4 is given in: 'mm4' (default) or 'cm4' as steel tables state it (1 cm⁴ = 10⁴ mm⁴). Only applies to the direct I; a section derives I in mm⁴ itself",
+    )
+    section: SectionGeometry | None = Field(default=None, description="H12 — derive I from the section dimensions instead (rectangle b×h or circle d, the form exams give). Give this OR I_mm4, not both")
     w_kn_m: Optional[float] = Field(default=None, description="Uniformly distributed load w (kN/m) — UDL cases only", gt=0, le=100000)
     P_kN: Optional[float] = Field(default=None, description="Point load P (kN) — point-load cases only", gt=0, le=1000000)
-    a_m: Optional[float] = Field(default=None, description="Distance a of the point load from the left support (simply supported) or from the fixed end (cantilever) (m) — ss_point / cant_point only", gt=0)
+    a_m: Optional[float] = Field(default=None, description="Distance a of the point load from the left support (simply supported) or from the fixed end (cantilever) — ss_point / cant_point only. In the unit given by span_unit", gt=0)
     limit_ratio: float = Field(
         default=250.0,
         description="Deflection limit as span/limit_ratio — a commonly used serviceability value, NOT a code clause; supply the project's own limit",
@@ -66,6 +77,20 @@ class BeamDeflectionInput(BaseModel):
 
     @model_validator(mode="after")
     def _load_matches_case(self) -> "BeamDeflectionInput":
+        # H13 — the span cap is 1000 m in the canonical unit.
+        if (self.span_m / 1000.0 if self.span_unit == "mm" else self.span_m) > 1000:
+            raise ValueError("the span is at most 1000 m (1,000,000 mm)")
+        if (self.I_mm4 is None) == (self.section is None):
+            raise ValueError("give the second moment of area I_mm4 OR derive it from the section dimensions (section), not both and not neither")
+        # H13 — a section derives I in mm⁴ itself; the cm⁴ unit only
+        # applies to a directly given I.
+        if self.section is not None and self.I_unit != "mm4":
+            raise ValueError("I_unit 'cm4' only applies to a directly given I_mm4 — a section derives I in mm⁴ itself")
+        if self.section is not None:
+            if self.section.shape == "rectangle" and (self.section.b_mm is None or self.section.h_mm is None):
+                raise ValueError("a rectangular section needs b_mm and h_mm")
+            if self.section.shape == "circle" and self.section.d_mm is None:
+                raise ValueError("a circular section needs d_mm")
         udl_cases = {"ss_udl", "cant_udl", "fixed_udl"}
         point_cases = {"ss_point_mid", "ss_point", "cant_point_end", "cant_point", "fixed_point_mid"}
         if self.case in udl_cases:

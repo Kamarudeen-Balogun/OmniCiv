@@ -53,6 +53,7 @@ from ...core.derivations import (
     effective_depth,
     parse_bar_spec,
     propose_bars,
+    single_span_effect,
 )
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
@@ -327,6 +328,17 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         )
         steps.extend(bu_out["steps"])
         m_ed_from_buildup = bu_out["m_ed"]
+    elif model.span_load is not None:
+        # H8 — the design moment from the uniform line load itself.
+        eff = single_span_effect(model.span_load.w_kn_m, model.span_load.span_m, model.span_load.support, "moment")
+        steps.append(_step(
+            f"Design moment M_Ed ({eff['support_label']})",
+            eff["formula"],
+            eff["substituted"],
+            eff["value"], _KNM, eff["formula_id"], cite,
+            note="Single-span elastic analysis under the uniform line load — the moment the exam's load produces.",
+        ))
+        m_ed_from_buildup = eff["value"]
     as_input = model.As
     if model.bars is not None:
         spec = parse_bar_spec(model.bars.text)

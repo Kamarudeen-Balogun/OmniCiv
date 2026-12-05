@@ -41,6 +41,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.schemas.shared_derivations import OverburdenInput
+
 
 class ConsolidationInput(BaseModel):
     # ── Question & method ──────────────────────────────────────────────────────
@@ -61,7 +63,10 @@ class ConsolidationInput(BaseModel):
         default=None, description="Initial (in-situ) void ratio e₀", gt=0, le=10,
     )
     sigma0: Optional[float] = Field(
-        default=None, description="Initial effective vertical stress at mid-layer σ'₀ (kPa)", gt=0, le=1_000_000,
+        default=None, description="Initial effective vertical stress at mid-layer σ'₀ (kPa). Give this OR overburden, not both", gt=0, le=1_000_000,
+    )
+    overburden: OverburdenInput | None = Field(
+        default=None, description="H7 — derive σ'₀ from the soil layers instead (thicknesses and unit weights, the form exams give; depth_m is the mid-layer depth). Give this OR sigma0, not both",
     )
     delta_sigma: Optional[float] = Field(
         default=None, description="Applied effective-stress increment Δσ (kPa) — give this or σ'f", gt=0, le=1_000_000,
@@ -124,6 +129,8 @@ class ConsolidationInput(BaseModel):
     @model_validator(mode="after")
     def _well_posed(self) -> "ConsolidationInput":
         need_final = self.delta_sigma is None and self.sigma_f is None
+        if self.sigma0 is not None and self.overburden is not None:
+            raise ValueError("give the initial effective stress σ'₀ OR derive it from the soil layers (overburden), not both")
 
         if self.solve_for in ("settlement", "time", "degree"):
             # time/degree only *need* settlement inputs when the user wants S too,
@@ -135,8 +142,8 @@ class ConsolidationInput(BaseModel):
             if need_final:
                 raise ValueError("give the loading as an increment Δσ or a final stress σ'f")
             if self.method == "index":
-                if self.e0 is None or self.sigma0 is None or self.Cc is None:
-                    raise ValueError("the index method needs e₀, σ'₀ and Cc")
+                if self.e0 is None or (self.sigma0 is None and self.overburden is None) or self.Cc is None:
+                    raise ValueError("the index method needs e₀, σ'₀ (directly, or derived from the soil layers) and Cc")
             else:  # mv
                 if self.mv is None:
                     raise ValueError("the mv method needs the coefficient of volume compressibility mv")

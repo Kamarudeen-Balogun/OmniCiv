@@ -312,6 +312,31 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         updates["N_Ed"] = bu_out["w_ed"]
         if solve_for == "biaxial" and bu_out["w_ed"] < 0:
             raise ValueError("biaxial bending (solve_for='biaxial') requires a compressive axial load (N_Ed ≥ 0) — Table 3.22 is tabulated for N/(b·h·f_cu) ≥ 0")
+    elif model.tributary is not None:
+        # H10 — the design axial load from the tributary area: per-storey
+        # characteristic loads, times the storey count, then the code
+        # combination (the same build-up the component path uses).
+        tr = model.tributary
+        g_storey = tr.g_k * tr.area_m2
+        q_storey = tr.q_k * tr.area_m2
+        g_tot = g_storey * tr.storeys
+        q_tot = q_storey * tr.storeys
+        steps.append(_step(
+            "Tributary load from the floor area",
+            r"G_k = g_k\,A\,n,\quad Q_k = q_k\,A\,n",
+            f"per storey: G_k = {tr.g_k:g} × {tr.area_m2:g} = {g_storey:.1f} kN; Q_k = {tr.q_k:g} × {tr.area_m2:g} = {q_storey:.1f} kN; "
+            f"over {tr.storeys} storeys: G_k = {g_tot:.1f} kN, Q_k = {q_tot:.1f} kN",
+            round(g_tot, 1), _KN, "tributary-load", cite,
+        ))
+        bu_out = compute_load_buildup(
+            [{"label": "dead load (tributary area × storeys)", "kind": "dead", "value": g_tot},
+             {"label": "imposed load (tributary area × storeys)", "kind": "imposed", "value": q_tot}],
+            code, "kN", effect="none", imposed_category=tr.imposed_category,
+        )
+        steps.extend(bu_out["steps"])
+        updates["N_Ed"] = bu_out["w_ed"]
+        if solve_for == "biaxial" and bu_out["w_ed"] < 0:
+            raise ValueError("biaxial bending (solve_for='biaxial') requires a compressive axial load (N_Ed ≥ 0) — Table 3.22 is tabulated for N/(b·h·f_cu) ≥ 0")
     if updates:
         model = model.model_copy(update=updates)
 
@@ -883,7 +908,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": "A_{st}", "name": "Total longitudinal steel", "value": f"{A_st:.0f}", "unit": _MM2, "role": "given"})
     parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": ("f_{yk}" if code == "EC2" else "f_y"), "name": "Steel yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
-    parameters.append({"symbol": "N_{Ed}", "name": "Axial demand", "value": f"{N_Ed:g}", "unit": _KN, "role": "given"})
+    parameters.append({"symbol": "N_{Ed}", "name": "Axial demand", "value": f"{N_Ed:g}", "unit": _KN, "role": "derived" if (model.tributary is not None or model.load_buildup is not None) else "given"})
     if solve_for == "check":
         parameters.append({"symbol": "M_{Ed}", "name": "Moment demand", "value": f"{model.M_Ed:g}", "unit": _KNM, "role": "given"})
     if solve_for == "biaxial":

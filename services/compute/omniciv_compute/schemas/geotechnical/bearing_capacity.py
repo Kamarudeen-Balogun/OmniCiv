@@ -76,7 +76,11 @@ class BearingCapacityInput(BaseModel):
     # ── Geometry (m) ──────────────────────────────────────────────────────────
     B: Optional[float] = Field(default=None, description="Footing width, or diameter for a circular footing, B (m)", gt=0, le=100)
     L: Optional[float] = Field(default=None, description="Footing length L (m) — rectangular footings", gt=0, le=1000)
-    Df: float = Field(default=0.0, description="Founding depth D_f, base below ground level (m)", ge=0, le=100)
+    Df: float = Field(default=0.0, description="Founding depth D_f, base below ground level — in the unit given by Df_unit (default m); at most 100 m in either unit", ge=0, le=100_000)
+    Df_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit Df is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Required load for the footing_size question ─────────────────────────────
     Q: Optional[float] = Field(
@@ -118,6 +122,9 @@ class BearingCapacityInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "BearingCapacityInput":
+        # H13 — the founding-depth cap is 100 m in the canonical unit.
+        if (self.Df / 1000.0 if self.Df_unit == "mm" else self.Df) > 100:
+            raise ValueError("the founding depth is at most 100 m (100,000 mm)")
         # 1) Strength must be meaningful for the drainage condition.
         if self.drainage == "undrained":
             if self.c <= 0:

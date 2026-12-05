@@ -45,6 +45,7 @@ import math
 from statistics import NormalDist
 
 from ...core import provenance, registry
+from ...core.derivations import upstream_step
 from ...core.validation import Checks
 from ...schemas.transportation.pavement_flexible import PavementFlexibleInput
 
@@ -93,7 +94,12 @@ def run(model: PavementFlexibleInput, standard_citation: str | None = None) -> d
 
     cite = standard_citation
 
-    w18 = model.W18
+    if model.upstream is not None:
+        # H6 — the design ESALs carried forward from the traffic run.
+        w18 = float(model.upstream.value)
+        steps.append(upstream_step(model.upstream.module_key, model.upstream.output_key, w18, "ESALs", model.upstream.label))
+    else:
+        w18 = model.W18
     cbr = model.CBR
     r_pct = model.reliability
     s0 = model.S0
@@ -252,7 +258,7 @@ def run(model: PavementFlexibleInput, standard_citation: str | None = None) -> d
 
     parameters: list[dict] = [
         {"symbol": "code", "name": "Design standard", "value": "AASHTO 1993", "unit": "", "role": "given"},
-        {"symbol": "W_{18}", "name": "Design ESALs", "value": f"{w18:,.0f}", "unit": "ESALs", "role": "given"},
+        {"symbol": "W_{18}", "name": "Design ESALs", "value": f"{w18:,.0f}", "unit": "ESALs", "role": "derived" if model.upstream is not None else "given"},
         {"symbol": "CBR", "name": "Subgrade CBR", "value": f"{cbr:g}", "unit": "%", "role": "given"},
         {"symbol": "R", "name": "Design reliability", "value": f"{r_pct:g}", "unit": "%", "role": "given"},
         {"symbol": "Z_R", "name": "Standard normal deviate", "value": f"{zr:.3f}", "unit": "", "role": "derived"},

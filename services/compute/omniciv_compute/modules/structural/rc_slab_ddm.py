@@ -229,10 +229,20 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
     ratio = max(l1, l2) / min(l1, l2)
     ln = max(l1 - c1, 0.65 * l1)
     ln_floor_binds = (l1 - c1) < 0.65 * l1
+    # H11 — the L/D limit is checked only when D and L are known. A direct
+    # q_u without them is accepted; the unchecked limit is stated, not hidden.
+    ld_known = D is not None and L is not None
+    if not ld_known:
+        limitations.append(
+            "the §8.10.2.6 L/D ≤ 2 limit was NOT checked — the unfactored dead "
+            "and live loads were not given (only the factored load q_u); the DDM "
+            "applies on the other §8.10.2 limits. Give D and L (or the component "
+            "loads) to check it."
+        )
     limit_lines = [
         f"≥ 3 continuous spans each direction: {model.spans_1} × {model.spans_2} (§8.10.2.1)",
         f"rectangular panel, longer/shorter = {ratio:.3f} ≤ 2.0 (§8.10.2.3)",
-        f"unfactored L/D = {L:g}/{D:g} = {L / D:.3f} ≤ 2.0 (§8.10.2.6)",
+        f"unfactored L/D = {L:g}/{D:g} = {L / D:.3f} ≤ 2.0 (§8.10.2.6)" if ld_known else "L/D limit not checked — D and L not given (§8.10.2.6, see limitations)",
         "gravity loads only, uniformly distributed (§8.10.2.5)",
         "no beams between supports — the §8.10.2.7 beam rule does not apply",
     ]
@@ -244,7 +254,9 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
         + "offsets within 10% of the span are ASSUMED (§8.10.2.2/§8.10.2.4) — "
         + "this run takes one span per direction, so the neighbours cannot be measured here. "
         + f"Each limit is met — spans {model.spans_1} × {model.spans_2} ≥ 3, "
-        + f"longer/shorter {ratio:.3f} ≤ 2.0, L/D {L / D:.3f} ≤ 2.0 — so the DDM applies.",
+        + (f"longer/shorter {ratio:.3f} ≤ 2.0, L/D {L / D:.3f} ≤ 2.0 — so the DDM applies."
+           if ld_known else
+           f"longer/shorter {ratio:.3f} ≤ 2.0 — so the DDM applies on the checked limits (L/D not checked, see limitations)."),
         round(ratio, 3), None, "slab_ddm_limits", cite,
     ))
     checks.assert_true("ddm_limits", True, "; ".join(limit_lines))
@@ -625,7 +637,8 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": "c_1, c_2", "name": "Column dimensions", "value": f"{c1:g} × {c2:g}", "unit": _MM, "role": "given"})
     parameters.append({"symbol": "l_n", "name": "Clear span in the l_1 direction (face-to-face, ≥ 0.65·l_1)", "value": f"{ln:g}", "unit": _MM, "role": "derived"})
     parameters.append({"symbol": "q_u", "name": "Total factored load", "value": f"{qu:g}", "unit": "kN/m²", "role": "given"})
-    parameters.append({"symbol": "L/D", "name": "Unfactored live/dead load ratio", "value": f"{L / D:.3f}", "unit": "", "role": "derived"})
+    if ld_known:
+        parameters.append({"symbol": "L/D", "name": "Unfactored live/dead load ratio", "value": f"{L / D:.3f}", "unit": "", "role": "derived"})
     parameters.append({"symbol": "spans", "name": "Continuous spans (l_1 × l_2 directions)", "value": f"{model.spans_1} × {model.spans_2}", "unit": "", "role": "given"})
     parameters.append({"symbol": "b_{col}", "name": "Column-strip width", "value": f"{b_col:.0f}", "unit": _MM, "role": "derived"})
     parameters.append({"symbol": "b_{mid}", "name": "Middle-strip width", "value": f"{b_mid:.0f}", "unit": _MM, "role": "derived"})
@@ -648,7 +661,8 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
 
     assumptions = [
         "two-way flat-plate floor by the ACI 318 Direct Design Method (§8.10) — flat plate without beams, exterior edge without edge beam; one direction per run (swap l1/l2 for the other direction)",
-        "the factored load qu is the total factored uniformly distributed load; D and L are the unfactored dead and live loads, used only for the L/D ≤ 2 limit",
+        "the factored load qu is the total factored uniformly distributed load; D and L are the unfactored dead and live loads, used only for the L/D ≤ 2 limit" if ld_known else
+        "the factored load qu is the total factored uniformly distributed load; the unfactored dead and live loads were not given, so the §8.10.2.6 L/D ≤ 2 limit was not checked (see limitations)",
         "ACI 318 Whitney stress block (0.85f'_c, β₁ per §22.2.2.4.3); plane sections remain plane; φ = 0.90, verified tension-controlled at every strip location",
         "normal-weight concrete (λ = 1); no shear reinforcement in the slab",
         "successive spans in each direction are within one-third of the longer span (§8.10.2.2) and columns are offset at most 10% of the span (§8.10.2.4) — assumed, not measurable from one span per direction",

@@ -63,6 +63,7 @@ from ...core.derivations import (
     effective_depth,
     parse_bar_spec,
     propose_bars,
+    upstream_step,
 )
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
@@ -268,6 +269,13 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
     limitations: list[str] = []
+
+    if model.upstream is not None:
+        # H6 — the allowable bearing pressure carried forward from the
+        # bearing-capacity run.
+        up = model.upstream
+        model = model.model_copy(update={"q_allow": float(up.value)})
+        steps.append(upstream_step(up.module_key, up.output_key, float(up.value), "kPa", up.label))
 
     code = model.code
     solve_for = model.solve_for
@@ -990,7 +998,7 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
     parameters: list[dict] = []
     parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1 + BS EN 1997-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"), "unit": "", "role": "given"})
     parameters.append({"symbol": "N_{Ed}", "name": "Design column load", "value": f"{N:g}", "unit": _KN, "role": "given"})
-    parameters.append({"symbol": "q_{allow}", "name": "Design / allowable bearing pressure", "value": f"{q_allow:g}", "unit": _KPA, "role": "given"})
+    parameters.append({"symbol": "q_{allow}", "name": "Design / allowable bearing pressure", "value": f"{q_allow:g}", "unit": _KPA, "role": "derived" if model.upstream is not None else "given"})
     parameters.append({"symbol": "B", "name": "Footing width", "value": f"{B:.0f}", "unit": _MM, "role": "derived" if solve_for == "design" else "given"})
     parameters.append({"symbol": "L", "name": "Footing length", "value": f"{L:.0f}", "unit": _MM, "role": "derived" if solve_for == "design" else "given"})
     parameters.append({"symbol": "b_c \\times h_c", "name": "Column size", "value": f"{bc:g} × {hc:g}", "unit": _MM, "role": "given"})

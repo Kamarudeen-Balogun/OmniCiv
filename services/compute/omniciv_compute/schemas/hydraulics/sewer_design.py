@@ -50,6 +50,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from ..shared_derivations import UpstreamResult
+
 
 class SewerDesignInput(BaseModel):
     # ── Question ──────────────────────────────────────────────────────────────
@@ -61,8 +63,16 @@ class SewerDesignInput(BaseModel):
     # ── Flow ──────────────────────────────────────────────────────────────────
     Q_design: Optional[float] = Field(
         default=None,
-        description="Design flow Q (m³/s) — required when solving for diameter or slope",
-        gt=0, le=1_000_000,
+        description="Design flow Q — in the unit given by Q_unit (default m³/s); at most 1,000,000 m³/s in any unit. Give this OR upstream, not both",
+        gt=0, le=1e12,
+    )
+    Q_unit: Literal["m3/s", "L/s", "m3/day"] = Field(
+        default="m3/s",
+        description="H13 — the unit Q_design is given in: 'm3/s' (default), 'L/s' or 'm3/day' as the exam states it. Converted explicitly in the steps, never silently assumed. Only applies to the direct Q_design; a carried-forward Qp is already in m³/s",
+    )
+    upstream: UpstreamResult | None = Field(
+        default=None,
+        description="H6 — the design flow carried forward from hyd.rational_runoff (output_key 'Qp', in m³/s): the catchment peak flow feeds this sewer design instead of being re-typed. Give this OR Q_design, not both",
     )
 
     # ── Pipe ──────────────────────────────────────────────────────────────────
@@ -109,19 +119,34 @@ class SewerDesignInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SewerDesignInput":
+        # H6 — one design-flow path: a direct Q_design or the carried-forward
+        # catchment peak flow.
+        if self.upstream is not None:
+            if self.Q_design is not None:
+                raise ValueError("give the design flow Q_design OR the carried-forward result (upstream), not both")
+            if self.upstream.output_key != "Qp":
+                raise ValueError(f"this module can only carry forward a rational-runoff 'Qp' result, not '{self.upstream.output_key}'")
+            if self.upstream.unit != "m³/s":
+                raise ValueError(f"the carried design flow must be in 'm³/s', not '{self.upstream.unit}'")
+        has_flow = self.Q_design is not None or self.upstream is not None
+        # H13 — the flow cap is 1,000,000 m³/s in the canonical unit.
+        if self.Q_design is not None:
+            q_si = {"m3/s": self.Q_design, "L/s": self.Q_design / 1000.0, "m3/day": self.Q_design / 86400.0}[self.Q_unit]
+            if q_si > 1_000_000:
+                raise ValueError("the design flow is at most 1,000,000 m³/s")
         if self.solve_for == "check":
             if self.D is None:
                 raise ValueError("checking a sewer requires the pipe diameter D")
             if self.bed_slope is None:
                 raise ValueError("checking a sewer requires the bed slope bed_slope")
         elif self.solve_for == "diameter":
-            if self.Q_design is None:
-                raise ValueError("solving for the diameter requires the design flow Q_design")
+            if not has_flow:
+                raise ValueError("solving for the diameter requires the design flow Q_design (or the carried-forward result)")
             if self.bed_slope is None:
                 raise ValueError("solving for the diameter requires the bed slope bed_slope")
         elif self.solve_for == "slope":
-            if self.Q_design is None:
-                raise ValueError("solving for the slope requires the design flow Q_design")
+            if not has_flow:
+                raise ValueError("solving for the slope requires the design flow Q_design (or the carried-forward result)")
             if self.D is None:
                 raise ValueError("solving for the slope requires the pipe diameter D")
         return self

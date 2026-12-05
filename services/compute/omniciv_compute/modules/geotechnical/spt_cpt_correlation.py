@@ -94,6 +94,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import overburden_stress
 from ...core.validation import Checks
 from ...schemas.geotechnical.spt_cpt_correlation import SptCptCorrelationInput
 
@@ -191,6 +192,17 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
         "every correlation in this module is EMPIRICAL: it estimates a soil property from an index test, it does not measure it",
     ]
     formula_id = "spt_n1_60" if model.mode == "spt" else "cpt_su"
+
+    # ── H7: stresses at the test depth from the soil layers when given ──────
+    stresses_derived = model.overburden is not None
+    if stresses_derived:
+        ob = overburden_stress(
+            [layer.model_dump() for layer in model.overburden.layers],
+            model.overburden.depth_m,
+            model.overburden.water_table_m,
+        )
+        steps.extend(ob["steps"])
+        model = model.model_copy(update={"sigma_v": ob["sigma_v_kpa"], "sigma_v_eff": ob["sigma_v_eff_kpa"]})
 
     if model.mode == "spt":
         n = model.N
@@ -438,8 +450,8 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
         parameters.extend([
             {"symbol": "q_c", "name": "Measured cone resistance", "value": f"{qc:g}", "unit": _KPA, "role": "given"},
             {"symbol": "q_t", "name": "Corrected total cone resistance", "value": f"{qt:.1f}", "unit": _KPA, "role": "derived"},
-            {"symbol": r"\sigma_v", "name": "Total vertical stress at test depth", "value": f"{sig_v:g}", "unit": _KPA, "role": "given"},
-            {"symbol": r"\sigma'_v", "name": "Effective vertical stress at test depth", "value": f"{sig_eff:g}", "unit": _KPA, "role": "given"},
+            {"symbol": r"\sigma_v", "name": "Total vertical stress at test depth", "value": f"{sig_v:g}", "unit": _KPA, "role": "derived" if stresses_derived else "given"},
+            {"symbol": r"\sigma'_v", "name": "Effective vertical stress at test depth", "value": f"{sig_eff:g}", "unit": _KPA, "role": "derived" if stresses_derived else "given"},
         ])
         if model.soil == "clay":
             parameters.append({"symbol": "N_k", "name": "Cone factor for su", "value": f"{model.cone_factor:g}", "unit": "", "role": "given"})

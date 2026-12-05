@@ -25,9 +25,8 @@ Codes
   edition or page number is cited: these are method-level first
   principles, not code-specific paths, so the module carries no ``code``
   field.
-* Left out and flagged: the IDF lookup itself (the intensity is given);
-  the runoff coefficient is a judgement chosen from tables, never
-  computed here; a hydrograph method for large catchments (see
+* Left out and flagged: the runoff coefficient is a judgement chosen from
+  tables, never computed here; a hydrograph method for large catchments (see
   hyd.unit_hydrograph for the triangular hydrograph).
 
 Deterministic, self-checking and fully transparent — the returned
@@ -38,6 +37,7 @@ itself.
 from __future__ import annotations
 
 from ...core import provenance, registry
+from ...core.derivations import idf_intensity
 from ...core.validation import Checks
 from ...schemas.hydraulics.rational_runoff import RationalRunoffInput
 
@@ -75,7 +75,6 @@ def run(model: RationalRunoffInput, standard_citation: str | None = None) -> dic
     C = model.runoff_coefficient
     L = model.flow_path_m
     S = model.slope
-    i = model.intensity_mm_hr
 
     # ── Step 1: time of concentration (Kirpich) ─────────────────────────────
     Tc_raw = 0.01947 * L**0.77 * S**-0.385
@@ -90,12 +89,29 @@ def run(model: RationalRunoffInput, standard_citation: str | None = None) -> dic
     checks.assert_true("tc_positive", Tc > 0, f"time of concentration Tc = {Tc} min must be positive")
 
     # ── Step 2: design intensity (IDF, duration = Tc) ───────────────────────
+    if model.intensity_mm_hr is not None:
+        i = model.intensity_mm_hr
+        step2_sub = f"IDF curves for a {Tc}-minute duration: i = {i:g} {_MM_HR}"
+        step2_note = "Short storms are more intense: the 15-minute intensity is far higher than the hourly one. The intensity is a given input, read from the local IDF curves — not calculated here."
+    else:
+        # H9 — the intensity from the local IDF coefficients at the given
+        # storm duration (which the rational method takes equal to Tc).
+        idf_out = idf_intensity(model.idf.a, model.idf.b, model.idf.c, model.idf.duration_min)
+        i = idf_out["intensity_mm_hr"]
+        steps.extend(idf_out["steps"])
+        if abs(model.idf.duration_min - Tc) > 0.5:
+            limitations.append(
+                f"the IDF duration given ({model.idf.duration_min:g} min) differs from the time of concentration "
+                f"(Tc = {Tc} min) — the rational method reads the intensity at duration Tc, so this run is only exact when the two agree"
+            )
+        step2_sub = f"IDF coefficients at t = {model.idf.duration_min:g} min: i = {i:g} {_MM_HR} (derived in the step above)"
+        step2_note = "Short storms are more intense: the 15-minute intensity is far higher than the hourly one. The intensity was derived from the local IDF coefficients — not read off the curves."
     steps.append(_step(
         "Design intensity (IDF, duration = Tc)",
         r"i = i_{IDF}(T_c)",
-        f"IDF curves for a {Tc}-minute duration: i = {i:g} {_MM_HR}",
+        step2_sub,
         i, _MM_HR, "idf-intensity", cite,
-        note="Short storms are more intense: the 15-minute intensity is far higher than the hourly one. The intensity is a given input, read from the local IDF curves — not calculated here.",
+        note=step2_note,
     ))
 
     # ── Step 3: peak discharge (rational method) ─────────────────────────────
@@ -157,13 +173,15 @@ def run(model: RationalRunoffInput, standard_citation: str | None = None) -> dic
         {"symbol": "L", "name": "Longest flow path", "value": f"{L:g}", "unit": "m", "role": "given"},
         {"symbol": "S", "name": "Catchment slope", "value": f"{S:g}", "unit": "", "role": "given"},
         {"symbol": "T_c", "name": "Time of concentration", "value": f"{Tc}", "unit": _MIN, "role": "derived"},
-        {"symbol": "i", "name": "Design rainfall intensity", "value": f"{i:g}", "unit": _MM_HR, "role": "given"},
+        {"symbol": "i", "name": "Design rainfall intensity", "value": f"{i:g}", "unit": _MM_HR, "role": "derived" if model.idf is not None else "given"},
         {"symbol": "Q_p", "name": "Peak discharge", "value": f"{Qp}", "unit": _M3_S, "role": "derived"},
     ]
 
     assumptions = [
         "rational method: small catchment (under ~5 km²), uniform rainfall over the whole catchment, storm duration equal to the time of concentration",
-        "the intensity is read from the local IDF curves for a duration equal to Tc and the chosen return period — it is an input here, not calculated",
+        ("the intensity is derived from the local IDF coefficients for the given storm duration — see the IDF step"
+         if model.idf is not None
+         else "the intensity is read from the local IDF curves for a duration equal to Tc and the chosen return period — it is an input here, not calculated"),
     ]
 
     status = "ok" if checks.all_passed else "anomaly"

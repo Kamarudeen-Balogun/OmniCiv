@@ -24,7 +24,9 @@ group, and lateral loading — none is computed here.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from ..shared_derivations import UpstreamResult
 
 
 class PileGroupInput(BaseModel):
@@ -33,6 +35,27 @@ class PileGroupInput(BaseModel):
     spacing: float = Field(description="Centre-to-centre pile spacing s (m)", gt=0, le=100)
     diameter: float = Field(description="Pile diameter D (m)", gt=0, le=10)
     length: float = Field(description="Pile length L (m)", gt=0, le=200)
-    single_capacity: float = Field(description="Ultimate capacity Q_u of one pile (kN) — given from the single-pile calculation", gt=0, le=1e9)
-    shaft_friction: float = Field(description="Unit shaft friction f_s (kPa) — given from the single-pile soil", ge=0, le=1e6)
-    base_pressure: float = Field(description="End-bearing pressure q_b (kPa) — given from the single-pile soil", ge=0, le=1e6)
+    single_capacity: float | None = Field(default=None, description="Ultimate capacity Q_u of one pile (kN) — given from the single-pile calculation. Give this OR carry 'Qult' forward in upstream, not both", gt=0, le=1e9)
+    shaft_friction: float | None = Field(default=None, description="Unit shaft friction f_s (kPa) — given from the single-pile soil. Give this OR carry 'fs' forward in upstream, not both", ge=0, le=1e6)
+    base_pressure: float | None = Field(default=None, description="End-bearing pressure q_b (kPa) — given from the single-pile soil. Give this OR carry 'qb' forward in upstream, not both", ge=0, le=1e6)
+    upstream: list[UpstreamResult] | None = Field(
+        default=None,
+        description="H6 — the single-pile values carried forward from geotech.pile_capacity: 'Qult' (kN) → single_capacity, 'fs' (kPa) → shaft_friction, 'qb' (kPa) → base_pressure. Each of the three is given directly OR carried forward, not both; unknown keys are refused",
+    )
+
+    @model_validator(mode="after")
+    def _well_posed(self) -> "PileGroupInput":
+        # H6 — each of the three single-pile values comes directly or from
+        # the carried-forward pile-capacity run.
+        carried = {}
+        if self.upstream is not None:
+            for up in self.upstream:
+                if up.output_key not in ("Qult", "fs", "qb"):
+                    raise ValueError(f"this module can only carry forward pile-capacity 'Qult', 'fs' or 'qb' results, not '{up.output_key}'")
+                if up.output_key in carried:
+                    raise ValueError(f"the '{up.output_key}' result was carried forward twice — give it once")
+                carried[up.output_key] = up
+        for key, direct in (("Qult", self.single_capacity), ("fs", self.shaft_friction), ("qb", self.base_pressure)):
+            if (direct is None) == (key not in carried):
+                raise ValueError(f"give the single-pile value '{key}' directly OR carry it forward in upstream, not both and not neither")
+        return self

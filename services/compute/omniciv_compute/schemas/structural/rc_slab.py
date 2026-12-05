@@ -112,7 +112,9 @@ class RcSlabInput(BaseModel):
 
     # ── Demand ────────────────────────────────────────────────────────────────
     L: float = Field(description="Effective span L (mm)", gt=0, le=100000)
-    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Supply this OR load_buildup, not both", gt=0, le=10000)
+    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Supply this OR load_buildup OR the moments (M_span + M_sup), not more than one", gt=0, le=10000)
+    M_span: Optional[float] = Field(default=None, description="H11 — design span moment M_span (kN·m/m, sagging) given directly, with M_sup: the steel is sized for these moments instead of deriving them from the load. One-way shear and punching are then not checked (they need the load) — stated as limitations. Supply both moments OR w_Ed OR load_buildup, not more than one (0 is allowed — a simply supported slab has no support moment)", ge=0, le=1000000)
+    M_sup: Optional[float] = Field(default=None, description="H11 — design support moment M_sup (kN·m/m, hogging) given directly, with M_span (see M_span; 0 is allowed — a cantilever has no span moment)", ge=0, le=1000000)
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) to combine into the design load — self-weight + finishes + partitions + imposed, as the question gives them. Supply this OR w_Ed, not both; the slab converts the design load into moments itself, so leave effect 'none' and span_mm unset")
 
     # ── Depths ────────────────────────────────────────────────────────────────
@@ -142,9 +144,14 @@ class RcSlabInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSlabInput":
-        # H1 — one demand path: a direct w_Ed or the component build-up.
-        if (self.w_Ed is None) == (self.load_buildup is None):
-            raise ValueError("supply exactly one of w_Ed (direct design load) or load_buildup (component loads)")
+        # H1/H11 — one demand path: a direct w_Ed, the component build-up,
+        # or the two design moments given directly.
+        moments = self.M_span is not None or self.M_sup is not None
+        if moments and (self.M_span is None or self.M_sup is None):
+            raise ValueError("the moments come as a pair — give both M_span and M_sup, or neither")
+        demand = [self.w_Ed is not None, self.load_buildup is not None, moments]
+        if sum(demand) != 1:
+            raise ValueError("supply exactly one of w_Ed (direct design load), load_buildup (component loads) or the moments M_span + M_sup (given directly)")
         if self.load_buildup is not None:
             if self.load_buildup.effect != "none":
                 raise ValueError("the slab module converts the design load into moments itself — send the component loads only (effect 'none')")

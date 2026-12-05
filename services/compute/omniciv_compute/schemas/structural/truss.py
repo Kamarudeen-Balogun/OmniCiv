@@ -32,6 +32,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ...core.units import ureg
+from ..shared_derivations import TrussDistributedLoad
 
 
 class TrussJoint(BaseModel):
@@ -86,6 +87,10 @@ class TrussInput(BaseModel):
         default_factory=list,
         description="Joint loads. Loads may only be applied at joints (a truss carries load only at its pins).",
     )
+    distributed: TrussDistributedLoad | None = Field(
+        default=None,
+        description="H10 — a uniform line load along one chord (top or bottom, horizontal): it is lumped onto the chord joints by tributary length (end joints take half a panel) and added to the joint loads, acting downward. The chord joints must exist and share one height.",
+    )
     method: Literal["joints", "sections", "both"] = Field(
         default="joints",
         description="joints = full method-of-joints walkthrough · sections = also isolate one member by the method of sections · both = both",
@@ -137,6 +142,21 @@ class TrussInput(BaseModel):
         for ld in self.loads:
             if ld.joint not in nameset:
                 raise ValueError(f"load references a joint that does not exist: '{ld.joint}'")
+
+        # --- distributed load: a real horizontal chord ----------------------
+        if self.distributed is not None:
+            chord = self.distributed.chord
+            for name in chord:
+                if name not in nameset:
+                    raise ValueError(f"distributed load chord references a joint that does not exist: '{name}'")
+            if len(set(chord)) != len(chord):
+                raise ValueError("the distributed load chord must not repeat a joint")
+            ys = {pos[name][1] for name in chord}
+            if len(ys) != 1:
+                raise ValueError("the distributed load chord must be horizontal — its joints must share one height (the lumping works on the along-chord distance)")
+            xs = [pos[name][0] for name in chord]
+            if xs != sorted(xs):
+                raise ValueError("the distributed load chord must be listed in increasing x order along the chord")
 
         # --- no isolated joints ---------------------------------------------
         connected: set[str] = set()

@@ -38,6 +38,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import single_span_effect
 from ...core.validation import Checks
 from ...schemas.structural.shear_stress import ShearStressInput
 
@@ -78,7 +79,19 @@ def run(model: ShearStressInput, standard_citation: str | None = None) -> dict:
 
     cite = standard_citation
 
-    V_kn = model.shear_kn
+    # ── H8: the shear from the span load when given ──────────────────────────
+    if model.span_load is not None:
+        eff = single_span_effect(model.span_load.w_kn_m, model.span_load.span_m, model.span_load.support, "shear")
+        V_kn = eff["value"]
+        steps.append(_step(
+            f"Design shear V ({eff['support_label']})",
+            eff["formula"],
+            eff["substituted"],
+            V_kn, "kN", eff["formula_id"], cite,
+            note="Single-span elastic analysis under the uniform line load — the shear the exam's load produces, before any stress is calculated.",
+        ))
+    else:
+        V_kn = model.shear_kn
     b = model.width_mm
     d = model.depth_mm
 
@@ -159,7 +172,7 @@ def run(model: ShearStressInput, standard_citation: str | None = None) -> dict:
     ]
 
     parameters: list[dict] = [
-        {"symbol": "V", "name": "Shear force", "value": f"{V_kn:g}", "unit": "kN", "role": "given"},
+        {"symbol": "V", "name": "Shear force", "value": f"{V_kn:g}", "unit": "kN", "role": "derived" if model.span_load is not None else "given"},
         {"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": "mm", "role": "given"},
         {"symbol": "d", "name": "Section depth", "value": f"{d:g}", "unit": "mm", "role": "given"},
         {"symbol": "Q", "name": "First moment of area above the neutral axis", "value": f"{Q}", "unit": _MM3, "role": "derived"},

@@ -453,20 +453,38 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
     k_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0)
 
     # ── Moments and shear on the 1 m strip ────────────────────────────────────
-    c_span, c_sup, c_shear = _SUPPORT[support]
-    m_span = w * L_m ** 2 * c_span    # kN·m/m (sagging, midspan)
-    m_sup = w * L_m ** 2 * c_sup      # kN·m/m (hogging, support)
-    m_gov = max(m_span, m_sup)
-    v_ed = w * L_m * c_shear          # kN/m
-    steps.append(_step(
-        "Design moments and shear (1 m strip, elastic analysis)",
-        r"M = c\,w\,L^{2},\quad V = c_V\,w\,L",
-        f"{_SUPPORT_LABEL[support]}, L = {L_m:g} m, w_Ed = {w:g} kN/m²:  "
-        f"M_span = {c_span:.4f}·{w:g}·{L_m:g}² = {m_span:.3f} {_KNM_M};  "
-        f"M_sup = {c_sup:.4f}·{w:g}·{L_m:g}² = {m_sup:.3f} {_KNM_M};  "
-        f"V_Ed = {c_shear:.3f}·{w:g}·{L_m:g} = {v_ed:.3f} {_KN_M}",
-        round(m_gov, 3), _KNM_M, "slab_moments", cite,
-    ))
+    moments_direct = model.M_span is not None
+    if moments_direct:
+        # H11 — the two design moments given directly: no load, so no shear
+        # demand follows from them.
+        m_span, m_sup = model.M_span, model.M_sup
+        m_gov = max(m_span, m_sup)
+        v_ed = None
+        steps.append(_step(
+            "Design moments M_span / M_sup (given directly)",
+            r"M_{span},\ M_{sup} = \text{given}",
+            f"M_span = {m_span:g} kN·m/m (sagging);  M_sup = {m_sup:g} kN·m/m (hogging);  governing M_Ed = {m_gov:g} kN·m/m",
+            round(m_gov, 3), _KNM_M, "slab_moments_direct", cite,
+            note="The moments the question gives, used directly for the steel. No shear demand follows from moments alone.",
+        ))
+        limitations.append(
+            "one-way shear not checked — the design load w_Ed was not given, only the moments, so V_Ed cannot be formed; give w_Ed (or the component loads) to check it"
+        )
+    else:
+        c_span, c_sup, c_shear = _SUPPORT[support]
+        m_span = w * L_m ** 2 * c_span    # kN·m/m (sagging, midspan)
+        m_sup = w * L_m ** 2 * c_sup      # kN·m/m (hogging, support)
+        m_gov = max(m_span, m_sup)
+        v_ed = w * L_m * c_shear          # kN/m
+        steps.append(_step(
+            "Design moments and shear (1 m strip, elastic analysis)",
+            r"M = c\,w\,L^{2},\quad V = c_V\,w\,L",
+            f"{_SUPPORT_LABEL[support]}, L = {L_m:g} m, w_Ed = {w:g} kN/m²:  "
+            f"M_span = {c_span:.4f}·{w:g}·{L_m:g}² = {m_span:.3f} {_KNM_M};  "
+            f"M_sup = {c_sup:.4f}·{w:g}·{L_m:g}² = {m_sup:.3f} {_KNM_M};  "
+            f"V_Ed = {c_shear:.3f}·{w:g}·{L_m:g} = {v_ed:.3f} {_KN_M}",
+            round(m_gov, 3), _KNM_M, "slab_moments", cite,
+        ))
 
     def flex_steel(m_knm: float, d_try: float):
         """Required main steel per metre of strip for moment ``m_knm``
@@ -868,16 +886,28 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         shear_detail = (f"{rho_note}; {_aci_lambda_s_note(d, lam_s)} (§22.5.5.1.3); "
                         f"{cap_note}; φV_c with φ = 0.75")
         shear_expr = r"\phi V_c = \phi\cdot 0.66\lambda_s\lambda\rho_w^{1/3}\sqrt{f'_c}\,b\,d"
-    steps.append(_step(
-        "One-way (beam) shear — critical section at the support",
-        shear_expr,
-        f"V_Ed = {v_ed:.1f} kN/m;  {shear_detail} → "
-        f"{'V_Rd' if code in ('EC2', 'BS8110') else 'φV_c'} = {v_rd:.1f} {_KN_M} "
-        f"(shear taken at the support — conservative, no deduction for the load within d of the support)",
-        round(v_rd, 1), _KN_M, "slab_oneway_shear" if code != "BS8110" else "bs8110_vc", cite,
-    ))
-    checks.assert_true("oneway_shear_adequate", v_ed <= v_rd,
-                       f"one-way shear V_Ed = {v_ed:.1f} kN/m must not exceed V_Rd = {v_rd:.1f} kN/m")
+    if v_ed is not None:
+        steps.append(_step(
+            "One-way (beam) shear — critical section at the support",
+            shear_expr,
+            f"V_Ed = {v_ed:.1f} kN/m;  {shear_detail} → "
+            f"{'V_Rd' if code in ('EC2', 'BS8110') else 'φV_c'} = {v_rd:.1f} {_KN_M} "
+            f"(shear taken at the support — conservative, no deduction for the load within d of the support)",
+            round(v_rd, 1), _KN_M, "slab_oneway_shear" if code != "BS8110" else "bs8110_vc", cite,
+        ))
+        checks.assert_true("oneway_shear_adequate", v_ed <= v_rd,
+                           f"one-way shear V_Ed = {v_ed:.1f} kN/m must not exceed V_Rd = {v_rd:.1f} kN/m")
+    else:
+        # H11 — the capacity is still computed from the provided steel; only
+        # the demand is missing.
+        steps.append(_step(
+            "One-way (beam) shear capacity — no demand to compare",
+            shear_expr,
+            f"{shear_detail} → "
+            f"{'V_Rd' if code in ('EC2', 'BS8110') else 'φV_c'} = {v_rd:.1f} {_KN_M} "
+            f"(capacity from the provided steel; the demand V_Ed needs the load w_Ed, which was not given)",
+            round(v_rd, 1), _KN_M, "slab_oneway_shear" if code != "BS8110" else "bs8110_vc", cite,
+        ))
 
     # ── Required depth for flexure (used as the bisection floor below) ───────
     if code == "ACI":
@@ -1069,7 +1099,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
     # ── Punching (two-way) shear — internal slab–column connection only ──────
     v_ed_punch = v_rd_punch = 0.0
     v_ed0 = v_rd_max = None
-    if model.N_Ed is not None:
+    if model.N_Ed is not None and w is not None:
         N = model.N_Ed
         bc, hc = model.bc, model.hc
         # Transverse steel for the punching steel ratio: provided, else the
@@ -1184,26 +1214,37 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         checks.assert_true("punching_adequate", v_ed_punch <= v_rd_punch,
                            f"punching stress v_Ed = {v_ed_punch:.4f} MPa must not exceed v_Rd = {v_rd_punch:.4f} MPa")
     else:
-        limitations.append(
-            "punching shear not evaluated — no column load N_Ed supplied; supply N_Ed + b_c to check "
-            "the internal slab–column connection (flat slab)"
-        )
-        steps.append(_step(
-            "Punching shear — not evaluated",
-            r"v_{Ed} = \dfrac{V_{Ed}}{u_1\,d}",
-            "no column load N_Ed supplied — the slab–column connection is not checked",
-            0.0, _MPA, "slab_bs8110_punching" if code == "BS8110" else "slab_ec2_punching" if code == "EC2" else "slab_aci_punching", cite,
-        ))
+        if model.N_Ed is not None:
+            limitations.append(
+                "punching shear not evaluated — the column load was given but the design load w_Ed was not, so V_Ed,net cannot be formed; give w_Ed (or the component loads) to check it"
+            )
+            steps.append(_step(
+                "Punching shear — not evaluated",
+                r"v_{Ed} = \dfrac{V_{Ed}}{u_1\,d}",
+                "the column load was given but the design load w_Ed was not — V_Ed,net cannot be formed",
+                0.0, _MPA, "slab_bs8110_punching" if code == "BS8110" else "slab_ec2_punching" if code == "EC2" else "slab_aci_punching", cite,
+            ))
+        else:
+            limitations.append(
+                "punching shear not evaluated — no column load N_Ed supplied; supply N_Ed + b_c to check "
+                "the internal slab–column connection (flat slab)"
+            )
+            steps.append(_step(
+                "Punching shear — not evaluated",
+                r"v_{Ed} = \dfrac{V_{Ed}}{u_1\,d}",
+                "no column load N_Ed supplied — the slab–column connection is not checked",
+                0.0, _MPA, "slab_bs8110_punching" if code == "BS8110" else "slab_ec2_punching" if code == "EC2" else "slab_aci_punching", cite,
+            ))
 
     # ── Governing utilisation ──────────────────────────────────────────────────
-    utils = {
-        "one-way shear": v_ed / v_rd if v_rd else 0.0,
-    }
+    utils = {}
+    if v_ed is not None:
+        utils["one-way shear"] = v_ed / v_rd if v_rd else 0.0
     if ld_allow is not None:
         utils["deflection"] = ld_actual / ld_allow
     elif code == "ACI" and h is not None:
         utils["deflection"] = h_min / h
-    if model.N_Ed is not None:
+    if model.N_Ed is not None and w is not None:
         utils["punching"] = (v_ed_punch / v_rd_punch) if v_rd_punch else 0.0
         if v_ed0 is not None and v_rd_max:
             utils["face shear"] = v_ed0 / v_rd_max
@@ -1260,7 +1301,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         "M_sup": round(m_sup, 3),
         "A_s_req": round(as_req, 1),
         "A_s_dist": round(as_dist, 1) if as_dist is not None else None,
-        "V_Ed": round(v_ed, 1),
+        "V_Ed": round(v_ed, 1) if v_ed is not None else 0.0,
         "V_Rd": round(v_rd, 1),
         "d_req": round(d_req, 1),
         "column": ({"N": model.N_Ed, "bc": model.bc, "hc": model.hc}
@@ -1273,7 +1314,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         {"key": "M_Ed", "symbol": "M_{Ed}", "value": round(m_gov, 3), "unit": _KNM_M, "classification": "result"},
         {"key": "A_s_req", "symbol": "A_s", "value": round(as_req, 1), "unit": _MM2M, "classification": "result"},
         {"key": "A_s_dist", "symbol": "A_{s,trans}", "value": round(as_dist, 1) if as_dist is not None else 0.0, "unit": _MM2M, "classification": "result"},
-        {"key": "V_Ed", "symbol": "V_{Ed}", "value": round(v_ed, 1), "unit": _KN_M, "classification": "result"},
+        {"key": "V_Ed", "symbol": "V_{Ed}", "value": round(v_ed, 1) if v_ed is not None else 0.0, "unit": _KN_M, "classification": "result"},
         {"key": "V_Rd", "symbol": "V_{Rd}" if code in ("EC2", "BS8110") else r"\phi V_c", "value": round(v_rd, 1), "unit": _KN_M, "classification": "result"},
         {"key": "d_req", "symbol": "d_{req}", "value": round(d_req, 1), "unit": _MM, "classification": "result"},
         {"key": "v_Ed_punch", "symbol": "v_{Ed}", "value": round(v_ed_punch, 4), "unit": _MPA, "classification": "result"},
@@ -1308,12 +1349,13 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"), "unit": "", "role": "given"})
     parameters.append({"symbol": "support", "name": "Support condition", "value": _SUPPORT_LABEL[support], "unit": "", "role": "given"})
     parameters.append({"symbol": "L", "name": "Effective span", "value": f"{L_mm:g}", "unit": _MM, "role": "given"})
-    parameters.append({"symbol": "w_{Ed}", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m²", "role": "given"})
+    if w is not None:
+        parameters.append({"symbol": "w_{Ed}", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m²", "role": "given"})
     parameters.append({"symbol": "d", "name": "Effective depth", "value": f"{d:g}", "unit": _MM, "role": "given"})
     if h is not None:
         parameters.append({"symbol": "h", "name": "Overall depth", "value": f"{h:g}", "unit": _MM, "role": "given"})
-    parameters.append({"symbol": "M_{span}", "name": "Design span moment (sagging)", "value": f"{m_span:.3f}", "unit": _KNM_M, "role": "derived"})
-    parameters.append({"symbol": "M_{sup}", "name": "Design support moment (hogging)", "value": f"{m_sup:.3f}", "unit": _KNM_M, "role": "derived"})
+    parameters.append({"symbol": "M_{span}", "name": "Design span moment (sagging)", "value": f"{m_span:.3f}", "unit": _KNM_M, "role": "given" if moments_direct else "derived"})
+    parameters.append({"symbol": "M_{sup}", "name": "Design support moment (hogging)", "value": f"{m_sup:.3f}", "unit": _KNM_M, "role": "given" if moments_direct else "derived"})
     if solve_for == "design":
         if as_span_flex is not None:
             parameters.append({"symbol": "A_s", "name": "Required bottom steel, span", "value": f"{as_span_flex:.1f}", "unit": _MM2M, "role": "derived"})
@@ -1329,7 +1371,8 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         parameters.append({"symbol": "M_{Rd}", "name": "Moment capacity of the provided steel", "value": f"{m_rd:.3f}", "unit": _KNM_M, "role": "derived"})
     parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": ("f_{yk}" if code == "EC2" else "f_y"), "name": "Steel yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
-    parameters.append({"symbol": "V_{Ed}", "name": "Design shear (per metre)", "value": f"{v_ed:.1f}", "unit": _KN_M, "role": "derived"})
+    if v_ed is not None:
+        parameters.append({"symbol": "V_{Ed}", "name": "Design shear (per metre)", "value": f"{v_ed:.1f}", "unit": _KN_M, "role": "derived"})
     parameters.append({"symbol": "d_{req}", "name": "Required effective depth (flexure + deflection)", "value": f"{d_req:.1f}", "unit": _MM, "role": "derived"})
     if model.N_Ed is not None:
         parameters.append({"symbol": "N_{Ed}", "name": "Design column load (punching)", "value": f"{model.N_Ed:g}", "unit": "kN", "role": "given"})
@@ -1338,14 +1381,18 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
 
     assumptions = [
         "one-way slab designed as a 1 m wide strip; moments and shears from elastic analysis of the stated single-span support condition",
-        ("the design load w_Ed is the total design load including the slab self-weight — the module adds it from the slab depth when the component loads are given"
+        ("the design moments M_span and M_sup were given directly — no design load w_Ed was supplied"
+         if moments_direct
+         else ("the design load w_Ed is the total design load including the slab self-weight — the module adds it from the slab depth when the component loads are given"
          if model.load_buildup is not None
-         else "the design load w_Ed is the total design load including the slab self-weight — the module does not add self-weight"),
+         else "the design load w_Ed is the total design load including the slab self-weight — the module does not add self-weight")),
         ("EC2 rectangular concrete stress block; plane sections remain plane" if code == "EC2"
          else "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x); plane sections remain plane" if code == "BS8110"
          else "ACI 318 Whitney stress block; plane sections remain plane"),
         "no shear reinforcement in the slab — shear is carried by the concrete alone",
-        "shear is checked at the support (conservative — no deduction for the load within d of the support)",
+        ("shear is checked at the support (conservative — no deduction for the load within d of the support)"
+         if v_ed is not None
+         else "one-way shear is not checked in this run — the load w_Ed was not given (see limitations)"),
     ]
     if solve_for == "design":
         assumptions.append("design mode: the steel is sized for the governing moment; span steel is bottom steel, support steel is top steel")

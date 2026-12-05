@@ -45,6 +45,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import overburden_stress
 from ...core.validation import Checks
 from ...schemas.geotechnical.consolidation import ConsolidationInput
 
@@ -229,6 +230,17 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
     plot: dict = {"kind": "consolidation", "format": "svg", "storage_path": None, "mode": solve}
     fid = "cons_settlement_nc"
 
+    # ── H7: σ'₀ from the soil layers when given ─────────────────────────────
+    sigma0_derived = model.overburden is not None
+    if sigma0_derived:
+        ob = overburden_stress(
+            [layer.model_dump() for layer in model.overburden.layers],
+            model.overburden.depth_m,
+            model.overburden.water_table_m,
+        )
+        steps.extend(ob["steps"])
+        model = model.model_copy(update={"sigma0": ob["sigma_v_eff_kpa"]})
+
     # ── SETTLEMENT MAGNITUDE ─────────────────────────────────────────────────
     if solve == "settlement":
         sf, ds = _resolve_final(model)
@@ -346,7 +358,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             parameters = [
                 {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "given"},
                 {"symbol": "e_0", "name": "Initial void ratio", "value": f"{model.e0:g}", "unit": "", "role": "given"},
-                {"symbol": r"\sigma'_0", "name": "Initial effective stress", "value": f"{model.sigma0:g}", "unit": _KPA, "role": "given"},
+                {"symbol": r"\sigma'_0", "name": "Initial effective stress", "value": f"{model.sigma0:g}", "unit": _KPA, "role": "derived" if sigma0_derived else "given"},
                 {"symbol": r"\sigma'_f", "name": "Final effective stress", "value": f"{sf:g}", "unit": _KPA, "role": "given"},
                 {"symbol": "C_c", "name": "Compression index", "value": f"{model.Cc:g}", "unit": "", "role": "given"},
             ]

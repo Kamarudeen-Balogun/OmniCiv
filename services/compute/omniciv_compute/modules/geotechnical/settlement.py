@@ -174,6 +174,41 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
     results: list[dict] = []
     cite = standard_citation
 
+    if model.Df_unit == "mm" and model.Df != 0:
+        # H13 — the founding depth in the unit the exam drawing gave it.
+        df_m = model.Df / 1000.0
+        model = model.model_copy(update={"Df": df_m})
+        steps.append({
+            "label": "Founding depth in metres",
+            "expression": r"D_f = D_{f,mm} / 1000",
+            "substituted": f"D_f = {model.Df * 1000:g} mm ÷ 1000 = {df_m:g} m",
+            "value": round(df_m, 3),
+            "unit": "m",
+            "formula_id": "unit-depth-mm-m",
+            "note": "The drawing gives the founding depth in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        })
+
+    if model.upstream is not None:
+        # H6 — the consolidation settlement carried forward from the
+        # consolidation run (in m — converted to mm here; in mm — as given).
+        up = model.upstream
+        sc_m = float(up.value)
+        sc_mm = sc_m * 1000.0 if up.unit == "m" else sc_m
+        model = model.model_copy(update={"Sc_mm": sc_mm})
+        steps.append({
+            "label": f"Carried forward from {up.label or (up.module_key + ' Sc')}",
+            "expression": r"S_c = \text{upstream result}",
+            "substituted": (
+                f"S_c = {sc_m:g} m × 1000 = {sc_mm:.2f} mm — taken from the {up.module_key} Sc result, not re-typed"
+                if up.unit == "m"
+                else f"S_c = {sc_mm:g} mm — taken from the {up.module_key} Sc result, not re-typed"
+            ),
+            "value": round(sc_mm, 2),
+            "unit": "mm",
+            "formula_id": "upstream-carried-forward",
+            "note": "Chaining: the result of one calculation feeds the next. If the upstream calculation changes, re-run this one — the carried value is a snapshot, not a live link.",
+        })
+
     method = model.method
     shape = model.shape
     B = float(model.B)
@@ -187,7 +222,22 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         L = B
     B_eff = B * math.sqrt(math.pi / 4.0) if shape == "circular" else B
     L_eff = B_eff if shape == "circular" else L
-    q = float(model.q)  # net applied contact pressure Δp (kPa)
+    # ── H7: net contact pressure from the gross pressure when given ──────────
+    q_net_derived = model.q_gross_kpa is not None
+    if q_net_derived:
+        if model.Df > 0:
+            q = float(model.q_gross_kpa) - float(model.gamma) * float(model.Df)  # type: ignore[arg-type]  # schema requires γ when D_f > 0
+            steps.append(_step(
+                "Net applied contact pressure Δp (overburden deducted)",
+                r"\Delta p = q_{gross} - \gamma\,D_f",
+                f"Δp = {model.q_gross_kpa:g} − {model.gamma:g} × {model.Df:g} = {q:.3f} kPa",
+                round(q, 3), _KPA, "set_net_pressure", cite,
+                note="The footing replaces the soil it excavates: only the pressure above the overburden at founding level loads the soil.",
+            ))
+        else:
+            q = float(model.q_gross_kpa)
+    else:
+        q = float(model.q)  # net applied contact pressure Δp (kPa)
     fid = "set_elastic" if method == "elastic" else "set_schmertmann"
 
     # ── IMMEDIATE SETTLEMENT ─────────────────────────────────────────────────
@@ -396,7 +446,7 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
     parameters: list[dict] = [
         {"symbol": "method", "name": "Method", "value": "Elastic (Boussinesq)" if method == "elastic" else "Schmertmann (1970, as modified 1978)", "unit": "", "role": "given"},
         {"symbol": "shape", "name": "Footing shape", "value": shape, "unit": "", "role": "given"},
-        {"symbol": "q", "name": "Net applied contact pressure Δp", "value": f"{q:g}", "unit": _KPA, "role": "given"},
+        {"symbol": "q", "name": "Net applied contact pressure Δp", "value": f"{q:g}", "unit": _KPA, "role": "derived" if q_net_derived else "given"},
         {"symbol": "B", "name": "Footing width/diameter", "value": f"{B:g}", "unit": _M, "role": "given"},
         {"symbol": "L", "name": "Footing length", "value": f"{L:g}", "unit": _M, "role": "given"},
         {"symbol": "D_f", "name": "Founding depth", "value": f"{model.Df:g}", "unit": _M, "role": "given"},

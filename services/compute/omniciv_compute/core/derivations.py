@@ -880,3 +880,726 @@ def steel_self_weight_kn_m(mass_kg_m: float) -> float:
 def concrete_self_weight_kn_m2(thickness_mm: float, unit_weight_kn_m3: float = 25.0) -> float:
     """Self-weight of a concrete slab, kN/m² (default 25 kN/m³)."""
     return unit_weight_kn_m3 * thickness_mm / 1000.0
+
+
+# ── H6–H13 — the second hidden-homework batch ───────────────────────────────
+# H6  cross-module chaining — an upstream result carried forward as an input.
+# H7  overburden stress from soil layers (σ_v, u, σ′_v at a depth).
+# H8  load → effect for a single span, standalone (w, L, support → M/V).
+# H9  table lookups the student should not have to type: DO saturation
+#     (Benson–Krause / APHA 4500-O), IDF intensity, HCM FFS adjustments,
+#     AASHTO 4th-power truck factor, ASCE 7 Table 12.2-1 R.
+# H10 tributary / lumping — UDL → joint loads, column list → raft resultants,
+#     tributary area → column load.
+# H12 section geometry — A/I/Z of a rectangle or a circle from its dimensions.
+# H13 unit conversions — mm/m, kN/N, MPa/kPa, m³/s / L/s / m³/day, stated.
+
+
+# ── H13 — unit conversions ──────────────────────────────────────────────────
+# Every converter returns (value_in_base_unit, note) — the caller shows the
+# note in its step, so a conversion is never silent. Base units: mm, kN, MPa,
+# m³/s, m, kN/m².
+
+def length_to_mm(value: float, unit: str) -> tuple[float, str]:
+    """A length in mm / cm / m → mm, with the conversion stated."""
+    u = unit.strip().lower()
+    if u in ("mm", "millimetre", "millimeter", "millimetres", "millimeters"):
+        return value, f"{value:g} mm"
+    if u in ("cm", "centimetre", "centimeter", "centimetres", "centimeters"):
+        return value * 10.0, f"{value:g} cm × 10 = {value * 10.0:g} mm"
+    if u in ("m", "metre", "meter", "metres", "meters"):
+        return value * 1000.0, f"{value:g} m × 1000 = {value * 1000.0:g} mm"
+    raise ValueError(f"unknown length unit {unit!r} (mm, cm, m)")
+
+
+def force_to_kn(value: float, unit: str) -> tuple[float, str]:
+    """A force in kN / N → kN, with the conversion stated."""
+    u = unit.strip().lower()
+    if u in ("kn", "kilonewton", "kilonewtons"):
+        return value, f"{value:g} kN"
+    if u in ("n", "newton", "newtons"):
+        return value / 1000.0, f"{value:g} N ÷ 1000 = {value / 1000.0:g} kN"
+    raise ValueError(f"unknown force unit {unit!r} (kN, N)")
+
+
+def stress_to_mpa(value: float, unit: str) -> tuple[float, str]:
+    """A stress in MPa / kPa / N/mm² → MPa, with the conversion stated."""
+    u = unit.strip().lower()
+    if u in ("mpa", "n/mm2", "n/mm²", "n/mm^2"):
+        return value, f"{value:g} MPa"
+    if u in ("kpa",):
+        return value / 1000.0, f"{value:g} kPa ÷ 1000 = {value / 1000.0:g} MPa"
+    if u in ("pa",):
+        return value / 1_000_000.0, f"{value:g} Pa ÷ 10⁶ = {value / 1_000_000.0:g} MPa"
+    raise ValueError(f"unknown stress unit {unit!r} (MPa, kPa, N/mm², Pa)")
+
+
+def flow_to_m3_s(value: float, unit: str) -> tuple[float, str]:
+    """A flow in m³/s / L/s / m³/day / L/min → m³/s, with the conversion stated."""
+    u = unit.strip().lower().replace(" ", "")
+    if u in ("m3/s", "m³/s", "m^3/s", "cumec"):
+        return value, f"{value:g} m³/s"
+    if u in ("l/s", "lps"):
+        return value / 1000.0, f"{value:g} L/s ÷ 1000 = {value / 1000.0:g} m³/s"
+    if u in ("m3/day", "m³/day", "m^3/day"):
+        return value / 86400.0, f"{value:g} m³/day ÷ 86400 = {value / 86400.0:g} m³/s"
+    if u in ("l/min", "lpm"):
+        return value / 60000.0, f"{value:g} L/min ÷ 60000 = {value / 60000.0:g} m³/s"
+    raise ValueError(f"unknown flow unit {unit!r} (m³/s, L/s, m³/day, L/min)")
+
+
+def area_to_m2(value: float, unit: str) -> tuple[float, str]:
+    """An area in m² / cm² / mm² → m², with the conversion stated."""
+    u = unit.strip().lower().replace(" ", "")
+    if u in ("m2", "m²", "m^2"):
+        return value, f"{value:g} m²"
+    if u in ("cm2", "cm²", "cm^2"):
+        return value / 10000.0, f"{value:g} cm² ÷ 10⁴ = {value / 10000.0:g} m²"
+    if u in ("mm2", "mm²", "mm^2"):
+        return value / 1_000_000.0, f"{value:g} mm² ÷ 10⁶ = {value / 1_000_000.0:g} m²"
+    raise ValueError(f"unknown area unit {unit!r} (m², cm², mm²)")
+
+
+# ── H12 — section geometry ──────────────────────────────────────────────────
+
+def rect_section_props(b_mm: float, h_mm: float) -> dict:
+    """A, I and Z of a solid rectangle from its breadth and depth.
+
+    A = b·h; I = b·h³/12; Z = I/(h/2) = b·h²/6. Units: mm, mm², mm⁴, mm³.
+    """
+    if b_mm <= 0 or h_mm <= 0:
+        raise ValueError("a rectangular section needs positive b and h")
+    A = b_mm * h_mm
+    I = b_mm * h_mm ** 3 / 12.0
+    Z = b_mm * h_mm ** 2 / 6.0
+    return {
+        "A_mm2": A,
+        "I_mm4": I,
+        "Z_mm3": Z,
+        "steps": [
+            {
+                "label": "Section area A (rectangle)",
+                "expression": r"A = b\,h",
+                "substituted": f"A = {b_mm:g} × {h_mm:g} = {A:g} mm²",
+                "value": round(A, 3),
+                "unit": "mm²",
+                "formula_id": "rect-section-area",
+            },
+            {
+                "label": "Second moment of area I (rectangle)",
+                "expression": r"I = \dfrac{b\,h^{3}}{12}",
+                "substituted": f"I = {b_mm:g} × {h_mm:g}³ ÷ 12 = {I:g} mm⁴",
+                "value": round(I, 3),
+                "unit": "mm⁴",
+                "formula_id": "rect-section-inertia",
+            },
+            {
+                "label": "Elastic section modulus Z (rectangle)",
+                "expression": r"Z = \dfrac{I}{h/2} = \dfrac{b\,h^{2}}{6}",
+                "substituted": f"Z = {b_mm:g} × {h_mm:g}² ÷ 6 = {Z:g} mm³",
+                "value": round(Z, 3),
+                "unit": "mm³",
+                "formula_id": "rect-section-modulus",
+            },
+        ],
+    }
+
+
+def circle_section_props(d_mm: float) -> dict:
+    """A, I and Z of a solid circle from its diameter.
+
+    A = πd²/4; I = πd⁴/64; Z = I/(d/2) = πd³/32. Units: mm, mm², mm⁴, mm³.
+    """
+    if d_mm <= 0:
+        raise ValueError("a circular section needs a positive diameter")
+    A = math.pi * d_mm ** 2 / 4.0
+    I = math.pi * d_mm ** 4 / 64.0
+    Z = math.pi * d_mm ** 3 / 32.0
+    return {
+        "A_mm2": A,
+        "I_mm4": I,
+        "Z_mm3": Z,
+        "steps": [
+            {
+                "label": "Section area A (circle)",
+                "expression": r"A = \dfrac{\pi d^{2}}{4}",
+                "substituted": f"A = π × {d_mm:g}² ÷ 4 = {A:g} mm²",
+                "value": round(A, 3),
+                "unit": "mm²",
+                "formula_id": "circle-section-area",
+            },
+            {
+                "label": "Second moment of area I (circle)",
+                "expression": r"I = \dfrac{\pi d^{4}}{64}",
+                "substituted": f"I = π × {d_mm:g}⁴ ÷ 64 = {I:g} mm⁴",
+                "value": round(I, 3),
+                "unit": "mm⁴",
+                "formula_id": "circle-section-inertia",
+            },
+            {
+                "label": "Elastic section modulus Z (circle)",
+                "expression": r"Z = \dfrac{I}{d/2} = \dfrac{\pi d^{3}}{32}",
+                "substituted": f"Z = π × {d_mm:g}³ ÷ 32 = {Z:g} mm³",
+                "value": round(Z, 3),
+                "unit": "mm³",
+                "formula_id": "circle-section-modulus",
+            },
+        ],
+    }
+
+
+# ── H8 — load → effect for a single span ────────────────────────────────────
+
+def single_span_effect(w_kn_m: float, span_m: float, support: str, effect: str) -> dict:
+    """M_Ed or V_Ed from a uniform line load on a single span.
+
+    The same elastic coefficients the load build-up (H1) uses: simply
+    supported M = wL²/8, V = wL/2; one end continuous M = wL²/8 at the
+    support (governing), V = 5wL/8; both ends continuous M = wL²/12 at the
+    support, V = wL/2; cantilever M = wL²/2 at the wall, V = wL.
+    ``effect`` is "moment" or "shear".
+    """
+    if support not in _SUPPORT_COEFFS:
+        raise ValueError(f"unknown support {support!r}")
+    if effect not in ("moment", "shear"):
+        raise ValueError(f"unknown effect {effect!r} (moment, shear)")
+    if w_kn_m < 0 or span_m <= 0:
+        raise ValueError("the load must not be negative and the span must be positive")
+    c_span, c_sup, c_shear = _SUPPORT_COEFFS[support]
+    if effect == "moment":
+        c_gov = max(c_span, c_sup)
+        value = c_gov * w_kn_m * span_m ** 2
+        where = "midspan" if c_span >= c_sup else "support"
+        formula = r"M = c\,w\,L^{2}"
+        substituted = f"M = {c_gov:g} × {w_kn_m:g} × {span_m:g}² = {value:.3f} kN·m (governing, at the {where})"
+        formula_id = "single-span-moment"
+        unit = "kN·m"
+    else:
+        value = c_shear * w_kn_m * span_m
+        formula = r"V = c_V\,w\,L"
+        substituted = f"V = {c_shear:g} × {w_kn_m:g} × {span_m:g} = {value:.3f} kN"
+        formula_id = "single-span-shear"
+        unit = "kN"
+    return {
+        "value": round(value, 3),
+        "coeff": c_span if effect == "moment" and c_span >= c_sup else (c_sup if effect == "moment" else c_shear),
+        "formula": formula,
+        "substituted": substituted,
+        "formula_id": formula_id,
+        "unit": unit,
+        "support_label": _SUPPORT_LABEL[support],
+    }
+
+
+# ── H7 — overburden stress from soil layers ────────────────────────────────
+# A layer is {"thickness_m", "gamma_kn_m3", "gamma_sat_kn_m3" (optional)}.
+# Above the water table the moist unit weight γ applies; below it the
+# saturated weight γ_sat applies to σ_v and u = γ_w·(z − WT) with
+# γ_w = 9.81 kN/m³. σ′_v = σ_v − u. The depth may fall inside a layer.
+
+def overburden_stress(layers: list[dict], depth_m: float, water_table_m: float | None = None) -> dict:
+    """Total stress, pore pressure and effective stress at a depth.
+
+    ``layers`` is a list of {"thickness_m", "gamma_kn_m3", "gamma_sat_kn_m3"}
+    from the ground surface down; ``depth_m`` is the depth of interest and
+    ``water_table_m`` the water-table depth (None = dry profile). Returns
+    sigma_v, u and sigma_v_eff in kPa plus the worked steps, one per layer
+    (or part-layer) traversed.
+    """
+    if depth_m < 0:
+        raise ValueError("the depth must not be negative")
+    if not layers:
+        raise ValueError("the overburden needs at least one soil layer")
+    if water_table_m is not None and water_table_m < 0:
+        raise ValueError("the water-table depth must not be negative")
+    gamma_w = 9.81
+    sigma_v = 0.0
+    steps: list[dict] = []
+    z = 0.0  # depth at the top of the current layer
+    for i, layer in enumerate(layers):
+        if z >= depth_m:
+            break
+        t = float(layer["thickness_m"])
+        gamma = float(layer["gamma_kn_m3"])
+        gamma_sat = layer.get("gamma_sat_kn_m3")
+        gamma_sat = float(gamma_sat) if gamma_sat is not None else gamma
+        if t <= 0 or gamma <= 0 or gamma_sat <= 0:
+            raise ValueError("each layer needs a positive thickness and unit weight")
+        seg_top = z
+        seg_bot = min(z + t, depth_m)
+        seg = seg_bot - seg_top
+        # Split the segment at the water table when it crosses it.
+        if water_table_m is None or seg_bot <= water_table_m:
+            ds = gamma * seg
+            steps.append({
+                "label": f"Layer {i + 1}: {seg:g} m at γ = {gamma:g} kN/m³ (above the water table)",
+                "expression": r"\Delta\sigma_v = \gamma\,\Delta z",
+                "substituted": f"Δσ_v = {gamma:g} × {seg:g} = {ds:.3f} kPa",
+                "value": round(ds, 3),
+                "unit": "kPa",
+                "formula_id": "overburden-layer",
+            })
+            sigma_v += ds
+        elif seg_top >= water_table_m:
+            ds = gamma_sat * seg
+            steps.append({
+                "label": f"Layer {i + 1}: {seg:g} m at γ_sat = {gamma_sat:g} kN/m³ (below the water table)",
+                "expression": r"\Delta\sigma_v = \gamma_{sat}\,\Delta z",
+                "substituted": f"Δσ_v = {gamma_sat:g} × {seg:g} = {ds:.3f} kPa",
+                "value": round(ds, 3),
+                "unit": "kPa",
+                "formula_id": "overburden-layer",
+            })
+            sigma_v += ds
+        else:
+            above = water_table_m - seg_top
+            below = seg_bot - water_table_m
+            ds_above = gamma * above
+            ds_below = gamma_sat * below
+            steps.append({
+                "label": f"Layer {i + 1}: {above:g} m at γ = {gamma:g} kN/m³ above the water table, {below:g} m at γ_sat = {gamma_sat:g} kN/m³ below it",
+                "expression": r"\Delta\sigma_v = \gamma\,\Delta z_1 + \gamma_{sat}\,\Delta z_2",
+                "substituted": f"Δσ_v = {gamma:g} × {above:g} + {gamma_sat:g} × {below:g} = {ds_above + ds_below:.3f} kPa",
+                "value": round(ds_above + ds_below, 3),
+                "unit": "kPa",
+                "formula_id": "overburden-layer",
+            })
+            sigma_v += ds_above + ds_below
+        z += t
+    if z < depth_m:
+        raise ValueError(f"the layers only reach {z:g} m — the depth {depth_m:g} m is below them")
+    u = gamma_w * max(0.0, depth_m - water_table_m) if water_table_m is not None else 0.0
+    sigma_eff = sigma_v - u
+    steps.append({
+        "label": "Total vertical stress σ_v at the depth",
+        "expression": r"\sigma_v = \sum \gamma\,\Delta z",
+        "substituted": f"σ_v = {sigma_v:.3f} kPa",
+        "value": round(sigma_v, 3),
+        "unit": "kPa",
+        "formula_id": "overburden-total",
+    })
+    if water_table_m is not None:
+        steps.append({
+            "label": "Pore-water pressure u at the depth",
+            "expression": r"u = \gamma_w\,(z - z_w)",
+            "substituted": f"u = 9.81 × ({depth_m:g} − {water_table_m:g}) = {u:.3f} kPa",
+            "value": round(u, 3),
+            "unit": "kPa",
+            "formula_id": "overburden-pore-pressure",
+        })
+    steps.append({
+        "label": "Effective vertical stress σ′_v at the depth",
+        "expression": r"\sigma'_v = \sigma_v - u",
+        "substituted": f"σ′_v = {sigma_v:.3f} − {u:.3f} = {sigma_eff:.3f} kPa",
+        "value": round(sigma_eff, 3),
+        "unit": "kPa",
+        "formula_id": "overburden-effective",
+    })
+    return {
+        "sigma_v_kpa": round(sigma_v, 3),
+        "u_kpa": round(u, 3),
+        "sigma_v_eff_kpa": round(sigma_eff, 3),
+        "steps": steps,
+    }
+
+
+# ── H9 — table lookups ──────────────────────────────────────────────────────
+
+def do_sat_from_temperature(temp_c: float) -> dict:
+    """Saturation dissolved oxygen (mg/L) at a temperature, fresh water, 1 atm.
+
+    Benson–Krause equation as adopted by APHA Standard Methods 4500-O and
+    the USGS: ln C* = −139.34411 + 157570.1/T − 6.642308×10⁷/T² +
+    1.2438×10¹⁰/T³ − 8.621949×10¹¹/T⁴ with T in kelvin. Reproduces the
+    published table to better than 0.01 mg/L over 0–40 °C: 14.62 mg/L at
+    0 °C, 9.09 at 20 °C, 8.26 at 25 °C, 7.56 at 30 °C.
+    """
+    if temp_c < 0 or temp_c > 40:
+        raise ValueError("the Benson–Krause equation covers 0–40 °C — outside that range use the published tables")
+    T = temp_c + 273.15
+    ln_c = (
+        -139.34411
+        + 157570.1 / T
+        - 6.642308e7 / T ** 2
+        + 1.2438e10 / T ** 3
+        - 8.621949e11 / T ** 4
+    )
+    c_star = math.exp(ln_c)
+    return {
+        "do_sat_mg_l": round(c_star, 3),
+        "steps": [
+            {
+                "label": "Saturation dissolved oxygen DO_sat (Benson–Krause / APHA 4500-O)",
+                "expression": r"\ln C^* = -139.34411 + \frac{157570.1}{T} - \frac{6.642308\times10^{7}}{T^{2}} + \frac{1.2438\times10^{10}}{T^{3}} - \frac{8.621949\times10^{11}}{T^{4}}",
+                "substituted": f"T = {temp_c:g} + 273.15 = {T:.2f} K → C* = {c_star:.3f} mg/L (fresh water, 1 atm)",
+                "value": round(c_star, 3),
+                "unit": "mg/L",
+                "formula_id": "do-saturation",
+                "citation": "APHA Standard Methods 4500-O (Benson–Krause)",
+            }
+        ],
+    }
+
+
+def idf_intensity(a: float, b: float, c: float, duration_min: float) -> dict:
+    """Rainfall intensity from an IDF curve of the form I = a / (t + b)^c.
+
+    ``a``, ``b`` and ``c`` are the local IDF coefficients for the chosen
+    return period (read from the local IDF curves — they differ by place),
+    ``t`` the storm duration in minutes, I in mm/hr.
+    """
+    if duration_min <= 0:
+        raise ValueError("the storm duration must be positive")
+    if a <= 0 or b < 0 or c <= 0:
+        raise ValueError("the IDF coefficients need a > 0, b ≥ 0, c > 0")
+    I = a / (duration_min + b) ** c
+    return {
+        "intensity_mm_hr": round(I, 3),
+        "steps": [
+            {
+                "label": "Design intensity from the IDF curve (duration = Tc)",
+                "expression": r"I = \dfrac{a}{(t + b)^{c}}",
+                "substituted": f"I = {a:g} ÷ ({duration_min:g} + {b:g})^{c:g} = {I:.3f} mm/hr",
+                "value": round(I, 3),
+                "unit": "mm/hr",
+                "formula_id": "idf-intensity",
+                "citation": "local IDF curves for the chosen return period",
+            }
+        ],
+    }
+
+
+# HCM 6th, Ch. 12 — free-flow-speed adjustments for a basic freeway /
+# multilane segment (the module's additive FFS form follows HCM 2010).
+# f_LW: Exhibit 12-20 (lane width); f_LC: Exhibit 12-21 (lateral clearance,
+# by lanes in one direction); f_N and f_ID: Ch. 12 (number of lanes;
+# interchange density, ramps per mile). Verified 2026-12-05 against the
+# HCM 6th text via mctrans/FHWA HPMS Appendix N and a worked example
+# (11 ft lane → 1.9, 4 ft clearance with 3 lanes → 0.8, 2 ramps/mi → 7.5,
+# 3 lanes → 3.0).
+_HCM_FLW: list[tuple[float, float]] = [(10.0, 6.6), (11.0, 1.9), (12.0, 0.0)]
+_HCM_FLC: dict[int, list[float]] = {
+    # TLC (ft) 6, 5, 4, 3, 2, 1, 0 — rows by lanes in one direction.
+    2: [0.0, 0.6, 1.2, 1.8, 2.4, 3.0, 3.6],
+    3: [0.0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.4],
+    4: [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2],
+    5: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+}
+_HCM_FN: dict[int, float] = {2: 4.5, 3: 3.0, 4: 1.5, 5: 0.0}
+_HCM_FID: list[tuple[float, float]] = [(0.5, 0.0), (1.0, 2.5), (1.5, 5.0), (2.0, 7.5)]
+
+
+def _interp_table(points: list[tuple[float, float]], x: float, name: str) -> float:
+    if x <= points[0][0]:
+        return points[0][1]
+    if x >= points[-1][0]:
+        if x == points[-1][0]:
+            return points[-1][1]
+        raise ValueError(f"{name} {x:g} is beyond the HCM table (it ends at {points[-1][0]:g}) — give the adjustment directly")
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        if x0 <= x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    raise AssertionError("unreachable")
+
+
+def hcm_ffs_adjustments(
+    lane_width_ft: float,
+    lateral_clearance_ft: float,
+    num_lanes: int,
+    interchange_density: float,
+) -> dict:
+    """The four HCM free-flow-speed adjustments, from the givens.
+
+    f_LW from the lane width (Exhibit 12-20, exact rows at 10/11/12 ft,
+    linear between them; below 10 ft the table does not apply), f_LC from
+    the lateral clearance and the lanes in one direction (Exhibit 12-21,
+    linear between integer feet), f_N from the lanes (2 → 4.5, 3 → 3.0,
+    4 → 1.5, ≥5 → 0.0 mph) and f_ID from the interchange density
+    (0.5 → 0.0, 1.0 → 2.5, 1.5 → 5.0, 2.0 → 7.5 mph, linear between;
+    above 2.0 ramps/mi the table ends). All values in mph.
+    """
+    if lane_width_ft < 10.0:
+        raise ValueError("the HCM lane-width table covers lanes of 10 ft and wider — give the adjustment directly")
+    if lateral_clearance_ft < 0:
+        raise ValueError("the lateral clearance must not be negative")
+    if num_lanes < 2:
+        raise ValueError("the HCM lane tables cover 2 or more lanes in one direction")
+    if interchange_density < 0:
+        raise ValueError("the interchange density must not be negative")
+    f_lw = _interp_table(_HCM_FLW, lane_width_ft, "lane width") if lane_width_ft < 12.0 else 0.0
+    # f_LC: rows at TLC 6, 5, 4, 3, 2, 1, 0 — interpolate on the clearance.
+    lane_key = min(num_lanes, 5)
+    tlc_rows = [6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0]
+    col = _HCM_FLC[lane_key]
+    if lateral_clearance_ft >= 6.0:
+        f_lc = 0.0
+    else:
+        points = list(zip(tlc_rows, col))
+        # _interp_table walks ascending x; reverse so it ascends in clearance.
+        f_lc = _interp_table(sorted(points), lateral_clearance_ft, "lateral clearance")
+    f_n = _HCM_FN[lane_key]
+    f_id = 0.0 if interchange_density <= 0.5 else _interp_table(_HCM_FID, interchange_density, "interchange density")
+    return {
+        "f_lw_mph": round(f_lw, 3),
+        "f_lc_mph": round(f_lc, 3),
+        "f_n_mph": round(f_n, 3),
+        "f_id_mph": round(f_id, 3),
+        "steps": [
+            {
+                "label": "Lane-width adjustment f_LW (HCM 6th, Exhibit 12-20)",
+                "expression": r"f_{LW} = \text{table}(w_{lane})",
+                "substituted": f"lane width {lane_width_ft:g} ft → f_LW = {f_lw:g} mph",
+                "value": round(f_lw, 3),
+                "unit": "mph",
+                "formula_id": "hcm-f-lw",
+                "citation": "HCM 6th, Ch. 12, Exhibit 12-20",
+            },
+            {
+                "label": "Lateral-clearance adjustment f_LC (HCM 6th, Exhibit 12-21)",
+                "expression": r"f_{LC} = \text{table}(\text{clearance}, \text{lanes})",
+                "substituted": f"clearance {lateral_clearance_ft:g} ft, {num_lanes} lanes in one direction → f_LC = {f_lc:g} mph",
+                "value": round(f_lc, 3),
+                "unit": "mph",
+                "formula_id": "hcm-f-lc",
+                "citation": "HCM 6th, Ch. 12, Exhibit 12-21",
+            },
+            {
+                "label": "Number-of-lanes adjustment f_N (HCM 6th, Ch. 12)",
+                "expression": r"f_{N} = \text{table}(\text{lanes})",
+                "substituted": f"{num_lanes} lanes in one direction → f_N = {f_n:g} mph",
+                "value": round(f_n, 3),
+                "unit": "mph",
+                "formula_id": "hcm-f-n",
+                "citation": "HCM 6th, Ch. 12",
+            },
+            {
+                "label": "Interchange-density adjustment f_ID (HCM 6th, Ch. 12)",
+                "expression": r"f_{ID} = \text{table}(\text{ramps/mi})",
+                "substituted": f"{interchange_density:g} ramps/mi → f_ID = {f_id:g} mph",
+                "value": round(f_id, 3),
+                "unit": "mph",
+                "formula_id": "hcm-f-id",
+                "citation": "HCM 6th, Ch. 12",
+            },
+        ],
+    }
+
+
+# AASHTO 1993 — the 4th-power rule of thumb for load equivalency factors.
+# LEF = (W / W_std)^4 with W_std = 18,000 lb (80 kN) single, 33,000 lb
+# (147 kN) tandem, 48,000 lb (214 kN) tridem. The full AASHTO equation
+# depends on the pavement structure and terminal serviceability; the
+# 4th-power rule reproduces its tables to within ~15% and is the classroom
+# approximation — the step says so. Cross-checks: a 12,000-lb steer axle
+# gives 0.20 (table 0.19–0.20); a 30,000-lb single gives 7.7 (table 7.9);
+# a 34,000-lb tandem gives 1.13 (table 1.11).
+_AXLE_STD_KN: dict[str, float] = {"single": 80.0, "tandem": 147.0, "tridem": 214.0}
+
+
+def truck_factor_from_axles(axles: list[dict]) -> dict:
+    """Truck factor (ESALs per truck) from its axle loads — 4th-power rule.
+
+    ``axles`` is a list of {"kind": "single" | "tandem" | "tridem",
+    "load_kn": ...}. The truck factor is the sum of the axle LEFs.
+    """
+    if not axles:
+        raise ValueError("the truck factor needs at least one axle")
+    total = 0.0
+    steps: list[dict] = []
+    for i, axle in enumerate(axles):
+        kind = axle["kind"]
+        load = float(axle["load_kn"])
+        if kind not in _AXLE_STD_KN:
+            raise ValueError(f"unknown axle kind {kind!r} (single, tandem, tridem)")
+        if load <= 0:
+            raise ValueError("each axle load must be positive")
+        std = _AXLE_STD_KN[kind]
+        lef = (load / std) ** 4
+        total += lef
+        steps.append({
+            "label": f"Axle {i + 1}: {kind} axle, {load:g} kN — load equivalency factor (AASHTO 4th-power rule)",
+            "expression": r"LEF = \left(\frac{W}{W_{std}}\right)^{4}",
+            "substituted": f"LEF = ({load:g} ÷ {std:g})⁴ = {lef:.4f} ESALs",
+            "value": round(lef, 4),
+            "unit": "ESALs",
+            "formula_id": "truck-factor-axle",
+            "citation": "AASHTO 1993 Guide, 4th-power rule of thumb",
+        })
+    steps.append({
+        "label": "Truck factor TF (ESALs per truck)",
+        "expression": r"TF = \sum LEF",
+        "substituted": f"TF = {total:.4f} ESALs",
+        "value": round(total, 4),
+        "unit": "ESALs",
+        "formula_id": "truck-factor-total",
+        "citation": "AASHTO 1993 Guide, 4th-power rule of thumb",
+        "note": "The 4th-power rule is the classroom approximation to the full AASHTO 1993 LEF tables (which also depend on the pavement structure and terminal serviceability) — accurate to within about 15%.",
+    })
+    return {"truck_factor": round(total, 4), "steps": steps}
+
+
+# ASCE 7 Table 12.2-1 — response modification coefficient R (with Ω₀, Cd)
+# for the seismic force-resisting systems this platform teaches. Only the
+# rows the module's ``system`` field can name are in the table; anything
+# else raises and the direct R is used instead.
+_ASCE_R: dict[tuple[str, str], tuple[float, float, float]] = {
+    ("steel_moment", "special"): (8.0, 3.0, 5.5),
+    ("steel_moment", "intermediate"): (4.5, 3.0, 4.0),
+    ("steel_moment", "ordinary"): (3.5, 3.0, 3.0),
+    ("concrete_moment", "special"): (8.0, 3.0, 5.5),
+    ("concrete_moment", "intermediate"): (5.0, 3.0, 4.5),
+    ("concrete_moment", "ordinary"): (3.0, 3.0, 2.5),
+    ("steel_braced", "special"): (6.0, 2.0, 5.0),
+    ("steel_braced", "ordinary"): (3.25, 2.0, 3.25),
+}
+_SYSTEM_LABEL = {
+    "steel_moment": "steel moment frame",
+    "concrete_moment": "reinforced concrete moment frame",
+    "steel_braced": "steel concentrically braced frame",
+}
+
+
+def seismic_r_lookup(system: str, ductility: str) -> dict:
+    """R, Ω₀ and Cd from ASCE 7 Table 12.2-1 for a named system.
+
+    ``system`` is steel_moment / concrete_moment / steel_braced and
+    ``ductility`` special / intermediate / ordinary. There is no
+    intermediate concentrically-braced row in the table — that combination
+    raises and the direct R must be used.
+    """
+    key = (system, ductility)
+    if key not in _ASCE_R:
+        known = ", ".join(f"{s}/{d}" for s, d in _ASCE_R)
+        raise ValueError(
+            f"no ASCE 7 Table 12.2-1 row for {system}/{ductility} "
+            f"(known: {known}) — give R directly"
+        )
+    R, omega0, cd = _ASCE_R[key]
+    label = f"{ductility} {_SYSTEM_LABEL[system]}"
+    return {
+        "R": R,
+        "omega0": omega0,
+        "Cd": cd,
+        "steps": [
+            {
+                "label": f"Response modification coefficient R (ASCE 7 Table 12.2-1)",
+                "expression": r"R = \text{table}(\text{system}, \text{ductility})",
+                "substituted": f"{label} → R = {R:g}, Ω₀ = {omega0:g}, Cd = {cd:g}",
+                "value": R,
+                "unit": "",
+                "formula_id": "seismic-r-lookup",
+                "citation": "ASCE 7, Table 12.2-1",
+            }
+        ],
+    }
+
+
+# ── H10 — tributary / lumping ───────────────────────────────────────────────
+
+def lump_udl_to_joints(joints: list[tuple[str, float]], w_kn_m: float, start_m: float | None = None, end_m: float | None = None) -> dict:
+    """Lump a uniform line load onto joints by tributary length.
+
+    ``joints`` is a list of (name, x in m) along the chord, in order. Each
+    joint takes the load over half the distance to each neighbour (clipped
+    to [start_m, end_m] when given); the end joints take half a panel plus
+    the overhang to the load's start/end. Returns the joint loads in kN
+    plus the worked steps.
+    """
+    if not joints:
+        raise ValueError("the lumping needs at least one joint")
+    if w_kn_m < 0:
+        raise ValueError("the distributed load must not be negative")
+    xs = [float(x) for _, x in joints]
+    if any(b <= a for a, b in zip(xs, xs[1:])):
+        raise ValueError("the joints must be in increasing x order along the chord")
+    lo = start_m if start_m is not None else xs[0]
+    hi = end_m if end_m is not None else xs[-1]
+    if lo > xs[0] or hi < xs[-1]:
+        raise ValueError("the load must cover the whole chord — start/end must bracket the end joints")
+    loads: list[dict] = []
+    steps: list[dict] = []
+    for i, (name, x) in enumerate(joints):
+        left = lo if i == 0 else (xs[i - 1] + x) / 2.0
+        right = hi if i == len(joints) - 1 else (x + xs[i + 1]) / 2.0
+        trib = right - left
+        P = w_kn_m * trib
+        loads.append({"joint": name, "tributary_m": round(trib, 3), "load_kn": round(P, 3)})
+        steps.append({
+            "label": f"Joint {name}: tributary load from the UDL",
+            "expression": r"P = w\,L_{trib}",
+            "substituted": f"L_trib = {right:g} − {left:g} = {trib:.3f} m;  P = {w_kn_m:g} × {trib:.3f} = {P:.3f} kN",
+            "value": round(P, 3),
+            "unit": "kN",
+            "formula_id": "tributary-joint-load",
+        })
+    total = sum(ld["load_kn"] for ld in loads)
+    steps.append({
+        "label": "Check: lumped loads against the total UDL",
+        "expression": r"\sum P = w\,(x_{end} - x_{start})",
+        "substituted": f"ΣP = {total:.3f} kN vs w × length = {w_kn_m:g} × {hi - lo:g} = {w_kn_m * (hi - lo):.3f} kN",
+        "value": round(total, 3),
+        "unit": "kN",
+        "formula_id": "tributary-check",
+    })
+    return {"joint_loads": loads, "total_kn": round(total, 3), "steps": steps}
+
+
+def raft_resultants_from_columns(columns: list[dict]) -> dict:
+    """Raft resultants from a list of column loads.
+
+    ``columns`` is a list of {"N_kN", "x_mm", "y_mm"} — the column load and
+    its plan position. Returns N_total, M_x = Σ N·y and M_y = Σ N·x (kN·m),
+    with the sign convention that a load at positive y gives a positive
+    moment about the x-axis. The caller states its own datum in the step.
+    """
+    if not columns:
+        raise ValueError("the raft resultants need at least one column load")
+    N_total = 0.0
+    Mx = 0.0
+    My = 0.0
+    steps: list[dict] = []
+    for i, col in enumerate(columns):
+        N = float(col["N_kN"])
+        x = float(col["x_mm"]) / 1000.0
+        y = float(col["y_mm"]) / 1000.0
+        N_total += N
+        Mx += N * y
+        My += N * x
+        steps.append({
+            "label": f"Column {i + 1}: N = {N:g} kN at ({float(col['x_mm']):g}, {float(col['y_mm']):g}) mm",
+            "expression": r"M_x += N\,y,\quad M_y += N\,x",
+            "substituted": f"M_x += {N:g} × {y:g} = {N * y:.3f} kN·m;  M_y += {N:g} × {x:g} = {N * x:.3f} kN·m",
+            "value": round(N, 3),
+            "unit": "kN",
+            "formula_id": "raft-column-load",
+        })
+    steps.append({
+        "label": "Resultants from the column loads",
+        "expression": r"N_{total} = \sum N,\quad M_x = \sum N\,y,\quad M_y = \sum N\,x",
+        "substituted": f"N_total = {N_total:.3f} kN;  M_x = {Mx:.3f} kN·m;  M_y = {My:.3f} kN·m",
+        "value": round(N_total, 3),
+        "unit": "kN",
+        "formula_id": "raft-resultants",
+    })
+    return {
+        "N_total_kn": round(N_total, 3),
+        "Mx_knm": round(Mx, 3),
+        "My_knm": round(My, 3),
+        "steps": steps,
+    }
+
+
+# ── H6 — upstream chaining ──────────────────────────────────────────────────
+
+def upstream_step(module_key: str, output_key: str, value: float, unit: str, label: str | None = None) -> dict:
+    """The worked step that states a value was carried forward, not re-typed."""
+    what = label or f"{module_key} {output_key}"
+    return {
+        "label": f"Carried forward from {what}",
+        "expression": r"\text{value} = \text{upstream result}",
+        "substituted": f"{value:g} {unit} — taken from the {what} result, not re-typed",
+        "value": round(value, 3),
+        "unit": unit,
+        "formula_id": "upstream-carried-forward",
+        "note": "Chaining: the result of one calculation feeds the next. If the upstream calculation changes, re-run this one — the carried value is a snapshot, not a live link.",
+    }

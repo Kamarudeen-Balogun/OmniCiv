@@ -53,6 +53,8 @@ from ...core.derivations import (
     effective_depth,
     parse_bar_spec,
     propose_link_bars,
+    single_span_effect,
+    upstream_step,
 )
 from ...core.validation import Checks
 from ...schemas.structural.rc_beam_shear import RcBeamShearInput
@@ -328,7 +330,23 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         )
         steps.extend(bu_out["steps"])
         v_ed_kn = bu_out["v_ed"]
+    elif model.span_load is not None:
+        # H8 — the design shear from the uniform line load itself.
+        eff = single_span_effect(model.span_load.w_kn_m, model.span_load.span_m, model.span_load.support, "shear")
+        steps.append(_step(
+            f"Design shear V_Ed ({eff['support_label']})",
+            eff["formula"],
+            eff["substituted"],
+            eff["value"], _KN, eff["formula_id"], cite,
+            note="Single-span elastic analysis under the uniform line load — the shear the exam's load produces.",
+        ))
+        v_ed_kn = eff["value"]
     asl = model.Asl
+    if model.upstream is not None:
+        # H6 — the tension steel carried forward from the flexure design.
+        up = model.upstream
+        asl = float(up.value)
+        steps.append(upstream_step(up.module_key, up.output_key, asl, "mm²", up.label))
     if model.bars is not None:
         spec = parse_bar_spec(model.bars.text)
         steps.append(_step(

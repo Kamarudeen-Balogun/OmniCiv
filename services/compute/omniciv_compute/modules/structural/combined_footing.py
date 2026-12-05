@@ -113,6 +113,7 @@ from ...core.derivations import (
     parse_bar_spec,
     propose_bars,
     propose_bar_spacing,
+    upstream_step,
 )
 from ...core.validation import Checks
 from ...schemas.structural.combined_footing import CombinedFootingInput
@@ -320,6 +321,13 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
     checks = Checks()
     steps: list[dict] = []
     limitations: list[str] = []
+
+    if model.upstream is not None:
+        # H6 — the allowable bearing pressure carried forward from the
+        # bearing-capacity run.
+        up = model.upstream
+        model = model.model_copy(update={"q_allow": float(up.value)})
+        steps.append(upstream_step(up.module_key, up.output_key, float(up.value), "kPa", up.label))
 
     code = model.code
     solve_for = model.solve_for
@@ -1386,7 +1394,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
     parameters.append({"symbol": "N_2", "name": "Design load, column 2 (right)", "value": f"{N2:g}", "unit": _KN, "role": "given"})
     parameters.append({"symbol": "R", "name": "Resultant column load", "value": f"{R:g}", "unit": _KN, "role": "derived"})
     parameters.append({"symbol": "s", "name": "Column centre-to-centre spacing", "value": f"{s_mm:g}", "unit": _MM, "role": "given"})
-    parameters.append({"symbol": "q_{allow}", "name": "Design / allowable bearing pressure", "value": f"{q_allow:g}", "unit": _KPA, "role": "given"})
+    parameters.append({"symbol": "q_{allow}", "name": "Design / allowable bearing pressure", "value": f"{q_allow:g}", "unit": _KPA, "role": "derived" if model.upstream is not None else "given"})
     parameters.append({"symbol": "\\bar{x}", "name": "Resultant distance from column 1", "value": f"{xbar_mm:.1f}", "unit": _MM, "role": "derived"})
     parameters.append({"symbol": "a_1", "name": "Column 1 centre from the left end", "value": f"{a1:.1f}", "unit": _MM, "role": "derived"})
     parameters.append({"symbol": "B", "name": "Footing width", "value": f"{B:.0f}", "unit": _MM, "role": "derived" if solve_for == "design" else "given"})

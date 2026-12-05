@@ -25,6 +25,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import do_sat_from_temperature
 from ...core.validation import Checks
 from ...schemas.environmental.do_sag import DoSagInput
 
@@ -38,7 +39,14 @@ def run(model: DoSagInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
 
-    l0, d0, kd, kr, do_sat = model.l0, model.d0, model.kd, model.kr, model.do_sat
+    l0, d0, kd, kr = model.l0, model.d0, model.kd, model.kr
+    if model.do_sat is not None:
+        do_sat = model.do_sat
+    else:
+        # H9 — the saturation DO from the stream temperature.
+        sat = do_sat_from_temperature(model.temperature_c)
+        do_sat = sat["do_sat_mg_l"]
+        steps.extend(sat["steps"])
     dk = kr - kd          # rate difference (kr − kd); > 0 by validation
     ratio = kr / kd       # self-purification ratio f = kr/kd
 

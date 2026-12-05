@@ -40,6 +40,7 @@ import math
 import numpy as np
 
 from ...core import provenance, registry
+from ...core.derivations import lump_udl_to_joints
 from ...core.validation import Checks
 from ...schemas.structural.truss import TrussInput
 
@@ -89,6 +90,15 @@ def run(model: TrussInput, standard_citation: str | None = None) -> dict:
     for ld in model.loads:
         load[ld.joint][0] += float(ld.fx)
         load[ld.joint][1] += float(ld.fy)
+    if model.distributed is not None:
+        # H10 — the uniform line load lumped onto the chord joints by
+        # tributary length, acting downward (gravity).
+        d = model.distributed
+        chord_xy = [(name, float(pos[name][0])) for name in d.chord]
+        lump = lump_udl_to_joints(chord_xy, float(d.w_kn_m), d.start_m, d.end_m)
+        steps.extend(lump["steps"])
+        for jl in lump["joint_loads"]:
+            load[jl["joint"]][1] -= float(jl["load_kn"])
 
     # ── Reaction unknowns: pin → (x,y); roller → one along its normal ───────
     reac: list[tuple[str, float, float, str]] = []  # (joint, nx, ny, label)

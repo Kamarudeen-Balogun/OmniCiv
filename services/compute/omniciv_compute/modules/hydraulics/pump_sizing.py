@@ -32,6 +32,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import upstream_step
 from ...core.validation import Checks
 from ...schemas.hydraulics.pump_sizing import PumpSizingInput
 from .pipe_flow import _evaluate
@@ -79,6 +80,12 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
     limitations: list[str] = []
+
+    if model.upstream is not None:
+        # H6 — the suction-line head loss carried forward from pipe flow.
+        up = model.upstream
+        model = model.model_copy(update={"h_f_suction": float(up.value)})
+        steps.append(upstream_step(up.module_key, up.output_key, float(up.value), "m", up.label))
 
     method = model.method
     fmodel = model.friction_model

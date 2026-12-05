@@ -62,6 +62,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from ..shared_derivations import UpstreamResult
+
 _EC3_ALPHA_V = {"4.6": 0.6, "5.6": 0.6, "8.8": 0.6, "4.8": 0.5, "5.8": 0.5, "6.8": 0.5, "10.9": 0.5}
 
 
@@ -131,13 +133,24 @@ class SteelBoltedConnectionInput(BaseModel):
     # ── Member (optional) ───────────────────────────────────────────────────
     member_resistance_kn: Optional[float] = Field(
         default=None,
-        description="Connected member's design tension resistance (kN) — e.g. the N_t,Rd of struct.steel_tension for the same bar; when supplied the module adds the connection-vs-member check",
+        description="Connected member's design tension resistance (kN) — e.g. the N_t,Rd of struct.steel_tension for the same bar; when supplied the module adds the connection-vs-member check. Give this OR upstream, not both",
         gt=0,
         le=1_000_000,
+    )
+    upstream: UpstreamResult | None = Field(
+        default=None,
+        description="H6 — the member resistance carried forward from struct.steel_tension (output_key 'N_t_Rd', in kN): the member design feeds this connection check instead of being re-typed. Give this OR member_resistance_kn, not both",
     )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SteelBoltedConnectionInput":
+        # H6 — one member-resistance path: a direct value or the
+        # carried-forward tension result.
+        if self.upstream is not None:
+            if self.member_resistance_kn is not None:
+                raise ValueError("give the member resistance member_resistance_kn OR the carried-forward result (upstream), not both")
+            if self.upstream.output_key != "N_t_Rd":
+                raise ValueError(f"this module can only carry forward a steel-tension 'N_t_Rd' result, not '{self.upstream.output_key}'")
         if self.d0 <= self.d:
             raise ValueError(f"hole diameter d0 = {self.d0:g} mm must exceed the bolt diameter d = {self.d:g} mm")
         if self.e1 <= self.d0 / 2.0:

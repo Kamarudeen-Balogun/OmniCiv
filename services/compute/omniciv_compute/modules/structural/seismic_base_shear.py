@@ -35,6 +35,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import seismic_r_lookup
 from ...core.validation import Checks
 from ...schemas.structural.seismic_base_shear import SeismicBaseShearInput
 
@@ -175,10 +176,20 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
         return _fail(model, steps, checks, limitations, cite)
 
     # ── Storey sums (both codes) ─────────────────────────────────────────────
-    total = float(model.W) if model.code == "ASCE7" else float(model.mass)
+    if model.code == "ASCE7" and model.W is None:
+        # H10 — the seismic weight from the storey loads (their sum).
+        total = sum(float(s.load) for s in model.storeys)
+        steps.append(_step(
+            "Effective seismic weight W from the storey loads",
+            r"W = \sum w_i",
+            f"W = {' + '.join(f'{float(s.load):g}' for s in model.storeys)} = {total:g} kN (the storey seismic weights, summed — ASCE 7 §12.7.2)",
+            round(total, 1), "kN", "seismic_storeys", cite,
+        ))
+    else:
+        total = float(model.W) if model.code == "ASCE7" else float(model.mass)
     total_unit = "kN" if model.code == "ASCE7" else "t"
     total_name = "W" if model.code == "ASCE7" else "m"
-    if model.storeys is not None:
+    if model.storeys is not None and not (model.code == "ASCE7" and model.W is None):
         ssum = sum(float(s.load) for s in model.storeys)
         if abs(ssum - total) / total > 0.01:
             steps.append(_step(
@@ -198,6 +209,13 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
     if model.code == "ASCE7":
         # ── ASCE 7-10 ────────────────────────────────────────────────────────
         Ss, S1 = float(model.Ss), float(model.S1)
+        if model.ductility is not None:
+            # H9 — R from ASCE 7 Table 12.2-1 for the system + ductility.
+            r_out = seismic_r_lookup(model.system, model.ductility)
+            R = r_out["R"]
+            steps.extend(r_out["steps"])
+        else:
+            R = float(model.R)
         if model.site_class == "F":
             steps.append(_step(
                 "Site coefficients — out of scope",
@@ -298,7 +316,7 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
         ))
         checks.assert_true("period_positive", T > 0, "the period must be positive")
 
-        R_Ie = float(model.R) / float(model.Ie)
+        R_Ie = R / float(model.Ie)
         Cs = SDS / R_Ie
         cs_governing = "S_DS/(R/I_e)"
         Cs_max = SD1 / (T * R_Ie)
@@ -361,11 +379,11 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             {"symbol": "F_v", "name": "1-second site coefficient", "value": f"{Fv:.2f}", "unit": "", "role": "derived"},
             {"symbol": "S_{DS}", "name": "Design spectral acceleration (short period)", "value": f"{SDS:.4f}", "unit": "g", "role": "derived"},
             {"symbol": "S_{D1}", "name": "Design spectral acceleration (1 s)", "value": f"{SD1:.4f}", "unit": "g", "role": "derived"},
-            {"symbol": "R", "name": "Response modification factor", "value": f"{float(model.R):g}", "unit": "", "role": "given"},
+            {"symbol": "R", "name": "Response modification factor", "value": f"{R:g}", "unit": "", "role": "derived" if model.ductility is not None else "given"},
             {"symbol": "I_e", "name": "Seismic importance factor", "value": f"{float(model.Ie):g}", "unit": "", "role": "given"},
             {"symbol": "T", "name": "Fundamental period", "value": f"{T:.4f}", "unit": "s", "role": "given" if model.T is not None and not t_capped else "derived"},
             {"symbol": "C_s", "name": "Seismic response coefficient", "value": f"{Cs:.4f}", "unit": "", "role": "derived"},
-            {"symbol": "W", "name": "Effective seismic weight", "value": f"{total:g}", "unit": _KN, "role": "given"},
+            {"symbol": "W", "name": "Effective seismic weight", "value": f"{total:g}", "unit": _KN, "role": "derived" if (model.code == "ASCE7" and model.W is None) else "given"},
             {"symbol": "V", "name": "Seismic base shear", "value": f"{V:.1f}", "unit": _KN, "role": "derived"},
         ]
         limitations.append(

@@ -5,6 +5,11 @@ for bar areas; BS 8110-1 Table 2.1 / EN 1990 Eq. 6.10 / ASCE 7-16 §2.3–2.4
 for the combinations; BS 4-1:1993 for the UB/UC table) and, for the
 combinations, cross-checked against the struct.load_combinations module's
 own governing values.
+
+H6–H13 helpers are tested at the end of this file: unit conversions
+(Benson–Krause DO saturation, HCM 6th FFS adjustments, AASHTO 4th-power
+truck factor, ASCE 7 Table 12.2-1 R, overburden, section properties,
+single-span effects, lumping, raft resultants, upstream steps).
 """
 import math
 
@@ -13,19 +18,36 @@ import pytest
 from omniciv_compute.core.derivations import (
     BAR_AREAS_MM2,
     area_from_spacing,
+    area_to_m2,
     bar_area,
     bars_area,
+    circle_section_props,
     compute_load_buildup,
     concrete_self_weight_kn_m2,
+    do_sat_from_temperature,
     effective_depth,
+    flow_to_m3_s,
+    force_to_kn,
+    hcm_ffs_adjustments,
+    idf_intensity,
+    length_to_mm,
     lookup_blueprint_i_section,
     lookup_steel_section,
     lookup_ub_uc,
+    lump_udl_to_joints,
     normalize_designation,
+    overburden_stress,
     parse_bar_spec,
     propose_bar_spacing,
     propose_bars,
+    raft_resultants_from_columns,
+    rect_section_props,
+    seismic_r_lookup,
+    single_span_effect,
     steel_self_weight_kn_m,
+    stress_to_mpa,
+    truck_factor_from_axles,
+    upstream_step,
 )
 
 # ── H3: bars ─────────────────────────────────────────────────────────────────
@@ -258,3 +280,159 @@ def test_lookup_steel_section_routes_families():
     assert lookup_steel_section("HEA 200")["D"] == pytest.approx(190.0)
     with pytest.raises(ValueError):
         lookup_blueprint_i_section("IPE", "IPE999")
+
+# ── H13: unit conversions ────────────────────────────────────────────────────
+def test_length_to_mm():
+    assert length_to_mm(8000, "mm") == (8000, "8000 mm")
+    assert length_to_mm(8, "m") == (8000, "8 m × 1000 = 8000 mm")
+    assert length_to_mm(80, "cm") == (800, "80 cm × 10 = 800 mm")
+    with pytest.raises(ValueError):
+        length_to_mm(1, "ft")
+
+
+def test_force_to_kn():
+    assert force_to_kn(100, "kN") == (100, "100 kN")
+    assert force_to_kn(100_000, "N") == (100, "100000 N ÷ 1000 = 100 kN")
+    with pytest.raises(ValueError):
+        force_to_kn(1, "lbf")
+
+
+def test_stress_to_mpa():
+    assert stress_to_mpa(30, "MPa") == (30, "30 MPa")
+    assert stress_to_mpa(30_000, "kPa") == (30, "30000 kPa ÷ 1000 = 30 MPa")
+    assert stress_to_mpa(30, "N/mm²") == (30, "30 MPa")
+    with pytest.raises(ValueError):
+        stress_to_mpa(30, "psi")
+
+
+def test_flow_to_m3_s():
+    assert flow_to_m3_s(0.5, "m³/s") == (0.5, "0.5 m³/s")
+    assert flow_to_m3_s(500, "L/s") == (0.5, "500 L/s ÷ 1000 = 0.5 m³/s")
+    assert flow_to_m3_s(43200, "m³/day") == (0.5, "43200 m³/day ÷ 86400 = 0.5 m³/s")
+    assert flow_to_m3_s(30, "L/min") == (0.0005, "30 L/min ÷ 60000 = 0.0005 m³/s")
+    with pytest.raises(ValueError):
+        flow_to_m3_s(1, "cfs")
+
+
+def test_area_to_m2():
+    assert area_to_m2(20, "m²") == (20, "20 m²")
+    assert area_to_m2(200_000, "cm²") == (20, "200000 cm² ÷ 10⁴ = 20 m²")
+    assert area_to_m2(20_000_000, "mm²") == (20, "2e+07 mm² ÷ 10⁶ = 20 m²")
+
+
+# ── H12: section properties ──────────────────────────────────────────────────
+def test_rect_section_props():
+    # 250 × 450: A = 112,500; I = 250·450³/12 = 1,898,437,500; Z = 250·450²/6 = 8,437,500.
+    props = rect_section_props(250, 450)
+    assert props["A_mm2"] == 112_500
+    assert props["I_mm4"] == 1_898_437_500
+    assert props["Z_mm3"] == 8_437_500
+    assert any(s["formula_id"] == "rect-section-inertia" for s in props["steps"])
+
+
+def test_circle_section_props():
+    # d = 20: A = π·400/4 = 314.159; I = π·160,000/64 = 7,853.98; Z = π·8000/32 = 785.398.
+    props = circle_section_props(20)
+    assert props["A_mm2"] == pytest.approx(314.159, abs=0.001)
+    assert props["I_mm4"] == pytest.approx(7853.98, abs=0.01)
+    assert props["Z_mm3"] == pytest.approx(785.398, abs=0.001)
+
+
+# ── H8: single-span effects ──────────────────────────────────────────────────
+def test_single_span_effect():
+    # ss UDL 10 kN/m, 8 m: M = 10·64/8 = 80; V = 10·8/2 = 40.
+    assert single_span_effect(10, 8, "simply_supported", "moment")["value"] == 80
+    assert single_span_effect(10, 8, "simply_supported", "shear")["value"] == 40
+    # Cantilever: M = wL²/2 = 320, V = wL = 80.
+    assert single_span_effect(10, 8, "cantilever", "moment")["value"] == 320
+    assert single_span_effect(10, 8, "cantilever", "shear")["value"] == 80
+    with pytest.raises(ValueError):
+        single_span_effect(10, 8, "simply_supported", "axial")
+
+
+# ── H7: overburden ───────────────────────────────────────────────────────────
+def test_overburden_stress():
+    # Layer 1 (2 m, γ=18, γ_sat=19) crossed by the WT at 1.5 m; layer 2
+    # (2 m, γ_sat=21) fully below it. σ_v = 1.5·18 + 0.5·19 + 2·21 = 78.5;
+    # u = 9.81·2.5 = 24.525; σ′ = 53.975.
+    got = overburden_stress(
+        [
+            {"thickness_m": 2, "gamma_kn_m3": 18, "gamma_sat_kn_m3": 19},
+            {"thickness_m": 2, "gamma_kn_m3": 19, "gamma_sat_kn_m3": 21},
+        ],
+        4.0,
+        water_table_m=1.5,
+    )
+    assert got["sigma_v_kpa"] == pytest.approx(78.5)
+    assert got["u_kpa"] == pytest.approx(24.525)
+    assert got["sigma_v_eff_kpa"] == pytest.approx(53.975)
+
+
+# ── H9: table lookups ────────────────────────────────────────────────────────
+def test_do_sat_from_temperature():
+    # Benson–Krause (APHA 4500-O): 9.092 mg/L at 20 °C, 14.62 at 0 °C.
+    assert do_sat_from_temperature(20)["do_sat_mg_l"] == pytest.approx(9.092, abs=0.01)
+    assert do_sat_from_temperature(0)["do_sat_mg_l"] == pytest.approx(14.62, abs=0.02)
+    with pytest.raises(ValueError):
+        do_sat_from_temperature(50)
+
+
+def test_idf_intensity():
+    # a=1000, b=10, c=0.7, t=32: 1000/(42)^0.7 = 73.068.
+    assert idf_intensity(1000, 10, 0.7, 32)["intensity_mm_hr"] == pytest.approx(73.068, abs=0.01)
+
+
+def test_hcm_ffs_adjustments():
+    # 11 ft lane, 4 ft clearance, 3 lanes, 2 ramps/mi → 1.9 / 0.8 / 3.0 / 7.5.
+    got = hcm_ffs_adjustments(11, 4, 3, 2.0)
+    assert got["f_lw_mph"] == pytest.approx(1.9)
+    assert got["f_lc_mph"] == pytest.approx(0.8)
+    assert got["f_n_mph"] == pytest.approx(3.0)
+    assert got["f_id_mph"] == pytest.approx(7.5)
+
+
+def test_truck_factor_from_axles():
+    # 53.4 kN single + 151.2 kN tandem + 213.5 kN tridem → TF 2.3085 (4th-power rule).
+    got = truck_factor_from_axles([
+        {"kind": "single", "load_kn": 53.4},
+        {"kind": "tandem", "load_kn": 151.2},
+        {"kind": "tridem", "load_kn": 213.5},
+    ])
+    assert got["truck_factor"] == pytest.approx(2.3085, abs=0.001)
+
+
+def test_seismic_r_lookup():
+    assert seismic_r_lookup("steel_moment", "special")["R"] == 8.0
+    assert seismic_r_lookup("concrete_moment", "intermediate")["R"] == 5.0
+    assert seismic_r_lookup("steel_braced", "special")["R"] == 6.0
+    with pytest.raises(ValueError):
+        seismic_r_lookup("steel_braced", "intermediate")  # no such row
+
+
+# ── H10: lumping / resultants ────────────────────────────────────────────────
+def test_lump_udl_to_joints():
+    # w=10 kN/m over joints at 0/4/8 m: 20 / 40 / 20, total 80.
+    got = lump_udl_to_joints([("A", 0), ("B", 4), ("C", 8)], 10, 0, 8)
+    assert [ld["load_kn"] for ld in got["joint_loads"]] == [20.0, 40.0, 20.0]
+    assert got["total_kn"] == 80.0
+
+
+def test_raft_resultants_from_columns():
+    # 500@(0,0) + 600@(4000,0) + 700@(0,3000) → N 1800, Mx 2100, My 2400.
+    got = raft_resultants_from_columns([
+        {"N_kN": 500, "x_mm": 0, "y_mm": 0},
+        {"N_kN": 600, "x_mm": 4000, "y_mm": 0},
+        {"N_kN": 700, "x_mm": 0, "y_mm": 3000},
+    ])
+    assert got["N_total_kn"] == 1800
+    assert got["Mx_knm"] == 2100
+    assert got["My_knm"] == 2400
+
+
+# ── H6: upstream step ────────────────────────────────────────────────────────
+def test_upstream_step():
+    s = upstream_step("geotech.consolidation", "Sc", 0.1741, "m", "Consolidation settlement")
+    assert "Carried forward" in s["label"]
+    assert s["value"] == 0.174  # the step value is rounded to 3 decimals
+    assert s["unit"] == "m"
+    assert "snapshot, not a live link" in s["note"]

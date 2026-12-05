@@ -394,22 +394,38 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
 
     # ── Moments and shear ─────────────────────────────────────────────────────
     c_span, c_sup, c_shear = _SUPPORT[support]
-    m_span = w * L_m ** 2 * c_span    # kN·m (sagging, midspan)
-    m_sup = w * L_m ** 2 * c_sup      # kN·m (hogging, support)
-    m_ed = max(m_span, m_sup)
-    v_ed = w * L_m * c_shear          # kN
-    steps.append(_step(
-        "Design moment and shear (elastic analysis, single span)",
-        r"M = c\,w\,L^{2},\quad V = c_V\,w\,L",
-        f"{_SUPPORT_LABEL[support]}, L = {L_m:g} m, w_Ed = {w:g} kN/m:  "
-        f"M_span = {c_span:.4f}·{w:g}·{L_m:g}² = {m_span:.3f} {_KNM};  "
-        f"M_sup = {c_sup:.4f}·{w:g}·{L_m:g}² = {m_sup:.3f} {_KNM};  "
-        f"V_Ed = {c_shear:.3f}·{w:g}·{L_m:g} = {v_ed:.3f} {_KN}",
-        round(m_ed, 3), _KNM, "sb_moments", cite,
-        note=(f"the span moment governs (M_span = {m_span:.3f} ≥ M_sup = {m_sup:.3f} kN·m), so M_Ed = M_span"
-              if m_span >= m_sup else
-              f"the support moment governs (M_sup = {m_sup:.3f} > M_span = {m_span:.3f} kN·m), so M_Ed = M_sup"),
-    ))
+    if w is None:
+        # H11 — the design moment given directly (design mode only): no load,
+        # so no shear demand follows from it.
+        m_ed = float(model.M_Ed)
+        v_ed = None
+        steps.append(_step(
+            "Design moment M_Ed (given directly)",
+            r"M_{Ed} = \text{given}",
+            f"M_Ed = {m_ed:g} kN·m — the moment the question gives, used directly for S_req",
+            round(m_ed, 3), _KNM, "sb_moment_direct", cite,
+            note="No shear demand follows from a moment alone — the shear check needs the load; it happens in check mode with the picked section and the load.",
+        ))
+        limitations.append(
+            "no shear demand V_Ed — only the design moment was given; the shear check happens in check mode with the picked section and the load"
+        )
+    else:
+        m_span = w * L_m ** 2 * c_span    # kN·m (sagging, midspan)
+        m_sup = w * L_m ** 2 * c_sup      # kN·m (hogging, support)
+        m_ed = max(m_span, m_sup)
+        v_ed = w * L_m * c_shear          # kN
+        steps.append(_step(
+            "Design moment and shear (elastic analysis, single span)",
+            r"M = c\,w\,L^{2},\quad V = c_V\,w\,L",
+            f"{_SUPPORT_LABEL[support]}, L = {L_m:g} m, w_Ed = {w:g} kN/m:  "
+            f"M_span = {c_span:.4f}·{w:g}·{L_m:g}² = {m_span:.3f} {_KNM};  "
+            f"M_sup = {c_sup:.4f}·{w:g}·{L_m:g}² = {m_sup:.3f} {_KNM};  "
+            f"V_Ed = {c_shear:.3f}·{w:g}·{L_m:g} = {v_ed:.3f} {_KN}",
+            round(m_ed, 3), _KNM, "sb_moments", cite,
+            note=(f"the span moment governs (M_span = {m_span:.3f} ≥ M_sup = {m_sup:.3f} kN·m), so M_Ed = M_span"
+                  if m_span >= m_sup else
+                  f"the support moment governs (M_sup = {m_sup:.3f} > M_span = {m_span:.3f} kN·m), so M_Ed = M_sup"),
+        ))
 
     # ── Required section (design mode, and the check-mode comparison) ─────────
     # S_req is the plastic modulus the demand needs at the cross-section
@@ -464,7 +480,7 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
         # No section to check — the answers are S_req and I_req.
         results: list[dict] = [
             {"key": "M_Ed", "symbol": "M_{Ed}", "value": round(m_ed, 3), "unit": _KNM, "classification": "result"},
-            {"key": "V_Ed", "symbol": "V_{Ed}", "value": round(v_ed, 3), "unit": _KN, "classification": "result"},
+            *([{"key": "V_Ed", "symbol": "V_{Ed}", "value": round(v_ed, 3), "unit": _KN, "classification": "result"}] if v_ed is not None else []),
             {"key": "M_Rd", "symbol": "M_{Rd}", "value": 0.0, "unit": _KNM, "classification": "result"},
             {"key": "M_b_Rd", "symbol": "M_{b,Rd}", "value": 0.0, "unit": _KNM, "classification": "result"},
             {"key": "V_Rd", "symbol": "V_{Rd}", "value": 0.0, "unit": _KN, "classification": "result"},
@@ -477,7 +493,8 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             {"symbol": "code", "name": "Design code", "value": ("BS 5950-1" if code == "BS5950" else "BS EN 1993-1-1" if code == "EC3" else "AISC 360"), "unit": "", "role": "given"},
             {"symbol": "support", "name": "Support condition", "value": _SUPPORT_LABEL[support], "unit": "", "role": "given"},
             {"symbol": "L", "name": "Span", "value": f"{L_mm:g}", "unit": _MM, "role": "given"},
-            {"symbol": "w_{Ed}", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m", "role": "given"},
+            *([{"symbol": "w_{Ed}", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m", "role": "given"}] if w is not None else []),
+            *([{"symbol": "M_{Ed}", "name": "Design moment (given directly)", "value": f"{m_ed:g}", "unit": _KNM, "role": "given"}] if model.M_Ed is not None else []),
             {"symbol": "S_{req}", "name": "Required plastic section modulus", "value": f"{s_req:.0f}", "unit": _MM3, "role": "derived"},
             {"symbol": "I_{req}", "name": "Required second moment of area", "value": f"{i_req:.0f}", "unit": _MM4, "role": "derived"},
         ]
@@ -497,7 +514,7 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             "assumptions": assumptions,
             "limitations": limitations,
             "steps": steps,
-            "plots": [_beam_plot(support, w, L_m, None, None, None, None)],
+            "plots": [_beam_plot(support, w, L_m, None, None, None, None)] if w is not None else [],
             "checks": checks.items,
             "provenance": provenance.build(
                 inputs=model.model_dump(),

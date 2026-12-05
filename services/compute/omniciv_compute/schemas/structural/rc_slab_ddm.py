@@ -92,8 +92,8 @@ class RcSlabDdmInput(BaseModel):
     # ── Loads ────────────────────────────────────────────────────────────────
     qu: Optional[float] = Field(default=None, description="Total factored uniformly distributed load q_u (kN/m²). Give this OR load_buildup, not both", gt=0, le=10000)
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) the exam gives — self-weight, finishes, partitions, imposed — combined into the factored load q_u as the first worked steps, and the unfactored dead and live loads D and L for the §8.10.2.6 limit. Give this OR qu, not both")
-    D: Optional[float] = Field(default=None, description="Unfactored dead load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given", ge=0, le=10000)
-    L: Optional[float] = Field(default=None, description="Unfactored live load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given", ge=0, le=10000)
+    D: Optional[float] = Field(default=None, description="Unfactored dead load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given; optional with a direct q_u — when absent the L/D limit is not checked (stated as a limitation)", ge=0, le=10000)
+    L: Optional[float] = Field(default=None, description="Unfactored live load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given; optional with a direct q_u — when absent the L/D limit is not checked (stated as a limitation)", ge=0, le=10000)
 
     # ── Section ──────────────────────────────────────────────────────────────
     h: float = Field(description="Overall slab thickness h (mm)", gt=0, le=100000)
@@ -113,8 +113,13 @@ class RcSlabDdmInput(BaseModel):
                 raise ValueError("the DDM converts the factored load into moments itself — load_buildup.effect must be 'none' (no span and no effect conversion)")
             if self.D is not None or self.L is not None:
                 raise ValueError("D and L are derived from the component loads when load_buildup is given — do not supply them as well")
+        elif self.D is None and self.L is None:
+            # H11 — a direct q_u is enough on its own: the §8.10.2.6 L/D ≤ 2
+            # limit is simply not checked (stated as a limitation), instead
+            # of refusing a question that already gives the factored load.
+            pass
         elif self.D is None or self.L is None:
-            raise ValueError("give the unfactored dead and live loads D and L with a direct q_u (they drive the §8.10.2.6 L/D ≤ 2 limit)")
+            raise ValueError("give both D and L, or neither — one without the other cannot drive the §8.10.2.6 L/D ≤ 2 limit")
         if (self.d is None) == (self.d_from is None):
             raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
         if self.c1 >= self.l1:

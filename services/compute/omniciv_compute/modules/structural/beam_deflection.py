@@ -49,6 +49,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import circle_section_props, rect_section_props
 from ...core.validation import Checks
 from ...schemas.structural.beam_deflection import BeamDeflectionInput
 from ._beam_plot import build_beam_plot
@@ -350,14 +351,50 @@ def run(model: BeamDeflectionInput, standard_citation: str | None = None) -> dic
     limitations: list[str] = []
     cite = standard_citation
 
+    # H13 — lengths and the second moment of area in the units the exam
+    # gave them, converted explicitly to the module's canonical m / mm⁴.
+    if model.span_unit == "mm":
+        span_m = model.span_m / 1000.0
+        a_m = model.a_m / 1000.0 if model.a_m is not None else None
+        model = model.model_copy(update={"span_m": span_m, "a_m": a_m})
+        steps.append(_step(
+            "Span in metres",
+            r"L = L_{mm} / 1000",
+            f"L = {model.span_m * 1000:g} mm ÷ 1000 = {span_m:g} m"
+            + (f"; a = {model.a_m * 1000:g} mm ÷ 1000 = {a_m:g} m" if a_m is not None else ""),
+            round(span_m, 3), _M, "unit-length-mm-m", cite,
+            note="The exam drawing gives the span in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+    if model.I_unit == "cm4" and model.I_mm4 is not None:
+        I_mm4_given = model.I_mm4
+        model = model.model_copy(update={"I_mm4": I_mm4_given * 10_000.0})
+        steps.append(_step(
+            "Second moment of area in mm⁴",
+            r"I = I_{cm^4} \times 10^4",
+            f"I = {I_mm4_given:g} cm⁴ × 10⁴ = {I_mm4_given * 10_000.0:g} mm⁴",
+            I_mm4_given * 10_000.0, "mm⁴", "unit-inertia-cm4-mm4", cite,
+            note="Steel tables state I in cm⁴; 1 cm = 10 mm, so 1 cm⁴ = 10⁴ mm⁴.",
+        ))
+
     L_mm = model.span_m * 1000.0
-    EI = model.E_MPa * model.I_mm4  # N·mm² (MPa = N/mm²)
+    # ── H12: I from the section dimensions when given ───────────────────────
+    if model.section is not None:
+        props = (
+            rect_section_props(model.section.b_mm, model.section.h_mm)
+            if model.section.shape == "rectangle"
+            else circle_section_props(model.section.d_mm)
+        )
+        I_mm4 = props["I_mm4"]
+        steps.extend(s for s in props["steps"] if s["formula_id"].endswith("-inertia"))
+    else:
+        I_mm4 = model.I_mm4
+    EI = model.E_MPa * I_mm4  # N·mm² (MPa = N/mm²)
     case = model.case
 
     steps.append(_step(
         "Flexural rigidity EI",
         r"EI = E \cdot I",
-        f"EI = {_num(model.E_MPa)} × {_num(model.I_mm4)} = {_num(EI)} N·mm²",
+        f"EI = {_num(model.E_MPa)} × {_num(I_mm4)} = {_num(EI)} N·mm²",
         round(EI, 3), "N·mm²", "beam_defl_ei", cite,
         note="E in MPa (N/mm²) times I in mm⁴ gives EI in N·mm² — consistent with loads in N and lengths in mm.",
     ))
@@ -484,7 +521,7 @@ def run(model: BeamDeflectionInput, standard_citation: str | None = None) -> dic
         {"symbol": "case", "name": "Load case", "value": _CASE_NAMES[case], "unit": "", "role": "given"},
         {"symbol": "L", "name": "Span", "value": f"{model.span_m:g}", "unit": _M, "role": "given"},
         {"symbol": "E", "name": "Young's modulus", "value": f"{model.E_MPa:g}", "unit": "MPa", "role": "given"},
-        {"symbol": "I", "name": "Second moment of area", "value": f"{model.I_mm4:g}", "unit": "mm⁴", "role": "given"},
+        {"symbol": "I", "name": "Second moment of area", "value": f"{I_mm4:g}", "unit": "mm⁴", "role": "derived" if (model.section is not None or model.I_unit != "mm4") else "given"},
         {"symbol": "EI", "name": "Flexural rigidity", "value": f"{EI:g}", "unit": "N·mm²", "role": "derived"},
     ]
     if model.w_kn_m is not None:

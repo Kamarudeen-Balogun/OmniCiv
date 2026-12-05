@@ -17,6 +17,7 @@ Deterministic, self-checking and fully transparent — the returned
 from __future__ import annotations
 
 from ...core import provenance, registry
+from ...core.derivations import hcm_ffs_adjustments
 from ...core.validation import Checks
 from ...schemas.transportation.highway_capacity import HighwayCapacityInput
 
@@ -126,13 +127,30 @@ def run(model: HighwayCapacityInput, standard_citation: str | None = None) -> di
             round(ffs, 2), "mph", "hc_ffs", cite,
         ))
     else:
-        adj = (model.lane_width_adj + model.lateral_clearance_adj
-               + model.num_lanes_adj + model.interchange_density_adj)
+        if model.geometry is not None:
+            # H9 — the four adjustments from the HCM tables, from the givens.
+            adj_out = hcm_ffs_adjustments(
+                model.geometry.lane_width_ft,
+                model.geometry.lateral_clearance_ft,
+                model.geometry.num_lanes,
+                model.geometry.interchange_density,
+            )
+            steps.extend(adj_out["steps"])
+            f_lw = adj_out["f_lw_mph"]
+            f_lc = adj_out["f_lc_mph"]
+            f_n = adj_out["f_n_mph"]
+            f_id = adj_out["f_id_mph"]
+        else:
+            f_lw = model.lane_width_adj
+            f_lc = model.lateral_clearance_adj
+            f_n = model.num_lanes_adj
+            f_id = model.interchange_density_adj
+        adj = f_lw + f_lc + f_n + f_id
         ffs = model.base_free_flow_speed - adj
         steps.append(_step(
             "Free-flow speed from the base speed less adjustments",
             r"FFS = BFFS - f_{LW} - f_{LC} - f_N - f_{ID}",
-            f"FFS = {model.base_free_flow_speed:g} − {model.lane_width_adj:g} − {model.lateral_clearance_adj:g} − {model.num_lanes_adj:g} − {model.interchange_density_adj:g} = {ffs:.2f} mph",
+            f"FFS = {model.base_free_flow_speed:g} − {f_lw:g} − {f_lc:g} − {f_n:g} − {f_id:g} = {ffs:.2f} mph",
             round(ffs, 2), "mph", "hc_ffs", cite,
         ))
     checks.assert_true("ffs_positive", ffs > 0, "the free-flow speed must be positive")

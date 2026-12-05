@@ -316,6 +316,18 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                  "ACI": "α/β static methods (ACI 318 Ch. 13 cap)"}[code]
 
     D = model.D
+    if model.D_unit == "mm":
+        # H13 — the exam drawing gives the diameter in mm; the
+        # calculation works in metres (the cap stays in mm).
+        D = model.D / 1000.0
+        model = model.model_copy(update={"D": D})
+        steps.append(_step(
+            "Pile diameter in metres",
+            r"D = D_{mm} / 1000",
+            f"D = {model.D * 1000:g} mm ÷ 1000 = {D:g} m",
+            round(D, 3), _M, "unit-diameter-mm-m", geo_cite,
+            note="The drawing gives the diameter in mm while the pile length is in m — converted here, not assumed.",
+        ))
 
     # ── EC7: design strengths (partial factors on the ground) ───────────────
     if code == "EC7":

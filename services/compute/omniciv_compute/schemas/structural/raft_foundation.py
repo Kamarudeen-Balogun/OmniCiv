@@ -89,6 +89,8 @@ from omniciv_compute.schemas.shared_derivations import (
     BarSpec,
     EffectiveDepthInput,
     LoadBuildup,
+    RaftColumnLoad,
+    UpstreamResult,
 )
 
 
@@ -104,11 +106,19 @@ class RaftFoundationInput(BaseModel):
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    N_total: Optional[float] = Field(default=None, description="Total vertical load on the raft N_total (kN) — the sum of all column loads; self-weight not included. Give this OR load_buildup, not both", gt=0, le=1000000)
+    N_total: Optional[float] = Field(default=None, description="Total vertical load on the raft N_total (kN) — the sum of all column loads; self-weight not included. Give this OR load_buildup OR columns, not more than one", gt=0, le=1000000)
+    columns: list[RaftColumnLoad] | None = Field(
+        default=None,
+        description="H10 — the column loads with their plan positions (N, x, y from the stated datum): N_total, M_x and M_y are derived from them (N_total = ΣN, M_x = ΣN·y, M_y = ΣN·x) instead of being given. Give this OR N_total OR load_buildup, not more than one — and do not also give M_x or M_y",
+    )
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component column loads (kN) the exam gives — the dead and imposed loads summed over all columns — combined into the total load N_total as the first worked steps. Give this OR N_total, not both")
     M_x: float = Field(default=0.0, description="Total moment about the plan x-axis M_x (kN·m) — bends the raft along L; default 0 (concentric); in design mode a supplied moment enlarges the plan until q_max ≤ q_allow and q_min ≥ 0. Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
     M_y: float = Field(default=0.0, description="Total moment about the plan y-axis M_y (kN·m) — bends the raft along B; default 0 (concentric); in design mode a supplied moment enlarges the plan until q_max ≤ q_allow and q_min ≥ 0. Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
-    q_allow: float = Field(description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user", gt=0, le=100000)
+    q_allow: Optional[float] = Field(default=None, description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user. Give this OR upstream, not both", gt=0, le=100000)
+    upstream: UpstreamResult | None = Field(
+        default=None,
+        description="H6 — the allowable bearing pressure carried forward from geotech.bearing_capacity (output_key 'q_allow', in kPa): the geotechnical design feeds this footing instead of being re-typed. Give this OR q_allow, not both",
+    )
 
     # ── Raft plan ─────────────────────────────────────────────────────────────
     aspect_ratio: float = Field(default=1.0, description="Aspect ratio r = L/B of the sized plan — design mode only", gt=0, le=10)
@@ -144,11 +154,29 @@ class RaftFoundationInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RaftFoundationInput":
+        # H6 — one bearing-pressure path: a direct q_allow or the
+        # carried-forward bearing-capacity result.
+        if (self.q_allow is None) == (self.upstream is None):
+            raise ValueError("give the allowable bearing pressure q_allow OR the carried-forward result (upstream), not both and not neither")
+        if self.upstream is not None and self.upstream.output_key != "q_allow":
+            raise ValueError(f"this module can only carry forward a bearing-capacity 'q_allow' result, not '{self.upstream.output_key}'")
         # Defaults that depend on other fields.
         if self.hc is None:
             self.hc = self.bc
-        if (self.N_total is None) == (self.load_buildup is None):
-            raise ValueError("give the total load N_total OR the component loads (load_buildup), not both and not neither")
+        # H1/H10 — one demand path: a direct N_total, the component loads,
+        # or the column list (from which N_total, M_x and M_y are derived).
+        columns = self.columns is not None
+        demand = [self.N_total is not None, self.load_buildup is not None, columns]
+        if sum(demand) != 1:
+            raise ValueError("give exactly one of the total load N_total, the component loads (load_buildup) or the column list (columns)")
+        if columns:
+            if "M_x" in self.model_fields_set or "M_y" in self.model_fields_set:
+                raise ValueError("the moments M_x and M_y are derived from the column list — do not also give them directly")
+            if len(self.columns) == 0:
+                raise ValueError("the column list must not be empty")
+            n_total = sum(float(c.N_kN) for c in self.columns)
+            if self.N_col > n_total:
+                raise ValueError("the governing column load N_col cannot exceed the total load N_total")
         if self.load_buildup is not None and self.load_buildup.effect != "none":
             raise ValueError("the raft sizes itself from the factored load — load_buildup.effect must be 'none' (no span and no effect conversion)")
         if (self.d is None) == (self.d_from is None):

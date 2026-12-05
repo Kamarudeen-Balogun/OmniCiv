@@ -65,7 +65,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from omniciv_compute.schemas.shared_derivations import BarSpec, LoadBuildup
+from omniciv_compute.schemas.shared_derivations import BarSpec, LoadBuildup, TributaryColumnInput
 
 
 class RcColumnInput(BaseModel):
@@ -104,8 +104,12 @@ class RcColumnInput(BaseModel):
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    N_Ed: Optional[float] = Field(default=None, description="Factored axial load N_Ed / P_u (kN, + compression). Give this OR load_buildup, not both", ge=-1000000, le=1000000)
-    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component axial loads (kN) the exam gives — the dead and imposed loads from the floors above — combined into the design axial load N_Ed as the first worked steps. Give this OR N_Ed, not both")
+    N_Ed: Optional[float] = Field(default=None, description="Factored axial load N_Ed / P_u (kN, + compression). Give this OR load_buildup OR tributary, not more than one", ge=-1000000, le=1000000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component axial loads (kN) the exam gives — the dead and imposed loads from the floors above — combined into the design axial load N_Ed as the first worked steps. Give this OR N_Ed OR tributary, not more than one")
+    tributary: TributaryColumnInput | None = Field(
+        default=None,
+        description="H10 — the tributary floor area per storey with the characteristic dead and imposed intensities (kN/m²) and the storey count: the design axial load N_Ed is derived from them (area × intensity × storeys, then the code combination) instead of being given. Give this OR N_Ed OR load_buildup, not more than one; the tributary code must match the column code",
+    )
     M_Ed: Optional[float] = Field(default=None, description="Factored moment M_Ed / M_u (kN·m) — required when solve_for='check'", ge=0, le=1000000)
     M_Edx: Optional[float] = Field(default=None, description="Factored moment about the x-axis M_Edx (kN·m, bending in the h-direction) — required when solve_for='biaxial'", ge=0, le=1000000)
     M_Edy: Optional[float] = Field(default=None, description="Factored moment about the y-axis M_Edy (kN·m, bending in the b-direction) — required when solve_for='biaxial'", ge=0, le=1000000)
@@ -121,10 +125,16 @@ class RcColumnInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcColumnInput":
-        if (self.N_Ed is None) == (self.load_buildup is None):
-            raise ValueError("give the factored axial load N_Ed OR the component loads (load_buildup), not both and not neither")
+        # H1/H10 — one axial-load path: a direct N_Ed, the component loads,
+        # or the tributary area.
+        tributary = self.tributary is not None
+        demand = [self.N_Ed is not None, self.load_buildup is not None, tributary]
+        if sum(demand) != 1:
+            raise ValueError("give exactly one of the factored axial load N_Ed, the component loads (load_buildup) or the tributary area (tributary)")
         if self.load_buildup is not None and self.load_buildup.effect != "none":
             raise ValueError("the column checks a given axial load — load_buildup.effect must be 'none' (no span and no effect conversion)")
+        if tributary and self.tributary.code != self.code:
+            raise ValueError("the tributary combination code must match the column code")
         # 1) Geometry + reinforcement must be complete for the chosen shape.
         if self.shape == "rectangular":
             if (self.As1 is None) == (self.bars is None):

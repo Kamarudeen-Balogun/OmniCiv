@@ -38,6 +38,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import circle_section_props, rect_section_props
 from ...core.validation import Checks
 from ...schemas.structural.axial_stress import AxialStressInput
 
@@ -78,7 +79,17 @@ def run(model: AxialStressInput, standard_citation: str | None = None) -> dict:
     cite = standard_citation
 
     P_kn = model.load_kn
-    A = model.area_mm2
+    # ── H12: A from the section dimensions when given ───────────────────────
+    if model.section is not None:
+        props = (
+            rect_section_props(model.section.b_mm, model.section.h_mm)
+            if model.section.shape == "rectangle"
+            else circle_section_props(model.section.d_mm)
+        )
+        A = props["A_mm2"]
+        steps.extend(s for s in props["steps"] if s["formula_id"].endswith("-area"))
+    else:
+        A = model.area_mm2
     E_gpa = model.modulus_gpa
     L_m = model.length_m
     f_y = model.yield_mpa
@@ -173,7 +184,7 @@ def run(model: AxialStressInput, standard_citation: str | None = None) -> dict:
 
     parameters: list[dict] = [
         {"symbol": "P", "name": "Axial load", "value": f"{P_kn:g}", "unit": "kN", "role": "given"},
-        {"symbol": "A", "name": "Cross-sectional area", "value": f"{A:g}", "unit": "mm²", "role": "given"},
+        {"symbol": "A", "name": "Cross-sectional area", "value": f"{A:g}", "unit": "mm²", "role": "derived" if model.section is not None else "given"},
         {"symbol": "E", "name": "Modulus of elasticity", "value": f"{E_gpa:g}", "unit": "GPa", "role": "given"},
         {"symbol": "L", "name": "Bar length", "value": f"{L_m:g}", "unit": "m", "role": "given"},
         {"symbol": "f_y", "name": "Yield strength", "value": f"{f_y:g}", "unit": "MPa", "role": "given"},

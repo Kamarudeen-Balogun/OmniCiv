@@ -88,7 +88,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
 from omniciv_compute.core.derivations import effective_depth
-from omniciv_compute.schemas.shared_derivations import BarSpec, EffectiveDepthInput
+from omniciv_compute.schemas.shared_derivations import BarSpec, EffectiveDepthInput, UpstreamResult
 
 
 class CombinedFootingInput(BaseModel):
@@ -110,7 +110,11 @@ class CombinedFootingInput(BaseModel):
     N1: float = Field(description="Design load of column 1, the left-hand column (kN)", gt=0, le=100000)
     N2: float = Field(description="Design load of column 2, the right-hand column (kN)", gt=0, le=100000)
     s: float = Field(description="Centre-to-centre spacing of the two columns (mm)", gt=0, le=100000)
-    q_allow: float = Field(description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user", gt=0, le=100000)
+    q_allow: Optional[float] = Field(default=None, description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user. Give this OR upstream, not both", gt=0, le=100000)
+    upstream: UpstreamResult | None = Field(
+        default=None,
+        description="H6 — the allowable bearing pressure carried forward from geotech.bearing_capacity (output_key 'q_allow', in kPa): the geotechnical design feeds this footing instead of being re-typed. Give this OR q_allow, not both",
+    )
 
     # ── Footing plan (check mode only; design mode computes the plan) ────────
     B: Optional[float] = Field(default=None, description="Footing width B (mm) — rectangular check mode only", gt=0, le=100000)
@@ -146,6 +150,12 @@ class CombinedFootingInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "CombinedFootingInput":
+        # H6 — one bearing-pressure path: a direct q_allow or the
+        # carried-forward bearing-capacity result.
+        if (self.q_allow is None) == (self.upstream is None):
+            raise ValueError("give the allowable bearing pressure q_allow OR the carried-forward result (upstream), not both and not neither")
+        if self.upstream is not None and self.upstream.output_key != "q_allow":
+            raise ValueError(f"this module can only carry forward a bearing-capacity 'q_allow' result, not '{self.upstream.output_key}'")
         # Defaults that depend on other fields.
         if self.hc1 is None:
             self.hc1 = self.bc1

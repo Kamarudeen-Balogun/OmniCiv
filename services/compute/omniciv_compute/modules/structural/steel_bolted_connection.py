@@ -55,6 +55,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import upstream_step
 from ...core.validation import Checks
 from ...schemas.structural.steel_bolted_connection import SteelBoltedConnectionInput
 
@@ -327,6 +328,11 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
     )
 
     # ── Check against the member (only when its resistance is supplied) ──────
+    if model.upstream is not None:
+        # H6 — the member resistance carried forward from the tension run.
+        up = model.upstream
+        model = model.model_copy(update={"member_resistance_kn": float(up.value)})
+        steps.append(upstream_step(up.module_key, up.output_key, float(up.value), "kN", up.label))
     member_rd = model.member_resistance_kn
     if member_rd is not None:
         conn_governs = f_rd < member_rd

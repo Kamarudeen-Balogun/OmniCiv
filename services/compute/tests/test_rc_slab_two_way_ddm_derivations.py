@@ -74,7 +74,7 @@ def test_two_way_direct_path_unchanged() -> None:
 
 
 def test_two_way_both_loads_refused() -> None:
-    with pytest.raises(ValueError, match="w_Ed OR the component loads"):
+    with pytest.raises(ValueError, match="give exactly one of the design load w_Ed"):
         RcSlabTwoWayInput(
             edge_condition="interior",
             lx=4500,

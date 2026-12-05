@@ -89,7 +89,8 @@ class SteelBeamInput(BaseModel):
     # ── Demand ────────────────────────────────────────────────────────────────
     L: float = Field(description="Span L (mm)", gt=0, le=100000)
     L_b: Optional[float] = Field(default=None, description="Unrestrained length for lateral-torsional buckling L_b (mm); defaults to the span L", gt=0, le=100000)
-    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m) — including the beam self-weight; the module does not add it. Supply this OR load_buildup, not both", gt=0, le=10000)
+    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m) — including the beam self-weight; the module does not add it. Supply this OR load_buildup OR M_Ed (design mode only), not more than one", gt=0, le=10000)
+    M_Ed: Optional[float] = Field(default=None, description="H11 — design moment M_Ed (kN·m) given directly (design mode only): S_req is sized from it, with no shear demand and no deflection check unless the load is also given. Supply this OR w_Ed OR load_buildup, not more than one", gt=0, le=1000000)
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design load — self-weight + finishes + partitions + imposed, as the question gives them. Supply this OR w_Ed, not both; the beam converts the design load into moments itself, so leave effect 'none' and span_mm unset (or equal to L)")
     w_SLS: Optional[float] = Field(default=None, description="Serviceability uniformly distributed load w_SLS (kN/m) for the deflection check; omit to skip deflection — when load_buildup is given and w_SLS is omitted, the build-up's serviceability load is used", gt=0, le=10000)
 
@@ -129,9 +130,17 @@ class SteelBeamInput(BaseModel):
         if self.L_b is None:
             self.L_b = self.L
 
-        # H1 — one demand path: a direct w_Ed or the component build-up.
-        if (self.w_Ed is None) == (self.load_buildup is None):
-            raise ValueError("supply exactly one of w_Ed (direct design load) or load_buildup (component loads)")
+        # H1/H11 — one demand path: a direct w_Ed, the component build-up,
+        # or (design mode only) a direct M_Ed.
+        if self.solve_for == "design":
+            demand = [self.w_Ed is not None, self.load_buildup is not None, self.M_Ed is not None]
+            if sum(demand) != 1:
+                raise ValueError("design mode needs exactly one of w_Ed (direct design load), load_buildup (component loads) or M_Ed (direct design moment)")
+        else:  # check
+            if self.M_Ed is not None:
+                raise ValueError("check mode takes the load (w_Ed or load_buildup) — a direct M_Ed is design mode only")
+            if (self.w_Ed is None) == (self.load_buildup is None):
+                raise ValueError("supply exactly one of w_Ed (direct design load) or load_buildup (component loads)")
         if self.load_buildup is not None:
             if self.load_buildup.effect != "none":
                 raise ValueError("the steel beam module converts the design load into moments itself — send the component loads only (effect 'none')")

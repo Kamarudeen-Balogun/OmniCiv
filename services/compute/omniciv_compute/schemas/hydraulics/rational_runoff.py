@@ -34,7 +34,9 @@ Inputs
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from ..shared_derivations import IdfCoefficients
 
 
 class RationalRunoffInput(BaseModel):
@@ -50,8 +52,19 @@ class RationalRunoffInput(BaseModel):
     slope: float = Field(
         description="Catchment slope S as a fraction (m/m)", gt=0, le=1
     )
-    intensity_mm_hr: float = Field(
-        description="Design rainfall intensity i (mm/hr) — GIVEN, read from the local IDF curves at duration Tc",
+    intensity_mm_hr: float | None = Field(
+        default=None,
+        description="Design rainfall intensity i (mm/hr) — GIVEN, read from the local IDF curves at duration Tc. Give this OR idf, not both",
         gt=0,
         le=1000,
     )
+    idf: IdfCoefficients | None = Field(
+        default=None,
+        description="H9 — local IDF coefficients (a, b, c) and the storm duration (= Tc): the design intensity is derived as I = a/(t+b)^c instead of being read off the curves. Give this OR intensity_mm_hr, not both",
+    )
+
+    @model_validator(mode="after")
+    def _well_posed(self) -> "RationalRunoffInput":
+        if (self.intensity_mm_hr is None) == (self.idf is None):
+            raise ValueError("give the design intensity intensity_mm_hr OR the IDF coefficients (idf), not both and not neither")
+        return self

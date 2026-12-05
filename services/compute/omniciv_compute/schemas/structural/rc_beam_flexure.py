@@ -58,6 +58,7 @@ from omniciv_compute.schemas.shared_derivations import (
     BarSpec,
     EffectiveDepthInput,
     LoadBuildup,
+    SpanLoadInput,
 )
 
 
@@ -93,8 +94,9 @@ class RcBeamFlexureInput(BaseModel):
     d_prime: Optional[float] = Field(default=None, description="Depth d' to the compression-steel centroid (mm)", gt=0, le=100000)
 
     # ── Design demand (design mode) ────────────────────────────────────────────
-    M_Ed: Optional[float] = Field(default=None, description="Design bending moment M_Ed / M_u (kN·m) — required when solving for steel. Supply this OR load_buildup, not both", gt=0, le=1000000)
-    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design moment — self-weight + finishes + partitions + imposed, as the question gives them, with the span and support. Supply this OR M_Ed, not both")
+    M_Ed: Optional[float] = Field(default=None, description="Design bending moment M_Ed / M_u (kN·m) — required when solving for steel. Supply this OR load_buildup OR span_load, not more than one", gt=0, le=1000000)
+    load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design moment — self-weight + finishes + partitions + imposed, as the question gives them, with the span and support. Supply this OR M_Ed OR span_load, not more than one")
+    span_load: Optional[SpanLoadInput] = Field(default=None, description="H8 — derive the design moment from a uniform line load instead (w, span, support — the form exams give; effect must be 'moment'). Supply this OR M_Ed OR load_buildup, not more than one")
 
     # ── Material strengths ─────────────────────────────────────────────────────
     fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
@@ -148,15 +150,20 @@ class RcBeamFlexureInput(BaseModel):
                     raise ValueError("a beam takes bars as a count (e.g. '4T20') — bars at centres ('T12 @ 150') are for slabs")
             if self.load_buildup is not None:
                 raise ValueError("analysis (solve_for='moment') takes the steel, not a load build-up")
+            if self.span_load is not None:
+                raise ValueError("analysis (solve_for='moment') takes the steel, not a span load")
         else:  # steel (design)
-            # H1 — one demand path: a direct M_Ed or the component build-up.
-            if (self.M_Ed is None) == (self.load_buildup is None):
-                raise ValueError("design (solve_for='steel') requires exactly one of M_Ed (kN·m) or load_buildup (component loads + span)")
+            # H1/H8 — one demand path: a direct M_Ed, the component build-up, or the span load.
+            demand = [self.M_Ed is not None, self.load_buildup is not None, self.span_load is not None]
+            if sum(demand) != 1:
+                raise ValueError("design (solve_for='steel') requires exactly one of M_Ed (kN·m), load_buildup (component loads + span) or span_load (uniform load + span)")
             if self.load_buildup is not None:
                 if self.load_buildup.effect != "moment":
                     raise ValueError("the beam design takes the design moment from the build-up — set effect 'moment'")
                 if self.load_buildup.span_mm is None:
                     raise ValueError("the load build-up needs the span to convert the design load into M_Ed")
+            if self.span_load is not None and self.span_load.effect != "moment":
+                raise ValueError("the beam design takes the design moment from the span load — set effect 'moment'")
             if self.As is not None:
                 raise ValueError("design (solve_for='steel') computes A_s — do not also supply it")
             if self.bars is not None:

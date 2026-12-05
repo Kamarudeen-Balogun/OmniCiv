@@ -59,6 +59,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import flow_to_m3_s, upstream_step
 from ...core.validation import Checks
 from ...schemas.hydraulics.sewer_design import SewerDesignInput
 from .manning import _geometry, _solve_normal_depth
@@ -170,6 +171,23 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
              + ("§C7.2.3(3)" if sewer_type == "foul" else "§B6(9)")
     )
     v_max = model.v_max
+    if model.upstream is not None:
+        # H6 — the design flow carried forward from the runoff run.
+        up = model.upstream
+        model = model.model_copy(update={"Q_design": float(up.value)})
+        steps.append(upstream_step(up.module_key, up.output_key, float(up.value), "m³/s", up.label))
+    elif model.Q_design is not None and model.Q_unit != "m3/s":
+        # H13 — the design flow in the unit the exam gave it, converted
+        # explicitly to m³/s.
+        q_si, q_note = flow_to_m3_s(model.Q_design, model.Q_unit)
+        model = model.model_copy(update={"Q_design": q_si})
+        steps.append(_step(
+            "Design flow in m³/s",
+            r"Q = Q_{given} \times \text{conversion}",
+            f"Q = {q_note}",
+            round(q_si, 6), "m³/s", "unit-flow-to-m3s", standard_citation,
+            note="The exam states the flow in L/s or m³/day; the calculation works in m³/s — the conversion is shown, not assumed.",
+        ))
     Q_design = model.Q_design
     D = model.D
     S = model.bed_slope

@@ -46,6 +46,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from omniciv_compute.schemas.shared_derivations import OverburdenInput
+
 
 class SptCptCorrelationInput(BaseModel):
     mode: Literal["spt", "cpt"] = Field(
@@ -124,25 +126,33 @@ class SptCptCorrelationInput(BaseModel):
         gt=0, le=1,
     )
 
+    # ── Overburden (H7) ───────────────────────────────────────────────────────
+    overburden: OverburdenInput | None = Field(
+        default=None,
+        description="H7 — derive the stresses at the test depth from the soil layers instead (thicknesses and unit weights, the form exams give; depth_m is the test depth). spt mode takes σ'v from it; cpt mode takes σv and σ'v. Give this OR the direct stresses, not both",
+    )
+
     @model_validator(mode="after")
     def _well_posed(self) -> "SptCptCorrelationInput":
+        if self.overburden is not None and (self.sigma_v_eff is not None or self.sigma_v is not None):
+            raise ValueError("give the stresses at the test depth directly OR derive them from the soil layers (overburden), not both")
         if self.mode == "spt":
             if self.N is None:
                 raise ValueError("spt mode requires the raw blow count N (blows per 300 mm)")
-            if self.sigma_v_eff is None:
-                raise ValueError("spt mode requires the effective vertical stress σ'v at the test depth (kPa)")
+            if self.sigma_v_eff is None and self.overburden is None:
+                raise ValueError("spt mode requires the effective vertical stress σ'v at the test depth (kPa), directly or derived from the soil layers")
             if self.qc is not None or self.sigma_v is not None:
                 raise ValueError("spt mode does not take CPT inputs (qc, σv) — use mode='cpt'")
         else:  # cpt
             if self.qc is None:
                 raise ValueError("cpt mode requires the cone resistance qc (kPa)")
-            if self.sigma_v is None:
-                raise ValueError("cpt mode requires the total vertical stress σv at the test depth (kPa)")
-            if self.sigma_v_eff is None:
-                raise ValueError("cpt mode requires the effective vertical stress σ'v at the test depth (kPa)")
+            if self.sigma_v is None and self.overburden is None:
+                raise ValueError("cpt mode requires the total vertical stress σv at the test depth (kPa), directly or derived from the soil layers")
+            if self.sigma_v_eff is None and self.overburden is None:
+                raise ValueError("cpt mode requires the effective vertical stress σ'v at the test depth (kPa), directly or derived from the soil layers")
             if self.soil is None:
                 raise ValueError("cpt mode requires the soil type ('sand' or 'clay') at the test depth")
-            if self.sigma_v_eff > self.sigma_v:
+            if self.sigma_v_eff is not None and self.sigma_v is not None and self.sigma_v_eff > self.sigma_v:
                 raise ValueError("effective stress σ'v cannot exceed total stress σv")
             if self.N is not None:
                 raise ValueError("cpt mode does not take the SPT blow count N — use mode='spt'")

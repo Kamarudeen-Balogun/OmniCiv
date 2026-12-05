@@ -51,6 +51,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from ..shared_derivations import HcmGeometry
+
 
 class HighwayCapacityInput(BaseModel):
     facility_type: Literal["freeway", "multilane"] = Field(
@@ -110,6 +112,10 @@ class HighwayCapacityInput(BaseModel):
     interchange_density_adj: float = Field(
         default=0.0, description="Interchange-density adjustment f_ID (mph) subtracted from BFFS (freeway only)", ge=0, le=20,
     )
+    geometry: HcmGeometry | None = Field(
+        default=None,
+        description="H9 — the segment geometry (lane width, lateral clearance, lanes, interchange density): the four HCM adjustments f_LW/f_LC/f_N/f_ID are looked up from the HCM 6th Ch. 12 tables instead of being given. Give this with base_free_flow_speed, and leave the four adjustments at 0",
+    )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "HighwayCapacityInput":
@@ -118,6 +124,13 @@ class HighwayCapacityInput(BaseModel):
                 "supply exactly one of free_flow_speed (direct) or "
                 "base_free_flow_speed (with adjustments)"
             )
+        if self.geometry is not None:
+            if self.base_free_flow_speed is None:
+                raise ValueError("the geometry lookup needs base_free_flow_speed (the adjustments are subtracted from it) — free_flow_speed leaves nothing to adjust")
+            if self.geometry.num_lanes != self.num_lanes:
+                raise ValueError("the geometry lanes must equal num_lanes — both are the lanes in one direction")
+            if any(v != 0.0 for v in (self.lane_width_adj, self.lateral_clearance_adj, self.num_lanes_adj, self.interchange_density_adj)):
+                raise ValueError("give the four adjustments EITHER from the geometry lookup OR directly — not both")
         if self.pct_trucks + self.pct_rvs > 100:
             raise ValueError("truck and RV shares together cannot exceed 100%")
         return self

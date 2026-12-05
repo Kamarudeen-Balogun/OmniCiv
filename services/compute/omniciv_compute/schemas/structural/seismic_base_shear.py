@@ -31,7 +31,10 @@ Code
   with ``k = 1`` for ``T ≤ 0.5 s``, ``k = 2`` for ``T ≥ 2.5 s``,
   linear between (§12.8.3). The ``F_a``/``F_v`` tables implemented here
   are the ASCE 7-10 values — ASCE 7-16/22 revised the site coefficients,
-  so confirm which edition governs the project.
+  so confirm which edition governs the project. A supplied period is
+  capped at ``T ≤ C_u·T_a`` (§12.8.2, Table 12.8-1, C_u from the next
+  higher tabulated S_D1 row) whenever h_n is given; without h_n the cap
+  cannot be checked and the run says so.
 * ``EC8`` — BS EN 1998-1:2004, lateral force method (§4.3.3.2):
   design spectrum ``S_d(T)`` (§3.2.2.5, Type 1 spectrum, recommended
   values, 5% damping) from the design ground acceleration ``a_g``
@@ -102,9 +105,13 @@ class SeismicBaseShearInput(BaseModel):
     )
     R: float = Field(
         default=8.0,
-        description="ASCE 7-10 response modification factor R (Table 12.2-1) — e.g. 8 special steel moment frame, 5 special RC moment frame, 3 ordinary systems; confirm against Table 12.2-1 for the system",
+        description="ASCE 7-10 response modification factor R (Table 12.2-1) — e.g. 8 special steel moment frame, 5 special RC moment frame, 3 ordinary systems; confirm against Table 12.2-1 for the system. Give this OR ductility (with system), not both",
         gt=0,
         le=12,
+    )
+    ductility: Literal["special", "intermediate", "ordinary"] | None = Field(
+        default=None,
+        description="H9 — ASCE 7 detailing class: R is looked up from Table 12.2-1 for the named system + this ductility instead of being given. Give this (with system) OR R, not both (there is no intermediate concentrically-braced row — that combination is refused)",
     )
     Ie: float = Field(
         default=1.0,
@@ -192,11 +199,29 @@ class SeismicBaseShearInput(BaseModel):
     @model_validator(mode="after")
     def _well_posed(self) -> "SeismicBaseShearInput":
         if self.code == "ASCE7":
-            missing = [n for n, v in (("Ss", self.Ss), ("S1", self.S1), ("W", self.W)) if v is None]
+            # H10 — the seismic weight may be given directly or derived from
+            # the storey loads (their sum).
+            missing = [n for n, v in (("Ss", self.Ss), ("S1", self.S1)) if v is None]
+            if self.W is None and self.storeys is None:
+                missing.append("W (or storeys, from which W is derived)")
             if missing:
                 raise ValueError(f"code='ASCE7' requires {', '.join(missing)}")
             if self.T is None and self.hn is None:
                 raise ValueError("code='ASCE7' requires the period T or the height hn (to estimate T_a)")
+            # H9 — one R path: a direct R or the Table 12.2-1 lookup.
+            if self.ductility is not None:
+                if self.system == "other":
+                    raise ValueError("the R lookup needs a named system (steel_moment, concrete_moment or steel_braced) — 'other' has no Table 12.2-1 row")
+                if "R" in self.model_fields_set:
+                    raise ValueError("give the response modification factor R OR the ductility (with system) for the Table 12.2-1 lookup — not both")
+                # Fail fast on a combination the table has no row for (there
+                # is no intermediate concentrically-braced row).
+                from omniciv_compute.core.derivations import seismic_r_lookup
+
+                try:
+                    seismic_r_lookup(self.system, self.ductility)
+                except ValueError as exc:
+                    raise ValueError(str(exc)) from exc
         else:  # EC8
             missing = [n for n, v in (("ag", self.ag), ("mass", self.mass)) if v is None]
             if missing:

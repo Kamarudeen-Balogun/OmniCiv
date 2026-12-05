@@ -27,7 +27,9 @@ Inputs
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from omniciv_compute.schemas.shared_derivations import SectionGeometry
 
 
 class AxialStressInput(BaseModel):
@@ -43,9 +45,23 @@ class AxialStressInput(BaseModel):
         if v == 0:
             raise ValueError("axial load P must be non-zero — an unloaded bar has nothing to calculate")
         return v
-    area_mm2: float = Field(
-        description="Cross-sectional area A (mm²)", gt=0, le=1_000_000
+    area_mm2: float | None = Field(
+        default=None, description="Cross-sectional area A (mm²). Give this OR section, not both", gt=0, le=1_000_000
     )
+    section: SectionGeometry | None = Field(
+        default=None, description="H12 — derive A from the section dimensions instead (rectangle b×h or circle d, the form exams give). Give this OR area_mm2, not both"
+    )
+
+    @model_validator(mode="after")
+    def _area_or_section(self) -> "AxialStressInput":
+        if (self.area_mm2 is None) == (self.section is None):
+            raise ValueError("give the cross-sectional area area_mm2 OR derive it from the section dimensions (section), not both and not neither")
+        if self.section is not None:
+            if self.section.shape == "rectangle" and (self.section.b_mm is None or self.section.h_mm is None):
+                raise ValueError("a rectangular section needs b_mm and h_mm")
+            if self.section.shape == "circle" and self.section.d_mm is None:
+                raise ValueError("a circular section needs d_mm")
+        return self
     modulus_gpa: float = Field(
         description="Modulus of elasticity E (GPa)", gt=0, le=1000
     )
