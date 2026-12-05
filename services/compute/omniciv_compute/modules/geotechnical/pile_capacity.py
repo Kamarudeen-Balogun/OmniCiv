@@ -875,14 +875,26 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                                f"one-way shear V = {max(ow_B['V'], ow_L['V']):.1f} kN must not exceed V_Rd = {min(ow_B['V_Rd'], ow_L['V_Rd']):.1f} kN")
 
         # Punching (two-way) shear — the net load after deducting the piles
-        # inside the punching perimeter.
-        def inside_count(half_mm: float) -> int:
-            return sum(1 for x in pos for y in pos if abs(x) <= half_mm and abs(y) <= half_mm)
+        # inside the punching perimeter. The perimeter is RECTANGULAR for a
+        # rectangular column: a pile is inside only when it falls inside
+        # BOTH half-widths — (b_c + 2·a)/2 along B and (h_c + 2·a)/2 along
+        # L, where a is the perimeter offset (2d EC2, 1.5d BS 8110, d/2
+        # ACI). A single half-width from b_c alone is a square test: for
+        # h_c < b_c it deducts piles that lie outside the true perimeter
+        # and understates the punching stress (unconservative), and for
+        # h_c > b_c it keeps piles in that the perimeter has already
+        # passed. A square column (h_c = b_c) is unaffected — both
+        # half-widths coincide.
+        def inside_count(half_x_mm: float, half_y_mm: float) -> int:
+            return sum(1 for x in pos for y in pos
+                       if abs(x) <= half_x_mm and abs(y) <= half_y_mm)
 
         if code == "EC7":
             u1 = 2.0 * (bc + hc) + 4.0 * math.pi * d
-            half_in = (bc + 4.0 * d) / 2.0
-            v_net = max(N - inside_count(half_in) * R, 0.0)
+            half_in_x = (bc + 4.0 * d) / 2.0
+            half_in_y = (hc + 4.0 * d) / 2.0
+            n_in = inside_count(half_in_x, half_in_y)
+            v_net = max(N - n_in * R, 0.0)
             beta_p = 1.15
             v_ed = beta_p * v_net * 1e3 / (u1 * d) if v_net > 0 else 0.0
             rho_p = math.sqrt(min(as_prov_B / (1000.0 * d), 0.02) * min(as_prov_L / (1000.0 * d), 0.02))
@@ -910,8 +922,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Punching shear (EC2 §6.4, control perimeter at 2d)",
                 r"v_{Ed} = \dfrac{\beta\,V_{Ed}}{u_1\,d},\quad v_{Rd,c} = C_{Rd,c}\,k\,(100\rho_l f_{ck})^{1/3} \ge v_{min}",
-                f"u₁ = 2({bc:g}+{hc:g}) + 4π·{d:g} = {u1:.0f} mm; {inside_count(half_in)} pile(s) inside the perimeter → "
-                f"V_Ed,net = {N:g} − {inside_count(half_in)}·{R:.1f} = {v_net:.1f} kN; "
+                f"u₁ = 2({bc:g}+{hc:g}) + 4π·{d:g} = {u1:.0f} mm; rectangular control perimeter at 2d — a pile is inside only if |x| ≤ ({bc:g}+4·{d:g})/2 = {half_in_x:.0f} mm and |y| ≤ ({hc:g}+4·{d:g})/2 = {half_in_y:.0f} mm → {n_in} pile(s) inside → "
+                f"V_Ed,net = {N:g} − {n_in}·{R:.1f} = {v_net:.1f} kN; "
                 f"v_Ed = 1.15·{v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed:.4f} MPa;  ρ_l = {rho_p:.4f}, v_Rd,c = {v_rdc:.4f} MPa;  "
                 f"{k_note}; {rho_note}; {vmin_note}"
                 + ("; v_Ed ≤ v_Rd,c, so punching is adequate"
@@ -934,8 +946,10 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             face_util = v_ed0 / v_rd_max
         elif code == "BS8004":
             u1 = 2.0 * (bc + hc) + 12.0 * d
-            half_in = (bc + 3.0 * d) / 2.0
-            v_net = max(N - inside_count(half_in) * R, 0.0)
+            half_in_x = (bc + 3.0 * d) / 2.0
+            half_in_y = (hc + 3.0 * d) / 2.0
+            n_in = inside_count(half_in_x, half_in_y)
+            v_net = max(N - n_in * R, 0.0)
             v_ed = v_net * 1e3 / (u1 * d) if v_net > 0 else 0.0
             rho_p = math.sqrt(min(as_prov_B / (1000.0 * d), 0.02) * min(as_prov_L / (1000.0 * d), 0.02))
             vc = _bs8110_vc(rho_p * 1000.0 * d, d, fck)
@@ -945,8 +959,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
                 r"v = \dfrac{V}{u_1\,d} \le v_c",
-                f"u₁ = 2({bc:g}+{hc:g}) + 12·{d:g} = {u1:.0f} mm; {inside_count(half_in)} pile(s) inside the perimeter → "
-                f"V_net = {N:g} − {inside_count(half_in)}·{R:.1f} = {v_net:.1f} kN; "
+                f"u₁ = 2({bc:g}+{hc:g}) + 12·{d:g} = {u1:.0f} mm; rectangular first perimeter at 1.5d — a pile is inside only if |x| ≤ ({bc:g}+3·{d:g})/2 = {half_in_x:.0f} mm and |y| ≤ ({hc:g}+3·{d:g})/2 = {half_in_y:.0f} mm → {n_in} pile(s) inside → "
+                f"V_net = {N:g} − {n_in}·{R:.1f} = {v_net:.1f} kN; "
                 f"v = {v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed:.4f} MPa;  {_bs_vc_detail(rho_p * 1000.0 * d, d, fck, vc)}"
                 + ("; v ≤ v_c, so punching is adequate"
                    if v_ed <= vc else
@@ -973,8 +987,10 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             face_util = v0 / v0_lim
         else:  # ACI — §22.6.4.1 (d/2), Table 22.6.5.2
             bo = 2.0 * (bc + hc) + 4.0 * d
-            half_in = (bc + d) / 2.0
-            v_net = max(N - inside_count(half_in) * R, 0.0)
+            half_in_x = (bc + d) / 2.0
+            half_in_y = (hc + d) / 2.0
+            n_in = inside_count(half_in_x, half_in_y)
+            v_net = max(N - n_in * R, 0.0)
             v_u = v_net * 1e3 / (bo * d) if v_net > 0 else 0.0
             beta_c = max(bc, hc) / min(bc, hc)
             alpha_s = 40.0  # interior column
@@ -993,8 +1009,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Punching shear (ACI 318 §22.6, critical perimeter at d/2)",
                 r"v_u = \dfrac{V_u}{b_o\,d},\quad v_c = \min\!\left(0.33,\ 0.17(1+\tfrac{2}{\beta}),\ 0.083(2+\tfrac{\alpha_s d}{b_o})\right)\lambda_s\lambda\sqrt{f'_c}",
-                f"b_o = 2({bc:g}+{hc:g}) + 4·{d:g} = {bo:.0f} mm; {inside_count(half_in)} pile(s) inside the perimeter → "
-                f"V_u,net = {N:g} − {inside_count(half_in)}·{R:.1f} = {v_net:.1f} kN; "
+                f"b_o = 2({bc:g}+{hc:g}) + 4·{d:g} = {bo:.0f} mm; rectangular critical perimeter at d/2 — a pile is inside only if |x| ≤ ({bc:g}+{d:g})/2 = {half_in_x:.0f} mm and |y| ≤ ({hc:g}+{d:g})/2 = {half_in_y:.0f} mm → {n_in} pile(s) inside → "
+                f"V_u,net = {N:g} − {n_in}·{R:.1f} = {v_net:.1f} kN; "
                 f"v_u = {v_u:.4f} MPa;  λ_s = √(2/(1+d/254)) = {lam_s:.4f} at d = {d:g} mm (§22.5.5.1.3 — the §13.2.6.2 λ_s = 1.0 exemption is for footings on soil, not pile caps);  "
                 f"v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa;  "
                 f"the {aci_gov} expression governs"

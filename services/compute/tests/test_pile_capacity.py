@@ -398,6 +398,130 @@ def test_cap_aci_golden():
     assert "0.7713" in punch["substituted"] and "§13.2.6.2" in punch["substituted"]
 
 
+# --------------------------------------------------------------------------- #
+# S8 — pile-cap punching on a RECTANGULAR column. The inside-count test is
+# rectangular: a pile is inside only when it falls inside BOTH half-widths.
+# The old code used one half-width from b_c alone (a square test). All three
+# goldens below are hand-computed in /tmp/s8-handcalc.py from the standards
+# (BS 8110-1 §3.7.7, EC2 §6.4, ACI 318 §22.6); the square-column goldens
+# above are the regression check — b_c = h_c there, so both half-widths
+# coincide and their values must not move.
+# --------------------------------------------------------------------------- #
+def test_cap_bs8110_rectangular_column():
+    # Column 1000 x 400 mm, 2x2 piles at 2400 mm (centres +/-1200 mm).
+    # BS half-widths: (1000+3*600)/2 = 1400 mm along B, (400+3*600)/2 =
+    # 1100 mm along L. The piles fail the 1100 mm side, so NONE is inside
+    # and nothing is deducted: V_net = 1200 kN, v = 0.2000 MPa. The old
+    # square test used 1400 mm for both axes, counted all 4 piles inside
+    # and reported v = 0.0000 MPa — the cap looked unstressed in punching.
+    out = _result({"code": "BS8004", "solve_for": "capacity", "soil": "clay",
+                   "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
+                   "alpha": 0.7, "Nc": 9.0, "FS": 2.5, "Q": 1200.0,
+                   "cap_B": 3000.0, "cap_L": 3000.0, "cap_bc": 1000.0, "cap_hc": 400.0,
+                   "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 460.0,
+                   "cap_As_prov": 4000.0, "cap_n_piles": 4, "cap_spacing": 2400.0})
+    assert out["status"] == "ok"
+    v = _vals(out)
+    assert v["cap_M_face"] == pytest.approx(200.0, abs=0.05)
+    assert v["cap_As_req"] == pytest.approx(910.0, abs=0.5)
+    assert v["cap_V_Ed"] == pytest.approx(600.0, abs=0.05)
+    assert v["cap_V_Rd"] == pytest.approx(661.6, abs=0.5)
+    assert v["cap_v_Ed"] == pytest.approx(0.2000, abs=0.0005)
+    assert v["cap_v_Rd"] == pytest.approx(0.3676, abs=0.0005)
+    assert v["cap_utilization"] == pytest.approx(0.907, abs=0.002)  # one-way shear governs
+    assert all(c["passed"] for c in out["checks"])
+    punch = next(s for s in out["steps"] if s["formula_id"] == "pile_bs8110_punching")
+    assert "|x| ≤ (1000+3·600)/2 = 1400 mm and |y| ≤ (400+3·600)/2 = 1100 mm → 0 pile(s) inside" in punch["substituted"]
+
+
+def test_cap_ec2_rectangular_column():
+    # Column 400 x 2000 mm, 3x3 piles at 1600 mm (centres -1600/0/+1600).
+    # EC2 half-widths: (400+4*600)/2 = 1400 mm along B, (2000+4*600)/2 =
+    # 2200 mm along L. Only the centre column (x = 0) passes the 1400 mm
+    # side, so 3 piles are inside: V_net = 1200 - 3*133.3 = 800 kN,
+    # v_Ed = 0.1243 MPa. The old square test counted only the (0, 0) pile
+    # (V_net = 1066.7 kN, v_Ed = 0.1657 MPa) — conservative here, because
+    # h_c > b_c keeps piles in that the true perimeter has passed.
+    out = _result({"code": "EC7", "solve_for": "capacity", "soil": "clay",
+                   "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
+                   "alpha": 0.7, "Nc": 9.0, "Q": 1200.0,
+                   "cap_B": 4000.0, "cap_L": 4000.0, "cap_bc": 400.0, "cap_hc": 2000.0,
+                   "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 500.0,
+                   "cap_As_prov": 4000.0, "cap_n_piles": 9, "cap_spacing": 1600.0},
+                  citation="BS EN 1997-1:2004, §7")
+    # Same pile as the EC2 golden, so the pile itself still fails the
+    # DA1-C2 design resistance (R_c;d = 554.7 kN, utilisation 2.163);
+    # every cap check passes.
+    assert out["status"] == "anomaly"
+    v = _vals(out)
+    assert v["R_d"] == pytest.approx(554.7, abs=0.5)
+    assert v["utilization"] == pytest.approx(2.163, abs=0.002)
+    assert v["cap_M_face"] == pytest.approx(93.33, abs=0.05)
+    assert v["cap_As_req"] == pytest.approx(903.7, abs=0.5)  # §9.2.1.1 minimum governs
+    assert v["cap_V_Ed"] == pytest.approx(266.7, abs=0.05)
+    assert v["cap_V_Rd"] == pytest.approx(911.4, abs=0.5)
+    assert v["cap_v_Ed"] == pytest.approx(0.1243, abs=0.0005)
+    assert v["cap_v_Rd"] == pytest.approx(0.3798, abs=0.0005)
+    assert v["cap_utilization"] == pytest.approx(0.904, abs=0.002)  # steel governs
+    assert any(not c["passed"] and c["name"] == "design_resistance_ok" for c in out["checks"])
+    assert all(c["passed"] for c in out["checks"] if c["name"] != "design_resistance_ok")
+    punch = next(s for s in out["steps"] if s["formula_id"] == "pile_ec2_punching")
+    assert "|x| ≤ (400+4·600)/2 = 1400 mm and |y| ≤ (2000+4·600)/2 = 2200 mm → 3 pile(s) inside" in punch["substituted"]
+
+
+def test_cap_aci_rectangular_column():
+    # Column 2600 x 400 mm, 3x3 piles at 1600 mm. ACI half-widths:
+    # (2600+600)/2 = 1600 mm along B, (400+600)/2 = 500 mm along L. Only
+    # the centre row (y = 0) passes the 500 mm side, so 3 piles are
+    # inside: V_net = 1200 - 3*133.3 = 800 kN, v_u = 0.1587 MPa against
+    # φv_c = 0.7043 MPa (β_c = 6.5, the 0.17(1+2/β) expression governs).
+    # The old square test used 1600 mm for both axes, counted all 9 piles
+    # inside and reported v_u = 0.0000 MPa.
+    out = _result({"code": "ACI", "solve_for": "capacity", "soil": "clay",
+                   "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
+                   "alpha": 0.7, "Nc": 9.0, "FS": 2.5, "Q": 1200.0,
+                   "cap_B": 4200.0, "cap_L": 4000.0, "cap_bc": 2600.0, "cap_hc": 400.0,
+                   "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 420.0,
+                   "cap_As_prov": 6000.0, "cap_n_piles": 9, "cap_spacing": 1600.0},
+                  citation="ACI 318-19, Ch. 13")
+    assert out["status"] == "ok"
+    v = _vals(out)
+    assert v["cap_M_face"] == pytest.approx(88.89, abs=0.05)
+    assert v["cap_As_req"] == pytest.approx(1260.0, abs=0.5)  # §13.3.3.2 minimum governs
+    assert v["cap_V_Ed"] == pytest.approx(266.7, abs=0.05)
+    assert v["cap_V_Rd"] == pytest.approx(703.6, abs=0.5)
+    assert v["cap_v_Ed"] == pytest.approx(0.1587, abs=0.0005)
+    assert v["cap_v_Rd"] == pytest.approx(0.7043, abs=0.0005)
+    assert v["cap_utilization"] == pytest.approx(0.882, abs=0.002)  # steel governs
+    assert all(c["passed"] for c in out["checks"])
+    punch = next(s for s in out["steps"] if s["formula_id"] == "pile_aci_punching")
+    assert "|x| ≤ (2600+600)/2 = 1600 mm and |y| ≤ (400+600)/2 = 500 mm → 3 pile(s) inside" in punch["substituted"]
+
+
+def test_cap_bs8110_rectangular_column_punching_fails():
+    # Same rectangular column as the BS golden above, but N = 2400 kN.
+    # The rectangular test deducts nothing, so v = 0.4000 MPa against
+    # v_c = 0.3676 MPa — punching FAILS. The old square test deducted
+    # all 4 piles (V_net = 0, v = 0) and passed punching outright: this
+    # is the unconservative direction the audit flagged (h_c < b_c).
+    out = _result({"code": "BS8004", "solve_for": "capacity", "soil": "clay",
+                   "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
+                   "alpha": 0.7, "Nc": 9.0, "FS": 2.5, "Q": 2400.0,
+                   "cap_B": 3000.0, "cap_L": 3000.0, "cap_bc": 1000.0, "cap_hc": 400.0,
+                   "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 460.0,
+                   "cap_As_prov": 4000.0, "cap_n_piles": 4, "cap_spacing": 2400.0})
+    assert out["status"] == "anomaly"
+    v = _vals(out)
+    assert v["cap_M_face"] == pytest.approx(400.0, abs=0.05)
+    assert v["cap_As_req"] == pytest.approx(1754.4, abs=0.5)  # flexure governs, not the minimum
+    assert v["cap_V_Ed"] == pytest.approx(1200.0, abs=0.05)
+    assert v["cap_V_Rd"] == pytest.approx(661.6, abs=0.5)
+    assert v["cap_v_Ed"] == pytest.approx(0.4000, abs=0.0005)
+    assert v["cap_v_Rd"] == pytest.approx(0.3676, abs=0.0005)
+    assert v["cap_utilization"] == pytest.approx(1.814, abs=0.002)  # one-way shear governs
+    assert any(not c["passed"] and c["name"] == "cap_punching_adequate" for c in out["checks"])
+
+
 def test_cap_not_run_without_cap_inputs():
     out = _result({"code": "BS8004", "solve_for": "capacity", "soil": "clay",
                    "FS": 2.5, "Q": 500.0, **CLAY})
