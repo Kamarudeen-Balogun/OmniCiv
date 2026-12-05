@@ -22146,3 +22146,96 @@ standard" on each standard detail page.
   (steel, loads, geotech charts — listed in evidence §8,
   incl. the ASCE 7-10 vs 7-16/22 edition decision and the
   DB knowledge-chunks re-check).
+
+## 2026-12-05 — Phase 2 clickable tables, SECOND PASS (coordinator, pushed web cac5594a)
+
+All 40 remaining tables built; inventory fully covered —
+**62/62 table pages** (pass 1's 22 + pass 2's 40). The
+brief's "36 remaining" was wrong: pass 1 built 4 gap
+pages not counted in the 58-item inventory (bar areas,
+BS 8110 Tables 3.3/3.4, EC2 Table 4.4N), so 40 remained,
+not 36.
+
+### What was built
+
+- Steel (17, `tables-steel.ts`): BS 5950 Tables 8, 9, 11,
+  18, 23, 24, 30, 32; EC3 5.2, 6.1, 6.2, NA.1, 3.3, 3.4;
+  AISC B4.1b, J3.2, C-A-7.1.
+- Loads/seismic/wind (12, `tables-loads.ts`): ASCE 7
+  11.4-1, 11.4-2, 12.3-2, 12.8-1, 12.8-2, 26.10-1; EN
+  1991-1-4 4.1, 7.1; EN 1998-1 3.2, 3.3; EN 1990 A1.1;
+  AASHTO 3-7.
+- Geotech/charts/remaining concrete (11,
+  `tables-charts.ts`): BS 8110 Table 3.12, Figs 2.1, 3.3,
+  3.22; ACI 6.5.2; IStructE 5.3; Casagrande chart; BS EN
+  206 slump classes; Terzaghi Nγ; USEPA CT (no values
+  grid, by design); Robertson Ic chart.
+- Wiring: the three arrays merged into `tables.ts`; link
+  matcher extended for all new codes/number forms;
+  GuidedSolvePanel step labels now link via ClauseText;
+  table-page bookmarks wired (new `table-bookmarks.ts` +
+  `TableBookmarkButton.tsx`, Tables section on the Saved
+  page); Tables index extended for all new standards.
+
+### The two settled decisions
+
+1. **ASCE 7-10 vs 7-16/22:** show the 7-10 values the
+   engine computes with, with an explicit note that
+   7-16/22 revised Fa/Fv and no invented 7-16 numbers.
+   One deliberate exception: Table 26.10-1 (K_z) is ASCE
+   7-16 because the wind module is pinned to 7-16 — the
+   page says so plainly.
+2. **DB knowledge-chunks re-check:** all 627 rows read;
+   15 mention tables, every one already in the
+   inventory; no figure mentions. No new tables —
+   inventory complete.
+
+### Verification (this batch, all green)
+
+- Linkifier smoke: **57/57 PASS** — registry 62/62
+  covered, none missing; disambiguation cases green
+  (Table 3.3 BS vs EC3, Table 3.4 BS-fire vs EC3,
+  11.4-1 vs 11.4-2 distinct). Parent re-ran the smoke:
+  **all PASS**.
+- Typecheck: **0 errors** (1m10s real time, run alone).
+  Build: **exit 0** (2m35s); all 62 table pages
+  prerendered.
+- Mobile 390px (real component + real data + real built
+  CSS, sandboxed Chromium, 12 widest new pages):
+  **PASS** — body/doc scroll width 390, no page-level
+  sideways scroll, every table scrolls inside its
+  container.
+- Engine suite: **1,574 passed** (1 pre-existing
+  Starlette warning) — baseline held. Parent re-ran the
+  suite: **1,574 passed**. No engine files changed, so
+  no engine manifest.
+- Parent verified the manifest (13 entries,
+  NUL-separated, single trailing NUL, all exist) before
+  pushing. Remote HEAD at push time was 01c5fd2d ("[skip
+  ci] Regenerate verified testing examples" — the
+  auto-publish workflow's commit-back after the pass-1
+  push, not a conflicting change).
+- Evidence:
+  `~/workspace/omniciv-diagnosis/phase2-tables-pass2-evidence.md`.
+
+### Flags for the parent / audit batch
+
+- **New finding (audit batch's job):** engine maps any
+  plate f_y > 275 to p_bs = 550, so an S460 plate is
+  checked at 550, not BS 5950 Table 32's 670. Noted on
+  the page as a conservative simplification.
+- Terzaghi Nγ fit deviation now verified, not flagged:
+  fit under-reads −84% at φ=5° down to −15% at 25°,
+  close at 30°/50°, over-reads up to +19% at 40° — grid
+  shows fit vs published with a deviation column.
+- BS EN 206 slump table number unverified — page cites
+  "BS EN 206" with no table number and says so.
+- Small follow-up owed: `references.ts` labels USEPA
+  "Copyrighted standard — purchase…" (EPA is US federal
+  public-domain; needs adding to `FREE_PUBLISHERS`);
+  IStructE primary link is WorldCat (no publisher-site
+  mapping).
+- Tooling note: the groups' `npx tsx` hangs were a
+  transient fetch stall — tsx 4.23.15 from the npx cache
+  worked for the smoke run; local `jiti` cannot run the
+  smoke (doesn't resolve the `@/` alias).
