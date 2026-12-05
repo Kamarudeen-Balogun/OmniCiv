@@ -220,3 +220,42 @@ def test_plot_point_load_shear_jump():
     plot = _defl_plot({**EI_BASE, "case": "cant_point", "P_kN": 10.0, "a_m": 2.0})
     jump = [q["v"] for q in plot["shear"] if q["x"] == 2.0]
     assert jump == [10.0, 0.0]
+
+
+# ── Closed forms re-verified 2026-12-05 (beam-solver audit follow-up) ───────
+# Fresh numbers (different from the goldens above), each formula checked
+# against the standard deflection tables (webstructural.com,
+# stiffstruct.com, steelsolver.com): ss_udl 5wL^4/384EI, ss_point_mid
+# PL^3/48EI, cant_udl wL^4/8EI, cant_point_end PL^3/3EI, fixed_udl
+# wL^4/384EI, fixed_point_mid PL^3/192EI, ss_point
+# Ps(L^2-s^2)^{3/2}/9sqrt(3)EIL, cant_point Pa^2(3L-a)/6EI. The cantilever
+# cases use limit_ratio=100 so the honest over-limit anomaly does not
+# trip on these deliberately large deflections.
+
+def test_closed_forms_fresh_numbers():
+    E, I = 200000.0, 2e8  # EI = 4e13 N·mm^2
+    out = _result({"case": "ss_udl", "span_m": 8.0, "E_MPa": E, "I_mm4": I, "w_kn_m": 15.0})
+    assert math.isclose(_vals(out)["delta_max_mm"], 20.0, abs_tol=0.01)
+    assert math.isclose(_vals(out)["x_max_m"], 4.0, abs_tol=0.01)
+    out = _result({"case": "ss_point_mid", "span_m": 8.0, "E_MPa": E, "I_mm4": I, "P_kN": 50.0})
+    assert math.isclose(_vals(out)["delta_max_mm"], 13.333, abs_tol=0.01)
+    out = _result({"case": "ss_point", "span_m": 6.0, "E_MPa": E, "I_mm4": 1e8,
+                   "P_kN": 30.0, "a_m": 2.0})
+    assert math.isclose(_vals(out)["delta_at_load_mm"], 5.333, abs_tol=0.01)
+    assert math.isclose(_vals(out)["delta_max_mm"], 5.806, abs_tol=0.01)
+    assert math.isclose(_vals(out)["x_max_m"], 2.734, abs_tol=0.01)
+    out = _result({"case": "cant_udl", "span_m": 5.0, "E_MPa": E, "I_mm4": 1e8,
+                   "w_kn_m": 10.0, "limit_ratio": 100.0})
+    assert math.isclose(_vals(out)["delta_max_mm"], 39.062, abs_tol=0.01)
+    assert math.isclose(_vals(out)["x_max_m"], 5.0, abs_tol=0.01)
+    out = _result({"case": "cant_point_end", "span_m": 5.0, "E_MPa": E, "I_mm4": 1e8,
+                   "P_kN": 20.0, "limit_ratio": 100.0})
+    assert math.isclose(_vals(out)["delta_max_mm"], 41.667, abs_tol=0.01)
+    out = _result({"case": "cant_point", "span_m": 6.0, "E_MPa": E, "I_mm4": 1e8,
+                   "P_kN": 10.0, "a_m": 2.0, "limit_ratio": 100.0})
+    assert math.isclose(_vals(out)["delta_at_load_mm"], 1.333, abs_tol=0.01)
+    assert math.isclose(_vals(out)["delta_max_mm"], 5.333, abs_tol=0.01)
+    out = _result({"case": "fixed_udl", "span_m": 8.0, "E_MPa": E, "I_mm4": I, "w_kn_m": 15.0})
+    assert math.isclose(_vals(out)["delta_max_mm"], 4.0, abs_tol=0.01)
+    out = _result({"case": "fixed_point_mid", "span_m": 8.0, "E_MPa": E, "I_mm4": I, "P_kN": 50.0})
+    assert math.isclose(_vals(out)["delta_max_mm"], 3.333, abs_tol=0.01)

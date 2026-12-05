@@ -440,3 +440,223 @@ def test_span_eight_with_support_left_at_six_is_an_overhang():
     assert math.isclose(vals["R_B"], 64.0, abs_tol=0.05)
     assert math.isclose(vals["M_max"], 42.667, abs_tol=0.05)
     assert math.isclose(vals["V_max"], 40.0, abs_tol=0.05)
+
+
+# ── Independent verification 2026-12-05 (beam-solver audit follow-up) ──────
+# Every value below was recomputed from textbook closed forms / a from-scratch
+# slope-deflection reference in ~/workspace/omniciv-diagnosis/
+# beam-solver-verify.py (169 checks, all PASS). These tests pin the two
+# defects that verification found, plus the cases the audit left unverified.
+
+def test_fixed_fixed_udl_fixing_moment_sign():
+    # Fixed-fixed UDL, L = 6 m, w = 8 kN/m. The stiffness solve returns the
+    # left wall couple as 23.999999999999996 and the right as exactly -24.0;
+    # max() on raw magnitudes used to pick the right wall and report
+    # M_fix = -24, contradicting the cantilever/propped branches (which
+    # report the CCW+ couple: +40, +36), the reactions step in the same
+    # output ("R_A = 24 kN (M_fix = 24 kN·m)") and the plot's own reaction
+    # moments (+24 at A, -24 at B). The headline must be +24.
+    out = _run(
+        {
+            "span": {"value": 6, "unit": "m"},
+            "udl": {"value": 8, "unit": "kN/m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "supports": [
+                {"position": {"value": 0, "unit": "m"}, "kind": "fixed"},
+                {"position": {"value": 6, "unit": "m"}, "kind": "fixed"},
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["M_fix"], 24.0, abs_tol=0.05)
+    assert math.isclose(vals["M_max"], -24.0, abs_tol=0.05)
+    assert math.isclose(vals["M_sag"], 12.0, abs_tol=0.05)
+    # Exact tie (-wL^2/12 at BOTH walls): the governing moment is reported
+    # at the leftmost location, deterministically — the raw values differ
+    # in the last ulp (-23.999999999999996 vs -24.000000000000025) and the
+    # noise must not pick the wall.
+    assert math.isclose(out["plots"][0]["max_moment"]["x"], 0.0, abs_tol=0.02)
+    assert math.isclose(out["plots"][0]["max_hogging"]["x"], 0.0, abs_tol=0.02)
+    # Contraflexure at L/2 +/- L/(2*sqrt(3)).
+    cf = out["plots"][0]["contraflexure"]
+    assert len(cf) == 2
+    assert math.isclose(cf[0], 3 - 3 / 3**0.5, abs_tol=0.02)
+    assert math.isclose(cf[1], 3 + 3 / 3**0.5, abs_tol=0.02)
+
+
+def test_fixed_fixed_central_point_contraflexure_on_grid():
+    # Fixed-fixed, central P = 24 kN, L = 6 m. M = 0 exactly at x = 1.5 and
+    # 4.5 — both land ON the 160-point sample grid, and the old
+    # contraflexure scan only looked for sign changes BETWEEN samples, so
+    # both points were silently missed (the list came back empty).
+    out = _run(
+        {
+            "span": {"value": 6, "unit": "m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "supports": [
+                {"position": {"value": 0, "unit": "m"}, "kind": "fixed"},
+                {"position": {"value": 6, "unit": "m"}, "kind": "fixed"},
+            ],
+            "point_loads": [
+                {"magnitude": {"value": 24, "unit": "kN"}, "position": {"value": 3, "unit": "m"}}
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["M_fix"], 18.0, abs_tol=0.05)  # PL/8
+    # Exact tie (|+18 sag| = |-18 hog|): sagging governs, hogging is M_hog.
+    assert math.isclose(vals["M_max"], 18.0, abs_tol=0.05)
+    assert math.isclose(vals["M_hog"], -18.0, abs_tol=0.05)
+    assert math.isclose(vals["delta_max"], 2.7, abs_tol=0.03)  # PL^3/192EI
+    assert out["plots"][0]["contraflexure"] == [1.5, 4.5]
+
+
+def test_fixed_fixed_eccentric_point_load():
+    # GATE worked example (mse.ecoursale.com fixed-beams): L = 6 m,
+    # P = 60 kN at a = 2 m from A. M_A = Pab^2/L^2 = 53.33, M_B = 26.67,
+    # R_A = 44.44, R_B = 15.56, moment under the load 35.56 kN·m.
+    out = _run(
+        {
+            "span": {"value": 6, "unit": "m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "supports": [
+                {"position": {"value": 0, "unit": "m"}, "kind": "fixed"},
+                {"position": {"value": 6, "unit": "m"}, "kind": "fixed"},
+            ],
+            "point_loads": [
+                {"magnitude": {"value": 60, "unit": "kN"}, "position": {"value": 2, "unit": "m"}}
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["M_fix"], 53.333, abs_tol=0.05)
+    assert math.isclose(vals["R_A"], 44.444, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], 15.556, abs_tol=0.05)
+    assert math.isclose(vals["M_max"], -53.333, abs_tol=0.05)
+    moment = out["plots"][0]["moment"]
+    under = [p["m"] for p in moment if abs(p["x"] - 2.0) < 1e-6][0]
+    assert math.isclose(under, 35.556, abs_tol=0.05)
+
+
+def test_propped_cantilever_midspan_point_load():
+    # Fixed @ 0 + roller @ 6, P = 16 kN at midspan. Force method:
+    # R_prop = 5P/16 = 5, R_fix = 11P/16 = 11, M_fix = 3PL/16 = 18 kN·m.
+    out = _run(
+        {
+            "span": {"value": 6, "unit": "m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "supports": [
+                {"position": {"value": 0, "unit": "m"}, "kind": "fixed"},
+                {"position": {"value": 6, "unit": "m"}, "kind": "roller"},
+            ],
+            "point_loads": [
+                {"magnitude": {"value": 16, "unit": "kN"}, "position": {"value": 3, "unit": "m"}}
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 11.0, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], 5.0, abs_tol=0.05)
+    assert math.isclose(vals["M_fix"], 18.0, abs_tol=0.05)
+    assert math.isclose(vals["M_max"], -18.0, abs_tol=0.05)
+    assert math.isclose(vals["delta_max"], 3.22, abs_tol=0.1)
+
+
+def test_continuous_point_load_lift_off():
+    # Two equal spans, P = 40 kN at midspan of span 1 only. Clapeyron:
+    # M_B = -3Pl/32 = -18.75 (l = span 5 m); R_A = 13P/32 = 16.25,
+    # R_B = 11P/16 = 27.5, R_C = -3P/32 = -3.75 — the unloaded span lifts,
+    # so the far reaction is DOWNWARD. The sagging peak under the load
+    # (40.625) governs over the hogging (-18.75).
+    out = _run(
+        {
+            "span": {"value": 10, "unit": "m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "supports": [
+                {"position": {"value": 0, "unit": "m"}, "kind": "pin"},
+                {"position": {"value": 5, "unit": "m"}, "kind": "roller"},
+                {"position": {"value": 10, "unit": "m"}, "kind": "roller"},
+            ],
+            "point_loads": [
+                {"magnitude": {"value": 40, "unit": "kN"}, "position": {"value": 2.5, "unit": "m"}}
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 16.25, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], 27.5, abs_tol=0.05)
+    assert math.isclose(vals["R_C"], -3.75, abs_tol=0.05)
+    assert math.isclose(vals["M_max"], 40.625, abs_tol=0.05)
+    assert math.isclose(vals["M_hog"], -18.75, abs_tol=0.05)
+
+
+def test_triangular_load_exact_maximum():
+    # Simply-supported L = 6 m, triangular 0 -> 12 kN/m. Zero shear at
+    # x = L/sqrt(3) = 3.4641 m; M_max = wL^2/(9 sqrt 3) = 27.713 kN·m.
+    # This is the bisection-on-monotone-shear path (no station sits there).
+    out = _run(
+        {
+            "span": {"value": 6, "unit": "m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "distributed_loads": [
+                {
+                    "start": {"value": 0, "unit": "m"},
+                    "end": {"value": 6, "unit": "m"},
+                    "w_start": {"value": 0, "unit": "kN/m"},
+                    "w_end": {"value": 12, "unit": "kN/m"},
+                }
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 12.0, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], 24.0, abs_tol=0.05)
+    assert math.isclose(vals["M_max"], 27.713, abs_tol=0.05)
+    assert math.isclose(out["plots"][0]["max_moment"]["x"], 6 / 3**0.5, abs_tol=0.02)
+
+
+def test_applied_couple_off_centre():
+    # Simply-supported L = 6 m, CCW couple M0 = 12 kN·m at x = 1 m.
+    # R_A = +2, R_B = -2 kN; M jumps +2 -> -10 at the couple, so the
+    # governing moment is the hogging -10 and the sagging peak is M_sag.
+    out = _run(
+        {
+            "span": {"value": 6, "unit": "m"},
+            "applied_moments": [
+                {"magnitude": {"value": 12, "unit": "kN·m"}, "position": {"value": 1, "unit": "m"}}
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 2.0, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], -2.0, abs_tol=0.05)
+    assert math.isclose(vals["M_max"], -10.0, abs_tol=0.05)
+    assert math.isclose(vals["M_sag"], 2.0, abs_tol=0.05)
+
+
+def test_ss_offcentre_point_deflection():
+    # Simply-supported L = 6 m, P = 30 kN at a = 2 m, EI = 10000 kN·m^2.
+    # delta at the load = Pa^2b^2/3EIL = 10.667 mm; delta_max =
+    # Ps(L^2-s^2)^{3/2}/9sqrt(3)EIL = 11.612 mm at x = 2.734 m (the
+    # maximum is NOT under the load). Engine samples the curve on a grid,
+    # so the location tolerance is the grid spacing.
+    out = _run(
+        {
+            "span": {"value": 6, "unit": "m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "point_loads": [
+                {"magnitude": {"value": 30, "unit": "kN"}, "position": {"value": 2, "unit": "m"}}
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["delta_max"], 11.612, abs_tol=0.05)
+    assert math.isclose(out["plots"][0]["max_deflection"]["x"], 2.734, abs_tol=0.05)

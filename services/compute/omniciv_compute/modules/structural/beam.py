@@ -271,7 +271,19 @@ def _solve_indeterminate(
             {"symbol": f"R_{lab}", "name": f"Reaction at support {lab} ({kd})", "value": f"{r_up:.3g}", "unit": _FORCE, "role": "derived"}
         )
     if fixing:
-        gov_lab, gov_m = max(fixing, key=lambda t: abs(t[1]))
+        # Governing fixing moment: largest magnitude. A tie is decided by
+        # the LEFTMOST fixed end, not by floating-point noise — the
+        # stiffness solve returns 23.999999999999996 at one wall and
+        # exactly -24.0 at the other for a symmetric fixed-fixed UDL, and
+        # max() on raw magnitudes picked the noisier end's sign, reporting
+        # M_fix = -24 while the cantilever/propped branches, the reactions
+        # step in this same output and the plot's own reaction moments all
+        # give the CCW+ couple at the left wall (+24). Magnitudes are
+        # compared at the reported precision (3 decimals) so a sub-ulp
+        # difference can never flip the sign again.
+        _gov_i, (gov_lab, gov_m) = max(
+            enumerate(fixing), key=lambda t: (round(abs(t[1][1]), 3), -t[0])
+        )
         result_rows.append(
             {"key": "M_fix", "symbol": "M_fix", "value": round(gov_m, 3), "unit": _MOMENT, "classification": "result"}
         )
@@ -725,16 +737,26 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
 
     # The BMD steps at every couple, so evaluate BOTH one-sided limits there;
     # otherwise a sagging peak sitting just before a couple would be missed.
+    # Candidates are walked left-to-right so an exact tie (e.g. -wL^2/12 at
+    # BOTH walls of a fixed-fixed beam) is always reported at the leftmost
+    # location instead of wherever set iteration happened to land.
     jm_x = {round(a, 9) for _, a in couples_all}
     m_pairs: list[tuple[float, float]] = []
-    for c in candidates:
+    for c in sorted(candidates):
         if round(c, 9) in jm_x:
             m_pairs.append((c, m_at(c, "left")))
             m_pairs.append((c, m_at(c, "right")))
         else:
             m_pairs.append((c, m_at(c)))
-    x_pos, m_pos = max(m_pairs, key=lambda t: t[1])
-    x_neg, m_neg = min(m_pairs, key=lambda t: t[1])
+    # Ties are decided at the REPORTED precision (3 decimals): the raw
+    # stiffness values differ in the last ulp between the two walls
+    # (-23.999999999999996 at x=0 vs -24.000000000000025 at x=6 for a
+    # symmetric fixed-fixed UDL), and a raw min()/max() lets that noise
+    # pick the location. Rounding first makes the tie exact, and max()/
+    # min() then return the leftmost occurrence, deterministically.
+    rounded = [(x, round(m, 3)) for x, m in m_pairs]
+    x_pos, m_pos = max(rounded, key=lambda t: t[1])
+    x_neg, m_neg = min(rounded, key=lambda t: t[1])
     # Governing extreme = larger magnitude (signed); this is what the BMD marks.
     if abs(m_pos) >= abs(m_neg):
         m_gov_x, m_gov = x_pos, m_pos
@@ -804,8 +826,20 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
     # ── 7. Points of contraflexure (interior M = 0 sign changes) ────────────
     contraflexure: list[float] = []
     prev = None
-    for pt in moment_pts:
+    for i, pt in enumerate(moment_pts):
         cur = (pt["x"], pt["m"])
+        if abs(pt["m"]) <= _EPS and 0 < i < len(moment_pts) - 1:
+            # M is exactly zero AT a sampled point (e.g. the L/4 points of
+            # a fixed-fixed central point load land on the 160-grid): the
+            # sign-change pairs either side are both rejected by the
+            # abs(m) > _EPS guard below, so the zero would be missed
+            # entirely. It counts when the moment changes sign across it;
+            # a stretch of identically-zero moment (cantilever beyond its
+            # point load) has zero neighbours and never counts.
+            prev_m, next_m = moment_pts[i - 1]["m"], moment_pts[i + 1]["m"]
+            if prev_m != 0 and next_m != 0 and (prev_m > 0) != (next_m > 0):
+                if all(abs(pt["x"] - c) > 1e-4 for c in contraflexure):
+                    contraflexure.append(round(pt["x"], 4))
         if prev is not None:
             (x0, m0v), (x1, m1v) = prev, cur
             if x1 - x0 > _EPS and (m0v > _EPS) != (m1v > _EPS) and abs(m0v) > _EPS and abs(m1v) > _EPS:
