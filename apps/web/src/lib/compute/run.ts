@@ -3141,6 +3141,7 @@ export type ComputeBody = {
   pcPileType?: string; // EC7 pile type: "bored" | "driven" | "cfa" — sets the γ_t default (UK NA Tables A.NA.6–8: bored 2.0, driven 1.7, CFA 2.0)
   pcXi?: number | null; // EC7 correlation factor ξ — defaults to 1.55 (UK NA Table A.NA.10, one ground-test profile)
   pcGammaT?: number | null; // EC7 total resistance factor γ_t — defaults by pile type (see pcPileType)
+  pcGammaRd?: number | null; // EC7 model factor γ_Rd — defaults to 1.4 (UK NA A.3.3.2); 1.2 only with a maintained load test
   pcAlphaCc?: number | null; // EC2 cap α_cc
   pcGammaC?: number | null; // EC2 cap γ_c
   pcGammaS?: number | null; // EC2 cap γ_s
@@ -5970,6 +5971,7 @@ const MODULES: Record<string, ModuleSpec> = {
         if (b.pcGammaPhi != null && Number(b.pcGammaPhi) >= 1) inputs.gamma_phi = Number(b.pcGammaPhi);
         if (b.pcXi != null && Number(b.pcXi) >= 1) inputs.xi = Number(b.pcXi);
         if (b.pcGammaT != null && Number(b.pcGammaT) >= 1) inputs.gamma_t = Number(b.pcGammaT);
+        if (b.pcGammaRd != null && Number(b.pcGammaRd) >= 1) inputs.gamma_rd = Number(b.pcGammaRd);
       } else if (b.pcFS != null && Number(b.pcFS) > 1) {
         inputs.FS = Number(b.pcFS);
       }
@@ -6041,7 +6043,7 @@ const MODULES: Record<string, ModuleSpec> = {
         const pcGammaTDefault = ({ bored: 2.0, driven: 1.7, cfa: 2.0 } as Record<string, number>)[pcType] ?? 2.0;
         rows.push({
           label: "EC7 factors (DA1-C2)",
-          value: `${pcType} pile · γcu=${b.pcGammaCu ?? 1.4}, γφ=${b.pcGammaPhi ?? 1.25}, ξ=${b.pcXi ?? 1.55}, γt=${b.pcGammaT ?? pcGammaTDefault}`,
+          value: `${pcType} pile · γcu=${b.pcGammaCu ?? 1.4}, γφ=${b.pcGammaPhi ?? 1.25}, ξ=${b.pcXi ?? 1.55}, γt=${b.pcGammaT ?? pcGammaTDefault}, γRd=${b.pcGammaRd ?? 1.4}`,
         });
       } else {
         rows.push({ label: "Factor of safety", value: `${b.pcFS ?? 2.5}` });

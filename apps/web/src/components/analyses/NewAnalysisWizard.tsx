@@ -2817,6 +2817,7 @@ export function NewAnalysisWizard({
   const [pcPileType, setPcPileType] = useState<"bored" | "driven" | "cfa">("bored"); // EC7 pile type — sets the γ_t default (UK NA Tables A.NA.6–8)
   const [pcXi, setPcXi] = useState<number | null>(1.55); // EC7 correlation factor ξ (UK NA Table A.NA.10, one ground-test profile)
   const [pcGammaT, setPcGammaT] = useState<number | null>(2.0); // EC7 total resistance factor γ_t (bored default; driven 1.7, CFA 2.0)
+  const [pcGammaRd, setPcGammaRd] = useState<number | null>(1.4); // EC7 model factor γ_Rd (UK NA A.3.3.2, design by calculation; 1.2 only with a maintained load test)
   // Pile-cap check (optional — all-or-nothing; 0 = not given).
   const [pcCapB, setPcCapB] = useState<number | null>(0); // cap width B (mm)
   const [pcCapL, setPcCapL] = useState<number | null>(0); // cap length L (mm; 0 = square)
@@ -4989,6 +4990,7 @@ export function NewAnalysisWizard({
       setPcPileType(pcPileTypePrefill);
       setPcXi(num(pick("xi", "pcXi"), 1.55));
       setPcGammaT(num(pick("gamma_t", "pcGammaT"), pcPileTypePrefill === "driven" ? 1.7 : 2.0));
+      setPcGammaRd(num(pick("gamma_rd", "pcGammaRd"), 1.4));
       setPcCapB(num(pick("cap_B", "pcCapB"), 0));
       setPcCapL(num(pick("cap_L", "pcCapL"), 0));
       setPcCapBc(num(pick("cap_bc", "pcCapBc"), 0));
@@ -7618,6 +7620,7 @@ export function NewAnalysisWizard({
         body.pcGammaPhi = pcGammaPhi;
         body.pcXi = pcXi;
         body.pcGammaT = pcGammaT;
+        body.pcGammaRd = pcGammaRd;
       } else {
         body.pcFS = pcFS;
       }
@@ -17361,7 +17364,7 @@ export function NewAnalysisWizard({
                       type default — edit γ_t below to override it.
                     </p>
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-4">
+                  <div className="grid gap-4 sm:grid-cols-5">
                     <label className="block">
                       <span className="text-xs font-medium text-faint">γ_cu on c_u</span>
                       <NumberField
@@ -17406,6 +17409,19 @@ export function NewAnalysisWizard({
                       />
                       <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                         Default follows the pile type above (UK NA Tables A.NA.6–8).
+                      </span>
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Model factor γ_Rd</span>
+                      <NumberField
+                        step="0.05"
+                        value={pcGammaRd}
+                        min={1}
+                        onChange={setPcGammaRd}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                        1.4 is the UK NA value for design by calculation (A.3.3.2); 1.2 only with a maintained load test.
                       </span>
                     </label>
                   </div>
@@ -25297,7 +25313,7 @@ export function NewAnalysisWizard({
                                         [
                                           "Safety",
                                           pcCode === "EC7"
-                                            ? `EC7 · DA1-C2 · ${pcPileType} pile · γ_cu ${pcGammaCu ?? 0} · γ_φ ${pcGammaPhi ?? 0} · ξ ${pcXi ?? 0} · γ_t ${pcGammaT ?? 0}`
+                                            ? `EC7 · DA1-C2 · ${pcPileType} pile · γ_cu ${pcGammaCu ?? 0} · γ_φ ${pcGammaPhi ?? 0} · ξ ${pcXi ?? 0} · γ_t ${pcGammaT ?? 0} · γ_Rd ${pcGammaRd ?? 0}`
                                             : `FS ${pcFS ?? 0}`,
                                         ],
                                         ...(isPos(pcCapB)
