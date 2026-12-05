@@ -4534,6 +4534,98 @@ def test_extract_prompt_says_the_answer_is_not_missing():
     assert "M_Ed (kN·m)" in text
 
 
+def test_extract_prompt_without_context_has_no_notes_section():
+    # No typed notes: the prompt is exactly the old shape — the notes
+    # section only appears when the user actually typed something.
+    messages = extract.build_extract_messages(TINY_PNG, FLEXURE_METHODS)
+    text = _extract_user_text(messages)
+    assert "typed these notes" not in text
+    assert "Your note:" not in text
+
+
+def test_extract_prompt_with_context_carries_the_notes_as_the_users_own():
+    # The typed notes reach the vision model as the user's own words:
+    # usable as parameters/assumptions, marked with their source, and
+    # never allowed to override what the photo clearly shows.
+    messages = extract.build_extract_messages(
+        TINY_PNG, FLEXURE_METHODS, "simply supported, assume f_y 460"
+    )
+    text = _extract_user_text(messages)
+    assert "simply supported, assume f_y 460" in text
+    assert "typed these notes about the photo" in text
+    assert "Your note: " in text
+    assert "prefer the photo" in text
+
+
+def test_extract_context_reaches_the_extraction_call(monkeypatch):
+    # End to end: the typed notes travel with the photo to the
+    # extraction call (second vision call), not as a separate message.
+    calls = _clean_vision(monkeypatch)
+    res = client.post(
+        "/extract",
+        json={
+            "image": TINY_PNG,
+            "methods": BEAM_METHODS,
+            "context": "the diagram only — the span is 8 m",
+        },
+    )
+    body = res.json()
+    assert body["unavailable"] is None
+    assert body["extraction"]["methodKey"] == "struct.beam_simply_supported"
+    assert len(calls) == 2
+    assert "the diagram only — the span is 8 m" in _extract_user_text(calls[1])
+    # The transcription call stays a pure copy of the photo — the notes
+    # are not visible text, so they never enter the transcription.
+    assert "the diagram only" not in _extract_user_text(calls[0])
+
+
+def test_extract_context_routes_when_photo_has_no_readable_text(monkeypatch):
+    # A diagram-only photo (transcription NONE) still routes — on what
+    # the user typed — instead of declining with "no readable text".
+    # The route lookup must see the typed words: capture the question.
+    seen = {}
+
+    def fake_route(question, k=5):
+        seen["question"] = question
+        return BEAM_ROUTED, {
+            "retrieval": "vector",
+            "top_score": 0.9,
+            "second_score": 0.5,
+            "margin": 0.4,
+            "confident": True,
+        }
+
+    monkeypatch.setattr(router, "retrieve_methods", fake_route)
+    calls = _scripted_vision(
+        monkeypatch,
+        [
+            ("gemini", "gemini-3.5-flash-lite", "NONE"),
+            (
+                "gemini",
+                "gemini-3.5-flash-lite",
+                '{"methodKey": "struct.beam_simply_supported", "parameters": '
+                '[{"name": "span", "value": 8, "unit": "m"}], '
+                '"assumptions": ["Your note: diagram only, span 8 m."], '
+                '"unclear": [], "missing": []}',
+            ),
+        ],
+    )
+    res = client.post(
+        "/extract",
+        json={
+            "image": TINY_PNG,
+            "methods": BEAM_METHODS,
+            "context": "diagram only, span 8 m",
+        },
+    )
+    body = res.json()
+    assert body["unavailable"] is None
+    assert "diagram only, span 8 m" in seen["question"]
+    assert len(calls) == 2
+    assert body["extraction"]["methodKey"] == "struct.beam_simply_supported"
+    assert body["route_only"] is False
+
+
 def test_validate_extraction_leaves_other_methods_missing_alone():
     # The solve-for filter is keyed to the dual-mode method: a beam
     # extraction that honestly misses its span keeps the missing entry.

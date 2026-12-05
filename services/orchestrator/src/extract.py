@@ -117,13 +117,22 @@ def validate_image_data_url(image: str) -> tuple[str, bytes]:
     return mime, raw
 
 
-def build_extract_messages(image_data_url: str, methods: list[dict]) -> list[dict]:
+def build_extract_messages(
+    image_data_url: str, methods: list[dict], context: str | None = None
+) -> list[dict]:
     """The multimodal message: the photo plus the method vocabulary.
 
     The methods list is supplied by the caller (the web tier's supported
     methods with their parameter names), so the model answers in exactly
     the vocabulary the solver can use — and can only name a method that
     actually exists.
+
+    `context` is the user's own typed notes about the photo (the
+    image+text composer): assumptions, conditions, or values the photo
+    does not show. It is the user's statement, not something the photo
+    shows — a value they state may be used as a parameter, an assumption
+    they state goes in `assumptions` marked as theirs, and it never
+    overrides what the photo clearly shows.
     """
     method_lines = []
     for m in methods:
@@ -165,6 +174,26 @@ def build_extract_messages(image_data_url: str, methods: list[dict]) -> list[dic
         "do not invent it. Only list parameters the question needs as input but "
         "does not give."
     )
+    context_text = (context or "").strip()
+    if context_text:
+        # The user's own words about the photo — never confused with
+        # what the photo shows. The confirm form shows the extraction
+        # for review before any solve, so a user-stated value is
+        # theirs, not invented; the "Your note: " prefix keeps its
+        # source visible there.
+        user_text += (
+            "\n\nThe user also typed these notes about the photo — their own "
+            "words about the question (assumptions, conditions, or values "
+            "the photo does not show):\n"
+            f'"{context_text}"\n\n'
+            "Treat the notes as the user's own statements, not as things "
+            "the photo shows: a value they state may be used as a "
+            "parameter, and an assumption they state goes in "
+            "`assumptions` prefixed with \"Your note: \". Never let the "
+            "notes override what the photo clearly shows; if a note "
+            "contradicts the photo, say so in `unclear` and prefer the "
+            "photo."
+        )
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {
@@ -256,13 +285,15 @@ def validate_extraction(parsed: dict, methods: list[dict]) -> dict:
     }
 
 
-def extract_from_image(image_data_url: str, methods: list[dict]) -> tuple[dict, dict]:
+def extract_from_image(
+    image_data_url: str, methods: list[dict], context: str | None = None
+) -> tuple[dict, dict]:
     """Read the photo. Returns (extraction, extracted_by).
 
     Raises ExtractionFailed when no vision provider is configured, all
     fail, or the reply cannot be parsed — the caller declines plainly.
     """
-    messages = build_extract_messages(image_data_url, methods)
+    messages = build_extract_messages(image_data_url, methods, context)
     try:
         provider, model, text = llm.complete_vision(messages)
     except llm.AllProvidersFailed as exc:
@@ -408,10 +439,18 @@ def _vocabulary_from_specs(spec_methods: list[dict]) -> list[dict]:
     return vocabulary
 
 
-def extract_from_photo_live(image_data_url: str, spec_methods: list[dict]) -> dict:
+def extract_from_photo_live(
+    image_data_url: str, spec_methods: list[dict], context: str | None = None
+) -> dict:
     """Photo extraction against the LIVE catalog: transcribe the photo,
     route the text via the method route index, then extract parameters
     for the routed top-k.
+
+    `context` is the user's own typed notes about the photo (the
+    image+text composer). It joins the transcribed text for routing —
+    so a diagram-only photo (no readable text) still routes on what the
+    user typed — and reaches the extraction prompt as the user's own
+    statements (see build_extract_messages).
 
     Returns {"extraction", "extracted_by", "route_only",
     "routed_method"}: route_only is True (with routed_method carrying
@@ -421,14 +460,19 @@ def extract_from_photo_live(image_data_url: str, spec_methods: list[dict]) -> di
     Otherwise route_only is False and routed_method is None.
 
     Raises ExtractionFailed when no vision provider could read the
-    image. A photo with no readable text, or a route index that cannot
-    be reached, degrades honestly: unreadable text returns an "unknown"
-    extraction (no second vision call); an unreachable index falls back
-    to extracting against the caller specs, the same vocabulary the
-    old single-call path used.
+    image. A photo with no readable text and no typed notes, or a route
+    index that cannot be reached, degrades honestly: unreadable text
+    returns an "unknown" extraction (no second vision call); an
+    unreachable index falls back to extracting against the caller specs,
+    the same vocabulary the old single-call path used.
     """
+    context_text = (context or "").strip()[:2000]
     provider, model, text = transcribe_image(image_data_url)
-    if not text or text.strip().upper() == "NONE":
+    transcribed = "" if not text or text.strip().upper() == "NONE" else text.strip()
+    # The route sees the photo's words plus the user's own notes — a
+    # diagram with no text still routes on what the user typed.
+    route_text = "\n".join(p for p in (transcribed, context_text) if p)
+    if not route_text:
         return {
             "extraction": _unknown_extraction(
                 "The photo shows no readable text."
@@ -440,7 +484,7 @@ def extract_from_photo_live(image_data_url: str, spec_methods: list[dict]) -> di
     routed: list[dict] = []
     usable_route = False
     try:
-        routed, meta = router.retrieve_methods(text, k=EXTRACT_ROUTE_K)
+        routed, meta = router.retrieve_methods(route_text, k=EXTRACT_ROUTE_K)
         usable_route = bool(routed) and meta.get("retrieval") != "catalog"
     except (rag.RetrievalUnavailable, rag.RetrievalFailed):
         usable_route = False
@@ -450,7 +494,9 @@ def extract_from_photo_live(image_data_url: str, spec_methods: list[dict]) -> di
         vocabulary = _vocabulary_from_specs(spec_methods)
         if len(vocabulary) > EXTRACT_VOCABULARY_CAP:
             vocabulary = vocabulary[:EXTRACT_VOCABULARY_CAP]
-        extraction, extracted_by = extract_from_image(image_data_url, vocabulary)
+        extraction, extracted_by = extract_from_image(
+            image_data_url, vocabulary, context_text or None
+        )
         return {
             "extraction": extraction,
             "extracted_by": extracted_by,
@@ -458,7 +504,9 @@ def extract_from_photo_live(image_data_url: str, spec_methods: list[dict]) -> di
             "routed_method": None,
         }
     vocabulary = build_extract_vocabulary(routed, spec_methods)
-    extraction, extracted_by = extract_from_image(image_data_url, vocabulary)
+    extraction, extracted_by = extract_from_image(
+        image_data_url, vocabulary, context_text or None
+    )
     matched = next(
         (v for v in vocabulary if v.get("key") == extraction.get("methodKey")),
         None,

@@ -106,6 +106,12 @@ class ExtractRequest(BaseModel):
 
     image: str
     methods: list[dict] = Field(default_factory=list)
+    # The user's own typed notes about the photo (the image+text
+    # composer): assumptions, conditions, or values the photo does not
+    # show. Joins the transcribed text for routing and reaches the
+    # extraction prompt as the user's own statements — never as
+    # something the photo shows.
+    context: str | None = None
 
 
 class PickMethodRequest(BaseModel):
@@ -422,7 +428,7 @@ def extract_photo(req: ExtractRequest) -> dict:
             "unavailable": str(exc),
         }
     try:
-        result = extract.extract_from_photo_live(req.image, req.methods)
+        result = extract.extract_from_photo_live(req.image, req.methods, req.context)
     except extract.ExtractionFailed:
         # Plain message only: the exception carries provider internals
         # (model names, LiteLLM errors) that must never reach the user.
