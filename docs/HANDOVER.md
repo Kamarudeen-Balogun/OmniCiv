@@ -20829,3 +20829,93 @@ variation I asked about?" — expect the first variation
 named with old → new values and the headline after it, not
 "not present in the stored result". "What variations did I
 try?" should list the trail in order.
+
+## 2026-12-05 — Timeline: opening a chat no longer stamps it "just now" (coordinator, pushed 64e5cb6d)
+
+Owner's report (2026-12-04 ~18:28 WAT): opening an old chat
+made it show as "just now" in Recent chats and jump to the
+top of the list.
+
+### Root cause
+
+The upsert effect in `ChatThread.tsx` re-saved the open
+thread with `updatedAt: Date.now()` and moved it to the front
+on **every** change to `turns`/`picker`/`memory` — including
+the mount effect's initial load and `switchThread`'s restore.
+The Recent drawer renders `relativeTime(t.updatedAt)`, and
+anything under 45 s reads "just now", so every open looked
+like a message had just been sent.
+
+### What changed (one file)
+
+`apps/web/src/components/orchestrator/ChatThread.tsx` only.
+The upsert decision is now an exported pure function,
+`upsertThreadEntry(prev, activeId, turns, picker, memory)`,
+and the effect is a one-line call to it:
+
+- Live content identical to the stored copy (load, switch,
+  remount) → list returned untouched, same reference. No
+  stamp, no reorder.
+- Only picker or summary changed (e.g. the lazy summary
+  landing after an open) → new values recorded in place,
+  position and timestamp untouched. This closes a second path
+  to the same symptom.
+- Turns changed (a turn sent, received, or edited) → stamped
+  now and moved to the top, title refreshed.
+- New thread id → added first, stamped now (unchanged).
+
+Equality is reference-first with a JSON fallback (plus an
+array-length short-circuit so photo-heavy threads never
+stringify on append). The fallback matters: a pre-load
+`switchThread` builds from a fresh `loadStoredChats()` parse,
+so content is equal but references differ.
+
+Deliberately untouched: `loadStoredChats` / `persistChats` /
+`storedChatsForWrite` (guard intact), cloud sync
+(`syncFromCloud` writes the merged list directly, never goes
+through this function — newest-updatedAt-wins, the 1.5 s
+debounced upsert, and tombstones unaffected; the fix actually
+helps the merge, since spurious stamps no longer fight it),
+and the `newChat`/`switchThread`/`deleteThread` synchronous
+writes. One edge case kept as-is: switching to a zero-turn
+thread seeds the intro message — a real turn added, so it
+still stamps.
+
+### Verification (this batch, all green)
+
+- **Timeline smoke (new), `timeline-repro/harness.mts` —
+  27/27.** Renders the real `ChatThread` in jsdom. Pure
+  decision: load-identical (same refs and fresh JSON objects)
+  → untouched; sent turn → top + updatedAt now, other thread
+  untouched; summary-only → in place, aged timestamp kept,
+  summary recorded; picker-only → in place; new thread →
+  first, stamped now. Real component: mount on two aged
+  threads ([slab 1h ago, beam 2h ago], active = beam) keeps
+  order and both `updatedAt` values exactly as seeded; drawer
+  reads "2h ago", never "just now", newer first; remount
+  repeats it. Real send (typed "what if the depth is 500 mm?"
+  in the real composer): thread moves to top, updatedAt
+  refreshes, other thread untouched, sent text stored, drawer
+  then reads "just now" first. Zero unhandled rejections.
+- **Discrimination check:** temporarily restored the old
+  stamp-always effect → **20 passed, 7 failed**, exactly the
+  load checks, drawer showing the reported symptom verbatim
+  ("design a beam · Current · just now"). Fix restored →
+  **27/27**.
+- **Regressions:** intro-repro **16/16**; cloud-sync smoke
+  **23/23**.
+- **Typecheck:** exit 0 (1m 16s real). **Build:** exit 0,
+  sequential after typecheck.
+- Parent re-ran the timeline smoke (**27/27**), verified the
+  manifest (1 entry, NUL-separated, single trailing NUL,
+  exists) and remote HEAD (1dfec959) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/timeline-evidence.md`.
+
+### Live verification owed after deploy (owner's phone)
+
+- Open an old chat (e.g. one from yesterday) → it keeps its
+  real age in Recent chats ("yesterday" / "2d ago", never
+  "just now") and stays in place, not jumping to the top.
+- Send a message in it → it moves to the top reading "just
+  now".
+- Same list in both browsers after the cloud merge.
