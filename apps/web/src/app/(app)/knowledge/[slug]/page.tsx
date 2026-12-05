@@ -78,7 +78,7 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
           title={guides.length > 1 ? "Read these on OmniCiv" : "Read this on OmniCiv"}
           hint="Original guide chapters — grounded, worked, hosted on-site"
         >
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {guides.map((g) => (
               <GuideLinkCard key={g.slug} guide={g} />
             ))}
@@ -110,7 +110,7 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
               : "On the roadmap — not yet live"
           }
         >
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {methods.map((m) => (
               <MethodCard key={m.id} method={m} />
             ))}
@@ -187,7 +187,7 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
       {/* ── Related in the library ──────────────────────────────────────── */}
       {related.length > 0 ? (
         <Section icon="layers" title="Related in the library">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {related.map((r) => (
               <RelatedCard key={r.code} related={r} />
             ))}

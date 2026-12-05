@@ -477,7 +477,7 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
                     is the single compact department strip inside the
                     sticky search card above (driven by scroll, never a
                     sticky heading). */}
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {gs.map((g) => (
                     <GuideBrowseCard key={`guide-${g.slug}`} guide={g} />
                   ))}
