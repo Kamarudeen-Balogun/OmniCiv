@@ -444,7 +444,7 @@ def test_combined_oneway_governing_section_and_face_say_so():
                {"N1": 900.0, "N2": 1200.0, "s": 3000.0, "bc1": 400.0,
                 "q_allow": 150.0, "d": 550.0, "h": 650.0, "fck": 30.0, "fyk": 460.0})
     s = _step(out, "One-way (beam) shear")
-    assert "governing: x = 2811 mm (highest utilisation)" in s["substituted"]
+    assert "governing: x = 2611 mm (highest utilisation)" in s["substituted"]
     assert "100A_s/(b_v d) = 0.154 — below the cap of 3, so the cap does not bite" in s["substituted"]
     s = _step(out, "Shear at the column face (BS")
     assert "governing: column 2 — v₀ = 1.364 ≤ the limit, so the column face is adequate" in s["substituted"]

@@ -46,10 +46,10 @@ class CbrInput(BaseModel):
         description="Test standard: BS = BS 1377-4; ASTM = ASTM D1883",
     )
     load_2_5: float = Field(
-        description="Plunger load at 2.5 mm penetration (kN) — standard load 13.44 kN", gt=0, le=100000
+        description="Plunger load at 2.5 mm penetration (kN) — standard load 13.2 kN (BS 1377-4) / 13.34 kN (ASTM D1883)", gt=0, le=100000
     )
     load_5_0: float = Field(
-        description="Plunger load at 5.0 mm penetration (kN) — standard load 20.16 kN", gt=0, le=100000
+        description="Plunger load at 5.0 mm penetration (kN) — standard load 20.0 kN (BS 1377-4) / 20.02 kN (ASTM D1883)", gt=0, le=100000
     )
     repeat_confirmed: bool = Field(
         default=False,

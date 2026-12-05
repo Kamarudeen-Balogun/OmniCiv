@@ -250,6 +250,27 @@ def test_bs8110_uls_golden():
     assert out["status"] == "ok"
 
 
+def test_bs8110_sls_note_states_the_8110_2_verification():
+    """Audit W3 — VERDICT, no code change: the 1.0G+0.8Q+0.8W combination
+    the audit suspected is NOT a BS 8110 provision. BS 8110-2:1985
+    §3.3.1–3.3.3 says limit-state serviceability calculations use
+    characteristic values (dead-load expected and characteristic values
+    are the same; the characteristic value is used in limit-state
+    calculations), and no 0.8 factor appears anywhere in §3.3. The
+    all-1.0 SLS combination (G+Q+W = 200.0) stands, and the step note
+    must say so — it must not carry the old "confirm §2.4.4/§2.4.5"
+    hedge, and it must not mention a 0.8 combination as if it existed."""
+    out = _result(BS8110_INPUTS)
+    vals = _vals(out)
+    assert math.isclose(vals["sls_char_bs8110"], 200.0, abs_tol=1e-9)
+    sls_step = next(s for s in out["steps"] if s["label"].startswith("SLS characteristic"))
+    note = sls_step["note"]
+    assert "BS 8110-2 §3.3" in note
+    assert "no 1.0G+0.8Q+0.8W combination exists in BS 8110" in note
+    assert "confirm §2.4.4" not in note
+    assert "the all-1.0 combination stands" in note
+
+
 def test_bs8110_governing_rows_sort_first():
     out = _result(BS8110_INPUTS)
     keys = [r["key"] for r in out["results"]]

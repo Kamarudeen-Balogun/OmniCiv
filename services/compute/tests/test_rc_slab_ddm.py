@@ -118,6 +118,24 @@ def test_golden_a_sky_civ_longitudinal():
     assert res["provenance"]["module_version"] == "0.1.0"
 
 
+def test_min_steel_fy_500_follows_table_24_4_3_2():
+    """Audit W2: ACI 318-19 Table 24.4.3.2 gives ρ_min = max(0.0018·420/f_y,
+    0.0014) for f_y ≥ 420 MPa. At f_y = 500 MPa, ρ_min = 0.001512, so the
+    column-strip minimum is 0.001512·2000·200 = 604.8 mm² (was 720.0)
+    and the middle-strip minimum is 0.001512·4000·200 = 1209.6 mm²
+    (was 1440.0) — both 19.0% lower than the old flat 0.0018. Golden A
+    with fy = 500 checks the column-strip minimum (the middle-strip
+    exterior negative sits on it); Golden B with fy = 500 checks the
+    middle-strip minimum, which still governs A_s,req."""
+    res_a = _run(**{**GOLDEN_A, "fy": 500.0})
+    assert res_a["status"] == "ok"
+    params_a = {p["symbol"]: p["value"] for p in res_a["parameters"]}
+    assert float(params_a["A_{s,mid,ext_neg}"]) == pytest.approx(604.8, abs=0.5)
+    res_b = _run(**{**GOLDEN_B, "fy": 500.0})
+    assert res_b["status"] == "ok"
+    assert _vals(res_b)["A_s_req"] == pytest.approx(1209.6, abs=0.5)
+
+
 def test_golden_b_sky_civ_transverse():
     res = _run(**GOLDEN_B)
     assert res["status"] == "ok"

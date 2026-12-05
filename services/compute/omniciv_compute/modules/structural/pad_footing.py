@@ -556,12 +556,16 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
                 0.0, _MM2M, "aci_min_footing_steel", cite,
             ))
         else:
-            rate = 0.0018 if fyk >= 420 else 0.0020
+            # ACI 318-19 Table 24.4.3.2: ρ_min = max(0.0018·420/f_y, 0.0014)
+            # for f_y ≥ 420 MPa (0.0018 at Grade 60), 0.0020 below — the flat
+            # 0.0018 overstated the minimum by up to 19% at higher grades
+            # (audit finding W2).
+            rate = max(0.0018 * 420.0 / fyk, 0.0014) if fyk >= 420 else 0.0020
             as_min_B = as_min_L = rate * 1000.0 * h
             steps.append(_step(
                 "Minimum bottom steel (ACI 318 §13.3.3.2, Table 24.4.3.2)",
                 r"A_{s,min} = \rho_{min}\,b\,h",
-                f"ρ_min = {rate:.4f} (Grade {'60' if fyk >= 420 else '40/50'} — 0.0018 for f_y ≥ 420 MPa, 0.0020 below) → "
+                f"ρ_min = {rate:.4f} (Table 24.4.3.2: max(0.0018·420/f_y, 0.0014) for f_y ≥ 420 MPa, 0.0020 below — at f_y = {fyk:g} MPa this is {rate:.4f}) → "
                 f"A_s,min = {rate:.4f}·1000·{h:g} = {as_min_B:.1f} {_MM2M} each way",
                 round(as_min_B, 1), _MM2M, "aci_min_footing_steel", cite,
             ))

@@ -18,8 +18,11 @@ net_below_gross false refusal, C4 BS 5950 LE-factor description, G3 EC8
 T_1 40 m scope): S14/S16/S17 were fixed in the steel audit batch
 (2026-12-05) and their step wording IS pinned here — the cap-applied /
 cap-uncheckable period notes, the Table 3.3 geometry step and the maxima
-limitation. W3/W6/C4/G3 belong to a later audit-fix batch and are NOT
-pinned here — no test below asserts a value those findings dispute.
+limitation. W3/W6 were fixed in the W audit batch (2026-12-05): W3's
+verdict (no 0.8 combination exists) is pinned in test_load_combinations,
+and W6's gross-governs outcome IS pinned here (status ok +
+governing_limit_state). C4/G3 belong to a later audit-fix batch and are
+NOT pinned here — no test below asserts a value those findings dispute.
 Where a step states a finding in words (W3/G3), the test asserts the
 wording only.
 """
@@ -425,10 +428,15 @@ def test_tension_ec3_holes_govern():
 
 def test_tension_ec3_gross_governs():
     # One small hole: N_u,Rd exceeds N_pl,Rd, so the gross section governs.
-    # (The module's net_below_gross check still flags this as an anomaly —
-    # audit finding W6; only the step wording is asserted here.)
-    note = _note(_ten("EC3", n_holes=1, d0=13.0), "Design tension resistance")
+    # (Fixed by audit W6: the old `net_below_gross` check flagged this
+    # valid input as an anomaly; the `governing_limit_state` check passes
+    # it and the run is ok.)
+    out = _ten("EC3", n_holes=1, d0=13.0)
+    note = _note(out, "Design tension resistance")
     assert note.startswith("The gross section governs")
+    assert out["status"] == "ok"
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["governing_limit_state"] is True
 
 
 def test_tension_bs_ke_cap_branches():
@@ -540,8 +548,14 @@ def test_load_combinations_asce_max_terms_named():
 
 
 def test_load_combinations_bs_sls_flagged_unverified():
+    # Audit W3 — VERDICT (2026-12-05): the 1.0G+0.8Q+0.8W combination is
+    # NOT a BS 8110 provision (BS 8110-2 §3.3.1–3.3.3: limit-state SLS
+    # uses characteristic values). The note now states the verification
+    # instead of the old "confirm §2.4.4/§2.4.5" hedge.
     out = _LC.run({**_EC0, "code": "BS8110"})
-    assert "confirm §2.4.4/§2.4.5 of BS 8110-1:1997 before relying on this combination (see audit finding W3)" in _note(
+    assert "no 1.0G+0.8Q+0.8W combination exists in BS 8110" in _note(
+        out, "SLS characteristic — unfactored (BS 8110-1 §2.4.5)")
+    assert "the all-1.0 combination stands" in _note(
         out, "SLS characteristic — unfactored (BS 8110-1 §2.4.5)")
 
 

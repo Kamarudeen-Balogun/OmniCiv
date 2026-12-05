@@ -178,6 +178,26 @@ def test_aci_design_matches_hand_calc():
     assert checks["punching_adequate"] is True
 
 
+def test_aci_min_steel_fy_500_follows_table_24_4_3_2():
+    """Audit W2: ACI 318-19 Table 24.4.3.2 gives ρ_min = max(0.0018·420/f_y,
+    0.0014) for f_y ≥ 420 MPa — NOT a flat 0.0018. At f_y = 500 MPa,
+    ρ_min = max(0.0018·420/500, 0.0014) = 0.001512, so A_s,min =
+    0.001512·1000·650 = 982.8 mm²/m (the old flat 0.0018 gave 1170.0,
+    19.0% high). The flexure steel (451.5 at f_y = 500) is lower, so
+    the minimum still governs A_s,req. At Grade 60 (f_y = 420) the rule
+    is still 0.0018 — the existing golden (A_s,req = 1170.0) is the
+    regression check."""
+    out = _result({**BASE, "code": "ACI", "fck": 30.0, "fyk": 500.0},
+                  citation="ACI 318-19, Ch. 13")
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["A_s_req"], 982.8, abs_tol=0.5)
+    min_step = next(s for s in out["steps"] if s["label"].startswith("Minimum bottom steel"))
+    assert math.isclose(min_step["value"], 982.8, abs_tol=0.5)
+    assert "max(0.0018·420/f_y, 0.0014)" in min_step["substituted"]
+    assert "at f_y = 500 MPa this is 0.0015" in min_step["substituted"]
+
+
 # ── Check mode (given footing + provided steel) ───────────────────────────────
 
 def test_check_mode_adequate_footing_passes():

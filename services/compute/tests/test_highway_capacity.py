@@ -119,6 +119,29 @@ def test_multilane_capacity_table():
     assert _param(out, "LOS")["value"] == "C"
 
 
+def test_multilane_capacity_65_and_70():
+    """Audit W4: the multilane table was missing the 65/70 mph band. HCM
+    6th Exhibit 12-4 (and its worked example: FFS_adj = 67.5 mph →
+    c = 2300 pc/h/ln): c = 1900 + 20·(FFS − 45), capped at 2300, so
+    FFS 65 and FFS 70 both give 2300 pc/h/ln. Same traffic as the
+    55 mph golden (V = 2000, PHF 0.90, N = 2, f_HV 1.0): v_p = 1111.11,
+    v/c = 0.483 in both. Density is v_p/FFS: 17.09 at 65 mph, 15.87 at
+    70 mph — both LOS B (the 55 mph golden's D = 20.20 is LOS C — the
+    faster free-flow speed drops the density a band)."""
+    for ffs, density in ((65.0, 17.09), (70.0, 15.87)):
+        out = _result({
+            "facility_type": "multilane", "volume": 2000.0, "phf": 0.90,
+            "num_lanes": 2, "free_flow_speed": ffs,
+        })
+        assert out["status"] == "ok"
+        vals = _vals(out)
+        assert math.isclose(vals["capacity_per_lane"], 2300.0, abs_tol=0.5)
+        assert math.isclose(vals["v_p"], 1111.11, abs_tol=0.5)
+        assert math.isclose(vals["vc_ratio"], 0.483, abs_tol=0.002)
+        assert math.isclose(vals["density"], density, abs_tol=0.05)
+        assert _param(out, "LOS")["value"] == "B"
+
+
 def test_oversaturated_is_flagged_los_f():
     """V = 8,000 veh/h on the golden freeway: v_p = 3043.48 pc/h/ln,
     v/c = 1.268 > 1 → LOS F, anomaly, never a silent pass."""

@@ -231,6 +231,22 @@ def test_aci_check_matches_hand_calc():
     assert checks["punching_adequate"] is True
 
 
+def test_aci_min_steel_fy_500_follows_table_24_4_3_2():
+    """Audit W2: ACI 318-19 Table 24.4.3.2 gives ρ_min = max(0.0018·420/f_y,
+    0.0014) for f_y ≥ 420 MPa. At f_y = 500 MPa, ρ_min = 0.001512, so
+    A_s,min = 0.001512·1000·700 = 1058.4 mm²/m (the old flat 0.0018 gave
+    1260.0, 19.0% high). The flexure steel (99.3 at f_y = 420, lower at
+    500) is well below it, so the minimum still governs A_s,req."""
+    out = _result({**CHECK, "code": "ACI", "fyk": 500.0},
+                  citation="ACI 318-19, Ch. 13")
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["A_s_req"], 1058.4, abs_tol=0.5)
+    min_step = next(s for s in out["steps"] if s["label"].startswith("Minimum bottom steel"))
+    assert math.isclose(min_step["value"], 1058.4, abs_tol=0.5)
+    assert "max(0.0018·420/f_y, 0.0014)" in min_step["substituted"]
+
+
 # ── Design mode ───────────────────────────────────────────────────────────────
 
 def test_bs8110_design_matches_hand_calc():

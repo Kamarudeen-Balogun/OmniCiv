@@ -28,9 +28,12 @@ sheet states:
 
 The headline result is k in m/s (with the cm/s value alongside).
 A typical-material band is reported as indicative guidance, not a
-classification — the bands are the usual textbook ranges (clean
-gravels and coarse sands at the permeable end, clays at the
-practically impermeable end).
+classification — the bands are Das (2010) Table 7.1, typical values
+for saturated soils, converted from cm/s to m/s: clean gravel 1–1e-2,
+coarse sand 1e-2–1e-4, fine sand 1e-4–1e-5, silty clay 1e-5–1e-7,
+clay below 1e-8 m/s. Das's table leaves 1e-8–1e-7 m/s unlabelled
+(between the silty-clay and clay rows); values there are reported
+under the clay band and the range is stated, so nothing is hidden.
 
 The run carries a ``permeability_test`` plot: the test apparatus in
 section (constant-head: specimen under the head difference h with
@@ -75,22 +78,32 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
 
 def _material_band(k_ms: float) -> str:
     """Indicative typical-material band for a hydraulic conductivity —
-    textbook guidance, not a classification."""
-    if k_ms >= 1e-3:
-        return "gravel / very permeable (typical of clean gravels)"
+    textbook guidance, not a classification. Das (2010) Table 7.1,
+    typical values for saturated soils (cm/s → m/s). The old bands were
+    ~1 order out (audit finding W7): clean gravel started at 1e-3 and
+    everything down to 1e-5 was called clean sand. Note Das's table
+    leaves 1e-8–1e-7 m/s unlabelled (between the silty-clay row's lower
+    bound and the clay row's < 1e-8); values there fall under the clay
+    band — below the silty-clay row — and the stated range shows it."""
+    if k_ms >= 1e-2:
+        return "clean gravel (typical of clean gravels)"
+    if k_ms >= 1e-4:
+        return "coarse sand (typical of coarse sands)"
     if k_ms >= 1e-5:
-        return "clean sand (typical of clean sands)"
+        return "fine sand (typical of fine sands)"
     if k_ms >= 1e-7:
-        return "silty sand to silt (typical of silty sands and silts)"
-    return "clay / practically impermeable (typical of clays)"
+        return "silty clay (typical of silty clays)"
+    return "clay (typical of clays)"
 
 
 def _band_range(k_ms: float) -> str:
     """The indicative band the conductivity falls in, as a stated range."""
-    if k_ms >= 1e-3:
-        return "k ≥ 1e-3 m/s"
+    if k_ms >= 1e-2:
+        return "k ≥ 1e-2 m/s"
+    if k_ms >= 1e-4:
+        return "1e-4 ≤ k < 1e-2 m/s"
     if k_ms >= 1e-5:
-        return "1e-5 ≤ k < 1e-3 m/s"
+        return "1e-5 ≤ k < 1e-4 m/s"
     if k_ms >= 1e-7:
         return "1e-7 ≤ k < 1e-5 m/s"
     return "k < 1e-7 m/s"

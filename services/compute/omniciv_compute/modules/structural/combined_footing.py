@@ -842,12 +842,16 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
                 0.0, _MM2, "aci_min_footing_steel", cite,
             ))
         else:
-            rate = 0.0018 if fyk >= 420 else 0.0020
+            # ACI 318-19 Table 24.4.3.2: ρ_min = max(0.0018·420/f_y, 0.0014)
+            # for f_y ≥ 420 MPa (0.0018 at Grade 60), 0.0020 below — the flat
+            # 0.0018 overstated the minimum by up to 19% at higher grades
+            # (audit finding W2).
+            rate = max(0.0018 * 420.0 / fyk, 0.0014) if fyk >= 420 else 0.0020
             as_min_long = rate * bw_gov * h
             steps.append(_step(
                 "Minimum longitudinal steel (ACI 318 §13.3.3.2, Table 24.4.3.2)",
                 r"A_{s,min} = \rho_{min}\,b\,h",
-                f"ρ_min = {rate:.4f} (Grade {'60' if fyk >= 420 else '40/50'} — 0.0018 for f_y ≥ 420 MPa, 0.0020 below) → "
+                f"ρ_min = {rate:.4f} (Table 24.4.3.2: max(0.0018·420/f_y, 0.0014) for f_y ≥ 420 MPa, 0.0020 below — at f_y = {fyk:g} MPa this is {rate:.4f}) → "
                 f"A_s,min = {rate:.4f}·{bw_gov:.0f}·{h:g} = {as_min_long:.0f} mm²",
                 round(as_min_long, 1), _MM2, "aci_min_footing_steel", cite,
             ))
@@ -924,10 +928,14 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         min_fid = "bs8110_min_steel"
     else:
         if h is not None:
-            rate = 0.0018 if fyk >= 420 else 0.0020
+            # ACI 318-19 Table 24.4.3.2: ρ_min = max(0.0018·420/f_y, 0.0014)
+            # for f_y ≥ 420 MPa (0.0018 at Grade 60), 0.0020 below — the flat
+            # 0.0018 overstated the minimum by up to 19% at higher grades
+            # (audit finding W2).
+            rate = max(0.0018 * 420.0 / fyk, 0.0014) if fyk >= 420 else 0.0020
             as_min_trans = rate * 1000.0 * h
             min_label = "Minimum transverse steel (ACI 318 §13.3.3.2, Table 24.4.3.2)"
-            min_sub = f"ρ_min = {rate:.4f} → A_s,min = {rate:.4f}·1000·{h:g} = {as_min_trans:.1f} {_MM2M}"
+            min_sub = f"ρ_min = {rate:.4f} (Table 24.4.3.2: max(0.0018·420/f_y, 0.0014) for f_y ≥ 420 MPa, 0.0020 below — at f_y = {fyk:g} MPa this is {rate:.4f}) → A_s,min = {rate:.4f}·1000·{h:g} = {as_min_trans:.1f} {_MM2M}"
         else:
             min_label = "Minimum transverse steel (ACI 318 §13.3.3.2, Table 24.4.3.2)"
             min_sub = "A_s,min not evaluated — overall depth h not supplied"
@@ -980,9 +988,14 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         )
 
     # ── One-way (longitudinal) shear at d from each column face ───────────────
+    # The critical section is at d from the FACE of the column (BS 8110-1
+    # §3.7.7.2, EC2 §6.2.2, ACI 318 §13.2.7.2) — a1 ± (hc1/2 + d) and
+    # a2 ± (hc2/2 + d). Sections at d from the column CENTRE overstate the
+    # shear (they sit d − hc/2 closer to the load) — the old code did
+    # exactly that; audit finding W1.
     as_long_per_m = as_long_used  # total mm², spread below per section width
     ow_sections: list[dict] = []
-    for xs_mm in (a1 - d, a1 + d, a2 - d, a2 + d):
+    for xs_mm in (a1 - hc1 / 2.0 - d, a1 + hc1 / 2.0 + d, a2 - hc2 / 2.0 - d, a2 + hc2 / 2.0 + d):
         if xs_mm <= 0 or xs_mm >= L:
             continue
         xs_m = xs_mm / 1000.0

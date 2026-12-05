@@ -182,6 +182,29 @@ def test_aci_design_matches_hand_calc():
     assert checks["deflection_adequate"] is True
 
 
+def test_aci_min_steel_fy_500_follows_table_24_4_3_2():
+    """Audit W2: ACI 318-19 Table 24.4.3.2 gives ρ_min = max(0.0018·420/f_y,
+    0.0014) for f_y ≥ 420 MPa. At f_y = 500 MPa, ρ_min = 0.001512, so
+    A_s,min = 0.001512·1000·210 = 317.5 mm²/m (the old flat 0.0018 gave
+    378.0, 19.0% high) and the minimum still governs over the 292.8 the
+    moment needs. NOTE the status flips to anomaly here — NOT a W2
+    effect: ACI Table 7.3.1.1 raises the minimum thickness with f_y,
+    h_min = 4000/20·(0.4 + 500/700) = 222.9 mm > h = 210 mm, so the
+    deflection check fails honestly at f_y = 500."""
+    out = _result({**BASE, "code": "ACI", "fck": 30.0, "fyk": 500.0},
+                  citation="ACI 318-19, Ch. 7")
+    assert out["status"] == "anomaly"
+    vals = _vals(out)
+    assert math.isclose(vals["A_s_req"], 317.5, abs_tol=0.5)
+    min_step = next(s for s in out["steps"] if s["label"].startswith("Minimum main steel"))
+    assert math.isclose(min_step["value"], 317.5, abs_tol=0.5)
+    assert "max(0.0018·420/f_y, 0.0014)" in min_step["substituted"]
+    defl_step = next(s for s in out["steps"] if s["label"].startswith("Deflection"))
+    assert math.isclose(defl_step["value"], 222.9, abs_tol=0.5)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["deflection_adequate"] is False
+
+
 # ── Support conditions ───────────────────────────────────────────────────────
 
 def test_cantilever_matches_hand_calc():

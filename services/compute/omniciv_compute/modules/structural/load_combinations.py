@@ -42,7 +42,10 @@ evaluated with the dead load adverse and beneficial:
     ULS 1:  1.4G + 1.6Q  /  1.0G + 1.6Q
     ULS 2:  1.4G + 1.4W  /  1.0G + 1.4W
     ULS 3:  1.2G + 1.2Q + 1.2W
-    SLS:    G + Q + W (unfactored, §2.4.5 — BS 8110 has no ψ factors)
+    SLS:    G + Q + W (unfactored, §2.4.5 — BS 8110 has no ψ factors;
+             verified against BS 8110-2 §3.3.1–3.3.3: limit-state SLS
+             calculations use characteristic values, and no 0.8 combination
+             exists in BS 8110 — audit finding W3, checked 2026-12-05)
 
 Earth/water pressure (Table 2.1's 1.2 factor) is NOT modelled — there is no
 earth/water case type in this module.
@@ -374,7 +377,7 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
             f"{_n(G_bs)} + {_n(Q_bs)} + {_n(W_bs)}{q_note} = {_n(sls_value)} {unit}",
             sls_value,
             "bs8110_sls_characteristic",
-            note="All factors 1.0 (unfactored, §2.4.5 as cited) — some sources give 0.8 on Q and W at SLS; confirm §2.4.4/§2.4.5 of BS 8110-1:1997 before relying on this combination (see audit finding W3).",
+            note="All factors 1.0 (unfactored, §2.4.5 as cited) — checked against BS 8110-2 §3.3.1–3.3.3 (2026-12-05, audit finding W3): limit-state serviceability calculations use characteristic values, and no 1.0G+0.8Q+0.8W combination exists in BS 8110, so the all-1.0 combination stands.",
         )
         sls = result("sls_char_bs8110", "E", "SLS characteristic — unfactored", sls_value)
         combos.append(sls)

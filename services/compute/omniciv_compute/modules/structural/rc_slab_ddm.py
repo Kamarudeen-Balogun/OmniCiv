@@ -290,8 +290,13 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
         eps_t = eps_cu * (d - c) / c
         return (As, a, c, Rn, eps_t), None
 
-    as_min_col = 0.0018 * b_col * h
-    as_min_mid = 0.0018 * b_mid * h
+    # ACI 318-19 §8.6.1.1 / Table 24.4.3.2: ρ_min = max(0.0018·420/f_y, 0.0014)
+    # for f_y ≥ 420 MPa (0.0018 at Grade 60), 0.0020 below — the flat 0.0018
+    # overstated the minimum by up to 19% at higher grades, and understated
+    # it below Grade 60 (audit finding W2).
+    rho_min = max(0.0018 * 420.0 / fy, 0.0014) if fy >= 420 else 0.0020
+    as_min_col = rho_min * b_col * h
+    as_min_mid = rho_min * b_mid * h
     steel: dict[str, dict] = {}
     for k in totals:
         for strip, mu, bw, as_min in (
@@ -333,7 +338,7 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
             f"{_LOC_LABEL[k]} {strip}: no moment — minimum steel only"
             for k in totals for strip in ("col", "mid")
         )
-        + f". Minimum steel §8.6.1.1 (0.0018·b·h): column strip {as_min_col:.1f} {_MM2}, "
+        + f". Minimum steel §8.6.1.1 (ρ_min·b·h, ρ_min = {rho_min:.4f} — Table 24.4.3.2: max(0.0018·420/f_y, 0.0014) at f_y = {fy:g} MPa): column strip {as_min_col:.1f} {_MM2}, "
         f"middle strip {as_min_mid:.1f} {_MM2}. Governing A_s,req = {as_req:.1f} {_MM2} "
         f"({gov_key.replace('_', ' ')} — "
         f"{'flexure governs' if steel[gov_key]['As_flex'] >= steel[gov_key]['As_min'] else 'the §8.6.1.1 minimum governs'}"

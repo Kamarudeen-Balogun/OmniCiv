@@ -753,12 +753,16 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                     0.0, _MM2M, "pile_cap_min_steel", cap_cite,
                 ))
             else:
-                rate = 0.0018 if fyk >= 420 else 0.0020
+                # ACI 318-19 Table 24.4.3.2: ρ_min = max(0.0018·420/f_y, 0.0014)
+                # for f_y ≥ 420 MPa (0.0018 at Grade 60), 0.0020 below — the
+                # flat 0.0018 overstated the minimum by up to 19% at higher
+                # grades (audit finding W2).
+                rate = max(0.0018 * 420.0 / fyk, 0.0014) if fyk >= 420 else 0.0020
                 as_min = rate * 1000.0 * h
                 steps.append(_step(
                     "Minimum bottom steel (ACI 318 §13.3.3.2, Table 24.4.3.2)",
                     r"A_{s,min} = \rho_{min}\,b\,h",
-                    f"ρ_min = {rate:.4f} (Grade {'60' if fyk >= 420 else '40/50'} — 0.0018 for f_y ≥ 420 MPa, 0.0020 below) → "
+                    f"ρ_min = {rate:.4f} (Table 24.4.3.2: max(0.0018·420/f_y, 0.0014) for f_y ≥ 420 MPa, 0.0020 below — at f_y = {fyk:g} MPa this is {rate:.4f}) → "
                     f"A_s,min = {rate:.4f}·1000·{h:g} = {as_min:.1f} {_MM2M} each way",
                     round(as_min, 1), _MM2M, "pile_cap_min_steel", cap_cite,
                 ))
@@ -848,31 +852,48 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         lc_L = (Lcap - hc) / 2.0
         ow_B = oneway(lc_B, Lcap, as_prov_B, pos, bc / 2.0)
         ow_L = oneway(lc_L, B, as_prov_L, pos, hc / 2.0)
+        # A direction whose critical section falls outside the cap
+        # (l_c ≤ d) has no one-way shear to check — V_Rd is None and V is
+        # 0 there. It is REPORTED (step text + limitation), never assumed
+        # and never compared: the old code compared the None V_Rd and
+        # crashed with TypeError on a rectangular column (audit W-batch).
+        for tag, ow, lc in (("B", ow_B, lc_B), ("L", ow_L, lc_L)):
+            if ow["V_Rd"] is None:
+                limitations.append(
+                    f"{tag}-direction: the one-way critical section at d from the column face falls outside the cap "
+                    f"(l_c = {lc:.0f} mm ≤ d = {d:g} mm), so no one-way shear check applies in that direction — "
+                    f"the column is too wide for the cap in that direction; the other direction's check governs"
+                )
+        v_label = "V_{Rd}" if code in ("EC7", "BS8004") else r"\phi V_c"
+
+        def _ow_text(tag: str, ow: dict) -> str:
+            if ow["V_Rd"] is None:
+                return f"{tag}: no critical section — {ow['note']} (V = 0 kN)"
+            return f"{tag}: V = {ow['V']:.1f} kN, {v_label} = {ow['V_Rd']:.1f} kN ({ow['detail']})"
+
         ow_gov = ow_B if (ow_B["V"] / (ow_B["V_Rd"] or 1e-9)) >= (ow_L["V"] / (ow_L["V_Rd"] or 1e-9)) else ow_L
         gov_tag = "B" if ow_gov is ow_B else "L"
         if ow_gov["V_Rd"] is None:
             steps.append(_step(
                 "One-way (beam) shear — critical section at d from the face",
                 r"V = \sum R\ \text{beyond the section}",
-                f"{gov_tag}-direction: {ow_gov['note']}; V_Ed = 0 kN",
+                f"{_ow_text('B', ow_B)};  {_ow_text('L', ow_L)}; V_Ed = 0 kN",
                 0.0, _KN, "pile_cap_oneway_shear", cap_cite,
             ))
         else:
-            v_label = "V_{Rd}" if code in ("EC7", "BS8004") else r"\phi V_c"
-            ow_ok = ow_B["V"] <= ow_B["V_Rd"] and ow_L["V"] <= ow_L["V_Rd"]
+            ow_ok = all(ow["V"] <= ow["V_Rd"] for ow in (ow_B, ow_L) if ow["V_Rd"] is not None)
             steps.append(_step(
                 "One-way (beam) shear — critical section at d from the face",
                 (r"V_{Rd} = v_{Rd,c}\,B\,d" if code in ("EC7", "BS8004") else r"\phi V_c = \phi\cdot 0.66\lambda_s\lambda\rho_w^{1/3}\sqrt{f'_c}\,B\,d"),
-                f"B: V = {ow_B['V']:.1f} kN, {v_label} = {ow_B['V_Rd']:.1f} kN ({ow_B['detail']});  "
-                f"L: V = {ow_L['V']:.1f} kN, {v_label} = {ow_L['V_Rd']:.1f} kN ({ow_L['detail']})"
+                f"{_ow_text('B', ow_B)};  {_ow_text('L', ow_L)}"
                 + f"; governing: {gov_tag}-direction — the higher utilisation"
                 + ("; V ≤ V_Rd in both directions, so one-way shear is adequate"
                    if ow_ok else
                    "; V exceeds V_Rd in at least one direction, so the cap needs shear reinforcement or a deeper section"),
                 round(ow_gov["V_Rd"], 1), _KN, "pile_cap_oneway_shear", cap_cite,
             ))
-            checks.assert_true("cap_oneway_shear_adequate", ow_B["V"] <= ow_B["V_Rd"] and ow_L["V"] <= ow_L["V_Rd"],
-                               f"one-way shear V = {max(ow_B['V'], ow_L['V']):.1f} kN must not exceed V_Rd = {min(ow_B['V_Rd'], ow_L['V_Rd']):.1f} kN")
+            checks.assert_true("cap_oneway_shear_adequate", ow_ok,
+                               f"one-way shear V = {max(ow_B['V'], ow_L['V']):.1f} kN must not exceed V_Rd = {min(ow['V_Rd'] for ow in (ow_B, ow_L) if ow['V_Rd'] is not None):.1f} kN")
 
         # Punching (two-way) shear — the net load after deducting the piles
         # inside the punching perimeter. The perimeter is RECTANGULAR for a

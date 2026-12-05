@@ -8,8 +8,14 @@ specimen and records the load at 2.5 mm and at 5.0 mm penetration.
 The CBR at each penetration is the test load as a percentage of the
 standard load for a standard crushed rock::
 
-    CBR at 2.5 mm = load / 13.44 kN × 100
-    CBR at 5.0 mm = load / 20.16 kN × 100
+    CBR at 2.5 mm = load / standard load at 2.5 mm × 100
+    CBR at 5.0 mm = load / standard load at 5.0 mm × 100
+
+The standard loads depend on the test standard: BS 1377-4:1990 Cl. 7
+gives 13.2 kN at 2.5 mm and 20.0 kN at 5.0 mm; ASTM D1883 gives
+3000 lbf = 13.34 kN at 0.1 in and 4500 lbf = 20.02 kN at 0.2 in.
+(The old code used the IS 2720 values, 13.44/20.16 kN from 1370/
+2055 kgf, for both standards — audit finding W5.)
 
 The governing value is the 2.5 mm CBR — UNLESS the 5.0 mm value is
 higher, in which case the test must be repeated; if the repeat
@@ -30,9 +36,9 @@ extrapolated.
 
 The run carries a ``cbr_curve`` plot: the load–penetration curve
 through the two measured points (0, 2.5 mm, 5.0 mm) against the
-standard-load line for a standard crushed rock (13.44 kN at
-2.5 mm, 20.16 kN at 5.0 mm) — the two ratios the CBRs are. A chart,
-not geometry, so 2D-only.
+standard-load line for a standard crushed rock (13.2 kN at 2.5 mm,
+20.0 kN at 5.0 mm under BS 1377-4; 13.34/20.02 kN under ASTM D1883)
+— the two ratios the CBRs are. A chart, not geometry, so 2D-only.
 
 Deterministic, self-checking and fully transparent — the returned
 ``steps[]`` are a Worked Calculation sufficient to reproduce every
@@ -49,8 +55,14 @@ VERSION = "0.1.0"
 _PCT = "%"
 _KN = "kN"
 _MPA = "MPa"
-_STD_2_5 = 13.44  # standard load at 2.5 mm penetration, kN
-_STD_5_0 = 20.16  # standard load at 5.0 mm penetration, kN
+# Standard loads for a standard crushed rock (kN) — per test standard.
+# BS 1377-4:1990 Cl. 7: 13.2 kN at 2.5 mm, 20.0 kN at 5.0 mm.
+# ASTM D1883: 3000 lbf = 13.34 kN at 0.1 in, 4500 lbf = 20.02 kN
+# at 0.2 in. (The IS 2720 values, 13.44/20.16 kN, belong to neither.)
+_STD_LOADS = {
+    "BS": (13.2, 20.0),
+    "ASTM": (13.34, 20.02),
+}
 
 
 def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
@@ -107,20 +119,21 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
 
     cite = standard_citation or ("ASTM D1883" if model.standard == "ASTM" else "BS 1377-4")
     std_name = "ASTM D1883" if model.standard == "ASTM" else "BS 1377-4"
+    std_2_5, std_5_0 = _STD_LOADS[model.standard]
 
-    cbr_2_5 = model.load_2_5 / _STD_2_5 * 100.0
-    cbr_5_0 = model.load_5_0 / _STD_5_0 * 100.0
+    cbr_2_5 = model.load_2_5 / std_2_5 * 100.0
+    cbr_5_0 = model.load_5_0 / std_5_0 * 100.0
 
     steps.append(_step(
         "CBR at 2.5 mm penetration",
-        r"CBR_{2.5} = \dfrac{P_{2.5}}{13.44\,\mathrm{kN}} \times 100",
-        f"CBR_2.5 = {model.load_2_5:g}/{_STD_2_5:g}·100 = {cbr_2_5:.2f}%",
+        f"CBR_{{2.5}} = \\dfrac{{P_{{2.5}}}}{{{std_2_5:g}\\,\\mathrm{{kN}}}} \\times 100",
+        f"CBR_2.5 = {model.load_2_5:g}/{std_2_5:g}·100 = {cbr_2_5:.2f}%",
         round(cbr_2_5, 2), _PCT, "cbr_2_5", cite,
     ))
     steps.append(_step(
         "CBR at 5.0 mm penetration",
-        r"CBR_{5.0} = \dfrac{P_{5.0}}{20.16\,\mathrm{kN}} \times 100",
-        f"CBR_5.0 = {model.load_5_0:g}/{_STD_5_0:g}·100 = {cbr_5_0:.2f}%",
+        f"CBR_{{5.0}} = \\dfrac{{P_{{5.0}}}}{{{std_5_0:g}\\,\\mathrm{{kN}}}} \\times 100",
+        f"CBR_5.0 = {model.load_5_0:g}/{std_5_0:g}·100 = {cbr_5_0:.2f}%",
         round(cbr_5_0, 2), _PCT, "cbr_5_0", cite,
     ))
 
@@ -217,7 +230,7 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
 
     assumptions = [
         f"test procedure to {std_name} — 50 mm plunger, loads read at 2.5 mm and 5.0 mm penetration",
-        "standard loads are those for a standard crushed rock: 13.44 kN at 2.5 mm and 20.16 kN at 5.0 mm",
+        f"standard loads are those for a standard crushed rock under {std_name}: {std_2_5:g} kN at 2.5 mm and {std_5_0:g} kN at 5.0 mm",
         "the specimen was compacted and soaked as the standard requires; the CBR is the soaked value where soaking was applied",
         "the subgrade description is indicative guidance for the governing CBR, not a standard clause",
     ]
@@ -231,8 +244,8 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
         ],
         "standard_points": [
             {"penetration_mm": 0.0, "load_kN": 0.0},
-            {"penetration_mm": 2.5, "load_kN": _STD_2_5},
-            {"penetration_mm": 5.0, "load_kN": _STD_5_0},
+            {"penetration_mm": 2.5, "load_kN": std_2_5},
+            {"penetration_mm": 5.0, "load_kN": std_5_0},
         ],
         "cbr_2_5": round(cbr_2_5, 2),
         "cbr_5_0": round(cbr_5_0, 2),

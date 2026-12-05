@@ -101,6 +101,45 @@ def test_hazen_matches_hand_calc():
     assert any("ESTIMATE" in s.get("note", "") or "ESTIMATE" in s["substituted"] for s in out["steps"])
 
 
+def test_material_bands_follow_das_2010_table_7_1():
+    """Audit W7: the old bands were ~1 order out (clean gravel from 1e-3,
+    everything down to 1e-5 called clean sand). The bands are now Das
+    (2010) Table 7.1, typical values for saturated soils, in m/s: clean
+    gravel ≥ 1e-2, coarse sand 1e-4–1e-2, fine sand 1e-5–1e-4, silty clay
+    1e-7–1e-5, clay below 1e-7 (Das leaves 1e-8–1e-7 unlabelled; it falls
+    under the clay band and the stated range shows it). The three goldens
+    relabel: constant-head 8.333e-4 was "clean sand", now coarse sand;
+    falling-head 2.3105e-5 was "clean sand", now fine sand; Hazen 4.0e-4
+    was "clean sand", now coarse sand. Boundaries are probed with the
+    constant-head test (k = 0.05/t m/s on the golden's geometry)."""
+    for inputs, band, rng in (
+        (CONSTANT_HEAD, "coarse sand", "1e-4 ≤ k < 1e-2 m/s"),
+        (FALLING_HEAD, "fine sand", "1e-5 ≤ k < 1e-4 m/s"),
+        (HAZEN, "coarse sand", "1e-4 ≤ k < 1e-2 m/s"),
+    ):
+        out = _run(inputs)
+        assert out["status"] == "ok"
+        step = next(s for s in out["steps"] if s["label"].startswith("Typical-material band"))
+        assert band in step["substituted"] and rng in step["substituted"]
+    for t, band, rng in (
+        (5.0, "clean gravel", "k ≥ 1e-2 m/s"),
+        (50.0, "coarse sand", "1e-4 ≤ k < 1e-2 m/s"),
+        # Boundaries belong to the higher band (lower bound inclusive):
+        # k = 1e-4 exactly is coarse sand, k = 1e-7 exactly is silty clay.
+        (500.0, "coarse sand", "1e-4 ≤ k < 1e-2 m/s"),
+        (5000.0, "fine sand", "1e-5 ≤ k < 1e-4 m/s"),
+        (50000.0, "silty clay", "1e-7 ≤ k < 1e-5 m/s"),
+        (500000.0, "silty clay", "1e-7 ≤ k < 1e-5 m/s"),
+        (5000000.0, "clay", "k < 1e-7 m/s"),
+    ):
+        out = _run({**CONSTANT_HEAD, "time_s": t})
+        assert out["status"] == "ok"
+        step = next(s for s in out["steps"] if s["label"].startswith("Typical-material band"))
+        assert band in step["substituted"] and rng in step["substituted"], (
+            f"t = {t} s: expected {band} ({rng}), got {step['substituted']}"
+        )
+
+
 def test_hazen_refused_outside_d10_range():
     # D10 = 5.0 mm is outside the stated 0.1–3.0 mm range for clean sands.
     out = _run({**HAZEN, "d10_mm": 5.0})

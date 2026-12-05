@@ -71,8 +71,31 @@ def test_worked_bar_matches_hand_calc_ec3():
     # Results come back in output_keys order.
     assert [r["key"] for r in out["results"]] == registry.get("struct.steel_tension").output_keys
     checks = {c["name"]: c["passed"] for c in out["checks"]}
-    assert checks["net_below_gross"] is True
+    assert checks["governing_limit_state"] is True
     assert out["status"] == "ok"
+
+
+def test_ec3_gross_governs_when_net_exceeds_gross():
+    """Audit W6: EN 1993-1-1 §6.2.3 takes the SMALLER of the plastic
+    resistance of the gross section and the ultimate resistance of the
+    net section. One small hole (n = 1, d0 = 13): A = 2400, A_net = 2244,
+    N_pl,Rd = 660.0 kN, N_u,Rd = 0.9·2244·430/1.25 = 694.7 kN — the net
+    resistance EXCEEDS the gross one, so the gross section governs and
+    N_t,Rd = 660.0 kN. The old `net_below_gross` check refused exactly
+    this valid input as an anomaly; the `governing_limit_state` check
+    passes it."""
+    out = _result({**BASE, "n_holes": 1, "d0": 13.0})
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert vals["A_gross"] == 2400
+    assert vals["A_net"] == 2244
+    assert vals["N_pl_Rd"] == 660.0
+    assert vals["N_u_Rd"] == 694.7
+    assert vals["N_t_Rd"] == 660.0
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["governing_limit_state"] is True
+    gov = next(s for s in out["steps"] if s["label"].startswith("Design tension resistance"))
+    assert "The gross section governs" in gov["note"]
 
 
 def test_worked_calculation_present_ec3():

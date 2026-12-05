@@ -398,6 +398,27 @@ def test_cap_aci_golden():
     assert "0.7713" in punch["substituted"] and "§13.2.6.2" in punch["substituted"]
 
 
+def test_cap_aci_min_steel_fy_500_follows_table_24_4_3_2():
+    """Audit W2, pile-cap side: the same Table 24.4.3.2 rule. At
+    f_y = 500 MPa, ρ_min = 0.001512, so the cap minimum is
+    0.001512·1000·700 = 1058.4 mm²/m (the old flat 0.0018 gave 1260.0).
+    The one-way shear failure is unchanged — it depends on the provided
+    steel and the section, not the minimum."""
+    out = _result({"code": "ACI", "solve_for": "capacity", "soil": "clay",
+                   "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
+                   "alpha": 0.7, "Nc": 9.0, "FS": 2.5, "Q": 1200.0,
+                   "cap_B": 3000.0, "cap_L": 3000.0, "cap_bc": 400.0, "cap_hc": 400.0,
+                   "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 500.0,
+                   "cap_As_prov": 4000.0, "cap_n_piles": 4, "cap_spacing": 2400.0},
+                  citation="ACI 318-19, Ch. 13")
+    assert out["status"] == "anomaly"
+    v = _vals(out)
+    assert v["cap_As_req"] == pytest.approx(1058.4, abs=0.5)
+    assert v["cap_V_Rd"] == pytest.approx(491.2, abs=0.5)
+    assert v["cap_utilization"] == pytest.approx(1.222, abs=0.002)
+    assert any(not c["passed"] and c["name"] == "cap_oneway_shear_adequate" for c in out["checks"])
+
+
 # --------------------------------------------------------------------------- #
 # S8 — pile-cap punching on a RECTANGULAR column. The inside-count test is
 # rectangular: a pile is inside only when it falls inside BOTH half-widths.
@@ -496,6 +517,40 @@ def test_cap_aci_rectangular_column():
     assert all(c["passed"] for c in out["checks"])
     punch = next(s for s in out["steps"] if s["formula_id"] == "pile_aci_punching")
     assert "|x| ≤ (2600+600)/2 = 1600 mm and |y| ≤ (400+600)/2 = 500 mm → 3 pile(s) inside" in punch["substituted"]
+
+
+def test_cap_oneway_section_outside_cap_reports_instead_of_crashing():
+    """W-batch crash regression (found by the S8 probe): a rectangular
+    column whose one-way critical section falls outside the cap on one
+    side — cap 3000×3000, column 2000×400, d = 600, ACI. B-direction:
+    l_c = (3000−2000)/2 = 500 mm ≤ d = 600 mm, so there IS no B-direction
+    critical section (V = 0 there); L-direction: l_c = 1300 mm > 600 mm,
+    section at 800 mm from the face, 2 piles beyond it, V = 600 kN.
+    λ_s = 0.7713, ρ_w = 0.002222, v_c = 0.3638 MPa, φV_c = 491.2 kN —
+    one-way FAILS (utilisation 1.222 governs). The old code compared the
+    None V_Rd of the missing direction and raised
+    TypeError: '<=' not supported between instances of 'float' and
+    'NoneType' at pile_capacity.py:862. The engine must REPORT: status
+    anomaly, the failing check named, and a limitation stating which
+    direction has no section and why."""
+    out = _result({"code": "ACI", "solve_for": "capacity", "soil": "clay",
+                   "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
+                   "alpha": 0.7, "Nc": 9.0, "FS": 2.5, "Q": 1200.0,
+                   "cap_B": 3000.0, "cap_L": 3000.0, "cap_bc": 2000.0, "cap_hc": 400.0,
+                   "cap_d": 600.0, "cap_h": 700.0, "cap_fck": 30.0, "cap_fyk": 420.0,
+                   "cap_As_prov": 4000.0, "cap_n_piles": 4, "cap_spacing": 2400.0},
+                  citation="ACI 318-19, Ch. 13")
+    assert out["status"] == "anomaly"
+    v = _vals(out)
+    assert v["cap_V_Ed"] == pytest.approx(600.0, abs=0.05)
+    assert v["cap_V_Rd"] == pytest.approx(491.2, abs=0.5)
+    assert v["cap_utilization"] == pytest.approx(1.222, abs=0.002)  # one-way shear governs
+    assert any(not c["passed"] and c["name"] == "cap_oneway_shear_adequate" for c in out["checks"])
+    assert all(c["passed"] for c in out["checks"] if c["name"] != "cap_oneway_shear_adequate")
+    one_way = next(s for s in out["steps"] if s["formula_id"] == "pile_cap_oneway_shear")
+    assert "no critical section" in one_way["substituted"]
+    assert "L: V = 600.0 kN" in one_way["substituted"]
+    assert any("B-direction" in lim and "l_c = 500 mm ≤ d = 600 mm" in lim for lim in out["limitations"])
 
 
 def test_cap_bs8110_rectangular_column_punching_fails():

@@ -31,9 +31,12 @@ _PCE = {
 # Capacity per lane (pc/h/ln) by free-flow speed (mph) — HCM capacity
 # table, as (minimum FFS for the band, capacity). Basic freeway (Ch. 12):
 # 75/70 → 2400, 65 → 2350, 60 → 2300, 55 → 2250. Multilane (Ch. 14):
-# 60 → 2200, 55 → 2100, 50 → 2000, 45 → 1900.
+# 70/65 → 2300 (c = 1900 + 20·(FFS − 45), capped at 2300 — HCM 6th
+# Exhibit 12-4; the 67.5 mph worked example in the HCM applications
+# guide reports c = 2300 pc/h/ln), 60 → 2200, 55 → 2100, 50 → 2000,
+# 45 → 1900.
 _CAPACITY_FREEWAY = [(70, 2400), (65, 2350), (60, 2300), (55, 2250)]
-_CAPACITY_MULTILANE = [(60, 2200), (55, 2100), (50, 2000), (45, 1900)]
+_CAPACITY_MULTILANE = [(70, 2300), (65, 2300), (60, 2200), (55, 2100), (50, 2000), (45, 1900)]
 
 # LOS density thresholds (pc/mi/ln): A ≤ 11, B ≤ 18, C ≤ 26, D ≤ 35,
 # E ≤ 45, F > 45 (HCM Ch. 12 / Ch. 14).

@@ -154,19 +154,17 @@ def run(model: SteelTensionInput, standard_citation: str | None = None) -> dict:
                   if gov == "net section" else
                   "The gross section governs — the net-section resistance is higher than the gross-section resistance, so the holes do not control the design."),
         ))
-        if n > 0:
-            checks.assert_true(
-                "net_below_gross", n_u_rd <= n_pl_rd,
-                f"N_u,Rd = {n_u_rd:.1f} kN must not exceed N_pl,Rd = {n_pl_rd:.1f} kN for a holed bar (a net resistance above the gross resistance would mean the holes add strength)",
-            )
-        else:
-            # No holes: the net-section formula still evaluates (0.9·A·f_u/γ_M2
-            # can exceed the gross resistance) but it does not govern — the
-            # gross resistance is the answer, and that is not an anomaly.
-            checks.assert_true(
-                "net_below_gross", n_t_rd == n_pl_rd,
-                f"no holes, so the gross section governs: N_t,Rd = N_pl,Rd = {n_pl_rd:.1f} kN",
-            )
+        # EN 1993-1-1 §6.2.3: the design resistance is the SMALLER of the
+        # plastic resistance of the gross section and the ultimate resistance
+        # of the net section. A net resistance ABOVE the gross resistance is
+        # a valid outcome — the gross section governs and the holes do not
+        # control — not an anomaly. The old `net_below_gross` check refused
+        # exactly those valid inputs (audit finding W6); it is replaced by
+        # the same min-governs check the AISC branch already carries.
+        checks.assert_true(
+            "governing_limit_state", n_t_rd == min(n_pl_rd, n_u_rd),
+            f"design tension resistance {n_t_rd:.1f} kN is the smaller of the plastic resistance of the gross section {n_pl_rd:.1f} kN and the ultimate resistance of the net section {n_u_rd:.1f} kN — the {gov} governs (EN 1993-1-1 §6.2.3)",
+        )
         sym_pl, sym_u, sym_t = "N_{pl,Rd}", "N_{u,Rd}", "N_{t,Rd}"
 
     # ══ BS 5950-1:2000 (§4.6.1, cl 3.4.3) ═══════════════════════════════════
@@ -207,9 +205,15 @@ def run(model: SteelTensionInput, standard_citation: str | None = None) -> dict:
             f"min({_num(round(n_pl_rd, 1))}, {_num(round(n_u_rd, 1))}) = {_num(round(n_t_rd, 1))} {_KN} — the {gov} governs",
             round(n_t_rd, 1), _KN, "tension-governs", cite,
         ))
+        # BS 5950-1 §4.6.1 likewise takes the smaller of the gross- and
+        # net-section capacities. (A_e is capped at the gross area by cl
+        # 3.4.3, so the net capacity can never exceed the gross one here —
+        # the old `net_below_gross` check was vacuous — but the min-governs
+        # check states what the code actually requires, uniformly with EC3
+        # and AISC; audit finding W6.)
         checks.assert_true(
-            "net_below_gross", n_u_rd <= n_pl_rd,
-            f"P_t,net = {n_u_rd:.1f} kN must not exceed P_t,gross = {n_pl_rd:.1f} kN for a holed bar",
+            "governing_limit_state", n_t_rd == min(n_pl_rd, n_u_rd),
+            f"design tension resistance {n_t_rd:.1f} kN is the smaller of the gross-section capacity {n_pl_rd:.1f} kN and the net-section capacity {n_u_rd:.1f} kN — the {gov} governs (BS 5950-1 §4.6.1)",
         )
         sym_pl, sym_u, sym_t = "P_{t,gross}", "P_{t,net}", "P_t"
 

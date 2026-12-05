@@ -177,7 +177,9 @@ def test_strip_footing_aci_oneway_is_row_c():
 
 
 def test_combined_footing_aci_oneway_is_row_c():
-    """Combined golden (design, f'_c = 30): governing section x = 2811 mm,
+    """Combined golden (design, f'_c = 30): governing section x = 2611 mm
+    (d from column 2's inner face — audit W1 moved the sections from the
+    column centres, x = 2811 mm, to the faces; V_Ed 522.3 → 421.1 kN),
     width 3400 mm, A_s,long = 3978 mm² → 1170.0 mm²/m, ρ_w = 0.00213 →
     v_c = 0.4649 MPa → φV_c = 0.75·0.4649·3400·550/10³ = 652.1 kN
     (was 1305.9 kN)."""
@@ -188,10 +190,10 @@ def test_combined_footing_aci_oneway_is_row_c():
     assert out["status"] == "ok"
     vals = _vals(out)
     assert math.isclose(vals["V_Rd"], 652.1, abs_tol=0.5)
-    assert math.isclose(vals["V_Ed"], 522.3, abs_tol=0.5)
+    assert math.isclose(vals["V_Ed"], 421.1, abs_tol=0.5)
     s = _oneway_step(out)
     _assert_row_c_wording(s)
-    assert "governing: x = 2811 mm (highest utilisation)" in s["substituted"]
+    assert "governing: x = 2611 mm (highest utilisation)" in s["substituted"]
     assert "ρ_w = 0.0021 — below the cap of 0.02, so the cap does not bite" in s["substituted"]
 
 
