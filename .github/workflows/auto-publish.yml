@@ -73,7 +73,7 @@ concurrency:
   cancel-in-progress: false # never cancel mid-publish; runs queue instead
 
 env:
-  APP_URL: https://omniciv-web.onrender.com
+  APP_URL: https://omni-civ.vercel.app
 
 jobs:
   auto-publish:
