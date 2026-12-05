@@ -20446,3 +20446,113 @@ file): `20261204220000_chat_threads.sql`.
   online.
 - Tap + immediately on load keeps old threads in Recent (guard
   regression check).
+
+## 2026-12-04 — Minimum-steel precision: the rule first, Sources to the table (orchestrator + web; coordinator, pushed de55c23d + c0720174)
+
+Owner's reports (2026-12-04 ~19:45–19:49 WAT): the live answer
+to "What does BS 8110 say about minimum steel?" led with a
+worked combined-footing example (2,873 mm², 845 mm²/m) instead
+of the general rule, and its Sources links went to /analyses/new
+run-analysis pages, not to Table 3.25. The retrieval fix had
+made it answer and cite Table 3.25; this batch fixes what the
+answer leads with and where its Sources point.
+
+### What changed
+
+Orchestrator (`services/orchestrator/src/rag.py`) — root cause
+proven by replay: FlashRank saturates on short method summaries
+(~0.999) while rule-stating lessons score ~0.001–0.16, and RRF
+k=60 preserves that method-heavy order.
+
+1. Retrieval: after the relevance gate, if any non-method chunk
+   survives, method-summary chunks are dropped from the answer
+   pool (`meta["methods_dropped"]` recorded); if only method
+   chunks survive, they're kept as fallback.
+2. Answer shaping: rule-first instruction in
+   `build_rag_message` — a general standards question opens with
+   the rule itself (clause/table's own statement and numbers)
+   before any example; an example's computed numbers belong to
+   the example, never to the rule.
+3. Citations: `_build_chunks` now carries `standard_slug` on
+   every chunk (lesson slug from its primary
+   `lesson_references` row; lesson content and `standard_code`
+   untouched, so gate and embeddings are unaffected);
+   `_citations_for` prefers `/knowledge/<standard_slug>`, with a
+   `_slugify_code` fallback mirroring the web's
+   `knowledge-slug.ts` (BS 8110-1 has `slug: null` in the DB).
+
+Web (`citation-links.ts`, new pure `standards-citations.ts`,
+`api/chat/ask-standards/route.ts`): `remapStandardsCitations`
+resolves catalogued codes to `/knowledge/<slug>` (slug from the
+matched row, never the citation's own code — the smoke caught
+that bug live: "BS 8110" → `/knowledge/bs-8110-1`, not
+`/knowledge/bs-8110`); run-analysis hrefs naming no catalogued
+standard become plain text; `route.ts` applies it to every
+standards answer so a stale stored href can never surface a run
+link. Pure helpers moved to `standards-citations.ts` because
+`citation-links.ts` is server-only (its `getDbContext` chain
+pulls React's `cache`, which plain tsx can't load).
+
+### Verification (this batch, all green)
+
+- Orchestrator suite: **268 passed** (was 262; +6 new tests).
+- Retrieval replay with fixed code: **3 rule-stating chunks in
+  top-5** (Rafts, Pad footings, Strip footings lessons), up
+  from 0.
+- Draft test (real model, exact draft input, Gemini
+  `gemini-3.5-flash-lite` via the registered connector): fixed
+  prompt → "According to BS 8110 (Table 3.25), the minimum
+  reinforcement for foundations is 0.13% of the gross
+  cross-sectional area of the concrete section" — rule first,
+  0.13% first, no example number as the rule's value.
+  Old-prompt control on the same top-5 also states 0.13% first
+  (retrieval does the heavy lifting) but then lists the example
+  numbers — the prompt fix is the shaping guard against the
+  "Table 3.25 gives 2,873" misattribution.
+- Web smoke: **12/12** (`minsteel-precision-smoke.mts`);
+  pre-existing design-mode smoke 27/27 as a regression check.
+- Typecheck: exit 0 (real `./node_modules/.bin/tsc --noEmit
+  --incremental false`, 77s). Build: exit 0 (`next build`
+  run directly — `pnpm` isn't on this shell's PATH;
+  `package.json` build is `next build`), sequential after
+  typecheck.
+- Parent re-ran the orchestrator suite (**268 passed**) and
+  both smokes (**12/12**, **27/27**), verified both manifests
+  (NUL-separated, one trailing NUL, all entries exist) and
+  remote HEAD (9f420325) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/minsteel-precision-evidence.md`.
+
+### Files changed (this batch)
+
+Orchestrator (2 files): `rag.py`, `test_orchestrator.py`.
+Web (3 files): `citation-links.ts`, `standards-citations.ts`,
+`api/chat/ask-standards/route.ts`.
+
+### Post-deploy note (parent)
+
+- **Re-ingest owed**: POST /ingest-knowledge (admin-gated) so
+  stored chunk metadata gains `standard_slug` — content
+  unchanged, embeddings preserved. Required for the
+  orchestrator-side citation fix at source; the web remap
+  covers the window before it. The next auto-publish run
+  (e.g. the dependency-pin push, which touches
+  services/compute/**) re-ingests automatically.
+- A live probe of the fixed code could not happen before push
+  — Render serves old code, and a local full `rag.ask()` needs
+  SUPABASE_DB_URL + GEMINI_API_KEY, neither available locally
+  and neither extracted. The draft test ran on Gemini while live
+  answers come from Groq `openai/gpt-oss-120b`, so the
+  post-deploy live probe confirms the wording on Groq.
+- Known limits (in evidence): the template fallback (LLM down)
+  is not rule-shaped; the structured Table 3.25 page itself is
+  still Phase 2; until re-ingest, lesson citations keep their
+  (real, teaching) lesson href.
+
+### Live verification owed after deploy (owner's phone)
+
+- Fresh chat, ask exactly "What does BS 8110 say about minimum
+  steel?" — expect the general rule first (Table 3.25, 0.13% of
+  gross section for f_y = 460); example numbers must not be
+  presented as the table's values.
+- Same answer's Sources must link to `/knowledge/bs-8110-1`,
+  never to `/analyses/new` run pages.
