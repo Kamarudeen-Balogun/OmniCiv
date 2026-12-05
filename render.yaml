@@ -4,7 +4,7 @@
 # Render reads this file and creates the TWO services below. It prompts you
 # for the secret env vars (language-provider keys + SUPABASE_DB_URL);
 # everything else is set here. NOTE: adding a new service to an existing
-# Blueprint does not always create it automatically — if omniciv-orchestrator
+# Blueprint does not always create it automatically — if omniciv-assistant
 # does not appear after a deploy, create it in the dashboard as a Docker web
 # service from services/orchestrator and set the same env vars.
 #
@@ -24,7 +24,7 @@
 services:
   # ── Python compute engine (FastAPI, built from services/compute/Dockerfile) ──
   - type: web
-    name: omniciv-compute
+    name: omniciv-engine
     runtime: docker
     plan: free
     rootDir: services/compute
@@ -38,7 +38,7 @@ services:
   # -> NVIDIA -> Z.ai. Any key left unset is skipped; with none set the service still
   # answers with a template built purely from engine data.
   - type: web
-    name: omniciv-orchestrator
+    name: omniciv-assistant
     runtime: docker
     plan: free
     rootDir: services/orchestrator
@@ -46,7 +46,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: COMPUTE_URL
-        value: https://omniciv-compute.onrender.com
+        value: https://omniciv-engine.onrender.com
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY
