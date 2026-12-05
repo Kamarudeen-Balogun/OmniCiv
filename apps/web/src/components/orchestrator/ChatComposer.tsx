@@ -52,6 +52,13 @@ type ChatComposerProps = {
   recording: boolean;
   /** The photo picker is open — the link button is an X that closes it. */
   attachOpen: boolean;
+  /** A photo staged for the next send (image+text composer, user
+   *  2026-12-04): shown as a thumbnail above the input with an X to
+   *  remove it. Send is allowed with an empty draft while one is
+   *  staged — the photo alone is a send. */
+  pendingPhoto: { image: string; name: string } | null;
+  /** Remove the staged photo (the X on the thumbnail). */
+  onRemovePendingPhoto: () => void;
   /** Send the draft. Returns true when the send was accepted (the draft
    *  clears); false keeps the text (busy, or the double-send guard). */
   onSend: (text: string) => boolean;
@@ -72,6 +79,8 @@ export const ChatComposer = memo(
       sendDisabled,
       recording,
       attachOpen,
+      pendingPhoto,
+      onRemovePendingPhoto,
       onSend,
       onToggleAttach,
       onStartRecording,
@@ -109,14 +118,16 @@ export const ChatComposer = memo(
 
     const send = useCallback(() => {
       const text = draftRef.current.trim();
-      if (!text) return;
+      // A staged photo is a send on its own — an empty draft still
+      // sends the photo (photo-only, exactly as before).
+      if (!text && !pendingPhoto) return;
       if (!onSend(text)) return;
       sendCountRef.current += 1;
       draftRef.current = "";
       setDraft("");
       const el = inputRef.current;
       if (el) el.style.height = "";
-    }, [onSend]);
+    }, [onSend, pendingPhoto]);
 
     // One-tap Send after typing (nav-press.ts): pointerdown freezes the
     // layout (no blur, no keyboard dismiss, no compatibility click), the
@@ -162,7 +173,33 @@ export const ChatComposer = memo(
     }, [send]);
 
     return (
-      <div className="flex items-end gap-2">
+      <div>
+        {/* Staged photo (image+text composer, user 2026-12-04): the
+            picked photo waits here, above the input, until Send — a
+            small thumbnail with the file name and an X to remove it.
+            Nothing is sent on pick. */}
+        {pendingPhoto ? (
+          <div className="mb-1.5 flex items-center gap-2 rounded-lg border border-border bg-surface-2 py-1 pl-1 pr-1">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={pendingPhoto.image}
+              alt={pendingPhoto.name || "Photo to send"}
+              className="h-12 w-12 shrink-0 rounded-md object-cover"
+            />
+            <span className="min-w-0 flex-1 truncate text-xs text-muted">
+              {pendingPhoto.name || "Photo"}
+            </span>
+            <button
+              type="button"
+              onClick={onRemovePendingPhoto}
+              aria-label="Remove photo"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-faint hover:text-text"
+            >
+              <Icon name="x" size={16} />
+            </button>
+          </div>
+        ) : null}
+        <div className="flex items-end gap-2">
         {attachOpen ? (
           <button
             type="button"
@@ -237,12 +274,13 @@ export const ChatComposer = memo(
           onPointerDown={sendPressDownHandler}
           onPointerUp={sendPressUpHandler}
           onPointerCancel={sendPressCancelHandler}
-          disabled={sendDisabled || recording || !draft.trim()}
+          disabled={sendDisabled || recording || (!draft.trim() && !pendingPhoto)}
           aria-label="Send"
           className="btn btn-primary grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
         >
           <Icon name="arrow-right" size={18} />
         </button>
+        </div>
       </div>
     );
   }),

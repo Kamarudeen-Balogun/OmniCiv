@@ -208,7 +208,7 @@ type ResultNarration = {
 
 type Retry =
   | { type: "resend"; text: string }
-  | { type: "photo"; image: string; name: string }
+  | { type: "photo"; image: string; name: string; context?: string }
   | { type: "solve"; confirmTurnId: string }
   | { type: "narrate"; projectSlug: string; reportSlug: string; title: string }
   | { type: "narrate-result"; turnId: string }
@@ -225,7 +225,16 @@ type Turn = (
        *  survives reload. Applies to one send only. */
       quote?: QuotedTurn;
     }
-  | { id: string; kind: "user-image"; image: string | null; name: string }
+  | {
+      id: string;
+      kind: "user-image";
+      image: string | null;
+      name: string;
+      /** The words the user typed alongside the photo (image+text
+       *  composer) — shown under the photo as their message, and the
+       *  thread title when the thread starts there. */
+      text?: string;
+    }
   | { id: string; kind: "assistant-text"; text: string }
   | {
       id: string;
@@ -380,10 +389,12 @@ type StoredChats = { activeId: string | null; threads: StoredThread[] };
 
 /** A thread's title, from its first user message (or the photo, if it started there). */
 function threadTitle(turns: Turn[]): string {
-  const first = turns.find((t) => t.kind === "user-text");
-  if (first && first.kind === "user-text") {
-    const text = first.text.trim();
-    return text.length > 48 ? `${text.slice(0, 48)}…` : text;
+  const first = turns.find(
+    (t) => t.kind === "user-text" || (t.kind === "user-image" && t.text),
+  );
+  if (first && (first.kind === "user-text" || first.kind === "user-image")) {
+    const trimmed = (first.text ?? "").trim();
+    if (trimmed) return trimmed.length > 48 ? `${trimmed.slice(0, 48)}…` : trimmed;
   }
   if (turns.some((t) => t.kind === "user-image")) return "Photo question";
   return "New chat";
@@ -720,6 +731,15 @@ export function ChatThread({
   const [busy, setBusy] = useState<{ label: string } | null>(null);
   const [standardsMode, setStandardsMode] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  /** Image + text composer (user, 2026-12-04): a picked photo waits
+   *  here as a pending thumbnail above the input — it is NOT sent on
+   *  pick. Send carries it with the typed words in one message; the
+   *  words reach the photo reader as context. Cleared on send; never
+   *  persisted — a half-sent attachment does not survive a reload. */
+  const [pendingPhoto, setPendingPhoto] = useState<{
+    image: string;
+    name: string;
+  } | null>(null);
   const [recording, setRecording] = useState<{ seconds: number } | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordChunksRef = useRef<Blob[]>([]);
@@ -1098,11 +1118,17 @@ export function ChatThread({
   // yet" while that chat sat directly underneath in the thread.
   const recent = threads;
 
-  /* ---- photo flow: attach → extract → confirm turn ---- */
+  /* ---- photo flow: attach → extract → confirm turn ----
 
-  const extractPhoto = async (image: string, name: string, appendImageTurn: boolean) => {
+  The image turn is appended by the caller (sendText for a fresh send —
+  the photo travels with the typed words as one message; runRetry
+  appends nothing, the turn is already in the thread). `context` is
+  the typed words, forwarded to the photo reader as the user's own
+  statements; a retry carries the same context, so it is a fresh
+  extraction of the same photo + notes, never a replay. */
+
+  const extractPhoto = async (image: string, name: string, context?: string) => {
     if (busy) return;
-    if (appendImageTurn) appendTurn({ id: uid(), kind: "user-image", image, name });
     setAttachOpen(false);
     setBusy({ label: "Reading the photo…" });
     // Same 5 s rule as the solve path: the photo service sleeps when
@@ -1114,7 +1140,7 @@ export function ChatThread({
       const res = await fetch("/api/solve-from-photo", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ image }),
+        body: JSON.stringify({ image, ...(context ? { context } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         extraction?: Extraction;
@@ -1140,7 +1166,7 @@ export function ChatThread({
           kind: "assistant-error",
           message,
           reason,
-          retry: { type: "photo", image, name },
+          retry: { type: "photo", image, name, ...(context ? { context } : {}) },
         });
         return;
       }
@@ -1198,7 +1224,7 @@ export function ChatThread({
         kind: "assistant-error",
         message: "The photo couldn't be read — check your connection and try again.",
         reason: "unreachable",
-        retry: { type: "photo", image, name },
+        retry: { type: "photo", image, name, ...(context ? { context } : {}) },
       });
     } finally {
       clearTimeout(wakeTimer);
@@ -2323,7 +2349,10 @@ export function ChatThread({
    */
   const sendText = (text: string): boolean => {
     const trimmed = text.trim();
-    if (!trimmed || busy || sendingRef.current) return false;
+    const photo = pendingPhoto;
+    // A pending photo is a send on its own: text is optional when one
+    // is attached, and the typed words travel with it as context.
+    if ((!trimmed && !photo) || busy || sendingRef.current) return false;
     sendingRef.current = true;
     // Warm the result card's chunk while the orchestrator answers (see the
     // dynamic() import above): a result turn renders the moment it lands.
@@ -2333,13 +2362,33 @@ export function ChatThread({
     // The quote applies to this send only: the sent turn keeps its own
     // copy (threaded display above the bubble, survives reload), and
     // the composer clears it the moment the message leaves — the next
-    // message without a quote goes back to the latest result.
+    // message without a quote goes back to the latest result. A photo
+    // send is a new problem, not a question about a result, so the
+    // quote is cleared but not attached to the image turn.
     const q = quote;
     setQuote(null);
-    appendTurn({ id: uid(), kind: "user-text", text: trimmed, ...(q ? { quote: q } : {}) });
-    void routeText(trimmed, q).finally(() => {
-      sendingRef.current = false;
-    });
+    setPendingPhoto(null);
+    if (photo) {
+      // ONE message carrying both: the photo turn keeps the typed words
+      // as its text, and the same words reach the photo reader as
+      // context — the extraction sees the user's assumptions, not a
+      // second, separate message.
+      appendTurn({
+        id: uid(),
+        kind: "user-image",
+        image: photo.image,
+        name: photo.name,
+        ...(trimmed ? { text: trimmed } : {}),
+      });
+      void extractPhoto(photo.image, photo.name, trimmed || undefined).finally(() => {
+        sendingRef.current = false;
+      });
+    } else {
+      appendTurn({ id: uid(), kind: "user-text", text: trimmed, ...(q ? { quote: q } : {}) });
+      void routeText(trimmed, q).finally(() => {
+        sendingRef.current = false;
+      });
+    }
     return true;
   };
 
@@ -2379,7 +2428,7 @@ export function ChatThread({
     // other chat path already returns early while busy.
     if (busy) return;
     if (retry.type === "photo") {
-      void extractPhoto(retry.image, retry.name, false);
+      void extractPhoto(retry.image, retry.name, retry.context);
     } else if (retry.type === "solve") {
       void solveConfirm(retry.confirmTurnId);
     } else if (retry.type === "narrate") {
@@ -2752,7 +2801,15 @@ export function ChatThread({
           {attachOpen ? (
             <div className="mb-1.5">
               <PhotoPicker
-                onPhoto={(dataUrl, name) => void extractPhoto(dataUrl, name, true)}
+                // Image + text composer (user, 2026-12-04): picking a
+                // photo only STAGES it — the thumbnail sits above the
+                // input until Send, so the user can type the
+                // assumptions with it. Nothing is read until the send.
+                onPhoto={(dataUrl, name) => {
+                  setPendingPhoto({ image: dataUrl, name });
+                  setAttachOpen(false);
+                }}
+                photoChosen={pendingPhoto !== null}
                 onError={(message) =>
                   appendTurn({
                     id: uid(),
@@ -2829,12 +2886,16 @@ export function ChatThread({
             placeholder={
               standardsMode
                 ? "Ask about a standard — e.g. what does BS 8110 say about cover?"
-                : pendingQuestion
-                  ? "Your answer…"
-                  : lastResult
-                    ? "Ask about this result…"
-                    : "Describe the problem…"
+                : pendingPhoto
+                  ? "Add notes about the photo — assumptions or values it doesn't show…"
+                  : pendingQuestion
+                    ? "Your answer…"
+                    : lastResult
+                      ? "Ask about this result…"
+                      : "Describe the problem…"
             }
+            pendingPhoto={pendingPhoto}
+            onRemovePendingPhoto={() => setPendingPhoto(null)}
             sendDisabled={busy !== null}
             recording={recording !== null}
             attachOpen={attachOpen}
@@ -3100,6 +3161,14 @@ export function ThreadTurn({
               Photo attached earlier ({turn.name || "not kept after reload"})
             </div>
           )}
+          {/* The words typed alongside the photo (image+text composer)
+              — the same blue bubble as a text message, under the photo,
+              so the thread reads as one message carrying both. */}
+          {turn.text ? (
+            <div className="mt-1 rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-fg">
+              {turn.text}
+            </div>
+          ) : null}
         </div>
       </div>
     );

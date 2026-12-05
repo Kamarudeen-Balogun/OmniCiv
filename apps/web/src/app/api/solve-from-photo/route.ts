@@ -31,8 +31,16 @@ export async function POST(req: Request) {
   if (!user) {
     return NextResponse.json({ error: "Sign in to solve from a photo." }, { status: 401 });
   }
-  const body = (await req.json().catch(() => ({}))) as { image?: unknown };
+  const body = (await req.json().catch(() => ({}))) as {
+    image?: unknown;
+    /** The user's own typed notes about the photo (image+text
+     *  composer) — forwarded to the orchestrator as context, never
+     *  stored. Capped: a note is a short instruction, not an essay. */
+    context?: unknown;
+  };
   const image = typeof body.image === "string" ? body.image : "";
+  const context =
+    typeof body.context === "string" ? body.context.trim().slice(0, 2000) : "";
   if (!image || image.length > MAX_DATA_URL_CHARS || !DATA_URL_RE.test(image.trim())) {
     return NextResponse.json(
       {
@@ -51,7 +59,7 @@ export async function POST(req: Request) {
     );
   }
   try {
-    const result = await extractFromPhoto(image.trim());
+    const result = await extractFromPhoto(image.trim(), context || undefined);
     // The confirm form runs multi-code methods under the user's own code
     // (Nigeria → BS 8110) — the same resolution the method-picker route
     // uses — so a photo of a BS 8110 question solves under BS 8110, not

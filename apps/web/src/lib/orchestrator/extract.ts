@@ -22,6 +22,13 @@ import { photoMethodsForExtract } from "@/lib/solve-from-photo/methods";
  * — not in the database, not in storage, not in logs. Only the parameters
  * the user confirms are ever saved, as a normal analysis.
  *
+ * `context` is the user's own typed notes about the photo (the image+text
+ * composer): assumptions, conditions, or values the photo does not show.
+ * It travels to the orchestrator as the user's own statements — it joins
+ * the transcribed text for routing and reaches the extraction prompt
+ * marked as theirs, so a diagram-only photo still routes on what the
+ * user typed. It is never a separate chat message.
+ *
  * Honest failure, by design: when the orchestrator is not configured
  * (ORCHESTRATOR_URL unset) or cannot be reached, the caller gets a plain
  * message instead of a made-up extraction.
@@ -55,7 +62,10 @@ function orchestratorBaseUrl(): string | undefined {
   return raw || undefined;
 }
 
-export async function extractFromPhoto(imageDataUrl: string): Promise<{
+export async function extractFromPhoto(
+  imageDataUrl: string,
+  context?: string,
+): Promise<{
   extraction: Extraction;
   provider: string;
   model: string | null;
@@ -73,7 +83,11 @@ export async function extractFromPhoto(imageDataUrl: string): Promise<{
   const res = await fetch(`${base}/extract`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ image: imageDataUrl, methods: photoMethodsForExtract() }),
+    body: JSON.stringify({
+      image: imageDataUrl,
+      methods: photoMethodsForExtract(),
+      ...(context ? { context } : {}),
+    }),
     // Two vision calls back to back (transcribe, then extract) plus a
     // route lookup — a waking free-tier service needs the headroom.
     signal: AbortSignal.timeout(180_000),
