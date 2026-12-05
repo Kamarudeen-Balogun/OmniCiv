@@ -454,3 +454,18 @@ def test_oneway_section_outside_footing_is_flagged():
     # The punching perimeter is still the computed one (2050 × 2050) —
     # the renderer draws it honestly even where it leaves the footing.
     assert p["punch_width"] == 2050.0 and p["punch_length"] == 2050.0
+
+
+# ── Table links: Table 3.8 reference lives in the step note, never in KaTeX ──
+
+def test_bs8110_punching_reference_is_in_note_not_expression():
+    """The Table 3.8 reference moved from the punching KaTeX expression
+    into the note; punching numbers unchanged (v_Ed 0.1284, v_Rd 0.3322 MPa)."""
+    out = _result({**BASE, "fck": 30.0, "fyk": 460.0})
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["v_Ed_punch"], 0.1284, abs_tol=0.001)
+    assert math.isclose(vals["v_Rd_punch"], 0.3322, abs_tol=0.001)
+    step = next(s for s in out["steps"] if s["formula_id"] == "pad_bs8110_punching")
+    assert "Table" not in step["expression"]
+    assert step["note"] == "v_c is BS 8110-1 Table 3.8"

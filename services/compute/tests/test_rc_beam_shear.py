@@ -490,3 +490,39 @@ def test_bs8110_depth_factor_floor_067():
     vc_step = next(s for s in out["steps"] if s["label"] == "Design concrete shear stress (BS 8110-1 Table 3.8)")
     assert math.isclose(vc_step["value"], 0.2615, abs_tol=0.001)
     assert "0.67" in vc_step["substituted"]
+
+
+# ── Table links: Table 3.7 reference lives in the step note, never in KaTeX ──
+# (owner live test 2026-12-05: the Table 3.7 minimum sat inside the
+# A_sw/s KaTeX expression, where it could never be tapped.)
+
+def _bs8110_owner_case():
+    return _result_bs8110({
+        "code": "BS8110", "solve_for": "links",
+        "b": 250.0, "d": 450.0, "V_Ed": 200.0, "fck": 25.0, "fyk": 460.0,
+        "Asl": 1248.0,
+    })
+
+
+def test_bs8110_link_intensity_reference_is_in_note_not_expression():
+    """Owner shear case: the Table 3.7 minimum moved from the KaTeX
+    expression into the note; A_sw/s stays 0.7019 mm²/mm."""
+    out = _bs8110_owner_case()
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 0.7019, abs_tol=0.0001)
+    step = next(s for s in out["steps"] if s["formula_id"] == "bs8110_asw_req")
+    assert "Table" not in step["expression"]
+    assert step["note"] == "A_sw/s is the larger of this formula and the BS 8110-1 Table 3.7 minimum"
+
+
+def test_bs8110_link_intensity_step_states_link_shear():
+    """V_s = 126.4 kN was an intermediate that rendered nowhere; the link
+    step now states it with the V_Rd = V_c + V_s breakdown (V_c 73.6 kN
+    already surfaces in the v_c step; V_Rd,max 562.5 kN in step 0)."""
+    out = _bs8110_owner_case()
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["V_Rd"], 200.0, abs_tol=0.05)
+    step = next(s for s in out["steps"] if s["formula_id"] == "bs8110_asw_req")
+    assert "V_s = 126.4 kN → V_Rd = V_c + V_s = 73.6 + 126.4 = 200.0 kN" in step["substituted"]

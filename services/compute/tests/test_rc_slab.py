@@ -392,3 +392,18 @@ def test_bs8110_min_steel_untabulated_grade():
     assert out["status"] == "ok"
     assert any("Table 3.25" in lim and "250 and 460" in lim for lim in out.get("limitations", []))
     assert "minimum_reinforcement" not in {c["name"] for c in out["checks"]}
+
+
+# ── Table links: Table 3.8 reference lives in the step note, never in KaTeX ──
+
+def test_bs8110_punching_reference_is_in_note_not_expression():
+    """The Table 3.8 reference moved from the punching KaTeX expression
+    into the note; punching numbers unchanged (v_Ed 0.4210, v_Rd 0.4417 MPa)."""
+    out = _result({**PUNCH, "fck": 30.0, "fyk": 460.0})
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["v_Ed_punch"], 0.4210, abs_tol=0.002)
+    assert math.isclose(vals["v_Rd_punch"], 0.4417, abs_tol=0.002)
+    step = next(s for s in out["steps"] if s["formula_id"] == "slab_bs8110_punching")
+    assert "Table" not in step["expression"]
+    assert step["note"] == "v_c is BS 8110-1 Table 3.8"

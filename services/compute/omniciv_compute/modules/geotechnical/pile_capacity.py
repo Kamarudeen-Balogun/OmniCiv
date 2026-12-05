@@ -915,7 +915,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             v0_lim = min(0.8 * math.sqrt(min(fck, 40.0)), 5.0)
             steps.append(_step(
                 "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
-                r"v = \dfrac{V}{u_1\,d} \le v_c\ \text{(Table 3.8)}",
+                r"v = \dfrac{V}{u_1\,d} \le v_c",
                 f"u₁ = 2({bc:g}+{hc:g}) + 12·{d:g} = {u1:.0f} mm; {inside_count(half_in)} pile(s) inside the perimeter → "
                 f"V_net = {N:g} − {inside_count(half_in)}·{R:.1f} = {v_net:.1f} kN; "
                 f"v = {v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed:.4f} MPa;  {_bs_vc_detail(rho_p * 1000.0 * d, d, fck, vc)}"
@@ -923,6 +923,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                    if v_ed <= vc else
                    "; v exceeds v_c, so the cap needs shear reinforcement or a deeper section"),
                 round(v_ed, 4), _MPA, "pile_bs8110_punching", cap_cite,
+                note="v_c is BS 8110-1 Table 3.8",
             ))
             v0_term = 0.8 * math.sqrt(min(fck, 40.0))
             v0_gov = (f"0.8√f_cu = {v0_term:.3f} MPa governs — below the 5 MPa cap"

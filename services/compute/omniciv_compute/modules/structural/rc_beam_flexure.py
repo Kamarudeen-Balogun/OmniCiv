@@ -509,15 +509,41 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             return True, {"mode": "doubly", "a": a_, "x": x_, "z": z_bal, "z_unc": z_bal, "As": As_, "Asp": Asp_,
                           "m_bal": m_bal, "dM": dM, "fsc": fsc, "dprime": dp}
 
+        def _design_xd(w: float, m_tgt: float):
+            """Neutral-axis ratio x/d of the design block of width ``w``.
+
+            Mirrors ``design_block`` exactly (singly → a from the disc;
+            doubly → the balanced limit), so the value stated in the K
+            step is the x/d the design actually uses. Returns None for a
+            flanged section whose block reaches the web — there the web
+            design uses a different width, so this width would give the
+            wrong x and nothing is stated instead of a wrong number.
+            """
+            disc = d * d - 2.0 * m_tgt / (sigma * w)
+            if disc < 0.0:
+                # Rectangular: a negative disc is exactly the doubly case
+                # (x at the balanced limit). Flanged: the block reaches
+                # the web, whose design uses another width.
+                return xd_lim if shape not in ("T", "L") else None
+            a_try = d - math.sqrt(disc)
+            if shape in ("T", "L") and a_try > hf:
+                return None  # block reaches the web — web design uses b_w
+            if a_try > a_bal + 1e-9:
+                return xd_lim
+            return (a_try / beta) / d
+
         # Report the demand utilisation (EC2 K / ACI R_n).
         w0 = bf if shape in ("T", "L") else b
+        xd_k = _design_xd(w0, M_target)
         if code == "EC2":
             K = M_ed / (w0 * d * d * fck)
             K_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0)
             steps.append(_step(
                 "Demand ratio K and balanced limit K'",
                 r"K = \dfrac{M_{Ed}}{b\,d^{2}\,f_{ck}},\quad K' \text{ at } (x/d)_{lim}",
-                f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  " + _k_note(K, K_bal, code),
+                f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  " + _k_note(K, K_bal, code)
+                + (f";  x/d = {xd_k:.4f} ≤ (x/d)_lim = {xd_lim:g} → ductile"
+                   if xd_k is not None else ""),
                 round(K, 4), None, "rc_design_K", cite,
             ))
         elif code == "BS8110":
@@ -527,7 +553,9 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 "Demand ratio K and balanced limit K'",
                 r"K = \dfrac{M_{Ed}}{b\,d^{2}\,f_{cu}},\quad K' = 0.156\ \text{(BS 8110-1 §3.4.4.4)}",
                 f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  K' = {K_bal:.4f} (code 0.156 — "
-                "the 0.67f_cu/γ_m = 0.447f_cu used here gives 0.1558);  " + _k_note(K, K_bal, code),
+                "the 0.67f_cu/γ_m = 0.447f_cu used here gives 0.1558);  " + _k_note(K, K_bal, code)
+                + (f";  x/d = {xd_k:.4f} ≤ {xd_lim:g} → ductile (BS 8110-1 §3.4.4.4: x ≤ d/2)"
+                   if xd_k is not None else ""),
                 round(K, 4), None, "bs8110_design_K", cite,
             ))
         else:
@@ -669,9 +697,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             )
             steps.append(_step(
                 "Reinforcement ratio and minimum-steel check",
-                r"\rho = \dfrac{A_s}{b_t\,d};\quad A_{s,min}\ \text{on } A_c = b\,h\ \text{(BS 8110-1 Table 3.25)}",
+                r"\rho = \dfrac{A_s}{b_t\,d};\quad A_{s,min}\ \text{on } A_c = b\,h",
                 f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min not evaluated — overall depth h not supplied",
                 round(rho, 3), "%", "bs8110_min_steel", cite,
+                note="Minimum steel — BS 8110-1 Table 3.25",
             ))
         else:
             if shape in ("T", "L"):
@@ -713,9 +742,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             )
             steps.append(_step(
                 "Reinforcement ratio and minimum-steel check",
-                r"\rho = \dfrac{A_s}{b_t\,d};\quad A_{s,min}\ \text{(Table 3.25)},\ A_{s,max} = 0.04\,A_c\ \text{(§3.12.6.1)}",
+                r"\rho = \dfrac{A_s}{b_t\,d};\quad A_{s,min},\ A_{s,max} = 0.04\,A_c",
                 ";  ".join(parts),
                 round(rho, 3), "%", "bs8110_min_steel", cite,
+                note="Minimum steel — BS 8110-1 Table 3.25; maximum steel — §3.12.6.1",
             ))
             checks.assert_true(
                 "maximum_reinforcement",

@@ -770,12 +770,13 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             v0_term = f"f_cu = {fck:g} above 40, so 40 is used; " + v0_term
         steps.append(_step(
             "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
-            r"v = \dfrac{V}{u_1\,d} \le v_c\ \text{(Table 3.8)}",
+            r"v = \dfrac{V}{u_1\,d} \le v_c",
             f"u₁ = 2({bc:g}+{hc:g}) + 12·{d:g} = {u1:.0f} mm; V_net = {N_col:g} − {q_max:.2f}·{a_in_m2:.2f} = {v_net:.1f} kN; "
             f"v = {v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed:.4f} MPa;  "
             + _bs_vc_detail(rho_p * 1000.0 * d, 1000.0, d, fck, 0.67,
                             "the raft has no shear reinforcement", vc),
             round(v_ed, 4), _MPA, "raft_bs8110_punching", cite,
+            note="v_c is BS 8110-1 Table 3.8",
         ))
         steps.append(_step(
             "Shear at the column face (BS 8110-1 §3.7.7.2)",

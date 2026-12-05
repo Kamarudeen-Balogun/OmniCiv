@@ -388,3 +388,70 @@ def test_bs8110_min_steel_untabulated_grade():
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert "minimum_reinforcement" not in checks
     assert checks["maximum_reinforcement"] is True
+
+
+# ── Table links: table references live in the step note, never in KaTeX ───────
+# (owner live test 2026-12-05: Table 3.25 inside the min-steel expression
+# could not be tapped — a mention inside \text{...} can never carry a link.)
+
+def _min_steel_step(out):
+    return next(s for s in out["steps"] if s["formula_id"] == "bs8110_min_steel")
+
+
+def test_bs8110_min_steel_reference_is_in_note_not_expression():
+    """Owner case (b 250, d 450, f_cu 25, f_y 460, M_Ed 180, h not supplied):
+    the Table 3.25 reference moved from the KaTeX expression into the note,
+    and the steel is unchanged (A_s_req 1247.9 mm²)."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "steel", "b": 250.0, "d": 450.0,
+        "fck": 25.0, "fyk": 460.0, "M_Ed": 180.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["A_s_req"], 1247.9, abs_tol=0.05)
+    step = _min_steel_step(out)
+    assert "Table" not in step["expression"]
+    assert step["note"] == "Minimum steel — BS 8110-1 Table 3.25"
+
+
+def test_bs8110_min_steel_h_given_reference_is_in_note_not_expression():
+    """Same case with h supplied: Table 3.25 (minimum) and §3.12.6.1
+    (maximum) both moved from the expression into the note."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "steel", "b": 250.0, "d": 450.0,
+        "h": 500.0, "fck": 25.0, "fyk": 460.0, "M_Ed": 180.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["A_s_req"], 1247.9, abs_tol=0.05)
+    step = _min_steel_step(out)
+    assert "Table" not in step["expression"]
+    assert "Table 3.25" in step["note"] and "§3.12.6.1" in step["note"]
+
+
+def test_bs8110_design_k_step_states_neutral_axis_ratio():
+    """x/d = 0.4415 was an intermediate result that rendered nowhere; the
+    K/K′ step now states it next to the singly-reinforced verdict, and it
+    matches the x_over_d result exactly."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "steel", "b": 250.0, "d": 450.0,
+        "fck": 25.0, "fyk": 460.0, "M_Ed": 180.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["x_over_d"], 0.4415, abs_tol=0.0001)
+    k_step = next(s for s in out["steps"] if s["formula_id"] == "bs8110_design_K")
+    assert "x/d = 0.4415 ≤ 0.5 → ductile (BS 8110-1 §3.4.4.4: x ≤ d/2)" in k_step["substituted"]
+
+
+def test_ec2_design_k_step_states_neutral_axis_ratio():
+    """Same ductility surfacing under EC2: the stated x/d matches the
+    x_over_d result."""
+    out = _result({
+        "code": "EC2", "solve_for": "steel", "b": 300.0, "d": 450.0,
+        "fck": 30.0, "fyk": 500.0, "M_Ed": 200.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    k_step = next(s for s in out["steps"] if s["formula_id"] == "rc_design_K")
+    assert f"x/d = {vals['x_over_d']:.4f} ≤ (x/d)_lim = 0.45 → ductile" in k_step["substituted"]

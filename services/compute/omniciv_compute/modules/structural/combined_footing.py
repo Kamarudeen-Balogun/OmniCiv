@@ -1155,9 +1155,10 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
     elif code == "BS8110":
         steps.append(_step(
             "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
-            r"v = \dfrac{V}{u_1\,d} \le v_c\ \text{(Table 3.8)}",
+            r"v = \dfrac{V}{u_1\,d} \le v_c",
             f"{punch1['tag']}: {punch1['detail']};  {punch2['tag']}: {punch2['detail']};  governing: {punch_gov['tag']} ({v_ed:.4f} / {v_rd:.4f} MPa)",
             round(v_ed, 4), _MPA, "comb_bs8110_punching", cite,
+            note="v_c is BS 8110-1 Table 3.8",
         ))
     else:
         steps.append(_step(

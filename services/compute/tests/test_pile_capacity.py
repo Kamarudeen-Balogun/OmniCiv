@@ -365,3 +365,22 @@ def test_plot_cap_carries_the_cap_block():
     assert cap["n_piles"] == 4 and cap["spacing_m"] == 2.4
     assert cap["M_face"] == 200.0 and cap["V_Ed"] == 600.0 and cap["V_Rd"] == 661.6
     assert cap["U_cap"] == 0.907
+
+
+# ── Table links: Table 3.8 reference lives in the step note, never in KaTeX ──
+
+def test_cap_bs8110_punching_reference_is_in_note_not_expression():
+    """The Table 3.8 reference moved from the pile-cap punching KaTeX
+    expression into the note. The cap is a BS 8004 run but the punching
+    check itself is BS 8110 Table 3.8, so the note names BS 8110-1.
+    Punching numbers unchanged (v_Ed 0.2273 MPa, cap V_Rd 661.6 kN)."""
+    out = _result({"code": "BS8004", "solve_for": "capacity", "soil": "clay",
+                   "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
+                   "alpha": 0.7, "Nc": 9.0, "FS": 2.5, "Q": 1200.0, **CAP_BS})
+    assert out["status"] == "ok"
+    v = _vals(out)
+    assert v["cap_V_Rd"] == pytest.approx(661.6, abs=0.5)
+    step = next(s for s in out["steps"] if s["formula_id"] == "pile_bs8110_punching")
+    assert step["value"] == pytest.approx(0.2273, abs=0.001)
+    assert "Table" not in step["expression"]
+    assert step["note"] == "v_c is BS 8110-1 Table 3.8"

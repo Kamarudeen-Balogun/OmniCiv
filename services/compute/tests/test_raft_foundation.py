@@ -444,3 +444,18 @@ def test_rejects_invalid_inputs():
     # Negative total load.
     bad = module.run({**DESIGN, "N_total": -6000.0, "fyk": 460.0})
     assert bad["status"] == "validation_error"
+
+
+# ── Table links: Table 3.8 reference lives in the step note, never in KaTeX ──
+
+def test_bs8110_punching_reference_is_in_note_not_expression():
+    """The Table 3.8 reference moved from the punching KaTeX expression
+    into the note; punching numbers unchanged (v_Ed 0.2089, v_Rd 0.3823 MPa)."""
+    out = _result({**CHECK, "fyk": 460.0})
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["v_Ed_punch"], 0.2089, abs_tol=0.001)
+    assert math.isclose(vals["v_Rd_punch"], 0.3823, abs_tol=0.001)
+    step = next(s for s in out["steps"] if s["formula_id"] == "raft_bs8110_punching")
+    assert "Table" not in step["expression"]
+    assert step["note"] == "v_c is BS 8110-1 Table 3.8"
