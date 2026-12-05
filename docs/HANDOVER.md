@@ -20995,3 +20995,77 @@ blurb. Deliberately not changed: native `<select>` options
 - True pixel proof at 390 px is owed on the owner's phone
   (the smoke's phone-width guard is structural: inline
   capped at 40 chars, display in `overflow-x-auto`).
+
+## 2026-12-05 — Quote click: tapping a quote jumps to the quoted turn (coordinator, pushed b14480ab)
+
+Owner's report (2026-12-04 ~18:33 WAT): clicking a quoted
+message doesn't jump to it. Confirmed from code: the quote
+block had no click handler and no scroll target wired to it.
+The quote feature itself was fine; there was simply nothing
+to jump with.
+
+### What changed (2 files, web only)
+
+- **New `apps/web/src/lib/orchestrator/jump-to-turn.ts`**
+  (pure, no React): `turnAnchorId(turnId)` →
+  `chat-turn-<turnId>` as the single source of truth, and
+  `jumpToTurnInDocument(doc, turnId)` which scrolls the
+  anchor into view with `{ behavior: "smooth", block: "start"
+  }` — returning `false` with no jump and no error when the
+  target isn't in the loaded thread (e.g. quoted in another
+  thread).
+- **Edited `apps/web/src/components/orchestrator/ChatThread.tsx`**:
+  every turn wrapper carries `id={turnAnchorId(turn.id)}`
+  (survives reload — the id comes from the thread record)
+  plus `scroll-mt-32` so the jumped-to turn lands below the
+  sticky top bar on a phone. `jumpToTurn` sets a brief ring +
+  tint on the target (`ring-2 ring-primary/70`,
+  `bg-primary/5` — no layout shift), clearing itself after
+  2.5s with an unmount cleanup. The threaded quote block is
+  now a real `<button>` (`aria-label="Jump to quoted
+  message"`, hover state as the only new affordance — display
+  otherwise unchanged: left border + author + 2-line quote).
+  The composer chip's quoted text is a button too; its X
+  still only removes the quote. `ThreadTurn` is exported (one
+  word) so the render smoke can import it.
+
+### Verification (this batch, all green)
+
+- **Typecheck:** exit 0 (~71s real), re-run after the final
+  edit.
+- **Build:** exit 0 (2m33s), sequential after typecheck, on
+  the final tree.
+- **Smoke `quote-click-smoke.mts`: 30/30 passed** — (A)
+  helper against a fake document, 11 checks: anchor format,
+  unique per turn, present turn scrolls exactly that element
+  with smooth + start, repeatable, missing turn returns false
+  and scrolls nothing, empty id scrolls nothing,
+  `quoteFromTurn` round-trips to its anchor; (B) `ThreadTurn`
+  rendered with real React (`renderToStaticMarkup`), 8
+  checks: quoted turn renders the quote as a `<button>` with
+  the right aria-label, display unchanged (author, text,
+  `border-l-2`, `line-clamp-2`), bubble text intact, no jump
+  button without a quote; (C) source wiring, 11 checks:
+  wrapper anchor + `scroll-mt-32`, highlight + timer +
+  unmount cleanup, `onJumpToTurn={jumpToTurn}`, chip jump +
+  X-only-removes, old non-clickable div gone. One mid-run
+  failure was the smoke's own wrong premise (it looked for
+  the "Quote this message" action inside `ThreadTurn`; that
+  button lives in the thread wrapper after it) — the check was
+  corrected, not the code.
+- Parent re-ran the smoke (**30/30**, with the documented
+  `--tsconfig ./tsconfig.json --import
+  stub-css-register.mjs` invocation), verified the manifest
+  (2 entries, NUL-separated, single trailing NUL, both exist)
+  and remote HEAD (80a14c7b) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/quote-click-evidence.md`.
+
+### Live verification owed after deploy (owner's phone)
+
+Quote an older message, send a follow-up, tap the threaded
+quote above the sent bubble → view jumps to the quoted turn,
+briefly ringed/tinted. Same from the composer chip before
+sending. A quote from another thread taps to nothing, no
+error. The phone-width scroll feel (landing clear of the
+sticky bar, ring visible at 390px) still needs the
+device-browser check.
