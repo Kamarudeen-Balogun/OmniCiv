@@ -6,5 +6,5 @@
 export function publicAppUrl(): string {
   const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (raw) return raw.replace(/\/+$/, "");
-  return "https://omniciv-web.onrender.com";
+  return "https://omni-civ.vercel.app";
 }

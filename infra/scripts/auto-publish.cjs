@@ -44,8 +44,8 @@
  * than the ~3-4 min a web deploy takes — before proceeding. A version
  * mismatch that never resolves fails clearly after the timeout.
  *
- * Env: APP_URL (default https://omniciv-web.onrender.com),
- *      ORCHESTRATOR_URL (default https://omniciv-orchestrator.onrender.com),
+ * Env: APP_URL (default https://omni-civ.vercel.app),
+ *      ORCHESTRATOR_URL (default https://omniciv-assistant.onrender.com),
  *      SEED_TOKEN (ops token for /api/dev/seed, x-seed-token header).
  *
  * The secret value is never printed — only whether it is set.
@@ -53,8 +53,8 @@
  */
 "use strict";
 
-const APP_URL = (process.env.APP_URL || "https://omniciv-web.onrender.com").replace(/\/$/, "");
-const ORCHESTRATOR_URL = (process.env.ORCHESTRATOR_URL || "https://omniciv-orchestrator.onrender.com").replace(/\/$/, "");
+const APP_URL = (process.env.APP_URL || "https://omni-civ.vercel.app").replace(/\/$/, "");
+const ORCHESTRATOR_URL = (process.env.ORCHESTRATOR_URL || "https://omniciv-assistant.onrender.com").replace(/\/$/, "");
 
 const args = process.argv.slice(2);
 const mode = args[0] || "";

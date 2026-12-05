@@ -40,7 +40,7 @@ const nextConfig = {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://omniciv-compute.onrender.com https://omniciv-orchestrator.onrender.com http://localhost:* ws://localhost:*",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://omniciv-engine.onrender.com https://omniciv-assistant.onrender.com http://localhost:* ws://localhost:*",
       "worker-src 'self' blob:",
       "frame-ancestors 'none'",
       "base-uri 'self'",

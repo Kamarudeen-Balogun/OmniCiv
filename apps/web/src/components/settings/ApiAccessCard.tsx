@@ -608,11 +608,11 @@ export function ApiAccessCard({
           </ol>
           <p className="flex flex-wrap items-center gap-2">
             <code className="mono break-all rounded bg-surface px-2 py-1 text-xs">
-              curl https://omniciv-web.onrender.com/api/v1/projects -H &quot;Authorization: Bearer
+              curl https://omni-civ.vercel.app/api/v1/projects -H &quot;Authorization: Bearer
               oc_live_…&quot;
             </code>
             <CopyButton
-              text='curl https://omniciv-web.onrender.com/api/v1/projects -H "Authorization: Bearer oc_live_…"'
+              text='curl https://omni-civ.vercel.app/api/v1/projects -H "Authorization: Bearer oc_live_…"'
               label="Copy"
             />
           </p>

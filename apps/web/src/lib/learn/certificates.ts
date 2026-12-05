@@ -15,7 +15,7 @@
 
 /** The app's public base URL (same convention as the sign-out redirect). */
 export const CERTIFICATE_BASE_URL =
-  process.env.NEXT_PUBLIC_APP_URL ?? "https://omniciv-web.onrender.com";
+  process.env.NEXT_PUBLIC_APP_URL ?? "https://omni-civ.vercel.app";
 
 /** One issued certificate, as the UI renders it. All fields are snapshots
  *  taken at issue time — the certificate never changes afterwards. */

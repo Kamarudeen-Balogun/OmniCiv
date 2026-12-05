@@ -220,7 +220,7 @@ def _complete_one(
     headers = {"User-Agent": BROWSER_UA}
     if provider["name"] == "openrouter":
         headers["HTTP-Referer"] = os.environ.get(
-            "NEXT_PUBLIC_APP_URL", "https://omniciv-web.onrender.com"
+            "NEXT_PUBLIC_APP_URL", "https://omni-civ.vercel.app"
         )
         headers["X-Title"] = "OmniCiv"
     kwargs: dict = {

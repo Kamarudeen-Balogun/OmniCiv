@@ -22814,3 +22814,63 @@ questions need no change (calc-2 FS 1.094, calc-6 FS 1.453 both pass).
   (FS 0.778, anomaly, stability step with fix guidance); the dry 18°
   infinite slope (FS 1.094, ok, margin 0.094); the slope lesson's new
   quiz question.
+
+## 2026-12-05 — Hosting move: code URL updates (parent, pushed as ONE bulk push per the bulk-push rule)
+
+The new addresses are live: web https://omni-civ.vercel.app, engine
+https://omniciv-engine.onrender.com, assistant
+https://omniciv-assistant.onrender.com. This batch replaces every old
+address in the code (the old Render web/compute/orchestrator hosts) with
+the new ones.
+
+### What changed (16 files)
+
+- **App URL fallbacks** (`omniciv-web.onrender.com` →
+  `omni-civ.vercel.app`): `lib/app-url.ts`, `app/layout.tsx`,
+  `app/robots.ts`, `app/sitemap.ts`, `app/auth/signout/route.ts`,
+  `lib/learn/certificates.ts`.
+- **CSP `connect-src`** (`next.config.mjs`): the old compute and
+  orchestrator hosts → `https://omniciv-engine.onrender.com`
+  `https://omniciv-assistant.onrender.com`. Without this the browser
+  would have blocked the Vercel site from calling the new services.
+- **Mail**: `lib/mail/templates.ts` (SITE_URL + footer link text) and
+  the Supabase email templates (`confirm-signup.html`,
+  `reset-password.html`).
+- **Docs/API examples**: `lib/data/docs.ts` (7 occurrences, incl. the
+  curl examples) and `components/settings/ApiAccessCard.tsx` (2).
+- **Orchestrator**: `services/orchestrator/src/llm.py`
+  (NEXT_PUBLIC_APP_URL default) and the eval scripts
+  (`evals/run.py` DEFAULT_ORCHESTRATOR/DEFAULT_ENGINE,
+  `evals/run_routing.py` doc example).
+- **Auto-publish**: `infra/scripts/auto-publish.cjs` (APP_URL and
+  ORCHESTRATOR_URL defaults + doc comment).
+
+### NOT in this push (owner's taps)
+
+- `.github/workflows/auto-publish.yml` line 76 (`APP_URL`) — the GitHub
+  connection cannot write workflow files (403); the owner edits it in
+  the GitHub web UI to `https://omni-civ.vercel.app`.
+- Vercel env `NEXT_PUBLIC_APP_URL` — the owner sets it to
+  `https://omni-civ.vercel.app` in the Vercel dashboard (it bakes in at
+  build time; the code fallback now matches it anyway).
+- Supabase Auth Site URL + Redirect URLs → the Vercel domain (owner's
+  Supabase dashboard).
+- Historical eval-result JSONs and docs history keep the old URLs —
+  deliberately untouched.
+
+### Verification
+
+- Typecheck: 0 errors (real binary, ~73 s, run alone). Build: exit 0
+  (`./node_modules/.bin/next build` — `pnpm` is not on this shell's
+  PATH — plus `node scripts/generate-sw.mjs`: service worker written,
+  167 files precached, 0 warnings). The generated service-worker files
+  under `apps/web/public/` were rewritten by the build and are excluded
+  from the manifest, as in previous batches — they are build artifacts
+  regenerated at deploy time.
+- No engine changes, so no suite re-run was owed; the changed files are
+  web + orchestrator + infra only.
+- Pushed as ONE bulk push (16 files + this handover) with
+  `[skip ci] [skip render]` — the workflow still points at the old web
+  URL until the owner edits it, and the new Render services have
+  auto-deploy OFF. Vercel auto-deploys on the push, so the fixed code
+  reaches omni-civ.vercel.app on its own.

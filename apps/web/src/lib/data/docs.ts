@@ -626,7 +626,7 @@ export const DOCS: Doc[] = [
         kind: "code",
         label: "REQUEST — list modules",
         language: "bash",
-        code: `curl https://omniciv-web.onrender.com/api/v1/modules \\
+        code: `curl https://omni-civ.vercel.app/api/v1/modules \\
   -H "Authorization: Bearer oc_live_…"`,
       },
       { kind: "heading", text: "Scopes" },
@@ -749,7 +749,7 @@ export const DOCS: Doc[] = [
         kind: "code",
         label: "REQUEST",
         language: "bash",
-        code: `curl https://omniciv-web.onrender.com/api/v1/modules \\
+        code: `curl https://omni-civ.vercel.app/api/v1/modules \\
   -H "Authorization: Bearer oc_live_…"`,
       },
       {
@@ -866,7 +866,7 @@ export const DOCS: Doc[] = [
         kind: "code",
         label: "REQUEST",
         language: "bash",
-        code: `curl -X POST https://omniciv-web.onrender.com/api/v1/compute/struct.beam_simply_supported \\
+        code: `curl -X POST https://omni-civ.vercel.app/api/v1/compute/struct.beam_simply_supported \\
   -H "Authorization: Bearer oc_live_…" \\
   -H "Content-Type: application/json" \\
   -d '{"inputs": {"span": {"value": 8, "unit": "m"}, "udl": {"value": 10, "unit": "kN/m"}, "point_loads": [{"magnitude": {"value": 40, "unit": "kN"}, "position": {"value": 4, "unit": "m"}}], "distributed_loads": [], "applied_moments": []}}'`,
@@ -920,7 +920,7 @@ export const DOCS: Doc[] = [
         kind: "code",
         label: "REQUEST",
         language: "bash",
-        code: `curl -X POST https://omniciv-web.onrender.com/api/v1/compute/svy.circular_curve \\
+        code: `curl -X POST https://omni-civ.vercel.app/api/v1/compute/svy.circular_curve \\
   -H "Authorization: Bearer oc_live_…" \\
   -H "Content-Type: application/json" \\
   -d '{"inputs": {"deflection_angle": 60, "radius": 300, "pi_station": 1000, "peg_interval": 20}}'`,
@@ -1017,7 +1017,7 @@ export const DOCS: Doc[] = [
         kind: "code",
         label: "REQUEST",
         language: "bash",
-        code: `curl https://omniciv-web.onrender.com/api/v1/projects \\
+        code: `curl https://omni-civ.vercel.app/api/v1/projects \\
   -H "Authorization: Bearer oc_live_…"`,
       },
       {
@@ -1094,7 +1094,7 @@ export const DOCS: Doc[] = [
         kind: "code",
         label: "REQUEST",
         language: "bash",
-        code: `curl https://omniciv-web.onrender.com/api/v1/analyses/f0375713-2020-4b51-8051-1a06843967d2 \\
+        code: `curl https://omni-civ.vercel.app/api/v1/analyses/f0375713-2020-4b51-8051-1a06843967d2 \\
   -H "Authorization: Bearer oc_live_…"`,
       },
       {
@@ -1190,7 +1190,7 @@ export const DOCS: Doc[] = [
     "title": "Verify 2026-12-01 report",
     "from_status": "in_review",
     "to_status": "approved",
-    "url": "https://omniciv-web.onrender.com/projects/testing/reports/verify-2026-12-01-report"
+    "url": "https://omni-civ.vercel.app/projects/testing/reports/verify-2026-12-01-report"
   }
 }`,
       },

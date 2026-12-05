@@ -23,7 +23,7 @@ provider wobble must not fail the suite.
 Usage (from this directory, with the orchestrator venv active):
 
     python run_routing.py                                    # local orchestrator
-    python run_routing.py --orchestrator https://omniciv-orchestrator.onrender.com
+    python run_routing.py --orchestrator https://omniciv-assistant.onrender.com
     python run_routing.py --only steel-beam-regression-1     # one case
     python run_routing.py --no-record                        # print only
 

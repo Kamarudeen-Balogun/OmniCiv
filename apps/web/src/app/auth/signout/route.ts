@@ -15,6 +15,6 @@ export async function POST() {
   if (supabase) {
     await supabase.auth.signOut();
   }
-  const siteUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://omniciv-web.onrender.com";
+  const siteUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://omni-civ.vercel.app";
   return NextResponse.redirect(new URL("/", siteUrl), { status: 303 });
 }

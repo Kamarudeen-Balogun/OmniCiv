@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const base = process.env.NEXT_PUBLIC_APP_URL ?? "https://omniciv-web.onrender.com";
+const base = process.env.NEXT_PUBLIC_APP_URL ?? "https://omni-civ.vercel.app";
 
 /**
  * /robots.txt — allow the public marketing/login surface; keep crawlers out of

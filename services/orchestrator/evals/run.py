@@ -42,8 +42,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import guard  # noqa: E402  (the guard IS the contract the evals check)
 
-DEFAULT_ORCHESTRATOR = "https://omniciv-orchestrator.onrender.com"
-DEFAULT_ENGINE = "https://omniciv-compute.onrender.com"
+DEFAULT_ORCHESTRATOR = "https://omniciv-assistant.onrender.com"
+DEFAULT_ENGINE = "https://omniciv-engine.onrender.com"
 
 # Which response field carries the answer text, per endpoint.
 NARRATIVE_FIELD = {

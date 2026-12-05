@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { docSlugs } from "@/lib/data/docs";
 
-const base = process.env.NEXT_PUBLIC_APP_URL ?? "https://omniciv-web.onrender.com";
+const base = process.env.NEXT_PUBLIC_APP_URL ?? "https://omni-civ.vercel.app";
 
 /**
  * /sitemap.xml — the publicly indexable surface only. The app pages are behind

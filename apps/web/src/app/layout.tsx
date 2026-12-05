@@ -3,7 +3,7 @@ import "@/styles/globals.css";
 import { Providers } from "./providers";
 import { NavigationProgress } from "@/components/layout/NavigationProgress";
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://omniciv-web.onrender.com";
+const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://omni-civ.vercel.app";
 
 export const metadata: Metadata = {
   // Resolves relative URLs (og:image, canonical) against the deployed origin.

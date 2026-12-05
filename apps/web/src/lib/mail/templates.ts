@@ -8,7 +8,7 @@
  * fallback for clients that do not render HTML.
  */
 
-const SITE_URL = "https://omniciv-web.onrender.com";
+const SITE_URL = "https://omni-civ.vercel.app";
 const SENDER_LINE = "OmniCiv · Sent from noreply@send.codeflowx.dev";
 
 function escapeHtml(s: string): string {
@@ -78,7 +78,7 @@ export function brandedMail(input: {
             <tr>
               <td style="padding:24px 32px 32px 32px;">
                 <hr style="border:none;border-top:1px solid #e2e8f0;margin:0 0 16px 0;" />
-                <p style="margin:0;font-size:12px;line-height:1.6;color:#94a3b8;">${escapeHtml(SENDER_LINE)} &middot; <a href="${SITE_URL}" style="color:#64748b;">omniciv-web.onrender.com</a></p>
+                <p style="margin:0;font-size:12px;line-height:1.6;color:#94a3b8;">${escapeHtml(SENDER_LINE)} &middot; <a href="${SITE_URL}" style="color:#64748b;">omni-civ.vercel.app</a></p>
               </td>
             </tr>
           </table>
