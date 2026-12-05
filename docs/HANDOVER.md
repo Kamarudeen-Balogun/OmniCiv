@@ -21975,3 +21975,78 @@ the evidence note.
   module/code), then Phase 2 clickable tables, then the
   beam-diagram feature (shapes only; solver prerequisite
   met).
+
+## 2026-12-05 — Phase 1 stated-conditions, FINAL SWEEP (coordinator, pushed engine 974cefbf + web ad487aea)
+
+Phase 1 is now complete across all modules, with one
+deliberate exception (below). Same rule as the four prior
+passes: every conditional step states the condition
+tested, the numbers compared, the branch taken and the
+clause, phrased for the exact condition happening. Step
+text only; **no golden moved**.
+
+### Coverage — all 83 engine files accounted for
+
+- 19 done in prior passes (flexure, shear, columns,
+  foundations, beam solver).
+- **52 covered now** (structural, geotechnical,
+  hydraulics, env/materials, transport/surveying groups).
+- 4 already stated (axial_stress, rc_section,
+  beam_calculus, bar_bending_schedule).
+- 6 with no conditional steps (torsion, shear_stress,
+  hydrostatic_pressure, infiltration, unit_hydrograph,
+  beam_ode).
+- 1 deliberately untouched: **`rc_slab_ddm`** — its audit
+  findings (S4/S5) are number-level and belong to the
+  audit-fix batch, not a step-text pass.
+- 1 helper (`_beam_plot.py`).
+- 26 Learn callouts applied centrally.
+
+### Verification (this batch, all green)
+
+- Engine suite: **1,574 passed** (1,303 baseline + 271
+  new: 69 structural + 47 geotechnical + 40 hydraulics +
+  65 env/materials + 50 transport/surveying), 1 warning.
+  Parent re-ran the suite: **1,574 passed**.
+- Fallback regen: first `--check` correctly stale,
+  regenerated 88, re-verified "Verified 88 reproducible
+  fallback examples".
+- Web typecheck: exit 0 (~74 s, run alone); `next
+  build`: exit 0 (sequential); course-build smoke:
+  **2,031 checks, 0 failures**.
+- **No golden moved** — every group ran before/after
+  baseline probes; regen `--check` passing confirms
+  step-text-only changes.
+- Nine real text defects fixed with no numbers changed
+  (incl. the shifted Ic step args in
+  `spt_cpt_correlation.py`, the unconditional "The holes
+  govern." and "tension at the bottom" notes, and C7's
+  hardcoded DD/LDF — now interpolates).
+- Evidence: `~/workspace/omniciv-diagnosis/phase1-sweep-evidence.md`.
+
+### Caveats / follow-ups (not blockers)
+
+- Group E's report handoff was lost in delivery — its
+  engine work and 50 tests are complete and verified in
+  the tree, but its Learn callout proposals were never
+  received, so its per-module verdicts in the evidence
+  were reconstructed from its test file. A group E callout
+  follow-up is owed.
+- The water-treatment lesson prose still states the
+  S13-disputed "CT = 45 — exactly the 3-log Giardia
+  requirement" claim (pre-existing); the new callout adds
+  the honest distinction without endorsing it — rewriting
+  that prose belongs to the audit-fix batch.
+- Hand-copied web example files still carry pre-Phase-1
+  step wording; the generator-based sync remains a
+  separate pass.
+
+### Open / owed after deploy
+
+- Testing-account refresh + Publish, then live phone
+  checks of the new step wording across a few modules.
+- Next in the build order: Phase 2 clickable tables,
+  then the beam-diagram feature (shapes only; solver
+  prerequisite met). The audit-fix batch (S3–S17, W1–W7,
+  C1–C7 minus C7/C1, G1–G3) runs in the recorded order
+  alongside.
