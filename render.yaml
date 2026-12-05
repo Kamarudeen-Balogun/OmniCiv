@@ -3,10 +3,10 @@
 # Setup: push this repo to GitHub, then in Render: New ▸ Blueprint ▸ pick the repo.
 # Render reads this file and creates the TWO services below. It prompts you
 # for the secret env vars (language-provider keys + SUPABASE_DB_URL);
-everything else is set here. NOTE: adding a new service to an existing Blueprint does
-# not always create it automatically — if omniciv-orchestrator does not appear
-# after a deploy, create it in the dashboard as a Docker web service from
-# services/orchestrator and set the same env vars.
+# everything else is set here. NOTE: adding a new service to an existing
+# Blueprint does not always create it automatically — if omniciv-orchestrator
+# does not appear after a deploy, create it in the dashboard as a Docker web
+# service from services/orchestrator and set the same env vars.
 #
 # FREE-TIER REALITY (all services use plan: free):
 #   • Each sleeps after ~15 min idle and takes ~1 min to wake (cold start).
