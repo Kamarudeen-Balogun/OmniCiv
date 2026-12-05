@@ -4,19 +4,25 @@ version = "0.1.0"
 description = "OmniCiv deterministic compute engine (zero-hallucination zone)"
 requires-python = ">=3.12"  # blue-prints 0.5.1 needs Python >= 3.12
 dependencies = [
-  "fastapi>=0.111",
-  "uvicorn[standard]>=0.30",
-  "pydantic>=2.7",
-  "numpy>=1.26",
-  "scipy>=1.13",
-  "pandas>=2.2",
-  "sympy>=1.12",
-  "pint>=0.24",
-  "matplotlib>=3.9",
-  "openpyxl>=3.1",  # Excel export (POST /export/xlsx/{module_key})
-  "PyNiteFEA>=3.2.1",  # struct.frame_2d — 2D frame stiffness solver (MIT)
+  # Fully pinned (2026-12-04): unpinned bounds let a fresh install float onto
+  # a breaking combination — opentelemetry-api 1.46.0 made get_logger()
+  # keyword-only and broke fastapi 0.165.x's telemetry call, failing workflow
+  # runs #27/#28. requirements.txt carries the same direct pins plus the
+  # full transitive closure; keep the two files in sync.
+  "fastapi==0.165.0",
+  "uvicorn[standard]==0.55.0",
+  "pydantic==2.14.4",
+  "numpy==2.5.5",
+  "scipy==1.18.1",
+  "pandas==3.1.2",
+  "sympy==1.14.0",
+  "pint==0.26.2",
+  "matplotlib==3.11.2",
+  "openpyxl==3.1.5",  # Excel export (POST /export/xlsx/{module_key})
+  "PyNiteFEA==3.2.1",  # struct.frame_2d — 2D frame stiffness solver (MIT)
   "blue-prints==0.5.1",  # struct.frame_2d — Eurocode steel profile database (MIT)
-  "handcalcs>=2.0",  # struct.frame_2d — worked-calculation rendering (Apache-2.0)
+  "handcalcs==2.2.0",  # struct.frame_2d — worked-calculation rendering (Apache-2.0)
+  "opentelemetry-api==1.45.3",  # transitive via fastapi, pinned explicitly: 1.46.0 breaks fastapi's get_logger() call
   # hydraulics module (optional, added when hydro.* lands):
   # "wntr>=1.1",
 ]
