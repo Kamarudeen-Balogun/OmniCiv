@@ -298,6 +298,33 @@ def test_slope_bishop_states_comparison_with_fellenius():
     assert math.isclose(_vals(out)["FS_fellenius"], 0.978, abs_tol=0.01)
 
 
+def test_slope_stability_step_states_fail_branch():
+    out = _slope(method="planar", gamma=18.0, phi=20.0, c=15.0,
+                 slope_angle_deg=60.0, H=11.5948, r_u=0.3)
+    step = _step(out, "Stability check — factor of safety against 1.0")
+    assert "FS = 0.778 vs 1.0" in step["substituted"]
+    assert "FAILS" in step["substituted"]
+    assert "cannot stand as configured" in step["note"]
+    assert "flattening the slope" in step["note"]
+
+
+def test_slope_stability_step_states_limiting_equilibrium():
+    out = _slope(method="planar", gamma=18.0, phi=20.0, c=15.0,
+                 slope_angle_deg=60.0, H=11.5948)
+    step = _step(out, "Stability check — factor of safety against 1.0")
+    assert "FS = 1.000 vs 1.0" in step["substituted"]
+    assert "at limiting equilibrium" in step["substituted"]
+    assert "limiting equilibrium" in step["note"]
+
+
+def test_slope_stability_step_states_margin():
+    out = _slope()
+    step = _step(out, "Stability check — factor of safety against 1.0")
+    assert "FS = 1.586 vs 1.0" in step["substituted"]
+    assert "stable with margin 0.586" in step["substituted"]
+    assert "design practice aims at 1.3–1.5" in step["note"]
+
+
 def test_slope_critical_height_cohesive_states_peak_rule():
     out = _slope(gamma=20.0, phi=25.0, c=10.0, slope_angle_deg=30.0, z=4.0,
                  solve_for="critical_height", target_fs=1.0)

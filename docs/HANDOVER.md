@@ -22710,3 +22710,107 @@ slope passed. Improvement for yes/no: add a stability check to the
 slope module (FS ≥ 1, or a named "slope stable" check) so a failing
 slope honestly reports `anomaly`, the way the disinfection plant does.
 One check, engine + test + regenerated fallbacks.
+
+## 2026-12-05 — Slope stability check (coordinator, pushed as ONE bulk push per the bulk-push rule)
+
+The user approved this after the fallback-gap batch exposed it: a slope
+with FS 0.778 showed status "ok" because the slope module's only check
+was `fs_positive` — it reported FS and left pass/fail to the engineer,
+and a student could read "ok" as passed.
+
+### What was built
+
+A `fs_stable` check in `geotech.slope_stability`, copying the
+disinfection module's `ct_meets_requirement` pattern: a "Stability
+check — factor of safety against 1.0" worked step (condition tested,
+numbers compared, branch taken, clause) plus the check that drives
+status `anomaly`. New helper `_stability_check` in `slope_stability.py`;
+called in all three branches — infinite and planar on FS, slices on
+FS_Bishop (the design value). Formula id `ss_stability` added to the
+registry. Module and schema docstrings updated.
+
+### Threshold and clause basis
+
+FS ≥ 1 is limiting equilibrium by definition. Design targets were
+verified against multiple agreeing sources and deliberately NOT folded
+into the threshold: BS 6031:2009 targets 1.5 for permanent slopes /
+1.3 for temporary works (USACE EM 1110-2-1902: 1.3 end of construction,
+1.5 long-term), while EC7 (EN 1997-1) states no single global FS — it
+uses partial factors. The step, Learn callout and methods summary all
+carry "design practice targets 1.3–1.5 (BS 6031:2009)".
+
+### The rounding decision
+
+The check judges the FS **as reported** (three decimals), not the raw
+float — at the Culmann critical height the discrete θ-search finds raw
+FS = 0.9999981, reported as 1.000; a raw `fs >= 1.0` check would fail
+the slope at exactly its critical height, contradicting the number the
+student sees. Documented in the helper docstring and the evidence.
+
+### The planar example's new status
+
+`geotech.slope_stability:planar-wet-ru` (FS 0.778) is now an
+**intentional failure example: status `anomaly`, failed checks exactly
+`["fs_stable"]`**. Its spec in `geotech-case-inputs.json` now has
+`expectedFailures: ["fs_stable"]` with a rewritten `toleranceNote`
+(the old note said the module "reports FS without a pass/fail check" —
+no longer true). The module-level slope example (FS 1.094) stays `ok`
+with `fs_stable` passing. The hand-copied
+`slope-stability-example.ts` gained the stability step and `fs_stable`
+check, verified field-by-field against live engine output for
+INF_RU.
+
+**Dry cases all stay ok:** planar H = 8 m (FS 1.248), planar at H_c
+(FS 1.000), infinite dry (1.586), infinite r_u = 0.3 (1.094), slices
+drained (FS_Bishop 2.246), both critical-height solves. **Now honestly
+failing (all exactly `fs_stable`):** planar wet 0.778, planar H = 15 m
+0.869, planar cohesionless 0.825 / wet 0.4567, infinite r_u = 0.9 0.289,
+slices φ = 0 circle 0.978 (this changed one existing test's
+expectation — the φ = 0 circle was always unstable; it previously read
+"ok" because no check existed; hand-calc values unchanged).
+
+### Related features updated
+
+Methods summary, Learn slope lesson (new callout + new core quiz
+question `ss-stability-check`: "A slope returns FS = 0.85. What does
+the platform report?" → anomaly), exam theory-1 marking guide,
+guides.ts slope intro, wizard slope summary. Swept with no change
+needed: `run.ts` (input mapping only), `result-meta.ts`, `docs.ts`;
+Learn prose already stated the FS > 1 / = 1 / < 1 rule. Exam calc
+questions need no change (calc-2 FS 1.094, calc-6 FS 1.453 both pass).
+
+### Verification (all green)
+
+- Engine suite: **1,632 passed** (baseline 1,623 + 9 net: 6 new
+  stability tests + 3 Phase 1 sweep tests; slope files alone 83
+  passed). Parent re-ran the suite: **1,632 passed**.
+- Regen `--check`: **91/91 verified** against a local engine (91
+  examples, 833,172 bytes).
+- Typecheck: 0 errors (real binary, run alone); build: exit 0
+  (service worker written, 167 files precached, 0 warnings); course
+  smoke: **2,031 checks, 0 failures**.
+- Parent verified both manifests (engine 4 entries, web 8 entries,
+  NUL-separated, single trailing NUL, all exist), the regenerated JSON
+  (91 entries; planar-wet-ru status `anomaly`, `fs_stable` failed with
+  "FS = 0.778 must be at least 1.0"), and HEAD (230b76e4, the
+  fallback-gap push) before pushing. Pushed as ONE bulk push (engine +
+  web + this handover) with `[skip ci] [skip render]` — the hosting
+  move is under way and the new services have auto-deploy OFF, so no
+  deploy could run from this push.
+- Evidence: `~/workspace/omniciv-diagnosis/slope-stability-check-evidence.md`.
+
+### Flagged, not fixed
+
+- **`refresh-testing-account --apply` still owed** after this batch
+  (parent, after the new infra is live — the Calculation checks project
+  entry for planar-wet-ru flips to anomaly on refresh).
+- The check judges FS ≥ 1, not a design target: a slope at FS = 1.05
+  passes and reads "ok" with a note that design targets 1.3–1.5.
+  **Improvement for the owner's yes/no (not built):** a separate,
+  configurable design-target check (e.g. FS ≥ 1.5 for permanent slopes)
+  — a bare pass is deliberately not a design pass, and folding a design
+  threshold into this check silently would have been wrong.
+- Live phone checks owed after deploy: planar r_u = 0.3 in the wizard
+  (FS 0.778, anomaly, stability step with fix guidance); the dry 18°
+  infinite slope (FS 1.094, ok, margin 0.094); the slope lesson's new
+  quiz question.

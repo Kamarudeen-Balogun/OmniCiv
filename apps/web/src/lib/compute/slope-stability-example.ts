@@ -26,7 +26,8 @@ import type { WorkedExample } from "./types";
  *   FS  = τ_f / τ = 25.71 / 23.51 = 1.094   (a marginally stable wet sand slope)
  * The same closed form, swept over the slope angle, gives the FS-vs-angle curve:
  * FS falls past 1.0 and reaches 0 near 57° — the limiting angle a wet cohesionless
- * soil can stand at this pore pressure.
+ * soil can stand at this pore pressure. FS = 1.094 passes the stability check
+ * (FS ≥ 1); a slope below 1.0 fails it and reports status anomaly.
  */
 
 const CITE = "Das — Principles of Geotechnical Engineering, Ch. 15";
@@ -121,6 +122,16 @@ export const SLOPE_STABILITY_EXAMPLE: WorkedExample = {
       citation: CITE,
       note: "effective normal stress σ_n − u drives the frictional strength; raising r_u lowers FS",
     },
+    {
+      label: "Stability check — factor of safety against 1.0",
+      expression: "FS \\ge 1.0",
+      substituted: "FS = 1.094 vs 1.0 — stable with margin 0.094",
+      value: 1.094,
+      unit: "",
+      formulaId: "ss_stability",
+      citation: CITE,
+      note: "FS stands above 1.0 with margin 0.094, so the slope holds as configured. This is the limiting-equilibrium line, not a design target: design practice aims at 1.3–1.5 (BS 6031:2009), so a small margin is not a design pass.",
+    },
   ],
   plot: {
     kind: "slope_stability",
@@ -134,6 +145,7 @@ export const SLOPE_STABILITY_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "fs_positive", passed: true, detail: "the factor of safety must be positive" },
+    { name: "fs_stable", passed: true, detail: "the factor of safety FS = 1.094 must be at least 1.0 — at FS = 1 the slope is at limiting equilibrium" },
   ],
   provenance: {
     moduleKey: "geotech.slope_stability",

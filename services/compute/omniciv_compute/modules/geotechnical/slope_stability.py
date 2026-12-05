@@ -32,6 +32,18 @@ Solve for
 * ``critical_height`` — the limiting height ``H`` (or slip depth ``z``) at which FS
   falls to ``target_fs`` (default 1.0), by bisection; infinite/planar only.
 
+Stability
+---------
+FS = 1 is limiting equilibrium: the slope stands with margin above 1, is at
+the point of failure at exactly 1, and has already moved below 1. The module
+states this as a check (``fs_stable``) in the worked trace, judged on the
+factor of safety as reported (three decimals — the value the student sees):
+a slope below FS = 1 fails the check and the result reports status
+``anomaly``, so a student never reads "ok" on a failing slope. A bare pass
+is not a design pass: design practice targets 1.3–1.5 for real slopes
+(BS 6031:2009); Eurocode 7 reaches the same end by partial factors on
+actions, soil parameters and resistances rather than a single global FS.
+
 Lengths m, unit weights kN/m³, cohesion kPa, thrust/force kN/m. Deterministic,
 self-checking and fully transparent (docs/GUARDRAILS.md §4); the LLM must never
 reproduce this math.
@@ -64,6 +76,56 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
     if note is not None:
         s["note"] = note
     return s
+
+
+def _stability_check(checks, steps, fs, cite, label="FS"):
+    """Stability check (FS ≥ 1) + its worked step, in the stated-conditions style.
+
+    The check judges the factor of safety as reported (three decimals — the
+    value the student sees), so a slope at its critical height (FS = 1.000 as
+    reported) passes: FS = 1 is limiting equilibrium, not failure. An
+    unbounded FS (no driving shear, e.g. a level slope) is stable by
+    definition. For the method of slices the design value is Bishop's FS."""
+    fs_r = round(fs, 3) if math.isfinite(fs) else None
+    if fs_r is None:
+        substituted = f"{label} → ∞ (no driving shear) vs 1.0 — stable"
+        note = ("τ = 0 on the slip surface, so there is nothing driving the slope "
+                "toward failure — the factor of safety is unbounded and the slope "
+                "is stable")
+        detail = "the factor of safety is unbounded (no driving shear) — the slope is stable"
+    elif fs_r > 1.0:
+        substituted = f"{label} = {fs_r:.3f} vs 1.0 — stable with margin {fs_r - 1.0:.3f}"
+        note = (f"FS stands above 1.0 with margin {fs_r - 1.0:.3f}, so the slope holds "
+                "as configured. This is the limiting-equilibrium line, not a design "
+                "target: design practice aims at 1.3–1.5 (BS 6031:2009), so a small "
+                "margin is not a design pass.")
+        detail = (f"the factor of safety {label} = {fs_r:.3f} must be at least 1.0 — "
+                  "at FS = 1 the slope is at limiting equilibrium")
+    elif fs_r == 1.0:
+        substituted = f"{label} = {fs_r:.3f} vs 1.0 — at limiting equilibrium"
+        note = ("FS = 1.000 is exactly limiting equilibrium — the slope stands, but "
+                "any steeper angle, greater height or higher pore pressure tips it "
+                "into failure. It passes the stability check; it is not a design "
+                "pass (design practice targets 1.3–1.5, BS 6031:2009).")
+        detail = (f"the factor of safety {label} = {fs_r:.3f} must be at least 1.0 — "
+                  "at FS = 1 the slope is at limiting equilibrium")
+    else:
+        substituted = f"{label} = {fs_r:.3f} vs 1.0 — FAILS: the slope is unstable as configured"
+        note = (f"FS is below 1.0: the driving shear exceeds the available strength "
+                "on the critical surface, so the slope cannot stand as configured. "
+                "Raise FS above 1.0 by flattening the slope (smaller β), lowering "
+                "the height, draining the pore pressure (smaller r_u), or adding "
+                "strength (cohesion, friction).")
+        detail = (f"the factor of safety {label} = {fs_r:.3f} must be at least 1.0 — "
+                  "at FS = 1 the slope is at limiting equilibrium")
+    steps.append(_step(
+        "Stability check — factor of safety against 1.0",
+        rf"{label} \ge 1.0",
+        substituted,
+        fs_r, "", "ss_stability", cite,
+        note=note,
+    ))
+    checks.assert_true("fs_stable", fs_r is None or fs_r >= 1.0, detail)
 
 
 # --------------------------------------------------------------------------- #
@@ -339,6 +401,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
              f"u = {d['u']:.2f} kPa lowers σ' to {d['sig_eff']:.2f} kPa, so the frictional resistance is reduced"),
         ))
         checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
+        _stability_check(checks, steps, fs, cite)
         results = [
             {"key": "FS", "symbol": "FS", "label": "Factor of safety",
              "value": round(fs, 3) if math.isfinite(fs) else None, "unit": "", "classification": "result"},
@@ -395,6 +458,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
                     if model.r_u > 0 else ""),
         ))
         checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
+        _stability_check(checks, steps, fs, cite)
         results = [
             {"key": "FS", "symbol": "FS", "label": "Factor of safety",
              "value": round(fs, 3) if math.isfinite(fs) else None, "unit": "", "classification": "result"},
@@ -447,6 +511,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
             limitations.append("some slices reached a small m_α (steep base near the toe at low FS); the Bishop value there is sensitive — verify with a flatter trial circle or a rigorous method")
         checks.assert_true("fs_positive", fs_bishop > 0 and fs_fell > 0, "the factor of safety must be positive")
         checks.assert_true("bishop_ge_fellenius", fs_bishop >= fs_fell - 0.15, "Bishop's FS is normally at or above the Fellenius value")
+        _stability_check(checks, steps, fs_bishop, cite, label="FS_{Bishop}")
         results = [
             {"key": "FS_bishop", "symbol": "FS_{Bishop}", "label": "Bishop factor of safety",
              "value": round(fs_bishop, 3), "unit": "", "classification": "result"},
@@ -585,6 +650,7 @@ registry.register(
             "ss_slice_forces",
             "ss_fellenius",
             "ss_bishop",
+            "ss_stability",
             "ss_critical_height",
         ],
     )

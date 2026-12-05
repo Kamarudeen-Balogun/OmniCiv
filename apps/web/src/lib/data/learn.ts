@@ -1819,6 +1819,12 @@ const SOON: Course[] = [
           { kind: "worked", example: SLOPE_STABILITY_EXAMPLE, note: "The slope_stability result forms FS from first principles for a cohesionless slope at 18° with a pore-pressure ratio r_u = 0.3: σ_n = 72.36 kPa, u = 24 kPa, τ_f = 25.71 kPa against a driving τ = 23.51 kPa, giving FS = 1.094 — every value cross-checkable from its worked steps." },
           {
             kind: "callout",
+            tone: "note",
+            title: "The engine says so, not just the number",
+            text: "The factor of safety is also a **check**: FS ≥ 1 passes the stability check and the result reads ok; FS < 1 fails it and the result reports **anomaly**. A wet Culmann wedge at FS = 0.778 reads anomaly, not ok — the number and the verdict agree. And a bare pass is not a design pass: design practice targets 1.3–1.5 (BS 6031:2009).",
+          },
+          {
+            kind: "callout",
             tone: "warn",
             title: "The critical height, stated either way",
             text: "A cohesionless slope has no critical height at all — its FS (1.586 at β = 20°, φ′ = 30°) never changes with depth, so it is unconditionally stable or unsafe at that angle. A cohesive slope does: c′ = 10 kPa, β = 30° gives H_c = 6.00 m at FS = 1 — safer below it, less safe above it.",
@@ -1855,6 +1861,7 @@ const SOON: Course[] = [
       },
     ],
     quiz: [
+      { id: "ss-stability-check", topic: "factor-of-safety", core: true, prompt: "A slope returns FS = 0.85. What does the platform report?", choices: ["ok, with FS = 0.85", "anomaly — the stability check (FS ≥ 1) fails", "A critical height instead", "Nothing — the run is rejected"], answer: 1, points: 20, explanation: "FS < 1 means the driving shear exceeds the available strength, so the slope fails the FS ≥ 1 stability check and the result reports anomaly. FS = 1 is limiting equilibrium; only FS ≥ 1 passes." },
       { id: "ss-definition", topic: "factor-of-safety", core: true, prompt: "The factor of safety of a slope is the ratio of:", choices: ["Demand to resistance", "Resistance to demand", "Slope angle to height", "Water to soil"], answer: 1, points: 20, explanation: "FS compares the available shear strength (resistance) with the mobilized shear stress (demand)." },
       { id: "ss-pore", topic: "factor-of-safety", core: true, prompt: "If total stress stays fixed and pore pressure rises, the available frictional strength:", choices: ["Rises", "Falls, because effective stress σ_n − u falls", "Is unchanged", "Becomes the cohesion"], answer: 1, points: 20, explanation: "Strength is c′ + (σ_n − u)tanφ′; raising u lowers the effective normal stress and so the frictional part." },
       { id: "ss-dry-limit", topic: "infinite-slope", core: true, mathChoices: true, prompt: "For a dry, cohesionless infinite slope, the factor of safety reduces to:", choices: ["tanβ / tanφ′", "tanφ′ / tanβ", "c′ / (γz)", "cosβ / cosφ′"], answer: 1, points: 20, explanation: "With c′ = 0 and u = 0 the closed form collapses to FS = tanφ′/tanβ — stable while β < φ′, regardless of height." },

@@ -38,7 +38,10 @@ Solve for
 Lengths in m, unit weights in kN/m³, cohesion in kPa, angles in degrees. A slope
 that is unconditionally stable (e.g. a dry cohesionless slope flatter than φ') or
 a trial circle that encloses no sliding mass is reported honestly rather than
-fabricated.
+fabricated. The factor of safety is checked against 1.0 (limiting equilibrium):
+a slope below FS = 1 fails the stability check and the result reports status
+``anomaly`` — a bare pass is not a design pass (design practice targets 1.3–1.5,
+BS 6031:2009).
 """
 from __future__ import annotations
 

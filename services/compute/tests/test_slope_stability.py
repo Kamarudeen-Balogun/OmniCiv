@@ -5,8 +5,10 @@ safety for the infinite slope (dry cohesionless, cohesive, parallel seepage and 
 pore-pressure ratio), (c) reproduces Culmann's planar-wedge critical height and
 the cohesionless limit, (d) reproduces a hand-integrated φ=0 circular slip and
 shows Bishop ≥ Fellenius with pore pressure lowering FS, (e) solves for the
-critical height, (f) returns a worked trace + plot, (g) is reproducible, and
-(h) rejects ill-posed inputs and reports an impossible circle honestly.
+critical height, (f) returns a worked trace + plot, (g) is reproducible, (h)
+rejects ill-posed inputs and reports an impossible circle honestly, and (i)
+reports a slope below FS = 1 as a failed stability check (status anomaly) —
+FS = 1.000 at limiting equilibrium passes.
 
 Hand calculations
 -----------------
@@ -142,13 +144,17 @@ def test_planar_fs_decreases_with_height():
     low = _vals(_run({**PLANAR_HC, "H": 8.0}))["FS"]
     high = _vals(_run({**PLANAR_HC, "H": 15.0}))["FS"]
     assert low > 1.0 > high                                  # H below/above the critical height
+    assert _run({**PLANAR_HC, "H": 8.0})["status"] == "ok"   # below H_c: stable
+    assert _run({**PLANAR_HC, "H": 15.0})["status"] == "anomaly"  # above H_c: fails fs_stable
 
 
 def test_planar_cohesionless_limit():
-    v = _vals(_run(PLANAR_COH0))
+    out = _run(PLANAR_COH0)
+    v = _vals(out)
     assert math.isclose(v["FS"], 0.8245, abs_tol=0.02)       # tanφ'/tanβ, independent of H
     tall = _vals(_run({**PLANAR_COH0, "H": 20.0}))["FS"]
     assert math.isclose(v["FS"], tall, abs_tol=0.02)
+    assert out["status"] == "anomaly"                        # FS < 1: fails the stability check
 
 
 def test_planar_critical_height():
@@ -196,11 +202,93 @@ def test_planar_cohesionless_wet_limit():
     assert math.isclose(v["theta_crit"], 35.0, abs_tol=1.0)
 
 
+# ── Stability check (FS ≥ 1) ──────────────────────────────────────────────────
+
+def _failures(out):
+    return [c["name"] for c in out["checks"] if not c["passed"]]
+
+
+def _stability_step(out):
+    return next(s for s in out["steps"] if s["label"].startswith("Stability check"))
+
+
+def test_fs_below_one_fails_stability_check():
+    """A wet planar slope at FS = 0.778 fails exactly one check — fs_stable —
+    and the result reports anomaly, not ok. The number and the verdict agree."""
+    out = _run({**PLANAR_HC, "r_u": 0.3})
+    assert out["status"] == "anomaly"
+    assert _failures(out) == ["fs_stable"]
+    step = _stability_step(out)
+    assert "FS = 0.778 vs 1.0" in step["substituted"]
+    assert "FAILS" in step["substituted"]
+    assert "cannot stand as configured" in step["note"]
+    assert "flattening the slope" in step["note"]
+
+
+def test_fs_exactly_one_passes():
+    """FS = 1.000 at the critical height is limiting equilibrium, not failure:
+    it passes. The check judges the FS as reported (three decimals) — the raw
+    search value here is 0.9999981, which the engine reports as 1.000."""
+    out = _run(PLANAR_HC)
+    assert out["status"] == "ok"
+    assert _failures(out) == []
+    step = _stability_step(out)
+    assert "FS = 1.000 vs 1.0" in step["substituted"]
+    assert "limiting equilibrium" in step["substituted"]
+    assert "limiting equilibrium" in step["note"]
+
+
+def test_fs_above_one_passes_with_margin():
+    out = _run(INF_DRY)
+    assert out["status"] == "ok"
+    assert _failures(out) == []
+    step = _stability_step(out)
+    assert "FS = 1.586 vs 1.0" in step["substituted"]
+    assert "stable with margin 0.586" in step["substituted"]
+
+
+def test_infinite_below_one_fails():
+    """An infinite slope whose pore pressure wipes out the friction (FS = 0.289)
+    fails exactly fs_stable; fs_positive still passes — the FS is positive,
+    just below 1."""
+    out = _run({"method": "infinite", "gamma": 20.0, "phi": 25.0, "c": 10.0,
+                "slope_angle_deg": 30.0, "z": 4.0, "r_u": 0.9})
+    assert out["status"] == "anomaly"
+    assert _failures(out) == ["fs_stable"]
+    assert "FS = 0.289 vs 1.0" in _stability_step(out)["substituted"]
+
+
+def test_slices_below_one_fails_on_bishop():
+    """The method of slices is judged on Bishop's FS (the design value): the
+    φ=0 hand-integrated circle at FS_Bishop = 0.978 fails exactly fs_stable."""
+    out = _run(SLICES_PHI0)
+    assert out["status"] == "anomaly"
+    assert _failures(out) == ["fs_stable"]
+    step = _stability_step(out)
+    assert "FS_{Bishop} = 0.978 vs 1.0" in step["substituted"]
+
+
+def test_dry_cases_stay_ok():
+    """Every dry case that stood before still stands: planar below the critical
+    height, the dry infinite slope, the drained circle, and the critical-height
+    solves themselves (their FS at the given size is above 1)."""
+    assert _run({**PLANAR_HC, "H": 8.0})["status"] == "ok"
+    assert _run(INF_DRY)["status"] == "ok"
+    assert _run(SLICES_DRAINED)["status"] == "ok"
+    assert _run({"method": "planar", "solve_for": "critical_height",
+                 "gamma": 18.0, "phi": 20.0, "c": 15.0, "slope_angle_deg": 60.0,
+                 "H": 10.0})["status"] == "ok"
+    assert _run({"method": "infinite", "solve_for": "critical_height",
+                 "gamma": 20.0, "phi": 25.0, "c": 10.0, "slope_angle_deg": 30.0,
+                 "z": 4.0})["status"] == "ok"
+
+
 # ── Method of slices (circular) ───────────────────────────────────────────────
 
 def test_slices_phi0_matches_hand_integration():
     out = _run(SLICES_PHI0)
-    assert out["status"] == "ok"
+    assert out["status"] == "anomaly"       # FS = 0.978 < 1: the hand-integrated circle is unstable
+    assert [c["name"] for c in out["checks"] if not c["passed"]] == ["fs_stable"]
     v = _vals(out)
     assert math.isclose(v["FS_fellenius"], 0.987, abs_tol=0.02)
     assert math.isclose(v["FS_bishop"], v["FS_fellenius"], abs_tol=0.01)  # φ=0 ⇒ identical
