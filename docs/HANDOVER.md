@@ -21704,3 +21704,87 @@ the worked example it sits next to: 3 in `learn.ts`
   cap, so 100 bookmarks would push the whole page down;
   the fix must cap the strip and put the full list on its
   own Saved page.
+
+## 2026-12-05 — Bookmark UI fix (coordinator, pushed web 82c90e95)
+
+User-reported (2026-12-05 ~05:58 WAT): the bookmark
+feature had no UI or easy way to see bookmarked stuff. He
+then found the strip himself (screenshot ~06:02 WAT) and
+flagged the real defect in it: it renders EVERY bookmark
+inline, so 100 bookmarks would push the whole page down.
+
+### What was wrong
+
+Exactly one bookmark feature existed: guide bookmarks
+(button on guide pages, localStorage
+`omniciv:guide-bookmarks`). The only place they surfaced
+was a strip at the top of `/knowledge/guides` that rendered
+every bookmark inline, hid entirely when empty, and
+nothing linked to. Knowledge detail pages (e.g. BS 8110-1)
+had no bookmark button at all.
+
+### What changed (web only, 8 files)
+
+- **New Saved page `/knowledge/saved`** — the one place
+  all bookmarks live (server page fetching the reference
+  library so bookmarked references resolve to current
+  code/title).
+- **Full list `SavedBookmarks.tsx`** — "Guides" and
+  "Reference" sections, each row linking to its page, with
+  a remove (×) button per row (same toggle, reversible);
+  stale slugs skipped; empty state ("No bookmarks yet" +
+  pointers to where to add one) renders only after storage
+  is actually read.
+- **Strip capped at 3** (`MAX_SAVED_SHOWN = 3`) + a "View
+  all N bookmarked guides" link to Saved, shown only when
+  N > 3.
+- **Bookmark buttons on `/knowledge/[slug]`** — new
+  `omniciv:knowledge-bookmarks` key with helpers mirroring
+  the guide ones; separate key, so existing guide
+  bookmarks are never touched.
+- **Discoverable** — "Saved" added under Reference in the
+  sidebar and in the More page (phone path: TabBar →
+  More).
+
+### Verification (this batch, all green)
+
+- **Smoke `bookmark-ui-repro/harness.mts`: 30/30 passed**
+  (real components in jsdom) — strip renders exactly 3
+  rows + correct view-all link with 27 stored, 2 rows and
+  no link with 2 stored, nothing with 0; Saved page lists
+  both kinds with correct links, removing a row updates
+  that kind's storage only; empty state and stale-slug
+  handling; helpers (corrupt JSON → [], key isolation both
+  ways). Parent re-ran the smoke: **30 passed, 0 failed**.
+- **Typecheck exit 0** (first run showed 2 errors — the
+  new route wasn't in the generated `Route` type until the
+  build regenerated it; re-run after build is clean).
+- **Build exit 0** (2m 43s); route confirmed in the build
+  output.
+- **390px CDP repro** (real guide titles + real standard
+  codes/titles, compiled production CSS, 100 stored
+  bookmarks): `bodyScrollWidth=390`, **0 rows past the
+  edge**; strip exactly 3 rows, 260px tall; Saved list 100
+  rows, all inside (titles truncate with "…"); empty card
+  16–374. Desktop 1024px: no overflow either.
+- Parent verified the manifest (8 entries, NUL-separated,
+  single trailing NUL, all exist) and remote HEAD
+  (a55b1f02) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/bookmark-ui-evidence.md`
+  (includes the out-of-scope cloud-sync design, mirroring
+  the `chat_threads` pattern — table, RLS, merge;
+  migration left for the parent).
+
+### Live verification owed after deploy (owner's phone)
+
+Sidebar → Saved (and More → Saved on phone); bookmark a
+guide + a reference page → both on Saved; remove from
+Saved → gone and the page button reads "Bookmark" again;
+4+ guides → strip shows 3 + "View all N"; empty Saved
+reads "No bookmarks yet".
+
+### Side note (not touched)
+
+The guide catalog actually holds **26** guides, not 27 —
+the "27 chapters" copy counts the `slug: string` type
+line. Flagged in case the count copy ever gets corrected.
