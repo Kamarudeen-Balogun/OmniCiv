@@ -155,6 +155,46 @@ def _aci_phi(eps_t: float, eps_ty: float) -> tuple[float, str]:
     return 0.65 + 0.25 * (eps_t - eps_ty) / (0.005 - eps_ty), "transition"
 
 
+# ── Phase 1 stated-conditions helpers: each states the condition tested, the
+# numbers compared and the branch taken, phrased for the exact condition
+# happening — whether it bites or not. Text only; no value is computed here. ──
+
+def _ec2_block_note(fck: float, lam: float, eta: float, eps_cu: float) -> str:
+    """EC2 §3.1.7 stress-block branch: constant factors up to C50/60, reducing above."""
+    if fck <= 50.0:
+        return (f"f_ck = {fck:g} MPa ≤ 50 MPa, so λ, η stay at their constant values "
+                f"(λ = {lam:.3f}, η = {eta:.3f}) and ε_cu = {eps_cu:.4f}")
+    return (f"f_ck = {fck:g} MPa > 50 MPa, so λ and η reduce with strength "
+            f"(λ = {lam:.3f}, η = {eta:.3f}) and ε_cu falls to {eps_cu:.4f}")
+
+
+def _aci_beta1_note(fc: float, beta1: float) -> str:
+    """ACI 318 §22.2.2.4.3 β₁ branch: 0.85 up to 28 MPa, reducing above, 0.65 floor."""
+    if fc <= 28.0:
+        return f"f'_c = {fc:g} MPa ≤ 28 MPa, so β₁ stays at 0.85 (β₁ = {beta1:.4f})"
+    if beta1 <= 0.65 + 1e-9:
+        return (f"f'_c = {fc:g} MPa > 28 MPa, so β₁ reduces 0.05 per 7 MPa above 28 MPa "
+                f"and has hit its 0.65 floor (β₁ = {beta1:.4f})")
+    return (f"f'_c = {fc:g} MPa > 28 MPa, so β₁ reduces 0.05 per 7 MPa above 28 MPa "
+            f"(β₁ = {beta1:.4f})")
+
+
+def _aci_phi_note(eps_t: float, eps_ty: float, phi: float) -> str:
+    """ACI 318 φ branch from the net tensile strain, stated with the comparison.
+
+    The 1e-6 strain tolerance is a solver-noise guard only: at the balanced
+    point ε_t equals ε_ty analytically, and the root-finder lands a hair
+    either side — without it the note would print the false-looking
+    "0.00250 < 0.00250". The φ value itself is untouched.
+    """
+    if eps_t >= 0.005 - 1e-6:
+        return f"ε_t = {eps_t:.5f} ≥ 0.005, so tension-controlled — φ = {phi:.3f}"
+    if eps_t <= eps_ty + 1e-6:
+        return f"ε_t = {eps_t:.5f} ≤ ε_ty = {eps_ty:.5f}, so compression-controlled — φ = {phi:.3f}"
+    return (f"ε_ty = {eps_ty:.5f} < ε_t = {eps_t:.5f} < 0.005, so transition — "
+            f"φ interpolates between 0.65 and 0.90 (φ = {phi:.3f})")
+
+
 # --------------------------------------------------------------------------- #
 # Concrete compression block: gross area and its first moment about the top
 # fibre, for a rectangular width or a circular segment. Returns (area, q_top)
@@ -261,7 +301,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             "Design strengths and stress-block factors (EC2)",
             r"f_{cd}=\dfrac{\alpha_{cc}f_{ck}}{\gamma_c},\ f_{yd}=\dfrac{f_{yk}}{\gamma_s},\ (\lambda,\eta,\varepsilon_{cu})",
             f"f_cd = {acc:g}·{fck:g}/{gc:g} = {fcd:.3f} MPa;  f_yd = {fyk:g}/{gs:g} = {fyd:.3f} MPa;  "
-            f"λ = {lam:.3f}, η = {eta:.3f}, ε_cu = {eps_cu:.4f}",
+            f"λ = {lam:.3f}, η = {eta:.3f}, ε_cu = {eps_cu:.4f};  {_ec2_block_note(fck, lam, eta, eps_cu)}",
             round(fcd, 3), _MPA, "rc_col_fcd", cite,
         ))
     elif code == "BS8110":
@@ -289,7 +329,8 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Design strengths and Whitney block (ACI 318)",
             r"\sigma = 0.85 f'_c,\quad \beta_1,\quad \varepsilon_{cu}=0.003",
-            f"0.85 f'_c = {sigma:.3f} MPa;  β₁ = {beta1:.4f};  f_y = {fyd:g} MPa;  ε_cu = {eps_cu:g}",
+            f"0.85 f'_c = {sigma:.3f} MPa;  β₁ = {beta1:.4f};  f_y = {fyd:g} MPa;  ε_cu = {eps_cu:g};  "
+            f"{_aci_beta1_note(fck, beta1)}",
             round(sigma, 3), _MPA, "aci_beta1", cite,
         ))
     eps_ty = fyd / _ES  # steel yield strain
@@ -314,7 +355,12 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             a_bar = A_st / n_bars
             d_bar = math.sqrt(4.0 * a_bar / math.pi)
             bar_ok = n_bars >= 6 and d_bar >= 12.0 - 1e-9
-            bar_note = f";  bars: n = {n_bars} (≥ 6), Ø = {d_bar:.1f} mm (≥ 12 mm)"
+            bar_note = (
+                f";  bars: n = {n_bars} "
+                f"{'≥ 6 — met' if n_bars >= 6 else '< 6 — FAILS the §3.12.5.3 minimum of 6 bars'}, "
+                f"Ø = {d_bar:.1f} mm "
+                f"{'≥ 12 mm — met' if d_bar >= 12.0 - 1e-9 else '< 12 mm — FAILS the §3.12.5.3 minimum of 12 mm'}"
+            )
             checks.assert_true(
                 "min_bars_bs8110", bar_ok,
                 "a circular column needs at least 6 bars of at least 12 mm (BS 8110-1 §3.12.5.3)",
@@ -328,7 +374,10 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             "Minimum compression steel (BS 8110-1 Table 3.25)",
             r"A_{st} \ge 0.4\%\,A_g",
             f"A_st,min = 0.4%·{A_gross:.0f} = {as_min_col:.1f} mm² → A_st = {A_st:.0f} mm² "
-            f"{'≥' if min_ok else '<'} A_st,min" + bar_note,
+            f"{'≥' if min_ok else '<'} A_st,min" + bar_note
+            + (";  the minimum is met — it does not govern" if min_ok else
+               f";  the minimum governs — the steel must be increased to at least A_st,min = {as_min_col:.1f} mm²; "
+               "this section as sized does not yet meet it"),
             round(A_st, 1), _MM2, "bs8110_col_min_steel", cite,
         ))
         checks.assert_true(
@@ -394,12 +443,23 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         cap_note = "N₀ (with EC2 minimum-eccentricity to be verified separately)"
         N_axial_cap = N0
         Nt_d = Nt
+    # What caps the axial load — stated with the comparison, per code.
+    if code == "ACI":
+        cap_outcome = (f"φ·0.80·P₀ = {N_axial_cap:.1f} kN < N₀ = {N0:.1f} kN, so the tied-column cap "
+                       "— not the squash — limits the axial load")
+    elif code == "BS8110":
+        cap_outcome = (f"eq 38 (no significant moment): N ≤ 0.4f_cu·A_c + 0.75A_sc·f_y = {N38:.1f} kN — "
+                       f"below the squash load {N0:.1f} kN, so for a column without significant moments "
+                       "eq 38 would cap the axial load; it is reported here and must be applied separately")
+    else:
+        cap_outcome = ("no separate axial cap applies in this module — the squash load itself is the ceiling; "
+                       "the EC2 minimum first-order eccentricity must still be checked separately")
     steps.append(_step(
         "Squash load and pure-tension anchors",
         r"N_0 = \sigma(A_g-A_{st}) + f_{yd}A_{st},\quad N_t = -f_{yd}A_{st}",
         f"N₀ = {sigma:.3f}({A_gross:.0f}−{A_st:.0f}) + {fyd:.3f}·{A_st:.0f} = {N0:.1f} kN;  "
-        f"N_t = −{fyd:.3f}·{A_st:.0f} = {Nt:.1f} kN;  max design axial ≈ {N_axial_cap:.1f} kN [{cap_note}]"
-        + (f";  eq 38 (no significant moment): N ≤ 0.4f_cu·A_c + 0.75A_sc·f_y = {N38:.1f} kN" if code == "BS8110" else ""),
+        f"N_t = −{fyd:.3f}·{A_st:.0f} = {Nt:.1f} kN;  max design axial ≈ {N_axial_cap:.1f} kN [{cap_note}];  "
+        f"{cap_outcome}",
         round(N0, 1), _KN, "rc_col_squash", cite,
     ))
 
@@ -453,7 +513,8 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         r"c_{bal} = \dfrac{\varepsilon_{cu}}{\varepsilon_{cu}+\varepsilon_{y}}\,d",
         f"c_bal = {eps_cu:.4f}/({eps_cu:.4f}+{eps_ty:.5f})·{d_max:.1f} = {c_bal:.2f} mm → "
         f"(M_bal, N_bal) = ({Mbal_d:.1f} kN·m, {Nbal_d:.1f} kN)"
-        + (f", φ = {phibal:.3f}" if code == "ACI" else ""),
+        + (f";  at the balanced point ε_t = ε_ty = {eps_ty:.5f}, so φ = {phibal:.3f} — "
+            "the compression-controlled boundary" if code == "ACI" else ""),
         round(c_bal, 2), _MM, "rc_col_balanced", cite,
     ))
 
@@ -494,15 +555,20 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             return _fail(model, steps, checks, limitations, cite)
         _nd, M_Rd, phi_star, eps_t_star, cls = _design(c_star, geom_x)
 
-    # Classification relative to the balanced point.
+    # Classification relative to the balanced point — stated with the comparison.
+    # The 0.05 mm tolerance on c is a solver-noise guard only: at the balanced
+    # point c_star equals c_bal analytically, and the root-finder lands a hair
+    # either side (both print as 245.45 mm). No value is affected.
     if c_star is None:
         region = "pure tension (M = 0)"
-    elif abs(N_Ed - Nbal_d) <= 1e-6 or abs(c_star - c_bal) <= 1e-3:
-        region = "at the balanced point"
+    elif abs(N_Ed - Nbal_d) <= 1e-6 or abs(c_star - c_bal) <= 0.05:
+        region = f"at the balanced point (N_Ed = {N_Ed:g} kN ≈ N_bal = {Nbal_d:.1f} kN)"
     elif N_Ed > Nbal_d:
-        region = "compression-controlled (above the balanced point)"
+        region = (f"compression-controlled (N_Ed = {N_Ed:g} kN > N_bal = {Nbal_d:.1f} kN — above the balanced point; "
+                  "the concrete crushes before the steel yields)")
     else:
-        region = "tension-controlled (below the balanced point)"
+        region = (f"tension-controlled (N_Ed = {N_Ed:g} kN < N_bal = {Nbal_d:.1f} kN — below the balanced point; "
+                  "the steel yields first, giving warning by deflection and cracking)")
 
     ecc = (M_Rd * 1e3 / N_Ed) if abs(N_Ed) > 1e-9 else None  # e = M/N, mm
     steps.append(_step(
@@ -510,7 +576,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         r"\text{find } c:\; N_d(c) = N_{Ed} \Rightarrow M_{Rd} = M_d(c)",
         (f"c = {c_star:.2f} mm → M_Rd = {M_Rd:.2f} kN·m at N_Ed = {N_Ed:g} kN"
          if c_star is not None else f"N_Ed = {N_Ed:g} kN at the pure-tension corner → M_Rd = 0")
-        + (f";  ε_t = {eps_t_star:.5f} → φ = {phi_star:.3f} ({cls})" if code == "ACI" and c_star is not None else "")
+        + (f";  {_aci_phi_note(eps_t_star, eps_ty, phi_star)}" if code == "ACI" and c_star is not None else "")
         + f";  {region}"
         + ";  short-column strength only — slenderness / second-order effects not included",
         round(M_Rd, 2), _KNM, "rc_col_capacity", cite,
@@ -550,37 +616,42 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         # Table 3.22 coefficient + effective depths (Figure 3.22).
         ratio_n = N_Ed * 1e3 / (b * h * fck)
         beta_biaxial = _beta_3_22(ratio_n)
+        beta_note = ("ratio ≥ 0.6, so β has hit its 0.30 floor" if ratio_n >= 0.6 else
+                     "ratio < 0.6, so β is interpolated between the tabulated Table 3.22 values")
         h_prime = h - float(model.cover)
         b_prime = b - float(model.cover)
         steps.append(_step(
             "Biaxial coefficient β (BS 8110-1 Table 3.22)",
             r"\beta = \beta\left(\dfrac{N}{b\,h\,f_{cu}}\right),\quad h' = h - \mathrm{cover},\quad b' = b - \mathrm{cover}",
             f"N/(b·h·f_cu) = {N_Ed:g}·10³/({b:g}·{h:g}·{fck:g}) = {ratio_n:.3f} → β = {beta_biaxial:.3f} "
-            f"(Table 3.22, linear interpolation; β = 0.30 at a ratio ≥ 0.6);  h' = {h:g}−{model.cover:g} = {h_prime:.1f} mm;  "
+            f"(Table 3.22: {beta_note});  h' = {h:g}−{model.cover:g} = {h_prime:.1f} mm;  "
             f"b' = {b:g}−{model.cover:g} = {b_prime:.1f} mm",
             round(beta_biaxial, 3), "", "rc_col_biaxial_beta", cite,
         ))
-        # Governing axis + equivalent moment (eq 40/41).
+        # Governing axis + equivalent moment (eq 40/41) — stated with the comparison.
         M_Edx = float(model.M_Edx)
         M_Edy = float(model.M_Edy)
         if M_Edx / h_prime >= M_Edy / b_prime:
             gov_axis = "x"
             M_eq = M_Edx + beta_biaxial * (h_prime / b_prime) * M_Edy
             M_Rgov = M_Rd
+            gov_note = (f"M_x/h' = {M_Edx / h_prime:.4f} ≥ M_y/b' = {M_Edy / b_prime:.4f}, "
+                        "so the x-axis governs (eq 40)")
             eq_txt = (f"M_x' = M_x + β·(h'/b')·M_y = {M_Edx:g} + {beta_biaxial:.3f}·"
                       f"({h_prime:.1f}/{b_prime:.1f})·{M_Edy:g} = {M_eq:.2f} kN·m (eq 40)")
         else:
             gov_axis = "y"
             M_eq = M_Edy + beta_biaxial * (b_prime / h_prime) * M_Edx
             M_Rgov = M_Ry
+            gov_note = (f"M_y/b' = {M_Edy / b_prime:.4f} > M_x/h' = {M_Edx / h_prime:.4f}, "
+                        "so the y-axis governs (eq 41)")
             eq_txt = (f"M_y' = M_y + β·(b'/h')·M_x = {M_Edy:g} + {beta_biaxial:.3f}·"
                       f"({b_prime:.1f}/{h_prime:.1f})·{M_Edx:g} = {M_eq:.2f} kN·m (eq 41)")
         steps.append(_step(
             "Equivalent uniaxial moment (BS 8110-1 §3.8.4.5)",
             r"M_x' = M_x + \beta\,\dfrac{h'}{b'}\,M_y \;\; \text{or} \;\; M_y' = M_y + \beta\,\dfrac{b'}{h'}\,M_x",
             f"M_x/h' = {M_Edx:g}/{h_prime:.1f} = {M_Edx / h_prime:.4f} kN·m/mm;  "
-            f"M_y/b' = {M_Edy:g}/{b_prime:.1f} = {M_Edy / b_prime:.4f} kN·m/mm → "
-            f"{gov_axis}-axis governs;  {eq_txt}",
+            f"M_y/b' = {M_Edy:g}/{b_prime:.1f} = {M_Edy / b_prime:.4f} kN·m/mm;  {gov_note};  {eq_txt}",
             round(M_eq, 2), _KNM, "rc_col_biaxial_equiv", cite,
         ))
         # Utilisation of the equivalent moment against the governing capacity.
@@ -766,6 +837,16 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             )
     else:
         limitations.append("ACI tied-column axial cap φ·0.80·P₀ applied; φ varies with the extreme tensile strain (0.65 → 0.90)")
+
+    if code == "BS8110":
+        # G2 (engine audit): §3.12.6.2 maximum longitudinal steel is not
+        # enforced by this module — stated here so the gap is visible, not
+        # hidden; the check itself belongs to the audit-fix batch.
+        limitations.append(
+            f"BS 8110-1 §3.12.6.2 maximum longitudinal steel (6% of A_g for vertically-cast columns, "
+            f"8% for horizontally-cast) is not checked by this module — A_st/A_g = "
+            f"{100.0 * A_st / A_gross:.2f}% here; confirm it separately"
+        )
 
     status = "ok" if checks.all_passed else "anomaly"
     return {

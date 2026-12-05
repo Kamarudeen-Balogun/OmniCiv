@@ -52,6 +52,15 @@ _K_FACTOR: dict[str, float] = {
     "fixed_pinned": 0.7,
     "fixed_free": 2.0,
 }
+# AISC 360 Table C-A-7.1 recommended DESIGN values for the same restraints.
+# They are higher than the theoretical values for fixed ends (0.65 / 0.80 /
+# 2.10 vs 0.5 / 0.7 / 2.0) — using them lengthens L_e and lowers the capacity.
+_K_DESIGN: dict[str, float] = {
+    "pinned_pinned": 1.0,
+    "fixed_fixed": 0.65,
+    "fixed_pinned": 0.80,
+    "fixed_free": 2.10,
+}
 _END_LABEL: dict[str, str] = {
     "pinned_pinned": "pinned–pinned",
     "fixed_fixed": "fixed–fixed",
@@ -381,11 +390,15 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
 
     # ---- Capacity core (steps 1–6: byte-identical for euler + custom) --------
     L_e = K * L
+    k_design = _K_DESIGN[model.end_condition]
+    k_note = ("theoretical and design K agree for pinned ends" if k_design == K else
+              f"theoretical K — the design value is {k_design:g} (AISC Table C-A-7.1), "
+              "which would lengthen L_e and lower the capacity")
     steps.append(
         {
             "label": "Effective length",
             "expression": r"L_e = K\,L",
-            "substituted": f"L_e = {K:g}·{L:g} = {L_e:.1f} {_MM}  ({_END_LABEL[model.end_condition]}, K = {K:g})",
+            "substituted": f"L_e = {K:g}·{L:g} = {L_e:.1f} {_MM}  ({_END_LABEL[model.end_condition]}, K = {K:g}; {k_note})",
             "value": round(L_e, 1),
             "unit": _MM,
             "formula_id": "effective_length",
@@ -558,7 +571,8 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
                 {
                     "label": "Reduction factor χ",
                     "expression": r"\chi = \dfrac{1}{\Phi + \sqrt{\Phi^2 - \bar{\lambda}^2}} \le 1",
-                    "substituted": f"χ = 1/({phi:.4f} + √({phi:.4f}²−{lambda_bar:.3f}²)) = {chi:.4f}",
+                    "substituted": f"λ̄ = {lambda_bar:.3f} > 0.2, so the curve applies — "
+                    f"χ = 1/({phi:.4f} + √({phi:.4f}²−{lambda_bar:.3f}²)) = {chi:.4f}",
                     "value": round(chi, 4),
                     "unit": None,
                     "formula_id": "ec3_chi",

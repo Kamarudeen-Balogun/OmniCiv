@@ -95,6 +95,18 @@ def _classify(ratio: float, limits: tuple[float, float, float], eps: float) -> i
     return 3
 
 
+def _class_note(ratio: float, limits: tuple[float, float, float], eps: float, cls: int) -> str:
+    """Which Table 11 limit band the ratio falls in, stated with the comparison."""
+    lim = [L * eps for L in limits]
+    if cls == 0:
+        return f"{ratio:.2f} ≤ {lim[0]:.2f} (the class-1 limit), so {_CLASS_NAMES[0]}"
+    if cls == 1:
+        return f"{lim[0]:.2f} < {ratio:.2f} ≤ {lim[1]:.2f} (the class-2 limit), so {_CLASS_NAMES[1]}"
+    if cls == 2:
+        return f"{lim[1]:.2f} < {ratio:.2f} ≤ {lim[2]:.2f} (the class-3 limit), so {_CLASS_NAMES[2]}"
+    return f"{ratio:.2f} > {lim[2]:.2f} (the class-3 limit), so {_CLASS_NAMES[3]}"
+
+
 def _fail(model, steps, checks, limitations, standard_citation):
     """Honest failure: no fabricated number. The reason is shown in the steps
     and stated as a limitation, with the checks accumulated so far preserved."""
@@ -152,7 +164,7 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
             r"\dfrac{b}{T} \le 9\varepsilon\ /\ 10\varepsilon\ /\ 15\varepsilon\ \text{(rolled)}",
             f"b/T = {b:g}/{T:g} = {ratio:.2f};  limits ({model.section_type}) "
             f"{lims[0]:g}ε / {lims[1]:g}ε / {lims[2]:g}ε = {lims[0] * eps:.2f} / {lims[1] * eps:.2f} / {lims[2] * eps:.2f} "
-            f"→ {_CLASS_NAMES[flange_class]}",
+            f"→ {_class_note(ratio, lims, eps, flange_class)}",
             round(ratio, 2), None, "bs5950_flange_class", cite,
         ))
         checks.assert_true(
@@ -175,7 +187,7 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
             "Web classification (Table 11 — neutral axis at mid-depth)",
             r"\dfrac{d}{t} \le 80\varepsilon\ /\ 100\varepsilon\ /\ 120\varepsilon",
             f"d/t = {d:g}/{t:g} = {ratio:.2f};  limits 80ε / 100ε / 120ε = "
-            f"{80 * eps:.2f} / {100 * eps:.2f} / {120 * eps:.2f} → {_CLASS_NAMES[web_class]} "
+            f"{80 * eps:.2f} / {100 * eps:.2f} / {120 * eps:.2f} → {_class_note(ratio, _WEB_LIMITS, eps, web_class)} "
             "(bending case — see the limitation on the axial web check)",
             round(ratio, 2), None, "bs5950_web_class", cite,
         ))
@@ -205,6 +217,10 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
         lam_by_axis[axis] = lam
         a = _ROBERTSON_A[curve]
         eta = a * (lam - lam0) / 1000.0 if lam > lam0 else 0.0
+        # The η = 0 branch must be stated as a branch: printing the formula
+        # with λ ≤ λ₀ would show false arithmetic (a negative η that is 0.0).
+        eta_txt = (f"η = {a:g}·({lam:.2f}−{lam0:.2f})/1000 = {eta:.4f}" if lam > lam0 else
+                   f"λ = {lam:.2f} ≤ λ₀ = {lam0:.2f}, so η = 0 (no Perry imperfection allowance)")
         pE = math.pi * math.pi * E / (lam * lam)
         phi = (py + (1.0 + eta) * pE) / 2.0
         pc = pE * py / (phi + math.sqrt(max(phi * phi - pE * py, 0.0)))
@@ -212,7 +228,7 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             f"Compressive strength about the {axis}–{axis} axis (Annex C, curve {curve})",
             r"\lambda = \dfrac{L_e}{r},\quad \eta = \dfrac{a(\lambda-\lambda_0)}{1000},\quad p_E = \dfrac{\pi^2 E}{\lambda^2},\quad \Phi = \dfrac{p_y + (1+\eta)p_E}{2},\quad p_c = \dfrac{p_E\,p_y}{\Phi + \sqrt{\Phi^2 - p_E p_y}}",
-            f"λ_{axis} = {L_e:g}/{r:g} = {lam:.2f};  η = {a:g}·({lam:.2f}−{lam0:.2f})/1000 = {eta:.4f};  "
+            f"λ_{axis} = {L_e:g}/{r:g} = {lam:.2f};  {eta_txt};  "
             f"p_E = π²·{E:g}/{lam:.2f}² = {pE:.1f} MPa;  Φ = ({py:g} + (1+{eta:.4f})·{pE:.1f})/2 = {phi:.1f} MPa;  "
             f"p_c = {pE:.1f}·{py:g}/({phi:.1f} + √({phi:.1f}² − {pE:.1f}·{py:g})) = {pc:.1f} MPa",
             round(pc, 1), _MPA, "bs5950_pc", cite,
@@ -223,10 +239,13 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
     pc_gov = pc_by_axis[gov_axis]
     lam_gov = lam_by_axis[gov_axis]
     Pc = Ag * pc_gov / 1000.0  # N → kN
+    gov_note = (f"p_c,x = {pc_by_axis['x']:.1f} MPa ≤ p_c,y = {pc_by_axis['y']:.1f} MPa, so the x–x axis governs"
+                if gov_axis == "x" else
+                f"p_c,y = {pc_by_axis['y']:.1f} MPa < p_c,x = {pc_by_axis['x']:.1f} MPa, so the y–y axis governs")
     steps.append(_step(
         "Compression resistance (§4.7.4)",
         r"P_c = A_g\,p_c",
-        f"governing axis {gov_axis}–{gov_axis} (p_c = {pc_gov:.1f} MPa, λ = {lam_gov:.2f}) → "
+        f"{gov_note} (p_c = {pc_gov:.1f} MPa, λ = {lam_gov:.2f}) → "
         f"P_c = {Ag:g}·{pc_gov:.1f}/1000 = {Pc:.1f} {_KN}",
         round(Pc, 1), _KN, "bs5950_Pc", cite,
     ))
