@@ -125,6 +125,66 @@ def _bs8110_vc(as_per_m: float, d: float, fcu: float) -> float:
     return 0.79 * rho100 ** (1.0 / 3.0) * depth / 1.25 * enh
 
 
+def _bs_vc_detail(as_mm2: float, d: float, fcu: float, vc: float) -> str:
+    """Phase 1: state every BS 8110-1 Table 3.8 condition — the 100A_s/(b_v d)
+    cap of 3, the (400/d)^(1/4) floor of 0.67, and the f_cu enhancement/cap —
+    with the numbers compared and the branch taken, whether it bites or not.
+    Text only; the values come from _bs8110_vc, unchanged. A pile cap has
+    no shear reinforcement, so the 1.0 floor for links does not apply."""
+    rho_raw = 100.0 * as_mm2 / (1000.0 * d)
+    rho_bit = (
+        f"100A_s/(b_v d) = {rho_raw:.3f} — above the Table 3.8 cap of 3, so 3.000 is used"
+        if rho_raw > 3.0
+        else f"100A_s/(b_v d) = {rho_raw:.3f} — below the cap of 3, so the cap does not bite"
+    )
+    depth_raw = (400.0 / d) ** 0.25
+    depth_bit = (
+        f"(400/d)^(1/4) = {depth_raw:.3f} — below the floor of 0.67 (the pile cap has no shear reinforcement), so 0.67 is used"
+        if depth_raw < 0.67
+        else f"(400/d)^(1/4) = {depth_raw:.3f} — above the floor of 0.67, so the floor does not bite"
+    )
+    if fcu > 40.0:
+        enh = (40.0 / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"f_cu = {fcu:g} — above 40, so 40 is used for Table 3.8; (f_cu/25)^(1/3) = {enh:.3f}"
+    elif fcu > 25.0:
+        enh = (fcu / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"(f_cu/25)^(1/3) = {enh:.3f} — f_cu above 25, so the enhancement applies"
+    else:
+        fcu_bit = f"f_cu = {fcu:g} ≤ 25, so no enhancement — the factor is 1.0"
+    return f"{rho_bit}; {depth_bit}; {fcu_bit}; v_c = {vc:.4f} MPa"
+
+
+def _cap_note(z_unc: float, z: float, d: float) -> str:
+    """Teacher-voice outcome of the 0.95d lever-arm cap check (Phase 1)."""
+    cap = 0.95 * d
+    if z_unc > cap + 1e-9:
+        return (f"0.95d cap governs: z uncapped = {z_unc:.1f} mm > 0.95d = {cap:.1f} mm, "
+                f"so 0.95d = {z:.1f} mm is used")
+    return (f"0.95d cap checked: z uncapped = {z_unc:.1f} mm ≤ 0.95d = {cap:.1f} mm, "
+            "so the calculated lever arm stands — the cap does not bite")
+
+
+def _k_note(k: float, k_bal: float, code: str) -> str:
+    """Teacher-voice outcome of the K vs K' singly/doubly check (Phase 1)."""
+    lim = "0.156, BS 8110-1 §3.4.4.4" if code == "BS8004" else "EC2 ductility limit"
+    if k <= k_bal + 1e-12:
+        return (f"K = {k:.4f} ≤ K′ = {k_bal:.4f} ({lim}), so singly reinforced "
+                "— no compression steel needed")
+    return (f"K = {k:.4f} > K′ = {k_bal:.4f} ({lim}), so doubly reinforced "
+            "— compression steel carries the excess moment")
+
+
+def _gov_sub(as_flex: float, as_min, as_req: float) -> str:
+    """Teacher-voice outcome of flexure-vs-minimum: which steel governs (Phase 1)."""
+    if as_min is None:
+        return f"no minimum steel evaluated, so flexure governs — A_s,req = {as_req:.1f} mm²/m"
+    if as_flex >= as_min:
+        return (f"flexure governs: A_s,flex = {as_flex:.1f} ≥ A_s,min = {as_min:.1f} mm²/m, "
+                f"so A_s,req = {as_req:.1f} mm²/m")
+    return (f"minimum governs: A_s,flex = {as_flex:.1f} < A_s,min = {as_min:.1f} mm²/m, "
+            f"so A_s,req = {as_min:.1f} mm²/m")
+
+
 def _fctm(fck: float) -> float:
     return 0.30 * fck ** (2.0 / 3.0) if fck <= 50.0 else 2.12 * math.log(1.0 + (fck + 8.0) / 10.0)
 
@@ -141,7 +201,7 @@ def _cap_strip_steel(m_knm: float, code: str, d: float, fck: float, fyk: float,
     """Required bottom steel per metre of cap strip for moment ``m_knm``
     (kN·m/m), on a 1000 mm strip — the same K-method / Whitney-block
     calculation as struct.pad_footing.strip_steel, applied to the pile-cap
-    moment. Returns (As_per_m, x, z, k) or (None, reason)."""
+    moment. Returns (As_per_m, x, z, k, z_unc, K_bal) or (None, reason)."""
     M = m_knm * 1.0e6  # N·mm per m strip
     bw = 1000.0
     if code == "ACI":
@@ -157,7 +217,7 @@ def _cap_strip_steel(m_knm: float, code: str, d: float, fck: float, fyk: float,
         c = a / beta1
         eps_t = 0.003 * (d - c) / c
         z = d - a / 2.0
-        return (As, c, z, Rn), eps_t
+        return (As, c, z, Rn, z, None), eps_t
     if code == "EC2":
         fcd = alpha_cc * fck / gamma_c
         fyd = fyk / gamma_s
@@ -182,11 +242,12 @@ def _cap_strip_steel(m_knm: float, code: str, d: float, fck: float, fyk: float,
         )
     disc = d * d - 2.0 * M / (sigma * bw)
     a0 = d - math.sqrt(disc)
-    z = min(d - a0 / 2.0, 0.95 * d)
+    z_unc = d - a0 / 2.0
+    z = min(z_unc, 0.95 * d)
     As = M / (fyd * z)
     a = As * fyd / (sigma * bw)
     x = a / beta
-    return (As, x, z, K), None
+    return (As, x, z, K, z_unc, K_bal), None
 
 
 def _fail(model, steps, checks, limitations, cite):
@@ -428,7 +489,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Characteristic resistance (correlation factor ξ)",
             r"R_{c;k}=\dfrac{R_{c;cal}}{\xi}",
-            f"R_c;k = {Qult:.1f}/{model.xi:g} = {Rk:.1f} kN",
+            f"R_c;k = {Qult:.1f}/{model.xi:g} = {Rk:.1f} kN;  ξ = {model.xi:g} is the module default — EC7 leaves ξ to the National Annex by pile type and number of ground investigations, so confirm it there before relying on this resistance",
             round(Rk, 1), _KN, "pile_ec7_resistance", geo_cite,
         ))
         Rd = Rk / model.gamma_t
@@ -437,7 +498,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Design resistance (total resistance factor γ_t)",
             r"R_{c;d}=\dfrac{R_{c;k}}{\gamma_t}",
-            f"R_c;d = {Rk:.1f}/{model.gamma_t:g} = {Rd:.1f} kN",
+            f"R_c;d = {Rk:.1f}/{model.gamma_t:g} = {Rd:.1f} kN;  γ_t = {model.gamma_t:g} is the module default — EC7 leaves γ_t to the National Annex by design approach, so confirm it there before relying on this resistance",
             round(Rd, 1), _KN, "pile_ec7_resistance", geo_cite,
         ))
         results.append({"key": "Qs", "symbol": "Q_s", "value": round(Qs, 1), "unit": _KN, "classification": "result"})
@@ -544,6 +605,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             r"M = \sum R\,(|x| - b_c/2),\quad m = M / \text{cap width}",
             f"B: M = {M_B:.1f} kN·m → m = {m_B:.2f} {_KNM_M};  L: M = {M_L:.1f} kN·m → m = {m_L:.2f} {_KNM_M}",
             round(m_gov, 2), _KNM_M, "pile_cap_moment", cap_cite,
+            note=f"governing: {'B' if m_B >= m_L else 'L'}-direction — the larger face moment per metre",
         ))
 
         # Flexure steel per direction (governing first in the trace).
@@ -555,8 +617,9 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                 limitations.append(extra + " — cap section too small for the demand")
                 checks.assert_true("cap_section_adequate", False, extra)
                 return _fail(model, steps, checks, limitations, cite)
-            As_flex, x_dir, z_dir, k_dir = out
-            dir_results[tag] = {"As_flex": As_flex, "x": x_dir, "z": z_dir, "k": k_dir, "M": m_dir}
+            As_flex, x_dir, z_dir, k_dir, z_unc_dir, k_bal_dir = out
+            dir_results[tag] = {"As_flex": As_flex, "x": x_dir, "z": z_dir, "k": k_dir,
+                                "z_unc": z_unc_dir, "k_bal": k_bal_dir, "M": m_dir}
             if code == "ACI":
                 dir_results[tag]["eps_t"] = extra
 
@@ -581,23 +644,30 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                 "Required bottom steel (flexure, Whitney block)",
                 r"R_n = \dfrac{M}{\phi\,b\,d^{2}},\quad \rho = \dfrac{0.85 f'_c}{f_y}\left(1-\sqrt{1-\dfrac{2 R_n}{0.85 f'_c}}\right),\quad A_s = \rho\,b\,d",
                 f"B: R_n = {dir_results['B']['k']:.4f} MPa → A_s = {dir_results['B']['As_flex']:.1f} {_MM2M} (z = {dir_results['B']['z']:.1f} mm);  "
-                f"L: R_n = {dir_results['L']['k']:.4f} MPa → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm)",
+                f"R_n = {dir_results['B']['k']:.4f} < 0.85f'_c/2 = {0.425 * fck:.4f} MPa, so the Whitney block can carry it; no 0.95d cap in ACI, so z stands as calculated;  "
+                f"L: R_n = {dir_results['L']['k']:.4f} MPa → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm);  "
+                f"R_n = {dir_results['L']['k']:.4f} < 0.85f'_c/2 = {0.425 * fck:.4f} MPa, so the Whitney block can carry it; no 0.95d cap in ACI, so z stands as calculated;  "
+                f"ε_t = {eps_gov:.4f} ≥ 0.005, so tension-controlled — φ = 0.90 stands",
                 round(max(dir_results["B"]["As_flex"], dir_results["L"]["As_flex"]), 1), _MM2M, "pile_cap_steel", cap_cite,
             ))
         elif code == "BS8004":
             steps.append(_step(
                 "Required bottom steel (flexure, BS 8110-1 §3.4.4.4)",
                 r"K = \dfrac{M}{b\,d^{2}\,f_{cu}},\quad z = d\left[0.5 + \sqrt{0.25 - \dfrac{K}{0.9}}\right] \le 0.95d,\quad A_s = \dfrac{M}{f_{yd}\,z}",
-                f"B: K = {dir_results['B']['k']:.4f} (K′ = 0.1558) → A_s = {dir_results['B']['As_flex']:.1f} {_MM2M} (z = {dir_results['B']['z']:.1f} mm, x/d = {dir_results['B']['x'] / d:.4f});  "
-                f"L: K = {dir_results['L']['k']:.4f} → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm, x/d = {dir_results['L']['x'] / d:.4f})",
+                f"B: K = {dir_results['B']['k']:.4f} (K′ = {dir_results['B']['k_bal']:.4f}) → A_s = {dir_results['B']['As_flex']:.1f} {_MM2M} (z = {dir_results['B']['z']:.1f} mm, x/d = {dir_results['B']['x'] / d:.4f});  "
+                f"{_cap_note(dir_results['B']['z_unc'], dir_results['B']['z'], d)}; {_k_note(dir_results['B']['k'], dir_results['B']['k_bal'], code)}; x/d = {dir_results['B']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile;  "
+                f"L: K = {dir_results['L']['k']:.4f} → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm, x/d = {dir_results['L']['x'] / d:.4f});  "
+                f"{_cap_note(dir_results['L']['z_unc'], dir_results['L']['z'], d)}; {_k_note(dir_results['L']['k'], dir_results['L']['k_bal'], code)}; x/d = {dir_results['L']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile",
                 round(max(dir_results["B"]["As_flex"], dir_results["L"]["As_flex"]), 1), _MM2M, "pile_cap_steel", cap_cite,
             ))
         else:
             steps.append(_step(
                 "Required bottom steel (flexure, EC2 §6.1)",
                 r"K = \dfrac{M}{b\,d^{2}\,f_{ck}},\quad z = \min\!\left(d - \tfrac{a}{2},\, 0.95d\right),\quad A_s = \dfrac{M}{f_{yd}\,z}",
-                f"B: K = {dir_results['B']['k']:.4f} (K′ = 0.1673) → A_s = {dir_results['B']['As_flex']:.1f} {_MM2M} (z = {dir_results['B']['z']:.1f} mm, x/d = {dir_results['B']['x'] / d:.4f});  "
-                f"L: K = {dir_results['L']['k']:.4f} → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm, x/d = {dir_results['L']['x'] / d:.4f})",
+                f"B: K = {dir_results['B']['k']:.4f} (K′ = {dir_results['B']['k_bal']:.4f}) → A_s = {dir_results['B']['As_flex']:.1f} {_MM2M} (z = {dir_results['B']['z']:.1f} mm, x/d = {dir_results['B']['x'] / d:.4f});  "
+                f"{_cap_note(dir_results['B']['z_unc'], dir_results['B']['z'], d)}; {_k_note(dir_results['B']['k'], dir_results['B']['k_bal'], code)}; x/d = {dir_results['B']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile;  "
+                f"L: K = {dir_results['L']['k']:.4f} → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm, x/d = {dir_results['L']['x'] / d:.4f});  "
+                f"{_cap_note(dir_results['L']['z_unc'], dir_results['L']['z'], d)}; {_k_note(dir_results['L']['k'], dir_results['L']['k_bal'], code)}; x/d = {dir_results['L']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile",
                 round(max(dir_results["B"]["As_flex"], dir_results["L"]["As_flex"]), 1), _MM2M, "pile_cap_steel", cap_cite,
             ))
 
@@ -675,6 +745,13 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             as_req_L = max(as_req_L, as_min)
             checks.assert_true("cap_minimum_reinforcement", True, f"A_s,req = {max(as_req_B, as_req_L):.1f} mm²/m meets A_s,min = {as_min:.1f} mm²/m")
         as_req_gov = max(as_req_B, as_req_L)
+        steps.append(_step(
+            "Required steel — flexure or minimum governs",
+            r"A_{s,req} = \max(A_{s,flex},\, A_{s,min})",
+            "B-direction: " + _gov_sub(dir_results["B"]["As_flex"], as_min, as_req_B)
+            + ";  L-direction: " + _gov_sub(dir_results["L"]["As_flex"], as_min, as_req_L),
+            round(as_req_gov, 1), _MM2M, "pile_cap_min_steel", cap_cite,
+        ))
         as_prov_B = model.cap_As_prov / Lcap * 1000.0
         as_prov_L = model.cap_As_prov_L / B * 1000.0
         util_steel = max(as_req_B / as_prov_B, as_req_L / as_prov_L)
@@ -693,19 +770,31 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             V = sum(R for x in axis_pos if abs(x) > face_mm + d)
             if code == "EC7":
                 gc = model.gamma_c
-                k = min(1.0 + math.sqrt(200.0 / d), 2.0)
-                rho_l = min(as_per_m / (1000.0 * d), 0.02)
+                k_raw = 1.0 + math.sqrt(200.0 / d)
+                k = min(k_raw, 2.0)
+                rho_raw = as_per_m / (1000.0 * d)
+                rho_l = min(rho_raw, 0.02)
                 c_rdc = 0.18 / gc
                 v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
-                v_rdc = max(c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0), v_min)
+                v_calc = c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0)
+                v_rdc = max(v_calc, v_min)
                 V_Rd = v_rdc * width_mm * d / 1e3
+                k_note = (f"k = 1+√(200/{d:g}) = {k_raw:.3f} — above the cap of 2.0, so 2.000 is used"
+                          if k_raw > 2.0 else
+                          f"k = {k:.3f} — below the cap of 2.0, so the cap does not bite")
+                rho_note = (f"ρ_l = {rho_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
+                            if rho_raw > 0.02 else
+                            f"ρ_l = {rho_l:.4f} — below the cap of 0.02, so the cap does not bite")
+                vmin_note = (f"calculated v_Rd,c = {v_calc:.4f} MPa ≥ v_min = {v_min:.4f} MPa, so the calculated value stands — the minimum does not govern"
+                             if v_calc >= v_min else
+                             f"calculated v_Rd,c = {v_calc:.4f} MPa < v_min = {v_min:.4f} MPa, so the minimum governs")
                 return {"V": V, "V_Rd": V_Rd, "lv": lv_m,
-                        "detail": f"k = {k:.3f}, ρ_l = {rho_l:.4f}, v_Rd,c = {v_rdc:.4f} MPa (v_min = {v_min:.4f} MPa)"}
+                        "detail": f"{k_note}; {rho_note}; {vmin_note}; v_Rd,c = {v_rdc:.4f} MPa"}
             if code == "BS8004":
                 vc = _bs8110_vc(as_per_m, d, fck)
                 V_Rd = vc * width_mm * d / 1e3
                 return {"V": V, "V_Rd": V_Rd, "lv": lv_m,
-                        "detail": f"v_c = {vc:.4f} MPa (Table 3.8)"}
+                        "detail": _bs_vc_detail(as_per_m, d, fck, vc)}
             vc = 0.17 * 1.0 * 1.0 * math.sqrt(fck)
             V_Rd = 0.75 * vc * width_mm * d / 1e3
             return {"V": V, "V_Rd": V_Rd, "lv": lv_m,
@@ -726,11 +815,16 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             ))
         else:
             v_label = "V_{Rd}" if code in ("EC7", "BS8004") else r"\phi V_c"
+            ow_ok = ow_B["V"] <= ow_B["V_Rd"] and ow_L["V"] <= ow_L["V_Rd"]
             steps.append(_step(
                 "One-way (beam) shear — critical section at d from the face",
                 (r"V_{Rd} = v_{Rd,c}\,B\,d" if code in ("EC7", "BS8004") else r"\phi V_c = \phi\cdot 0.17\lambda_s\lambda\sqrt{f'_c}\,B\,d"),
                 f"B: V = {ow_B['V']:.1f} kN, {v_label} = {ow_B['V_Rd']:.1f} kN ({ow_B['detail']});  "
-                f"L: V = {ow_L['V']:.1f} kN, {v_label} = {ow_L['V_Rd']:.1f} kN ({ow_L['detail']})",
+                f"L: V = {ow_L['V']:.1f} kN, {v_label} = {ow_L['V_Rd']:.1f} kN ({ow_L['detail']})"
+                + f"; governing: {gov_tag}-direction — the higher utilisation"
+                + ("; V ≤ V_Rd in both directions, so one-way shear is adequate"
+                   if ow_ok else
+                   "; V exceeds V_Rd in at least one direction, so the cap needs shear reinforcement or a deeper section"),
                 round(ow_gov["V_Rd"], 1), _KN, "pile_cap_oneway_shear", cap_cite,
             ))
             checks.assert_true("cap_oneway_shear_adequate", ow_B["V"] <= ow_B["V_Rd"] and ow_L["V"] <= ow_L["V_Rd"],
@@ -748,9 +842,22 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             beta_p = 1.15
             v_ed = beta_p * v_net * 1e3 / (u1 * d) if v_net > 0 else 0.0
             rho_p = math.sqrt(min(as_prov_B / (1000.0 * d), 0.02) * min(as_prov_L / (1000.0 * d), 0.02))
-            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            k_raw = 1.0 + math.sqrt(200.0 / d)
+            k = min(k_raw, 2.0)
             v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
-            v_rdc = max(0.18 / model.gamma_c * k * (100.0 * rho_p * fck) ** (1.0 / 3.0), v_min)
+            v_calc = 0.18 / model.gamma_c * k * (100.0 * rho_p * fck) ** (1.0 / 3.0)
+            v_rdc = max(v_calc, v_min)
+            rho_b_raw = as_prov_B / (1000.0 * d)
+            rho_l_raw = as_prov_L / (1000.0 * d)
+            k_note = (f"k = 1+√(200/{d:g}) = {k_raw:.3f} — above the cap of 2.0, so 2.000 is used"
+                      if k_raw > 2.0 else
+                      f"k = {k:.3f} — below the cap of 2.0, so the cap does not bite")
+            rho_note = (f"ρ_l = √(ρ_B·ρ_L) = {rho_p:.4f} — the 0.02 cap bites on the {'B' if rho_b_raw > 0.02 else 'L'}-direction (ρ = {max(rho_b_raw, rho_l_raw):.4f})"
+                        if rho_b_raw > 0.02 or rho_l_raw > 0.02 else
+                        f"ρ_l = √(ρ_B·ρ_L) = {rho_p:.4f} — both ratios below the cap of 0.02, so the cap does not bite")
+            vmin_note = (f"calculated v_Rd,c = {v_calc:.4f} MPa ≥ v_min = {v_min:.4f} MPa, so the calculated value stands — the minimum does not govern"
+                         if v_calc >= v_min else
+                         f"calculated v_Rd,c = {v_calc:.4f} MPa < v_min = {v_min:.4f} MPa, so the minimum governs")
             u0 = 2.0 * (bc + hc)
             fcd = model.alpha_cc * fck / model.gamma_c
             nu = 0.6 * (1.0 - fck / 250.0)
@@ -761,13 +868,20 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                 r"v_{Ed} = \dfrac{\beta\,V_{Ed}}{u_1\,d},\quad v_{Rd,c} = C_{Rd,c}\,k\,(100\rho_l f_{ck})^{1/3} \ge v_{min}",
                 f"u₁ = 2({bc:g}+{hc:g}) + 4π·{d:g} = {u1:.0f} mm; {inside_count(half_in)} pile(s) inside the perimeter → "
                 f"V_Ed,net = {N:g} − {inside_count(half_in)}·{R:.1f} = {v_net:.1f} kN; "
-                f"v_Ed = 1.15·{v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed:.4f} MPa;  ρ_l = {rho_p:.4f}, v_Rd,c = {v_rdc:.4f} MPa",
+                f"v_Ed = 1.15·{v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed:.4f} MPa;  ρ_l = {rho_p:.4f}, v_Rd,c = {v_rdc:.4f} MPa;  "
+                f"{k_note}; {rho_note}; {vmin_note}"
+                + ("; v_Ed ≤ v_Rd,c, so punching is adequate"
+                   if v_ed <= v_rdc else
+                   "; v_Ed exceeds v_Rd,c, so the cap needs shear reinforcement or a deeper section"),
                 round(v_ed, 4), _MPA, "pile_ec2_punching", cap_cite,
             ))
             steps.append(_step(
                 "Shear at the column face (EC2 §6.4.5(3))",
                 r"v_{Ed,0} = \dfrac{\beta\,V_{Ed}}{u_0\,d} \le v_{Rd,max} = 0.5\,\nu\,f_{cd}",
-                f"u₀ = {u0:.0f} mm; v_Ed,0 = 1.15·{N:g}·10³/({u0:.0f}·{d:g}) = {v_ed0:.3f} MPa ≤ v_Rd,max = 0.5·{nu:.3f}·{fcd:.2f} = {v_rd_max:.3f} MPa",
+                f"u₀ = {u0:.0f} mm; v_Ed,0 = 1.15·{N:g}·10³/({u0:.0f}·{d:g}) = {v_ed0:.3f} MPa ≤ v_Rd,max = 0.5·{nu:.3f}·{fcd:.2f} = {v_rd_max:.3f} MPa"
+                + ("; v_Ed,0 ≤ v_Rd,max, so the column face is adequate"
+                   if v_ed0 <= v_rd_max else
+                   "; v_Ed,0 exceeds v_Rd,max — the face crushes, so the column or cap must grow"),
                 round(v_ed0, 3), _MPA, "pile_ec2_face", cap_cite,
             ))
             checks.assert_true("cap_face_shear_adequate", v_ed0 <= v_rd_max,
@@ -789,13 +903,23 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                 r"v = \dfrac{V}{u_1\,d} \le v_c\ \text{(Table 3.8)}",
                 f"u₁ = 2({bc:g}+{hc:g}) + 12·{d:g} = {u1:.0f} mm; {inside_count(half_in)} pile(s) inside the perimeter → "
                 f"V_net = {N:g} − {inside_count(half_in)}·{R:.1f} = {v_net:.1f} kN; "
-                f"v = {v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed:.4f} MPa;  v_c = {vc:.4f} MPa",
+                f"v = {v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed:.4f} MPa;  {_bs_vc_detail(rho_p * 1000.0 * d, d, fck, vc)}"
+                + ("; v ≤ v_c, so punching is adequate"
+                   if v_ed <= vc else
+                   "; v exceeds v_c, so the cap needs shear reinforcement or a deeper section"),
                 round(v_ed, 4), _MPA, "pile_bs8110_punching", cap_cite,
             ))
+            v0_term = 0.8 * math.sqrt(min(fck, 40.0))
+            v0_gov = (f"0.8√f_cu = {v0_term:.3f} MPa governs — below the 5 MPa cap"
+                      if v0_term < 5.0 else
+                      f"the 5 MPa cap governs — 0.8√f_cu = {v0_term:.3f} MPa exceeds it")
             steps.append(_step(
                 "Shear at the column face (BS 8110-1 §3.7.7.2)",
                 r"v_0 = \dfrac{N}{u_0\,d} \le \min(0.8\sqrt{f_{cu}},\, 5)",
-                f"u₀ = {u0:.0f} mm; v₀ = {N:g}·10³/({u0:.0f}·{d:g}) = {v0:.3f} MPa ≤ min(0.8√{min(fck, 40.0):g}, 5) = {v0_lim:.3f} MPa",
+                f"u₀ = {u0:.0f} mm; v₀ = {N:g}·10³/({u0:.0f}·{d:g}) = {v0:.3f} MPa ≤ min(0.8√{min(fck, 40.0):g}, 5) = {v0_lim:.3f} MPa; {v0_gov}"
+                + ("; v₀ ≤ the limit, so the column face is adequate"
+                   if v0 <= v0_lim else
+                   "; v₀ exceeds the limit — the face crushes, so the column or cap must grow"),
                 round(v0, 3), _MPA, "pile_bs8110_face", cap_cite,
             ))
             checks.assert_true("cap_face_shear_adequate", v0 <= v0_lim,
@@ -814,12 +938,17 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             vc3 = 0.083 * (2.0 + alpha_s * d / bo) * math.sqrt(fck)
             vc = min(vc1, vc2, vc3)
             phi_vc = 0.75 * vc
+            aci_gov = min([("0.33√f'_c", vc1), ("0.17(1+2/β)", vc2), ("0.083(2+α_s d/b_o)", vc3)], key=lambda t: t[1])[0]
             steps.append(_step(
                 "Punching shear (ACI 318 §22.6, critical perimeter at d/2)",
                 r"v_u = \dfrac{V_u}{b_o\,d},\quad v_c = \min\!\left(0.33,\ 0.17(1+\tfrac{2}{\beta}),\ 0.083(2+\tfrac{\alpha_s d}{b_o})\right)\lambda_s\lambda\sqrt{f'_c}",
                 f"b_o = 2({bc:g}+{hc:g}) + 4·{d:g} = {bo:.0f} mm; {inside_count(half_in)} pile(s) inside the perimeter → "
                 f"V_u,net = {N:g} − {inside_count(half_in)}·{R:.1f} = {v_net:.1f} kN; "
-                f"v_u = {v_u:.4f} MPa;  v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa",
+                f"v_u = {v_u:.4f} MPa;  v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa;  "
+                f"the {aci_gov} expression governs"
+                + ("; v_u ≤ φv_c, so punching is adequate"
+                   if v_u <= phi_vc else
+                   "; v_u exceeds φv_c, so the cap needs shear reinforcement or a deeper section"),
                 round(v_u, 4), _MPA, "pile_aci_punching", cap_cite,
             ))
             v_ed, v_rdc_out = v_u, phi_vc
@@ -837,8 +966,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Bar concentration (BS 8110-1 §3.11.3.2)",
                 r"l_c \le \tfrac{3c}{4} + \tfrac{9d}{4}\ \text{or two-thirds of the bars within 1.5d of the column face}",
-                f"B: l_c = {lc_B:.0f} mm vs {lim_B:.0f} mm → {'uniform bars OK' if ok_B else 'concentrate two-thirds of the bars within 1.5d of the face'};  "
-                f"L: l_c = {lc_L:.0f} mm vs {lim_L:.0f} mm → {'uniform bars OK' if ok_L else 'concentrate two-thirds of the bars within 1.5d of the face'}",
+                f"B: l_c = {lc_B:.0f} mm vs {lim_B:.0f} mm (limit 3c/4 + 9d/4 = 3·{bc:g}/4 + 9·{d:g}/4 = {lim_B:.0f} mm) → {'uniform bars OK' if ok_B else 'concentrate two-thirds of the bars within 1.5d of the face'};  "
+                f"L: l_c = {lc_L:.0f} mm vs {lim_L:.0f} mm (limit 3c/4 + 9d/4 = 3·{hc:g}/4 + 9·{d:g}/4 = {lim_L:.0f} mm) → {'uniform bars OK' if ok_L else 'concentrate two-thirds of the bars within 1.5d of the face'}",
                 round(max(lc_B, lc_L), 1), _MM, "pile_cap_concentration", cap_cite,
             ))
             checks.assert_true("cap_bar_concentration", ok_B and ok_L,

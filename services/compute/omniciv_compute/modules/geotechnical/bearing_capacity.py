@@ -167,6 +167,34 @@ def _incl_factors(phi_deg: float, alpha_deg: float) -> tuple[float, float, float
     return ic, iq, ig
 
 
+def _shape_note(method: str, shape: str, phi_deg: float, B: float, L: float,
+                sc: float, sq: float, sg: float) -> str:
+    """Phase 1: state which shape-factor rule applied, with the numbers
+    compared and the branch taken. Text only; the values come from
+    _shape_factors, unchanged."""
+    if shape == "strip":
+        return "strip footing, so no shape correction — all shape factors are 1.0"
+    bl = 1.0 if shape in ("square", "circular") else (B / L)
+    if method == "terzaghi":
+        if shape == "square":
+            return "Terzaghi square: s_c = 1.3, s_γ = 0.8 (the ½γB term becomes 0.4γB)"
+        if shape == "circular":
+            return "Terzaghi circular: s_c = 1.3, s_γ = 0.6 (the ½γB term becomes 0.3γB)"
+        return (f"Terzaghi rectangular: s_c = 1 + 0.3(B/L) = {sc:.3f}, "
+                f"s_γ = 1 − 0.2(B/L) = {sg:.3f}")
+    if method == "meyerhof":
+        phi = math.radians(phi_deg)
+        kp = math.tan(math.pi / 4.0 + phi / 2.0) ** 2
+        base = f"Meyerhof shape factors (K_p = {kp:.3f}, B/L = {bl:.3f}): s_c = {sc:.3f}"
+        if phi_deg >= 10.0:
+            return base + f"; φ = {phi_deg:g}° ≥ 10°, so s_q = s_γ = 1 + 0.1·K_p·(B/L) = {sq:.3f}"
+        return base + f"; φ = {phi_deg:g}° < 10°, so s_q = s_γ = 1.0 — no surcharge/self-weight shape correction"
+    if phi_deg <= 0.0:
+        return f"EC7 Annex D, undrained: s_c = 1 + 0.2(B/L) = {sc:.3f}, s_q = s_γ = 1.0"
+    return (f"EC7 Annex D shape factors: s_q = 1 + (B/L)·sinφ = {sq:.3f}, "
+            f"s_γ = 1 − 0.3(B/L) = {sg:.3f}, s_c = {sc:.3f} (from s_q)")
+
+
 def _water(model: BearingCapacityInput, B: float) -> tuple[float, float, str]:
     """Effective surcharge q at founding level and effective unit weight for the
     self-weight term, given the water table. Returns (q, gamma_eff, note)."""
@@ -269,7 +297,8 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
         f"φ = {phi_used:.2f}° → N_c = {nc:.2f}, N_q = {nq:.2f}, N_γ = {ngamma:.2f}",
         round(nc, 2), "", "bc_factors", cite,
         note=("undrained: φ = 0 ⇒ N_c = 5.7 (Terzaghi) / 5.14 (π+2), N_q = 1, N_γ = 0"
-              if not drained else None),
+              if not drained else
+              "drained: φ > 0, so the general N_c/N_q/N_γ formulas apply — no φ = 0 shortcut"),
     ))
     checks.assert_true("Nc_positive", nc > 0, "N_c must be positive")
 
@@ -333,8 +362,9 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
         steps.append(_step(
             "Required footing size for the load",
             r"\text{find }B:\; q_{all}(B)\cdot A(B) = Q",
-            (f"B = {B:.3f} m" + (f", L = {L:.3f} m (L/B = {ratio:g})" if shape == "rectangular" else "")
-             + f" carries Q = {Q:g} {_KNM if shape == 'strip' else _KN}"),
+            (f"least width B whose allowable capacity carries Q = {Q:g} {_KNM if shape == 'strip' else _KN} "
+             f"(bisection on q_all(B)·A(B)): B = {B:.3f} m"
+             + (f", L = {L:.3f} m (L/B = {ratio:g})" if shape == "rectangular" else "")),
             round(B, 3), _M, "bc_footing_size", cite,
         ))
     else:
@@ -354,15 +384,30 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
     ))
 
     # Correction factors (only the informative ones).
-    fac_txt = f"shape s_c={cap['sc']:.3f}, s_q={cap['sq']:.3f}, s_γ={cap['sg']:.3f}"
+    fac_txt = (f"shape s_c={cap['sc']:.3f}, s_q={cap['sq']:.3f}, s_γ={cap['sg']:.3f} "
+               f"({_shape_note(method, shape, phi_used, B, L, cap['sc'], cap['sq'], cap['sg'])})")
     if method == "meyerhof" and model.Df > 0:
         fac_txt += f";  depth d_c={cap['dc']:.3f}, d_q={cap['dq']:.3f}, d_γ={cap['dg']:.3f}"
         fac_txt += (f" (Meyerhof arctan form, D_f/B = {model.Df / B:.2f} > 1 — linear form would give "
                     f"d_c = {1.0 + 0.2 * math.tan(math.pi / 4.0 + math.radians(model.phi) / 2.0) * (model.Df / B):.3f})"
                     if model.Df / B > 1.0 else
                     f" (Meyerhof linear form, D_f/B = {model.Df / B:.2f} ≤ 1; above D_f/B = 1 the arctan form applies)")
+    elif method == "meyerhof":
+        fac_txt += ";  no depth correction (D_f = 0, so d = 1.0)"
+    elif method == "terzaghi":
+        fac_txt += ";  Terzaghi carries no depth factors, so d = 1.0"
+    else:  # ec7
+        fac_txt += ";  EC7 Annex D omits depth factors, so d = 1.0"
     if alpha > 0:
-        fac_txt += f";  inclination i_c={cap['ic']:.3f}, i_q={cap['iq']:.3f}, i_γ={cap['ig']:.3f} (α={alpha:g}°)"
+        fac_txt += f";  inclination i_c={cap['ic']:.3f}, i_q={cap['iq']:.3f}, i_γ={cap['ig']:.3f} (α={alpha:g}°"
+        if phi_used > 0.0 and alpha >= phi_used:
+            fac_txt += f"; α = {alpha:g}° ≥ φ = {phi_used:.2f}°, so i_γ = 0 — the load is steeper than the friction angle, so the self-weight term carries nothing)"
+        elif phi_used <= 0.0:
+            fac_txt += "; φ = 0 (undrained), so i_γ stays 1.0)"
+        else:
+            fac_txt += f"; i_γ = (1 − α/φ)² = {cap['ig']:.3f})"
+    else:
+        fac_txt += ";  vertical load (α = 0°), so no inclination reduction — all i = 1.0"
     steps.append(_step(
         "Correction factors (shape, depth, inclination)",
         r"s_{c,q,\gamma},\ d_{c,q,\gamma},\ i_{c,q,\gamma}",

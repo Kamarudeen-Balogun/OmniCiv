@@ -310,7 +310,8 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
         "Vertical effective stress and lateral pressure at the base",
         r"\sigma'_v=q+\gamma z\;(-\,\gamma_w\text{ below }d_w),\quad \sigma_h=K\sigma'_v\mp 2c\sqrt{K}+u",
         f"σ'_v(H) = {sig_eff_v(H):.2f} kPa → σ_h(base) = {sigma_base:.2f} kPa"
-        + (f";  water u(base) = {u(H):.2f} kPa" if dw is not None and dw < H else ""),
+        + (f";  water u(base) = {u(H):.2f} kPa" if dw is not None and dw < H else
+           ";  no water table within the retained height, so u = 0 throughout"),
         round(sigma_base, 2), _KPA, "lep_pressure", cite,
         note=("σ_h = K₀·σ′_v (+ u) — no cohesion term at rest (the ±2c√K term is a "
               "limiting-state term, active/passive only)" if condition == "at_rest" else
@@ -326,6 +327,15 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
             round(z_c, 3), _M, "lep_cohesion", cite,
             note=("value from bisection on the water-corrected pressure profile; the closed "
                   "form (2c/√K_a − q)/γ holds only for uniform γ above z_c"),
+        ))
+
+    if z_c is not None and z_c >= H:
+        steps.append(_step(
+            "Active tension-crack depth (whole wall in tension)",
+            r"z_c=\dfrac{2c/\sqrt{K_a}-q}{\gamma}",
+            f"z_c reaches the full height H = {H:g} m — the active pressure never goes positive over the wall, so the soil contributes no thrust; only water (if any) pushes the wall",
+            round(z_c, 3), _M, "lep_cohesion", cite,
+            note="the cohesion is strong enough that the soil never pushes the wall; the crack depth is capped at H, not the closed-form value",
         ))
 
     steps.append(_step(
@@ -345,10 +355,21 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
             note=("Coulomb resultant acts at δ+θ to the horizontal" if method == "coulomb"
                   else "Rankine resultant acts parallel to the β backfill slope"),
         ))
+    else:
+        steps.append(_step(
+            "Horizontal & vertical components of the thrust",
+            r"P_h=P\cos\psi,\quad P_v=P\sin\psi",
+            f"ψ = 0° — the thrust acts horizontally, so P_h = P = {P_h:.2f} {_KNM} and P_v = 0",
+            round(P_h, 2), _KNM,
+            "lep_coulomb" if method == "coulomb" else "lep_rankine", cite,
+            note=("Coulomb resultant acts at δ+θ to the horizontal — both are zero here" if method == "coulomb"
+                  else "Rankine resultant acts parallel to the β backfill slope — the slope is flat here"),
+        ))
     steps.append(_step(
         "Line of action above the base and overturning moment",
         r"\bar y=\dfrac{\int \sigma_h (H-z)\,dz}{P},\qquad M=P_h\,\bar y",
-        f"ȳ = {y_bar:.3f} m;  M_overturn = {P_h:.2f}×{y_bar:.3f} = {P_h * y_bar:.2f} {_KNMM}",
+        f"ȳ = {y_bar:.3f} m;  M_overturn = {P_h:.2f}×{y_bar:.3f} = {P_h * y_bar:.2f} {_KNMM}"
+        + ("; P ≈ 0, so there is no real line of action — ȳ defaults to H/3" if P_normal <= 1e-9 else ""),
         round(y_bar, 3), _M, "lep_line_of_action", cite,
     ))
 
@@ -415,7 +436,11 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
         steps.append(_step(
             "Factor of safety against overturning about the toe",
             r"FS_{ot}=\dfrac{\sum M_{resist}}{\sum M_{overturn}}",
-            f"FS_ot = {M_res:.2f}/{M_over:.2f} = {fs_over:.2f}",
+            f"FS_ot = {M_res:.2f}/{M_over:.2f} = {fs_over:.2f}"
+            + ("; M_overturn ≈ 0, so there is nothing to overturn the wall — FS_ot is unbounded"
+               if not math.isfinite(fs_over) else
+               ("; FS_ot ≥ 2.0, so the wall is safe against overturning" if fs_over >= 2.0 else
+                "; FS_ot < 2.0, so the wall would overturn — widen the base or add weight")),
             round(fs_over, 2) if math.isfinite(fs_over) else None, "", "lep_overturning", cite,
             note="typically require FS_ot ≥ 2.0",
         ))
@@ -425,7 +450,11 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
             f"FS_sl = ({N:.2f}·tan{math.degrees(delta_b):g}°"
             + (f" + {model.base_adhesion:g}·{B:g}" if model.base_adhesion > 0 else "")
             + (f" + P_p {R_pass:.1f}" if R_pass > 0 else "")
-            + f")/{P_h:.2f} = {fs_slide:.2f}",
+            + f")/{P_h:.2f} = {fs_slide:.2f}"
+            + ("; P_h ≈ 0, so there is nothing to slide the wall — FS_sl is unbounded"
+               if not math.isfinite(fs_slide) else
+               ("; FS_sl ≥ 1.5, so the wall is safe against sliding" if fs_slide >= 1.5 else
+                "; FS_sl < 1.5, so the wall would slide — add base friction, adhesion or a toe key")),
             round(fs_slide, 2) if math.isfinite(fs_slide) else None, "", "lep_sliding", cite,
             note=("typically require FS_sl ≥ 1.5; δ_b = φ assumed (base friction angle not "
                   "supplied — often (⅔–1)·φ)" if model.base_friction_deg is None else
@@ -437,7 +466,9 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
             f"e = {e:.3f} m (B/6 = {B / 6.0:.3f}); q_toe = {q_toe:.2f} kPa, q_heel = {q_heel:.2f} kPa",
             round(e, 3), _M, "lep_base_pressure", cite,
             note=("resultant within the middle third (no base uplift)" if abs(e) <= B / 6.0 + 1e-9
-                  else "resultant OUTSIDE the middle third — heel tends to lift; bearing on a reduced width"),
+                  else (f"resultant OUTSIDE the middle third — heel tends to lift; bearing acts on the reduced contact width 3·x̄ = {3.0 * x_bar:.3f} m, so q_toe spikes"
+                        if x_bar > 0 else
+                        "resultant OUTSIDE the base itself (x̄ ≤ 0) — the wall has overturned; there is no contact width left, so the bearing pressure is unbounded")),
         ))
         checks.assert_true("overturning_ok", fs_over >= 2.0 - 1e-9, "FS against overturning should be ≥ 2.0")
         checks.assert_true("sliding_ok", fs_slide >= 1.5 - 1e-9, "FS against sliding should be ≥ 1.5")

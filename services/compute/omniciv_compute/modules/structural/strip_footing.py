@@ -285,6 +285,15 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
             f"f_yd = {fyk:g}/{gs:g} = {fyd:.3f} {_MPA}",
             round(fyd, 3), _MPA, "rc_fyd", cite,
         ))
+        steps.append(_step(
+            "Rectangular stress-block factors (EC2 §3.1.7)",
+            r"\lambda,\ \eta,\ \varepsilon_{cu}",
+            f"f_ck = {fck:g} MPa → λ = {lam:.4f}, η = {eta:.4f}, ε_cu = {eps_cu:.4f}  "
+            + ("(f_ck ≤ 50 MPa, so λ, η stay at their constant values and ε_cu = 0.0035)"
+               if fck <= 50.0 else
+               "(f_ck > 50 MPa, so λ and η reduce and ε_cu falls with strength)"),
+            round(lam, 4), None, "rc_stress_block", cite,
+        ))
     elif code == "BS8110":
         fcd = 0.67 * fck / 1.5
         fyd = fyk / 1.15
@@ -332,7 +341,10 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
             "Required strip width",
             r"B_{req} = \dfrac{N_{Ed}}{q_{allow}}",
             f"B_req = {N:g}/{q_allow:g}·1000 = {b_req_mm:.0f} mm; "
-            f"minimum {b_min_mm:.0f} mm (50 mm past the wall each side) → B = {B:.0f} mm (rounded up to the next 50 mm)",
+            f"minimum {b_min_mm:.0f} mm (50 mm past the wall each side) → B = {B:.0f} mm (rounded up to the next 50 mm)"
+            + (f"; B_req = {b_req_mm:.0f} mm ≥ the {b_min_mm:.0f} mm minimum, so the required width governs"
+               if b_req_mm >= b_min_mm else
+               f"; B_req = {b_req_mm:.0f} mm < the {b_min_mm:.0f} mm minimum, so the wall minimum governs — the strip is wider than the bearing needs"),
             round(B, 1), _MM, "strip_plan_size", cite,
         ))
     else:
@@ -348,7 +360,10 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
     steps.append(_step(
         "Applied bearing pressure",
         r"q = \dfrac{N_{Ed}}{B}",
-        f"q = {N:g}/{B / 1000.0:.3f} = {q_app:.2f} {_KPA}  (allowable {q_allow:g} kPa → utilisation {q_app / q_allow:.3f})",
+        f"q = {N:g}/{B / 1000.0:.3f} = {q_app:.2f} {_KPA}  (allowable {q_allow:g} kPa → utilisation {q_app / q_allow:.3f})"
+        + ("; q ≤ q_allow, so the bearing is adequate"
+           if q_app <= q_allow else
+           "; q exceeds q_allow, so the strip is too narrow — widen it or improve the ground"),
         round(q_app, 2), _KPA, "strip_bearing_pressure", cite,
     ))
     checks.assert_true("bearing_adequate", q_app <= q_allow,
@@ -751,6 +766,7 @@ registry.register(
         formula_ids=[
             "rc_fcd",
             "rc_fyd",
+            "rc_stress_block",
             "bs8110_fcd",
             "bs8110_fyd",
             "aci_beta1",

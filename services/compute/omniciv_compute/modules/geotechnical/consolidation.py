@@ -244,7 +244,9 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             ))
             checks.assert_true("settle_positive", Sc >= 0, "settlement must be ≥ 0")
             checks.assert_true("strain_reasonable", strain < 0.5,
-                               f"vertical strain {strain*100:.1f}% is very large — verify mv and Δσ")
+                               (f"vertical strain {strain*100:.1f}% is within the 50% sanity bound"
+                                if strain < 0.5 else
+                                f"vertical strain {strain*100:.1f}% is very large — verify mv and Δσ"))
             results = [
                 {"key": "Sc", "symbol": "S_c", "label": "Primary consolidation settlement",
                  "value": round(Sc, 4), "unit": _M, "classification": "result"},
@@ -309,7 +311,9 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             ))
             checks.assert_true("settle_positive", Sc >= 0, "settlement must be ≥ 0")
             checks.assert_true("strain_reasonable", strain < 0.5,
-                               f"vertical strain {strain*100:.1f}% is very large — verify the indices")
+                               (f"vertical strain {strain*100:.1f}% is within the 50% sanity bound"
+                                if strain < 0.5 else
+                                f"vertical strain {strain*100:.1f}% is very large — verify the indices"))
             if model.Cr is None and is_oc:
                 limitations.append("Cr was not supplied — assumed Cc/10; provide the measured recompression index for an over-consolidated soil")
             results = [
@@ -362,7 +366,9 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             "Time factor for the target degree of consolidation",
             (r"T_v = \dfrac{\pi}{4}U^2\ (U\le 60\%)" if U <= 0.60
              else r"T_v = 1.781 - 0.933\log_{10}(100-U\%)\ (U>60\%)"),
-            f"U = {model.target_U:g}% → Tv = {Tv:.4f}",
+            f"U = {model.target_U:g}% → Tv = {Tv:.4f}"
+            + (" (U ≤ 60%, so the parabolic branch Tv = πU²/4 applies)" if U <= 0.60 else
+               " (U > 60%, so the log branch Tv = 1.781 − 0.933·log₁₀(100 − U%) applies)"),
             round(Tv, 4), "", "cons_degree_terzaghi", cite,
         ))
         steps.append(_step(
@@ -390,6 +396,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
                 r"S(t) = U\,S_c",
                 f"S = {U:.3f}·{Sc:.4f} = {S_t:.4f} m  (S_c = {Sc:.4f} m)",
                 round(S_t, 4), _M, "cons_degree_terzaghi", cite,
+                note=f"remaining primary settlement = {Sc - S_t:.4f} m",
             ))
             results.append({"key": "S_t", "symbol": "S(t)", "label": "Settlement at time t",
                             "value": round(S_t, 4), "unit": _M, "classification": "result"})
@@ -426,7 +433,9 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             "Average degree of consolidation",
             (r"U = 2\sqrt{T_v/\pi}\ (T_v\le 0.283)" if Tv <= _TV_U60
              else r"U\% = 100 - 10^{(1.781-T_v)/0.933}\ (T_v>0.283)"),
-            f"Tv = {Tv:.4f} → U = {U*100:.2f}%",
+            f"Tv = {Tv:.4f} → U = {U*100:.2f}%"
+            + (" (Tv ≤ 0.283, so the parabolic branch U = 2√(Tv/π) applies)" if Tv <= _TV_U60 else
+               " (Tv > 0.283, so the log branch U% = 100 − 10^((1.781 − Tv)/0.933) applies)"),
             round(U * 100.0, 2), _PCT, "cons_degree_terzaghi", cite,
         ))
         checks.assert_true("degree_bounded", 0.0 < U < 1.0, "the degree of consolidation must lie in (0, 100%)")

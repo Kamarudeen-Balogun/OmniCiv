@@ -353,6 +353,15 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             f"f_yd = {fyk:g}/{gs:g} = {fyd:.3f} {_MPA}",
             round(fyd, 3), _MPA, "rc_fyd", cite,
         ))
+        steps.append(_step(
+            "Rectangular stress-block factors (EC2 §3.1.7)",
+            r"\lambda,\ \eta,\ \varepsilon_{cu}",
+            f"f_ck = {fck:g} MPa → λ = {lam:.4f}, η = {eta:.4f}, ε_cu = {eps_cu:.4f}  "
+            + ("(f_ck ≤ 50 MPa, so λ, η stay at their constant values and ε_cu = 0.0035)"
+               if fck <= 50.0 else
+               "(f_ck > 50 MPa, so λ and η reduce and ε_cu falls with strength)"),
+            round(lam, 4), None, "rc_stress_block", cite,
+        ))
     elif code == "BS8110":
         fcd = 0.67 * fck / 1.5
         fyd = fyk / 1.15
@@ -401,8 +410,12 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         L = _ceil_to(L_req, 50.0)
         a1 = L / 2.0 - xbar_mm
         a2 = a1 + s_mm
-        B = _ceil_to(max(R / (q_allow * (L / 1000.0)) * 1000.0, max(bc1, bc2) + 100.0), 50.0)
+        b_bearing_mm = R / (q_allow * (L / 1000.0)) * 1000.0
+        b_min_mm = max(bc1, bc2) + 100.0
+        B = _ceil_to(max(b_bearing_mm, b_min_mm), 50.0)
         B1 = B2 = B
+        l_side1 = 2.0 * (xbar_mm + hc1 / 2.0 + 150.0)
+        l_side2 = 2.0 * ((s_mm - xbar_mm) + hc2 / 2.0 + 150.0)
         steps.append(_step(
             "Resultant of the two column loads",
             r"R = N_1 + N_2,\quad \bar{x} = \dfrac{N_2\,s}{R}",
@@ -413,7 +426,11 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             "Plan size — resultant at mid-length, 150 mm past each column face",
             r"L = 2\,\max\!\left(\bar{x} + \tfrac{h_{c1}}{2} + 150,\ (s - \bar{x}) + \tfrac{h_{c2}}{2} + 150\right),\quad B = \dfrac{R}{q_{allow}\,L}",
             f"L ≥ 2·max({xbar_mm:.1f} + {hc1 / 2:.0f} + 150, {s_mm - xbar_mm:.1f} + {hc2 / 2:.0f} + 150) = {L_req:.1f} mm → L = {L:.0f} mm;  "
-            f"a₁ = L/2 − x̄ = {a1:.1f} mm, a₂ = {a2:.1f} mm;  B ≥ {R:g}/({q_allow:g}·{L / 1000:.3f}) = {R / (q_allow * (L / 1000.0)) * 1000.0:.0f} mm → B = {B:.0f} mm (rounded up to the next 50 mm)",
+            f"a₁ = L/2 − x̄ = {a1:.1f} mm, a₂ = {a2:.1f} mm;  B ≥ {R:g}/({q_allow:g}·{L / 1000:.3f}) = {b_bearing_mm:.0f} mm → B = {B:.0f} mm (rounded up to the next 50 mm)"
+            + f"; L: the {'column-1' if l_side1 >= l_side2 else 'column-2'} side needs the longer half-length ({max(l_side1, l_side2):.1f} mm), so it sets L"
+            + (f"; B: the bearing width governs ({b_bearing_mm:.0f} mm ≥ the {b_min_mm:.0f} mm column minimum)"
+               if b_bearing_mm >= b_min_mm else
+               f"; B: the column minimum governs ({b_min_mm:.0f} mm > the {b_bearing_mm:.0f} mm bearing width) — the footing is wider than the bearing needs"),
             round(B, 1), _MM, "comb_plan_size", cite,
         ))
     elif solve_for == "design":  # trapezoidal design
@@ -569,7 +586,10 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
     steps.append(_step(
         "Applied bearing pressure",
         r"q = \dfrac{R}{A}",
-        f"q = {R:g}/{a_prov_m2:.4f} = {q_app:.2f} {_KPA}  (allowable {q_allow:g} kPa → utilisation {q_app / q_allow:.3f})",
+        f"q = {R:g}/{a_prov_m2:.4f} = {q_app:.2f} {_KPA}  (allowable {q_allow:g} kPa → utilisation {q_app / q_allow:.3f})"
+        + ("; q ≤ q_allow, so the bearing is adequate"
+           if q_app <= q_allow else
+           "; q exceeds q_allow, so the footing is too small — enlarge the plan or improve the ground"),
         round(q_app, 2), _KPA, "comb_bearing_pressure", cite,
     ))
     checks.assert_true("bearing_adequate", q_app <= q_allow,
@@ -872,7 +892,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         ";  ".join(
             f"{t['tag']}: B = {t['b_loc']:.0f} mm, l_c = ({t['b_loc']:.0f}−{bc1 if t['tag'] == 'column 1' else bc2:g})/2 = {t['lc_m'] * 1000:.0f} mm → M_t = {q_app:.2f}·{t['lc_m']:.3f}²/2 = {t['M_t']:.3f} {_KNM_M}"
             for t in trans
-        ),
+        ) + f";  governing: {gov_t['tag']} — the larger transverse moment",
         round(gov_t["M_t"], 3), _KNM_M, "comb_trans_moment", cite,
     ))
 
@@ -1369,6 +1389,7 @@ registry.register(
         formula_ids=[
             "rc_fcd",
             "rc_fyd",
+            "rc_stress_block",
             "bs8110_fcd",
             "bs8110_fyd",
             "aci_beta1",

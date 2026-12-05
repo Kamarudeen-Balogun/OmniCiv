@@ -256,7 +256,8 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
             "Embedment correction C1 (Schmertmann)",
             r"C_1 = 1 - 0.5\,\dfrac{\sigma'_{v0}}{\Delta p} \ge 0.5",
             f"C1 = 1 − 0.5·{s_v0:.2f}/{q:g} = {C1_raw:.3f}"
-            + (f" → {C1:.3f} (Schmertmann floor of 0.5)" if C1 != C1_raw else ""),
+            + (f" → {C1:.3f} (Schmertmann floor of 0.5)" if C1 != C1_raw else
+               " — above the 0.5 floor, so the calculated value stands and the floor does not bite"),
             round(C1, 3), "", "set_schmertmann_C1", cite,
         ))
         t = float(model.t_years)
@@ -264,7 +265,9 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Creep factor C2 (Schmertmann, modified 1978)",
             r"C_2 = 1 + 0.2\log_{10}\!\left(\dfrac{t}{0.1}\right)",
-            f"t = {t:g} yr → C2 = {C2:.3f}" + (" (t ≤ 0.1 yr: no creep allowance)" if t <= 0.1 else ""),
+            f"t = {t:g} yr → C2 = {C2:.3f}"
+            + (" (t ≤ 0.1 yr: no creep allowance)" if t <= 0.1 else
+               f" (t > 0.1 yr, so the log creep formula applies: C2 = 1 + 0.2·log₁₀({t:g}/0.1))"),
             round(C2, 3), "", "set_schmertmann_C2", cite,
         ))
         # Layer stack: homogeneous E_s, or the given layers (deepest extended to

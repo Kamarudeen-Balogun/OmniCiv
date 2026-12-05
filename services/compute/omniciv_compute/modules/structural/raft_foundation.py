@@ -316,6 +316,15 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             f"f_yd = {fyk:g}/{gs:g} = {fyd:.3f} {_MPA}",
             round(fyd, 3), _MPA, "rc_fyd", cite,
         ))
+        steps.append(_step(
+            "Rectangular stress-block factors (EC2 §3.1.7)",
+            r"\lambda,\ \eta,\ \varepsilon_{cu}",
+            f"f_ck = {fck:g} MPa → λ = {lam:.4f}, η = {eta:.4f}, ε_cu = {eps_cu:.4f}  "
+            + ("(f_ck ≤ 50 MPa, so λ, η stay at their constant values and ε_cu = 0.0035)"
+               if fck <= 50.0 else
+               "(f_ck > 50 MPa, so λ and η reduce and ε_cu falls with strength)"),
+            round(lam, 4), None, "rc_stress_block", cite,
+        ))
     elif code == "BS8110":
         fcd = 0.67 * fck / 1.5
         fyd = fyk / 1.15
@@ -366,7 +375,9 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             "Required plan area and rectangular plan size",
             r"A_{req} = \dfrac{N_{total}}{q_{allow}},\quad B = \sqrt{\dfrac{A_{req}}{r}},\quad L = r\,B",
             f"A_req = {N:g}/{q_allow:g} = {a_req_m2:.3f} m² → B_req = {b_req_mm:.0f} mm, L_req = {l_req_mm:.0f} mm (r = {r:g}); "
-            f"minimum {b_min_mm:.0f} × {l_min_mm:.0f} mm (50 mm past the column) → B = {B:.0f} mm, L = {L:.0f} mm (rounded up to the next 50 mm)",
+            f"minimum {b_min_mm:.0f} × {l_min_mm:.0f} mm (50 mm past the column) → B = {B:.0f} mm, L = {L:.0f} mm (rounded up to the next 50 mm)"
+            + f"; B: {'the required area governs' if b_req_mm >= b_min_mm else 'the column minimum governs'} (B_req {b_req_mm:.0f} vs minimum {b_min_mm:.0f} mm)"
+            + f"; L: {'the required area governs' if l_req_mm >= l_min_mm else 'the column minimum governs'} (L_req {l_req_mm:.0f} vs minimum {l_min_mm:.0f} mm)",
             round(B, 1), _MM, "raft_plan_size", cite,
         ))
     else:
@@ -396,7 +407,13 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         f"I_x = {ix:.3f} m⁴, I_y = {iy:.3f} m⁴;  "
         f"Δq_x = 6·{Mx:g}/({B / 1000:g}·{L / 1000:g}²) = {dq_x:.2f} kPa, Δq_y = 6·{My:g}/({L / 1000:g}·{B / 1000:g}²) = {dq_y:.2f} kPa;  "
         f"q_max = {q_avg:.2f} + {dq_x:.2f} + {dq_y:.2f} = {q_max:.2f} kPa (allowable {q_allow:g} kPa → utilisation {q_max / q_allow:.3f});  "
-        f"q_min = {q_avg:.2f} − {dq_x:.2f} − {dq_y:.2f} = {q_min:.2f} kPa",
+        f"q_min = {q_avg:.2f} − {dq_x:.2f} − {dq_y:.2f} = {q_min:.2f} kPa"
+        + ("; q_max ≤ q_allow, so the bearing is adequate"
+           if q_max <= q_allow else
+           "; q_max exceeds q_allow, so the raft is too small — enlarge the plan or improve the ground")
+        + ("; q_min ≥ 0, so no uplift — the whole base stays in contact"
+           if q_min >= 0 else
+           "; q_min < 0, so the raft would lift off at one edge — the moments are too large for this plan"),
         round(q_max, 2), _KPA, "raft_bearing_distribution", cite,
         note="The pressure is linear over the whole base and is never redistributed over a reduced contact area.",
     ))
@@ -417,7 +434,8 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         f"B-direction: e = {model.edge_B:g} mm → M = {q_max:.2f}·{edge_B_m:.3f}²/2 = {m_B:.3f} {_KNM_M};  "
         f"L-direction: e = {model.edge_L:g} mm → M = {q_max:.2f}·{edge_L_m:.3f}²/2 = {m_L:.3f} {_KNM_M}",
         round(max(m_B, m_L), 3), _KNM_M, "raft_face_moment", cite,
-        note="Both strips are checked at the peak pressure q_max (conservative — the pressure falls away from the loaded corner).",
+        note="Both strips are checked at the peak pressure q_max (conservative — the pressure falls away from the loaded corner)."
+        + f" Governing: {'B' if m_B >= m_L else 'L'}-direction — the larger of the two edge-strip moments.",
     ))
     m_gov = max(m_B, m_L)
 
@@ -1017,6 +1035,7 @@ registry.register(
         formula_ids=[
             "rc_fcd",
             "rc_fyd",
+            "rc_stress_block",
             "bs8110_fcd",
             "bs8110_fyd",
             "aci_beta1",

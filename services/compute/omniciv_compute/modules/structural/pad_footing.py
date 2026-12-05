@@ -296,6 +296,15 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
             f"f_yd = {fyk:g}/{gs:g} = {fyd:.3f} {_MPA}",
             round(fyd, 3), _MPA, "rc_fyd", cite,
         ))
+        steps.append(_step(
+            "Rectangular stress-block factors (EC2 §3.1.7)",
+            r"\lambda,\ \eta,\ \varepsilon_{cu}",
+            f"f_ck = {fck:g} MPa → λ = {lam:.4f}, η = {eta:.4f}, ε_cu = {eps_cu:.4f}  "
+            + ("(f_ck ≤ 50 MPa, so λ, η stay at their constant values and ε_cu = 0.0035)"
+               if fck <= 50.0 else
+               "(f_ck > 50 MPa, so λ and η reduce and ε_cu falls with strength)"),
+            round(lam, 4), None, "rc_stress_block", cite,
+        ))
     elif code == "BS8110":
         fcd = 0.67 * fck / 1.5
         fyd = fyk / 1.15
@@ -343,7 +352,10 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
             "Required plan area and square plan size",
             r"A_{req} = \dfrac{N_{Ed}}{q_{allow}},\quad B = \sqrt{A_{req}}",
             f"A_req = {N:g}/{q_allow:g} = {a_req_m2:.3f} m² → B_req = {b_req_mm:.0f} mm; "
-            f"minimum {b_min_mm:.0f} mm (50 mm past the column) → B = L = {B:.0f} mm (rounded up to the next 50 mm)",
+            f"minimum {b_min_mm:.0f} mm (50 mm past the column) → B = L = {B:.0f} mm (rounded up to the next 50 mm)"
+            + (f"; B_req = {b_req_mm:.0f} mm ≥ the {b_min_mm:.0f} mm minimum, so the required area governs"
+               if b_req_mm >= b_min_mm else
+               f"; B_req = {b_req_mm:.0f} mm < the {b_min_mm:.0f} mm minimum, so the column minimum governs — the footing is bigger than the bearing needs"),
             round(B, 1), _MM, "pad_plan_size", cite,
         ))
     else:
@@ -361,7 +373,10 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
     steps.append(_step(
         "Applied bearing pressure",
         r"q = \dfrac{N_{Ed}}{A}",
-        f"q = {N:g}/{a_prov_m2:.4f} = {q_app:.2f} {_KPA}  (allowable {q_allow:g} kPa → utilisation {q_app / q_allow:.3f})",
+        f"q = {N:g}/{a_prov_m2:.4f} = {q_app:.2f} {_KPA}  (allowable {q_allow:g} kPa → utilisation {q_app / q_allow:.3f})"
+        + ("; q ≤ q_allow, so the bearing is adequate"
+           if q_app <= q_allow else
+           "; q exceeds q_allow, so the footing is too small — enlarge the plan or improve the ground"),
         round(q_app, 2), _KPA, "pad_bearing_pressure", cite,
     ))
     checks.assert_true("bearing_adequate", q_app <= q_allow,
@@ -380,6 +395,7 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         f"B-direction: l_c = ({B:g}−{bc:g})/2 = {lc_B * 1000:.0f} mm → M = {q_app:.2f}·{lc_B:.3f}²/2 = {m_B:.3f} {_KNM_M};  "
         f"L-direction: l_c = ({L:g}−{hc:g})/2 = {lc_L * 1000:.0f} mm → M = {m_L:.3f} {_KNM_M}",
         round(max(m_B, m_L), 3), _KNM_M, "pad_face_moment", cite,
+        note=f"governing: {'B' if m_B >= m_L else 'L'}-direction — the larger of the two face moments",
     ))
     m_gov = max(m_B, m_L)
 
@@ -753,8 +769,8 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Bar concentration (BS 8110-1 §3.11.3.2)",
             r"l_c \le \tfrac{3c}{4} + \tfrac{9d}{4}\ \text{or two-thirds of the bars within 1.5d of the column face}",
-            f"B: l_c = {lc_B * 1000:.0f} mm vs {lim_B:.0f} mm → {'uniform bars OK' if ok_B else 'concentrate two-thirds of the bars within 1.5d of the face'};  "
-            f"L: l_c = {lc_L * 1000:.0f} mm vs {lim_L:.0f} mm → {'uniform bars OK' if ok_L else 'concentrate two-thirds of the bars within 1.5d of the face'}",
+            f"B: l_c = {lc_B * 1000:.0f} mm vs the 3c/4 + 9d/4 limit = 3·{bc:g}/4 + 9·{d:g}/4 = {lim_B:.0f} mm → {'uniform bars OK' if ok_B else 'concentrate two-thirds of the bars within 1.5d of the face'};  "
+            f"L: l_c = {lc_L * 1000:.0f} mm vs the 3c/4 + 9d/4 limit = 3·{hc:g}/4 + 9·{d:g}/4 = {lim_L:.0f} mm → {'uniform bars OK' if ok_L else 'concentrate two-thirds of the bars within 1.5d of the face'}",
             round(max(lc_B * 1000.0, lc_L * 1000.0), 1), _MM, "pad_bar_concentration", cite,
         ))
         checks.assert_true("bar_concentration", ok_B and ok_L,
@@ -990,6 +1006,7 @@ registry.register(
         formula_ids=[
             "rc_fcd",
             "rc_fyd",
+            "rc_stress_block",
             "bs8110_fcd",
             "bs8110_fyd",
             "aci_beta1",
