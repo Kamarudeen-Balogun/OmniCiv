@@ -141,7 +141,11 @@ export function SignOffControl({
 
       <dl className="mt-3 grid gap-2 sm:grid-cols-3">
         <SignOffSlot label="Prepared by" entry={liveSignOff.prepared} pending="—" />
-        <SignOffSlot label="Reviewed by" entry={liveSignOff.reviewed} pending="Not yet reviewed" />
+        <SignOffReviewersSlot
+          label="Reviewed by"
+          entries={liveSignOff.reviewers ?? (liveSignOff.reviewed ? [liveSignOff.reviewed] : [])}
+          pending="Not yet reviewed"
+        />
         <SignOffSlot label="Approved by" entry={liveSignOff.approved} pending="Not yet approved" />
       </dl>
 
@@ -338,6 +342,50 @@ function SignOffSlot({
         {entry ? entry.name : <span className="text-faint">{pending}</span>}
       </dd>
       <dd className="text-xs text-muted">{entry ? (date ?? "date not recorded") : "—"}</dd>
+    </div>
+  );
+}
+
+/**
+ * The Reviewed-by slot lists EVERY reviewer, earliest first — reviews
+ * accumulate, so a second review appends a line instead of replacing the
+ * first (R1, 2026-12-05). One reviewer renders exactly like the old single
+ * slot; none renders the pending text.
+ */
+function SignOffReviewersSlot({
+  label,
+  entries,
+  pending,
+}: {
+  label: string;
+  entries: SignOffEntry[];
+  pending: string;
+}) {
+  if (entries.length === 0) {
+    return <SignOffSlot label={label} entry={null} pending={pending} />;
+  }
+  return (
+    <div className="rounded-md border border-border px-3 py-2">
+      <dt className="text-xs text-faint">
+        {label}
+        {entries.length > 1 ? ` (${entries.length})` : ""}
+      </dt>
+      <dd className="mt-0.5 space-y-1.5">
+        {entries.map((entry, i) => (
+          <div key={`${entry.name}-${entry.dateISO ?? i}`}>
+            <p className="text-sm font-medium">{entry.name}</p>
+            <p className="text-xs text-muted">
+              {entry.dateISO
+                ? new Date(entry.dateISO).toLocaleDateString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })
+                : "date not recorded"}
+            </p>
+          </div>
+        ))}
+      </dd>
     </div>
   );
 }

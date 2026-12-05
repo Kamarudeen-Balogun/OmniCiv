@@ -10,11 +10,14 @@ import { updateNotificationPreferencesAction } from "@/app/(app)/notifications/a
 /**
  * Notification preferences in Settings — email only. The in-app inbox is
  * always on (there is no way to turn off being told your report was
- * approved); email is the part the user controls. Three toggles: email at
- * all, email for comments/mentions, email for sign-off steps. Invite and
- * share events are inbox-only and are never emailed. When the preferences
- * table isn't there yet (migration pending) the save fails honestly with
- * the error instead of pretending it stuck.
+ * approved); email is the part the user controls. Two toggles: email at
+ * all, and email for sign-off steps. Comments, replies and mentions are
+ * inbox-only and are never emailed (R3), so they get a plain note instead
+ * of a toggle — a toggle that promised an email that never comes would be
+ * a dead control. Invite and share events are likewise inbox-only and
+ * never emailed. When the preferences table isn't there yet (migration
+ * pending) the save fails honestly with the error instead of pretending
+ * it stuck.
  *
  * The footer states the user's actual saved preference — never the
  * hardcoded default. `hasSaved` is false until the user saves once; then
@@ -35,7 +38,6 @@ export function NotificationPreferencesCard({
 
   const dirty =
     value.emailEnabled !== initial.emailEnabled ||
-    value.emailOnComments !== initial.emailOnComments ||
     value.emailOnSignoff !== initial.emailOnSignoff;
 
   function toggle(key: keyof NotificationPreferences) {
@@ -89,17 +91,23 @@ export function NotificationPreferencesCard({
           "Send a copy of inbox notifications to your email. The inbox itself is always on.",
         )}
         {row(
-          "emailOnComments",
-          "Comments and mentions",
-          "Someone comments on your work, replies to you, or mentions you with @name.",
-          !value.emailEnabled,
-        )}
-        {row(
           "emailOnSignoff",
           "Report sign-off",
           "A report is sent for review, reviewed, approved, or sent back.",
           !value.emailEnabled,
         )}
+        <div className="flex items-start gap-3 px-4 py-3 opacity-70">
+          <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-border text-[0.65rem] font-semibold text-muted" aria-hidden="true">
+            i
+          </span>
+          <span>
+            <span className="block text-sm font-medium">Comments and mentions</span>
+            <span className="block text-sm text-muted">
+              In-app only — new comments, replies and @mentions appear in your inbox and are
+              never emailed.
+            </span>
+          </span>
+        </div>
       </div>
       {dirty ? (
         <div className="px-4 pt-3">
@@ -110,8 +118,8 @@ export function NotificationPreferencesCard({
       ) : null}
       {error ? <p className="px-4 py-3 text-sm text-danger">{error}</p> : null}
       <p className="border-t border-border px-4 py-3 text-xs text-muted">
-        In-app notifications cannot be turned off. Invite and share events are inbox-only and are
-        never emailed.{" "}
+        In-app notifications cannot be turned off. Comments, replies and mentions are inbox-only
+        and are never emailed; invite and share events are inbox-only too.{" "}
         {hasSaved
           ? `Your saved preference: email ${initial.emailEnabled ? "on" : "off"}.`
           : "No preference saved yet — email is on by default."}

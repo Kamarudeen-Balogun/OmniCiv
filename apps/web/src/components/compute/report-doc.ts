@@ -52,7 +52,18 @@ export type SignOffEntry = { name: string; dateISO: string | null };
 
 export type ReportSignOff = {
   prepared: SignOffEntry | null;
+  /**
+   * First reviewer (earliest) — kept so every existing reader (card,
+   * export, PDF) keeps working. The full list is `reviewers` below.
+   */
   reviewed: SignOffEntry | null;
+  /**
+   * EVERY reviewer, earliest first. Reviews accumulate: a second review
+   * appends to this list, it never replaces the first entry (R1,
+   * 2026-12-05 — reports.reviewed_by held one id, so each review erased
+   * the last). Empty when nobody has reviewed yet.
+   */
+  reviewers: SignOffEntry[];
   approved: SignOffEntry | null;
 };
 
@@ -417,13 +428,30 @@ function signOffHtml(templateKey: ReportTemplateKey, signOff?: ReportSignOff): s
     entry
       ? `<td>${entry.dateISO ? fmtDate(entry.dateISO) : `<span class="faint">date not recorded</span>`}</td>`
       : `<td><span class="faint">${esc(pending)}</span></td>`;
+  // Reviewed by lists EVERY reviewer (R1) — one line per reviewer, earliest
+  // first; a report with no review yet keeps the "Not yet reviewed" text.
+  const reviewers = signOff?.reviewers?.length
+    ? signOff.reviewers
+    : signOff?.reviewed
+      ? [signOff.reviewed]
+      : [];
+  const reviewedNameCell =
+    reviewers.length > 0
+      ? `<td>${reviewers.map((r) => `<strong>${esc(r.name)}</strong>`).join("<br>")}</td>`
+      : `<td><span class="faint">—</span></td>`;
+  const reviewedDateCell =
+    reviewers.length > 0
+      ? `<td>${reviewers
+          .map((r) => (r.dateISO ? fmtDate(r.dateISO) : `<span class="faint">date not recorded</span>`))
+          .join("<br>")}</td>`
+      : `<td><span class="faint">Not yet reviewed</span></td>`;
   return `<section class="sign-off">
     <h2>Approval</h2>
     <table class="sign">
       <thead><tr><th></th><th>Prepared by</th><th>Reviewed by</th><th>Approved by</th></tr></thead>
       <tbody>
-        <tr><th>Name</th>${nameCell(signOff?.prepared)}${nameCell(signOff?.reviewed)}${nameCell(signOff?.approved)}</tr>
-        <tr><th>Date</th>${dateCell(signOff?.prepared, "—")}${dateCell(signOff?.reviewed, "Not yet reviewed")}${dateCell(signOff?.approved, "Not yet approved")}</tr>
+        <tr><th>Name</th>${nameCell(signOff?.prepared)}${reviewedNameCell}${nameCell(signOff?.approved)}</tr>
+        <tr><th>Date</th>${dateCell(signOff?.prepared, "—")}${reviewedDateCell}${dateCell(signOff?.approved, "Not yet approved")}</tr>
       </tbody>
     </table>
     <p class="sign-note">Sign-off is recorded in the OmniCiv audit trail — each entry names the person and the time it was made. A signature here means the results above were independently checked against the cited standards.</p>

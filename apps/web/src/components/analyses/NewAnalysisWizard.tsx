@@ -2549,6 +2549,578 @@ export function NewAnalysisWizard({
     dvUseDFrom && dvH != null && Number(dvH) > 0 && dvCover != null && Number(dvCover) >= 0 && dvBarDia != null && Number(dvBarDia) > 0;
   const setDvComponent = (i: number, patch: Partial<DerivationComponent>) =>
     setDvComponents((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  // ---------------------------------------------------------------------------
+  // H6–H13 shared derivations — same pattern as the H1–H5 derivation state
+  // above: one shared set of fields, mapped into the engine inputs by
+  // buildBody() and accepted by inputsValid() as an alternative to the
+  // direct value. Nothing here runs unless the user turns it on.
+  // ---------------------------------------------------------------------------
+
+  // H6 carry-forward: a result carried from an earlier run, read once from
+  // localStorage (key `omniciv:carried-result`, written by the result page's
+  // "carry forward" button). A carried value is only offered on a module
+  // whose engine input accepts that output_key from that source module.
+  type CarriedResult = { module_key: string; output_key: string; value: number; unit: string; label?: string };
+  const CARRIED_COMPAT: Record<string, { output_key: string; source: string }[]> = {
+    "pad-footing": [{ output_key: "q_allow", source: "geotech.bearing_capacity" }],
+    "strip-footing": [{ output_key: "q_allow", source: "geotech.bearing_capacity" }],
+    "combined-footing": [{ output_key: "q_allow", source: "geotech.bearing_capacity" }],
+    "raft-foundation": [{ output_key: "q_allow", source: "geotech.bearing_capacity" }],
+    settlement: [{ output_key: "Sc", source: "geotech.consolidation" }],
+    "pump-sizing": [{ output_key: "hf", source: "hyd.pipe_flow" }],
+    "sewer-design": [{ output_key: "Qp", source: "hyd.rational_runoff" }],
+    "rc-beam-shear": [{ output_key: "A_s_req", source: "struct.rc_beam_flexure" }],
+    "bolted-connection": [{ output_key: "N_t_Rd", source: "struct.steel_tension" }],
+    "pavement-flexible": [{ output_key: "W18", source: "struct.pavement_traffic" }],
+    "pile-group": [
+      { output_key: "Qult", source: "geotech.pile_capacity" },
+      { output_key: "fs", source: "geotech.pile_capacity" },
+      { output_key: "qb", source: "geotech.pile_capacity" },
+    ],
+  };
+  const [carried, setCarried] = useState<CarriedResult | null>(null);
+  // Read once after mount (localStorage does not exist during prerender).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("omniciv:carried-result");
+      if (!raw) return;
+      const p = JSON.parse(raw) as Partial<CarriedResult>;
+      if (
+        typeof p.module_key !== "string" ||
+        typeof p.output_key !== "string" ||
+        !Number.isFinite(Number(p.value)) ||
+        typeof p.unit !== "string"
+      )
+        return;
+      setCarried({
+        module_key: p.module_key,
+        output_key: p.output_key,
+        value: Number(p.value),
+        unit: p.unit,
+        ...(typeof p.label === "string" && p.label.trim() ? { label: p.label.trim() } : {}),
+      });
+    } catch {
+      // No carried value (or an unreadable one) — nothing shows.
+    }
+  }, []);
+  const [carriedUsed, setCarriedUsed] = useState<Record<string, boolean>>({});
+  const [carriedDismissed, setCarriedDismissed] = useState<Record<string, boolean>>({});
+  // The carried value that fits the current module, if any (null when there
+  // is none, it was dismissed, or it belongs to another module).
+  const carriedMatch = (m: string): { output_key: string; source: string } | null => {
+    if (!carried || carriedDismissed[m]) return null;
+    return (
+      (CARRIED_COMPAT[m] ?? []).find(
+        (c) => c.output_key === carried.output_key && c.source === carried.module_key,
+      ) ?? null
+    );
+  };
+  const carriedActive = (m: string): boolean => carriedMatch(m) != null && !!carriedUsed[m];
+  const carriedKeyActive = (m: string, outputKey: string): boolean =>
+    carriedActive(m) && carried?.output_key === outputKey;
+  const carriedBody = (): CarriedResult | null =>
+    carried ? { module_key: carried.module_key, output_key: carried.output_key, value: carried.value, unit: carried.unit, ...(carried.label ? { label: carried.label } : {}) } : null;
+  // Banner ("Use it" / dismiss) or, once accepted, the "using carried" chip
+  // with Undo. Rendered at the top of each compatible module form; renders
+  // nothing when no carried value fits this module.
+  const carriedNotice = () => {
+    const match = carriedMatch(method);
+    if (!match || !carried) return null;
+    if (carriedUsed[method]) {
+      return (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+          <span>
+            Using carried value: <strong className="font-semibold">{carried.label ?? match.output_key} = {carried.value} {carried.unit}</strong> (from {carried.module_key}) — the direct {match.output_key} field is not sent.
+          </span>
+          <button
+            type="button"
+            onClick={() => setCarriedUsed((prev) => ({ ...prev, [method]: false }))}
+            className="h-6 rounded border border-border px-2 text-xs text-muted hover:bg-surface-2"
+          >
+            Undo
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+        <span>
+          Carried from <strong className="font-semibold">{carried.label ?? carried.module_key}</strong>: {match.output_key} = {carried.value} {carried.unit} — use it for this run?
+        </span>
+        <button
+          type="button"
+          onClick={() => setCarriedUsed((prev) => ({ ...prev, [method]: true }))}
+          className="h-6 rounded bg-primary px-2.5 text-xs text-primary-fg"
+        >
+          Use it
+        </button>
+        <button
+          type="button"
+          onClick={() => setCarriedDismissed((prev) => ({ ...prev, [method]: true }))}
+          className="h-6 rounded border border-border px-2 text-xs text-muted hover:bg-surface-2"
+        >
+          Dismiss
+        </button>
+      </div>
+    );
+  };
+
+  // H7 overburden: soil layers (top-down) + depth of interest + water table,
+  // shared by consolidation and spt_cpt_correlation. The direct stress
+  // fields are left alone — buildBody() sends the overburden instead.
+  type ObLayerRow = { thickness_m: number | null; gamma_kn_m3: number | null; gamma_sat_kn_m3: number | null };
+  const [obUse, setObUse] = useState(false);
+  const [obLayers, setObLayers] = useState<ObLayerRow[]>([
+    { thickness_m: 2, gamma_kn_m3: 18, gamma_sat_kn_m3: 20 },
+    { thickness_m: 4, gamma_kn_m3: 19, gamma_sat_kn_m3: 20 },
+  ]);
+  const [obDepthM, setObDepthM] = useState<number | null>(4);
+  const [obWaterTableM, setObWaterTableM] = useState<number | null>(null);
+  const obReady =
+    obUse &&
+    obLayers.some((l) => l.thickness_m != null && l.thickness_m > 0 && l.gamma_kn_m3 != null && l.gamma_kn_m3 > 0) &&
+    obDepthM != null &&
+    obDepthM >= 0;
+  const obBodyFields = (): Partial<ComputeBody> => {
+    if (!obReady) return {};
+    const layers = obLayers
+      .filter((l) => l.thickness_m != null && l.thickness_m > 0 && l.gamma_kn_m3 != null && l.gamma_kn_m3 > 0)
+      .map((l) => ({
+        thickness_m: Number(l.thickness_m),
+        gamma_kn_m3: Number(l.gamma_kn_m3),
+        ...(l.gamma_sat_kn_m3 != null && l.gamma_sat_kn_m3 > 0 ? { gamma_sat_kn_m3: Number(l.gamma_sat_kn_m3) } : {}),
+      }));
+    return {
+      obLayers: layers,
+      obDepthM: Number(obDepthM),
+      ...(obWaterTableM != null && obWaterTableM >= 0 ? { obWaterTableM: Number(obWaterTableM) } : {}),
+    };
+  };
+  const setObLayer = (i: number, patch: Partial<ObLayerRow>) =>
+    setObLayers((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // Shared overburden editor (layers + depth + water table), rendered inside
+  // the consolidation and spt_cpt_correlation forms.
+  const overburdenFields = () => (
+    <div>
+      <p className="mb-1 text-xs font-medium text-faint">Overburden — or give the stress directly</p>
+      <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+        Exam questions give the soil layers, not the stress: give each layer&apos;s thickness and unit weight and
+        the engine works out σ′ at the depth of interest (γ_sat below the water table when given). Leave this off
+        and give the stress directly instead.
+      </p>
+      <button
+        type="button"
+        onClick={() => setObUse(!obUse)}
+        className={`h-7 rounded-md border px-2.5 text-xs ${obUse ? "border-primary bg-primary text-primary-fg" : "border-border text-muted"}`}
+      >
+        {obUse ? "Using soil layers" : "Use soil layers"}
+      </button>
+      {obUse && (
+        <div className="mt-3 space-y-2">
+          {obLayers.map((l, i) => (
+            <div key={i} className="grid grid-cols-[1fr_110px_110px_28px] items-end gap-2">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Layer {i + 1} thickness (m)</span>
+                <NumberField
+                  step="0.5"
+                  value={l.thickness_m}
+                  min={0}
+                  onChange={(v) => setObLayer(i, { thickness_m: v })}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">γ (kN/m³)</span>
+                <NumberField
+                  step="1"
+                  value={l.gamma_kn_m3}
+                  min={0}
+                  onChange={(v) => setObLayer(i, { gamma_kn_m3: v })}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">γ_sat (kN/m³)</span>
+                <NumberField
+                  step="1"
+                  value={l.gamma_sat_kn_m3}
+                  min={0}
+                  onChange={(v) => setObLayer(i, { gamma_sat_kn_m3: v })}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <button
+                type="button"
+                aria-label="Remove layer"
+                onClick={() => setObLayers((rows) => rows.filter((_, j) => j !== i))}
+                className="mb-0.5 h-7 w-7 rounded-md border border-border text-muted hover:bg-surface-2"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setObLayers((rows) => [...rows, { thickness_m: null, gamma_kn_m3: null, gamma_sat_kn_m3: null }])}
+            className="h-7 rounded-md border border-border px-2.5 text-xs text-muted hover:bg-surface-2"
+          >
+            + Add layer
+          </button>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs font-medium text-faint">Depth of interest (m)</span>
+              <NumberField
+                step="0.5"
+                value={obDepthM}
+                min={0}
+                onChange={setObDepthM}
+                className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-medium text-faint">Water-table depth (m, blank = dry)</span>
+              <NumberField
+                step="0.5"
+                value={obWaterTableM}
+                min={0}
+                onChange={setObWaterTableM}
+                className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+              />
+            </label>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // H8 span load: a uniform line load w on a span, converted to the moment
+  // or shear the module needs. Flexure/shear reuse their own span (mm) and
+  // support; bending/shear stress carry their own span in metres.
+  const [rcUseSpanLoad, setRcUseSpanLoad] = useState(false);
+  const [rcSpanW, setRcSpanW] = useState<number | null>(null);
+  const [rsUseSpanLoad, setRsUseSpanLoad] = useState(false);
+  const [rsSpanW, setRsSpanW] = useState<number | null>(null);
+  const [bnUseSpanLoad, setBnUseSpanLoad] = useState(false);
+  const [bnSpanW, setBnSpanW] = useState<number | null>(null);
+  const [bnSpanM, setBnSpanM] = useState<number | null>(null);
+  const [bnSupport, setBnSupport] = useState<"simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever">("simply_supported");
+  const [ssUseSpanLoad, setSsUseSpanLoad] = useState(false);
+  const [ssSpanW, setSsSpanW] = useState<number | null>(null);
+  const [ssSpanM, setSsSpanM] = useState<number | null>(null);
+  const [ssSupport, setSsSupport] = useState<"simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever">("simply_supported");
+  const spanLoadBodyFields = (w: number | null, spanM: number | null, support: string): Partial<ComputeBody> =>
+    w != null && w > 0 && spanM != null && spanM > 0
+      ? { spW: w, spSpanM: spanM, spSupport: support }
+      : {};
+  // Shared span-load editor (w + span + support), rendered inside the
+  // bending-stress, shear-stress, flexure and shear forms.
+  const spanLoadFields = (opts: {
+    use: boolean;
+    setUse: (v: boolean) => void;
+    w: number | null;
+    setW: (v: number | null) => void;
+    spanM: number | null;
+    setSpanM: (v: number | null) => void;
+    support: "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever";
+    setSupport: (v: "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever") => void;
+    showSpan: boolean;
+    effectLabel: string;
+  }) => (
+    <div>
+      <p className="mb-1 text-xs font-medium text-faint">Span load — or give the {opts.effectLabel} directly</p>
+      <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+        Exam questions give a uniform load on a span, not the {opts.effectLabel}: give w and the span and the
+        engine works out the {opts.effectLabel} first. Leave this off and give the {opts.effectLabel} directly instead.
+      </p>
+      <button
+        type="button"
+        onClick={() => opts.setUse(!opts.use)}
+        className={`h-7 rounded-md border px-2.5 text-xs ${opts.use ? "border-primary bg-primary text-primary-fg" : "border-border text-muted"}`}
+      >
+        {opts.use ? "Using a span load" : "Use a span load"}
+      </button>
+      {opts.use && (
+        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <label className="block">
+            <span className="text-xs font-medium text-faint">Uniform load w (kN/m)</span>
+            <NumberField
+              step="1"
+              value={opts.w}
+              min={0}
+              onChange={opts.setW}
+              className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+            />
+          </label>
+          {opts.showSpan && (
+            <label className="block">
+              <span className="text-xs font-medium text-faint">Span L (m)</span>
+              <NumberField
+                step="0.5"
+                value={opts.spanM}
+                min={0}
+                onChange={opts.setSpanM}
+                className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+              />
+            </label>
+          )}
+          <label className="block">
+            <span className="text-xs font-medium text-faint">Support</span>
+            <select
+              value={opts.support}
+              onChange={(e) => opts.setSupport(e.target.value as "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever")}
+              className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm outline-none focus:border-primary"
+            >
+              <option value="simply_supported">Simply supported</option>
+              <option value="one_end_continuous">One end continuous</option>
+              <option value="both_ends_continuous">Both ends continuous</option>
+              <option value="cantilever">Cantilever</option>
+            </select>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+
+  // H12 section: rectangle b×h or circle d, instead of a direct I / area.
+  const [dfSectionMode, setDfSectionMode] = useState(false);
+  const [dfSecShape, setDfSecShape] = useState<"rectangle" | "circle">("rectangle");
+  const [dfSecB, setDfSecB] = useState<number | null>(null);
+  const [dfSecH, setDfSecH] = useState<number | null>(null);
+  const [dfSecD, setDfSecD] = useState<number | null>(null);
+  const [axSectionMode, setAxSectionMode] = useState(false);
+  const [axSecShape, setAxSecShape] = useState<"rectangle" | "circle">("rectangle");
+  const [axSecB, setAxSecB] = useState<number | null>(null);
+  const [axSecH, setAxSecH] = useState<number | null>(null);
+  const [axSecD, setAxSecD] = useState<number | null>(null);
+  const sectionReady = (mode: boolean, shape: string, b: number | null, h: number | null, d: number | null): boolean =>
+    mode && (shape === "circle" ? isPos(d) : isPos(b) && isPos(h));
+  const sectionBodyFields = (
+    mode: boolean,
+    shape: "rectangle" | "circle",
+    b: number | null,
+    h: number | null,
+    d: number | null,
+  ): Partial<ComputeBody> => {
+    if (!sectionReady(mode, shape, b, h, d)) return {};
+    return shape === "circle"
+      ? { secShape: "circle", secD: d ?? undefined }
+      : { secShape: "rectangle", secB: b ?? undefined, secH: h ?? undefined };
+  };
+  // Shared section editor, rendered inside the beam-deflection and
+  // axial-stress forms.
+  const sectionFields = (opts: {
+    use: boolean;
+    setUse: (v: boolean) => void;
+    shape: "rectangle" | "circle";
+    setShape: (v: "rectangle" | "circle") => void;
+    b: number | null;
+    setB: (v: number | null) => void;
+    h: number | null;
+    setH: (v: number | null) => void;
+    d: number | null;
+    setD: (v: number | null) => void;
+    directLabel: string;
+  }) => (
+    <div>
+      <p className="mb-1 text-xs font-medium text-faint">Section — or give the {opts.directLabel} directly</p>
+      <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+        Exam questions give the section dimensions, not the {opts.directLabel}: give b × h (or the diameter)
+        and the engine works it out. Leave this off and give the {opts.directLabel} directly instead.
+      </p>
+      <button
+        type="button"
+        onClick={() => opts.setUse(!opts.use)}
+        className={`h-7 rounded-md border px-2.5 text-xs ${opts.use ? "border-primary bg-primary text-primary-fg" : "border-border text-muted"}`}
+      >
+        {opts.use ? "Using section dimensions" : "Use section dimensions"}
+      </button>
+      {opts.use && (
+        <div className="mt-3 space-y-3">
+          <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+            {(
+              [
+                ["rectangle", "Rectangle b × h"],
+                ["circle", "Circle ⌀d"],
+              ] as const
+            ).map(([sh, label]) => (
+              <button
+                key={sh}
+                type="button"
+                onClick={() => opts.setShape(sh)}
+                className={`h-7 rounded px-2.5 ${opts.shape === sh ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {opts.shape === "rectangle" ? (
+              <>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Breadth b (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={opts.b}
+                    min={0}
+                    onChange={opts.setB}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Depth h (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={opts.h}
+                    min={0}
+                    onChange={opts.setH}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </>
+            ) : (
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Diameter d (mm)</span>
+                <NumberField
+                  step="10"
+                  value={opts.d}
+                  min={0}
+                  onChange={opts.setD}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // H13 units — small selects next to the affected inputs, defaulting to
+  // the current unit.
+  const [dfSpanUnit, setDfSpanUnit] = useState<"m" | "mm">("m");
+  const [dfIUnit, setDfIUnit] = useState<"mm4" | "cm4">("mm4");
+  const [pcDUnit, setPcDUnit] = useState<"m" | "mm">("m");
+  const [swQUnit, setSwQUnit] = useState<"m3/s" | "L/s" | "m3/day">("m3/s");
+  const [bcDfUnit, setBcDfUnit] = useState<"m" | "mm">("m");
+  const [seDfUnit, setSeDfUnit] = useState<"m" | "mm">("m");
+
+  // H9 — do_sag temperature, rational_runoff IDF, highway geometry,
+  // pavement_traffic axles, seismic ductility + storeys.
+  const [dsUseTemp, setDsUseTemp] = useState(false);
+  const [dsTempC, setDsTempC] = useState<number | null>(null);
+  const [hrUseIdf, setHrUseIdf] = useState(false);
+  const [hrIdfA, setHrIdfA] = useState<number | null>(null);
+  const [hrIdfB, setHrIdfB] = useState<number | null>(null);
+  const [hrIdfC, setHrIdfC] = useState<number | null>(null);
+  const [hrIdfDuration, setHrIdfDuration] = useState<number | null>(null);
+  const hrIdfReady =
+    hrUseIdf && isPos(hrIdfA) && hrIdfB != null && hrIdfB >= 0 && isPos(hrIdfC) && isPos(hrIdfDuration);
+  const [capUseGeometry, setCapUseGeometry] = useState(false);
+  const [capGeomLaneWidthFt, setCapGeomLaneWidthFt] = useState<number | null>(12);
+  const [capGeomLateralClearanceFt, setCapGeomLateralClearanceFt] = useState<number | null>(6);
+  const [capGeomNumLanes, setCapGeomNumLanes] = useState<number | null>(null);
+  const [capGeomInterchangeDensity, setCapGeomInterchangeDensity] = useState<number | null>(0);
+  const capGeometryReady = (): boolean =>
+    capUseGeometry &&
+    capFFSMode === "bffs" &&
+    isPos(capBFFS) &&
+    isPos(capGeomLaneWidthFt) &&
+    capGeomLateralClearanceFt != null &&
+    capGeomLateralClearanceFt >= 0 &&
+    (capGeomNumLanes ?? capNumLanes) != null &&
+    (capGeomNumLanes ?? capNumLanes)! >= 2 &&
+    capGeomInterchangeDensity != null &&
+    capGeomInterchangeDensity >= 0;
+  type PtAxleRow = { kind: "single" | "tandem" | "tridem"; load_kn: number | null };
+  const [ptUseAxles, setPtUseAxles] = useState(false);
+  const [ptAxles, setPtAxles] = useState<PtAxleRow[]>([{ kind: "single", load_kn: 80 }]);
+  const ptAxlesReady =
+    ptUseAxles && ptAxles.some((a) => a.load_kn != null && a.load_kn > 0);
+  const [eqUseDuctility, setEqUseDuctility] = useState(false);
+  const [eqDuctility, setEqDuctility] = useState<"special" | "intermediate" | "ordinary">("special");
+  const [eqUseStoreys, setEqUseStoreys] = useState(false);
+  const [eqStoreys, setEqStoreys] = useState<{ height: number | null; load: number | null }[]>([
+    { height: 3, load: 1250 },
+    { height: 3, load: 1250 },
+    { height: 3, load: 1250 },
+    { height: 3, load: 1250 },
+  ]);
+  const eqStoreysReady =
+    eqUseStoreys &&
+    eqStoreys.length > 0 &&
+    eqStoreys.every((s) => isPos(s.height) && isPos(s.load));
+  const setEqStorey = (i: number, patch: Partial<{ height: number | null; load: number | null }>) =>
+    setEqStoreys((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  // H10 — truss distributed load, raft columns, rc_column tributary.
+  const [trussUseDistributed, setTrussUseDistributed] = useState(false);
+  const [trussDistChord, setTrussDistChord] = useState<string[]>(["A", "B", "C"]);
+  const [trussDistW, setTrussDistW] = useState<number | null>(null);
+  const [trussDistStart, setTrussDistStart] = useState<number | null>(null);
+  const [trussDistEnd, setTrussDistEnd] = useState<number | null>(null);
+  const trussDistValid = (): boolean => {
+    if (!trussUseDistributed) return false;
+    if (!isPos(trussDistW) || trussDistChord.length < 2) return false;
+    const joints = trussValues.trussJoints ?? [];
+    const pts = trussDistChord.map((n) => joints.find((j) => j.name === n));
+    if (pts.some((p) => !p)) return false;
+    const y0 = pts[0]!.y;
+    if (!pts.every((p) => p!.y === y0)) return false;
+    for (let i = 1; i < pts.length; i++) if (!(pts[i]!.x > pts[i - 1]!.x)) return false;
+    if (new Set(trussDistChord).size !== trussDistChord.length) return false;
+    return true;
+  };
+  type RfColumnRow = { N_kN: number | null; x_mm: number | null; y_mm: number | null };
+  const [rfUseColumns, setRfUseColumns] = useState(false);
+  const [rfColumns, setRfColumns] = useState<RfColumnRow[]>([{ N_kN: 1200, x_mm: 0, y_mm: 0 }]);
+  const rfColumnsReady =
+    rfUseColumns &&
+    rfColumns.length > 0 &&
+    rfColumns.every((c) => c.N_kN != null && c.N_kN >= 0 && Number.isFinite(Number(c.x_mm)) && Number.isFinite(Number(c.y_mm)));
+  const setRfColumn = (i: number, patch: Partial<RfColumnRow>) =>
+    setRfColumns((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const [rcolUseTributary, setRcolUseTributary] = useState(false);
+  const [rcolTribArea, setRcolTribArea] = useState<number | null>(null);
+  const [rcolTribGk, setRcolTribGk] = useState<number | null>(null);
+  const [rcolTribQk, setRcolTribQk] = useState<number | null>(null);
+  const [rcolTribStoreys, setRcolTribStoreys] = useState<number | null>(null);
+  const [rcolTribCategory, setRcolTribCategory] = useState("C");
+  const rcolTributaryReady =
+    rcolUseTributary &&
+    isPos(rcolTribArea) &&
+    rcolTribGk != null &&
+    rcolTribGk >= 0 &&
+    rcolTribQk != null &&
+    rcolTribQk >= 0 &&
+    rcolTribStoreys != null &&
+    Number.isInteger(rcolTribStoreys) &&
+    rcolTribStoreys >= 1;
+
+  // H11 moment-direct: steel_beam M_Ed, rc_slab M_span/M_sup, two-way four moments.
+  const [sbUseMEd, setSbUseMEd] = useState(false);
+  const [sbMEd, setSbMEd] = useState<number | null>(null);
+  const [slUseMoments, setSlUseMoments] = useState(false);
+  const [slMSpan, setSlMSpan] = useState<number | null>(null);
+  const [slMSup, setSlMSup] = useState<number | null>(null);
+  const slMomentsReady =
+    slUseMoments && slMSpan != null && slMSpan >= 0 && slMSup != null && slMSup >= 0;
+  const [twUseMoments, setTwUseMoments] = useState(false);
+  const [twMSxSup, setTwMSxSup] = useState<number | null>(null);
+  const [twMSxSpan, setTwMSxSpan] = useState<number | null>(null);
+  const [twMSySup, setTwMSySup] = useState<number | null>(null);
+  const [twMSySpan, setTwMSySpan] = useState<number | null>(null);
+  const twMomentsReady =
+    twUseMoments &&
+    twMSxSup != null && twMSxSup >= 0 &&
+    twMSxSpan != null && twMSxSpan >= 0 &&
+    twMSySup != null && twMSySup >= 0 &&
+    twMSySpan != null && twMSySpan >= 0;
+
+  // H7 settlement: gross pressure instead of net.
+  const [seUseGross, setSeUseGross] = useState(false);
+  const [seQGross, setSeQGross] = useState<number | null>(null);
+
   // Shared H1–H5 form section, rendered inside the headline module forms.
   // showBuildup: component loads (kN/m²) → factored effect; spanProps carry
   // the module's span + support when the module has no span of its own
@@ -6148,7 +6720,7 @@ export function NewAnalysisWizard({
       // Analysis needs the tension steel; design needs the demand moment instead.
       const demandOk =
         rcSolveFor === "steel"
-          ? dvBuildupReady && isPos(rcSpan) || isPos(rcMEd)
+          ? (dvBuildupReady && isPos(rcSpan)) || isPos(rcMEd) || (rcUseSpanLoad && isPos(rcSpanW) && isPos(rcSpan))
           : dvBarsText.trim().length > 0 || isPos(rcAs);
       // Doubly-reinforced analysis needs d' when A_s' is given.
       const compOk = rcSolveFor === "steel" || !(isPos(rcAsPrime)) || isPos(rcDPrime);
@@ -6159,7 +6731,7 @@ export function NewAnalysisWizard({
       // always required; check mode additionally needs the given footing and
       // the provided steel. (h defaults to a sensible depth; L and h_c
       // default to square when left blank, so they are not required here.)
-      const baseOk = isPos(pdNEd) && isPos(pdQAllow) && isPos(pdBc) && isPos(pdD) && isPos(pdFck) && isPos(pdFyk);
+      const baseOk = isPos(pdNEd) && (carriedActive("pad-footing") || isPos(pdQAllow)) && isPos(pdBc) && isPos(pdD) && isPos(pdFck) && isPos(pdFyk);
       const checkOk = pdSolveFor === "check" ? isPos(pdB) && isPos(pdAsProv) : true;
       return baseOk && checkOk;
     }
@@ -6167,7 +6739,7 @@ export function NewAnalysisWizard({
       // Line load, pressure, wall thickness and depth plus both material
       // strengths are always required; check mode additionally needs the
       // given width and the provided steel.
-      const baseOk = isPos(stNEd) && isPos(stQAllow) && isPos(stT) && isPos(stD) && isPos(stFck) && isPos(stFyk);
+      const baseOk = isPos(stNEd) && (carriedActive("strip-footing") || isPos(stQAllow)) && isPos(stT) && isPos(stD) && isPos(stFck) && isPos(stFyk);
       const checkOk =
         stSolveFor === "check"
           ? isPos(stB) && isPos(stAsProv) && (stAsProvLong == null || stAsProvLong > 0)
@@ -6175,11 +6747,14 @@ export function NewAnalysisWizard({
       return baseOk && checkOk;
     }
     if (method === "spt-cpt-correlation") {
-      const baseOk = isPos(spSigmaEff);
+      // The stresses come from the soil layers OR directly — never both.
+      const baseOk = obReady || isPos(spSigmaEff);
       const sptOk = spMode === "spt" ? isPos(spN) && isPos(spER) && isPos(spRod) && isPos(spBorehole) : true;
       const cptOk =
         spMode === "cpt"
-          ? isPos(spQc) && isPos(spSigmaV) && spSigmaEff != null && spSigmaV != null && spSigmaEff <= spSigmaV
+          ? obReady
+            ? isPos(spQc)
+            : isPos(spQc) && isPos(spSigmaV) && spSigmaEff != null && spSigmaV != null && spSigmaEff <= spSigmaV
           : true;
       return baseOk && sptOk && cptOk;
     }
@@ -6228,7 +6803,8 @@ export function NewAnalysisWizard({
       );
     }
     if (method === "beam-deflection") {
-      const baseOk = isPos(dfSpan) && isPos(dfE) && isPos(dfI);
+      // The second moment comes from the section dimensions OR directly.
+      const baseOk = isPos(dfSpan) && isPos(dfE) && (sectionReady(dfSectionMode, dfSecShape, dfSecB, dfSecH, dfSecD) || isPos(dfI));
       if (["ss_udl", "cant_udl", "fixed_udl"].includes(dfCase)) return baseOk && isPos(dfW);
       if (dfCase === "ss_point" || dfCase === "cant_point") {
         return baseOk && isPos(dfP) && dfA != null && dfA > 0 && dfA < (dfSpan ?? 0);
@@ -6261,9 +6837,11 @@ export function NewAnalysisWizard({
           eqNStoreys >= 1
         );
       }
-      return (
-        isPos(eqSs) && isPos(eqS1) && isPos(eqR) && isPos(eqIe) && isPos(eqW) && isPos(eqHn)
-      );
+      // R comes from the system + ductility lookup OR directly; the weight
+      // from the storey loads OR directly.
+      const rOk = (eqUseDuctility && eqSystem !== "other") || isPos(eqR);
+      const wOk = isPos(eqW) || eqStoreysReady;
+      return isPos(eqSs) && isPos(eqS1) && rOk && isPos(eqIe) && wOk && isPos(eqHn);
     }
     if (method === "steel-column-bs5950") {
       // Section properties and both effective lengths are always required;
@@ -6280,8 +6858,14 @@ export function NewAnalysisWizard({
       // Total load, pressure, governing column, both edge distances and
       // depth plus both material strengths are always required; check mode
       // additionally needs the given plan and the provided steel.
+      // The total load comes from the column list OR directly; the bearing
+      // pressure from the carried result OR directly. The governing column
+      // must sit inside the column list (N_col ≤ ΣN) when columns are used.
+      const loadOk = rfColumnsReady || isPos(rfNTotal);
+      const colSumOk =
+        !rfColumnsReady || (rfNCol ?? 0) <= rfColumns.reduce((s, c) => s + (c.N_kN ?? 0), 0);
       const baseOk =
-        isPos(rfNTotal) && isPos(rfQAllow) && isPos(rfNCol) && isPos(rfBc) && isPos(rfEdgeB) && isPos(rfEdgeL) && isPos(rfD) && isPos(rfFck) && isPos(rfFyk);
+        loadOk && (carriedActive("raft-foundation") || isPos(rfQAllow)) && isPos(rfNCol) && isPos(rfBc) && isPos(rfEdgeB) && isPos(rfEdgeL) && isPos(rfD) && isPos(rfFck) && isPos(rfFyk) && colSumOk;
       const checkOk = rfSolveFor === "check" ? isPos(rfB) && isPos(rfL) && isPos(rfAsProv) : true;
       return baseOk && checkOk;
     }
@@ -6290,7 +6874,7 @@ export function NewAnalysisWizard({
       // material strengths are always required; check mode additionally
       // needs the given plan (B for rectangular, B1/B2 for trapezoidal)
       // and both provided steels.
-      const baseOk = isPos(cbN1) && isPos(cbN2) && isPos(cbS) && isPos(cbQAllow) && isPos(cbBc1) && isPos(cbD) && isPos(cbFck) && isPos(cbFyk);
+      const baseOk = isPos(cbN1) && isPos(cbN2) && isPos(cbS) && (carriedActive("combined-footing") || isPos(cbQAllow)) && isPos(cbBc1) && isPos(cbD) && isPos(cbFck) && isPos(cbFyk);
       const planOk = cbShape === "trapezoidal" ? isPos(cbB1) && isPos(cbB2) : isPos(cbB);
       const checkOk = cbSolveFor === "check" ? isPos(cbL) && planOk && isPos(cbAsProvLong) && isPos(cbAsProvTrans) : true;
       return baseOk && checkOk;
@@ -6306,20 +6890,16 @@ export function NewAnalysisWizard({
       // bare "Value error" with no field named (live 2026-12-04).
       // The load comes from the build-up OR a direct w_Ed; the depth from
       // d_from OR a direct d; the check-mode steel from bars OR A_s,prov.
-      const baseOk = isPos(slL) && (dvBuildupReady || isPos(slWEd)) && (dvDFromReady || isPos(slD)) && isPos(slFck) && isPos(slFyk);
+      const baseOk = isPos(slL) && (dvBuildupReady || isPos(slWEd) || slMomentsReady) && (dvDFromReady || isPos(slD)) && isPos(slFck) && isPos(slFyk);
       const checkOk = slSolveFor === "check" ? dvBarsText.trim().length > 0 || isPos(slAsProv) : true;
       const punchOk = (isPos(slNEd)) === (isPos(slBc));
       const depthOk = slH == null || slH <= 0 || slH > (slD ?? 0) || dvUseDFrom;
       return baseOk && checkOk && punchOk && depthOk;
     }
     if (method === "rc-slab-ddm") {
-      // Geometry, load, section and materials must be positive; D must be
-      // positive and L ≥ 0 (L/D ≤ 2, §8.10.2.6 — D = 0 refuses, with or
-      // without live load).
-      // The DDM limits are wizard refusals, not engine anomalies: at least
-      // 3 whole continuous spans each direction (§8.10.2.1), the column
-      // smaller than the span, the panel ratio ≤ 2.0 (§8.10.2.3), and the
-      // overall thickness deeper than the effective depth.
+      // Geometry, load, section and materials must be positive. D and L are
+      // optional with a direct q_u — the §8.10.2.6 L/D ≤ 2 limit is then not
+      // checked (stated as a limitation) — but they come as a pair when given.
       const baseOk =
         isPos(ddmL1) &&
         isPos(ddmL2) &&
@@ -6330,11 +6910,12 @@ export function NewAnalysisWizard({
         isPos(ddmDepth) &&
         isPos(ddmFck) &&
         isPos(ddmFyk) &&
-        ddmD != null &&
-        ddmD >= 0 &&
-        ddmL != null &&
-        ddmL >= 0;
+        ((ddmD == null && ddmL == null) || (ddmD != null && ddmL != null));
       if (!baseOk) return false;
+      // The DDM limits are wizard refusals, not engine anomalies: at least
+      // 3 whole continuous spans each direction (§8.10.2.1), the column
+      // smaller than the span, the panel ratio ≤ 2.0 (§8.10.2.3), and the
+      // overall thickness deeper than the effective depth.
       const spansOk =
         ddmSpans1 != null &&
         Number.isInteger(ddmSpans1) &&
@@ -6349,10 +6930,10 @@ export function NewAnalysisWizard({
         Math.max(ddmL1 ?? 0, ddmL2 ?? 0) / Math.min(ddmL1 ?? 0, ddmL2 ?? 0) <= 2.0 &&
         (ddmH ?? 0) > (ddmDepth ?? 0);
       if (!geomOk) return false;
-      // L/D ≤ 2 needs a positive D behind any live load, and a factored
-      // load with no dead or live load behind it has no source — so D must
-      // be positive (D = 0 refuses whether L is zero or not) and L ≤ 2D.
-      const loadOk = (ddmD ?? 0) > 0 && (ddmL ?? 0) <= 2.0 * (ddmD ?? 0);
+      // L/D ≤ 2 needs a positive D behind any live load. With no D/L the
+      // factored load stands alone; with both, D must be positive and L ≤ 2D.
+      const loadOk =
+        (ddmD == null && ddmL == null) || ((ddmD ?? 0) > 0 && (ddmL ?? 0) <= 2.0 * (ddmD ?? 0));
       return loadOk;
     }
     if (method === "rc-slab-two-way") {
@@ -6368,7 +6949,7 @@ export function NewAnalysisWizard({
       const baseOk =
         isPos(twLx) &&
         isPos(twLy) &&
-        isPos(twWEd) &&
+        (isPos(twWEd) || twMomentsReady) &&
         isPos(twD) &&
         isPos(twFck) &&
         isPos(twFyk) &&
@@ -6389,9 +6970,10 @@ export function NewAnalysisWizard({
       // Span, load and steel strength are always required; check mode
       // additionally needs the section — by designation OR the full explicit
       // properties (the engine also enforces the published-property
-      // consistency). The load comes from the build-up OR a direct w_Ed.
+      // consistency). The load comes from the build-up OR a direct w_Ed —
+      // or, in design mode only, a direct M_Ed.
       // Design mode must NOT be given a section — the engine sizes it from S_req.
-      const baseOk = isPos(sbL) && (dvBuildupReady || isPos(sbWEd)) && isPos(sbFy);
+      const baseOk = isPos(sbL) && (dvBuildupReady || isPos(sbWEd) || (sbSolveFor === "design" && sbUseMEd && isPos(sbMEd))) && isPos(sbFy);
       const checkOk =
         sbSolveFor === "check"
           ? dvSection.trim().length > 0 ||
@@ -6439,12 +7021,12 @@ export function NewAnalysisWizard({
       // without it, so the form must ask for it (A_sl or bars).
       const matOk =
         isPos(rsBw) && (dvDFromReady || isPos(rsD)) && isPos(rsFck) && isPos(rsFywk) && (rsCode !== "EC2" || (isPos(rsAlphaCc) && rsAlphaCc <= 1)) &&
-        (rsCode !== "BS8110" || isPos(rsAsl) || dvBarsText.trim().length > 0);
-      // Design (links) needs the demand shear (build-up or direct); analysis
+        (rsCode !== "BS8110" || isPos(rsAsl) || dvBarsText.trim().length > 0 || carriedActive("rc-beam-shear"));
+      // Design (links) needs the demand shear (build-up, span load or direct); analysis
       // (capacity) needs the links (bars or A_sw @ s).
       const demandOk =
         rsSolveFor === "links"
-          ? dvBuildupReady && isPos(rsSpan) || isPos(rsVEd)
+          ? (dvBuildupReady && isPos(rsSpan)) || isPos(rsVEd) || (rsUseSpanLoad && isPos(rsSpanW) && isPos(rsSpan))
           : dvBarsText.trim().length > 0 || (isPos(rsAsw) && isPos(rsS));
       return matOk && demandOk;
     }
@@ -6547,12 +7129,16 @@ export function NewAnalysisWizard({
         return (
           rcolCode === "BS8110" &&
           rcolShape === "rectangular" &&
-          isNonNeg(rcolNEd) &&
+          (isNonNeg(rcolNEd) || rcolTributaryReady) &&
           isNonNeg(rcolMx) &&
           isNonNeg(rcolMy)
         );
       }
-      const demandOk = rcolSolveFor === "check" ? isNonZero(rcolNEd) && isNonNeg(rcolMEd) : isFiniteNum(rcolNEd);
+      // The axial demand comes from the tributary area OR directly.
+      const demandOk =
+        rcolSolveFor === "check"
+          ? (isNonZero(rcolNEd) || rcolTributaryReady) && isNonNeg(rcolMEd)
+          : isFiniteNum(rcolNEd) || rcolTributaryReady;
       return demandOk;
     }
     if (method === "rc-section") {
@@ -6588,7 +7174,11 @@ export function NewAnalysisWizard({
       return true;
     }
     if (method === "settlement") {
-      if (!(isPos(seQ) && isPos(seB))) return false;
+      // The pressure comes from the net value OR the gross value (the engine
+      // deducts γ·D_f — γ is required when D_f > 0).
+      const pressureOk = isPos(seQ) || (seUseGross && isPos(seQGross));
+      if (!(pressureOk && isPos(seB))) return false;
+      if (seUseGross && (seDf ?? 0) > 0 && !isPos(seGamma)) return false;
       if (seMethod === "elastic") {
         if (!(isPos(seEs))) return false;
       } else {
@@ -6663,11 +7253,9 @@ export function NewAnalysisWizard({
         isPos(pgSpacing) &&
         isPos(pgDiameter) &&
         isPos(pgLength) &&
-        isPos(pgSingleQu) &&
-        pgFs != null &&
-        pgFs >= 0 &&
-        pgQb != null &&
-        pgQb >= 0
+        (carriedKeyActive("pile-group", "Qult") || isPos(pgSingleQu)) &&
+        (carriedKeyActive("pile-group", "fs") || (pgFs != null && pgFs >= 0)) &&
+        (carriedKeyActive("pile-group", "qb") || (pgQb != null && pgQb >= 0))
       );
     }
     if (method === "lateral-earth-pressure") {
@@ -6725,7 +7313,8 @@ export function NewAnalysisWizard({
       if (!(isPos(consH0))) return false;
       if (consSolveFor === "settlement") {
         if (!loaded) return false; // the layer must actually be loaded
-        if (consMethod === "index") return isPos(consE0) && isPos(consSigma0) && isPos(consCc);
+        // The initial stress comes from the soil layers OR directly.
+        if (consMethod === "index") return isPos(consE0) && (obReady || isPos(consSigma0)) && isPos(consCc);
         return isPos(consMv); // mv method
       }
       if (consSolveFor === "time") return isPos(consCv) && isPos(consTargetU) && consTargetU < 100;
@@ -6784,7 +7373,7 @@ export function NewAnalysisWizard({
       // Volume and at least one lane are required; PHF sits in (0, 1];
       // exactly one free-flow-speed path must be filled. A directly
       // supplied f_HV must be positive when given; the shares are 0–100%.
-      const ffsOk = capFFSMode === "direct" ? isPos(capFFS) : isPos(capBFFS);
+      const ffsOk = capFFSMode === "direct" ? isPos(capFFS) : isPos(capBFFS) && (!capUseGeometry || capGeometryReady());
       return (
         isPos(capVolume) &&
         capNumLanes != null &&
@@ -6830,7 +7419,7 @@ export function NewAnalysisWizard({
         ptPctHeavy != null &&
         ptPctHeavy >= 0 &&
         ptPctHeavy <= 100 &&
-        isPos(ptTF) &&
+        (isPos(ptTF) || ptAxlesReady) &&
         ptGrowth != null &&
         ptGrowth >= 0 &&
         isPos(ptLife) &&
@@ -6842,7 +7431,7 @@ export function NewAnalysisWizard({
       // terminal serviceability must sit below the initial one when both
       // are given; a cleared D2/D3 means no such layer.
       const serviceOk = pvP0 == null || pvPt == null || pvPt < pvP0;
-      return isPos(pvW18) && isPos(pvCBR) && isPos(pvA1) && isPos(pvD1) && serviceOk;
+      return (carriedActive("pavement-flexible") || isPos(pvW18)) && isPos(pvCBR) && isPos(pvA1) && isPos(pvD1) && serviceOk;
     }
     if (method === "pavement-rigid") {
       // Slab, subgrade, load and strength are always required; μ sits in
@@ -6899,13 +7488,14 @@ export function NewAnalysisWizard({
       );
     }
     if (method === "rational-runoff") {
-      // Area, flow path, slope and intensity must be positive; the runoff
-      // coefficient is a fraction in (0, 1] — the engine refuses C > 1.
+      // Area, flow path and slope must be positive; the runoff coefficient
+      // is a fraction in (0, 1] — the engine refuses C > 1. The intensity
+      // comes from the local IDF coefficients OR given directly.
       return (
         isPos(hrArea) &&
         isPos(hrFlowPath) &&
         isPos(hrSlope) &&
-        isPos(hrIntensity) &&
+        (isPos(hrIntensity) || hrIdfReady) &&
         hrCoeff != null &&
         hrCoeff > 0 &&
         hrCoeff <= 1
@@ -6980,10 +7570,11 @@ export function NewAnalysisWizard({
     }
     if (method === "axial-stress") {
       // Load must be non-zero (tension positive, compression negative);
-      // area, modulus, length and yield must all be positive.
+      // modulus, length and yield must all be positive; the cross-section
+      // comes from its dimensions OR a direct area.
       return (
         isNonZero(axLoad) &&
-        isPos(axArea) &&
+        (sectionReady(axSectionMode, axSecShape, axSecB, axSecH, axSecD) || isPos(axArea)) &&
         isPos(axModulus) &&
         isPos(axLength) &&
         isPos(axYield)
@@ -6991,14 +7582,24 @@ export function NewAnalysisWizard({
     }
     if (method === "bending-stress") {
       // Moment must be non-zero (sagging positive, hogging negative);
-      // width and depth must be positive (rectangular section only).
-      return isNonZero(bnMoment) && isPos(bnWidth) && isPos(bnDepth);
+      // width and depth must be positive (rectangular section only). The
+      // moment comes from the span load OR directly.
+      return (
+        (isNonZero(bnMoment) || (bnUseSpanLoad && isPos(bnSpanW) && isPos(bnSpanM))) &&
+        isPos(bnWidth) &&
+        isPos(bnDepth)
+      );
     }
     if (method === "shear-stress") {
       // Shear must be non-zero (reversed shear is a negative value);
       // width and depth must be positive (rectangular section only —
-      // the 1.5 factor belongs to rectangles).
-      return isNonZero(ssShear) && isPos(ssWidth) && isPos(ssDepth);
+      // the 1.5 factor belongs to rectangles). The shear comes from the
+      // span load OR directly.
+      return (
+        (isNonZero(ssShear) || (ssUseSpanLoad && isPos(ssSpanW) && isPos(ssSpanM))) &&
+        isPos(ssWidth) &&
+        isPos(ssDepth)
+      );
     }
     if (method === "torsion") {
       // Torque must be non-zero (reversed torque is a negative value);
@@ -7044,7 +7645,14 @@ export function NewAnalysisWizard({
       return isPos(boSpan) && isNonZero(boUdl) && isPos(boEI);
     }
     if (method === "do-sag")
-      return isPos(dsL0) && isPos(dsKd) && isPos(dsKr) && isPos(dsDoSat);
+      // The saturation DO comes from the stream temperature (0–40 °C) OR
+      // given directly.
+      return (
+        isPos(dsL0) &&
+        isPos(dsKd) &&
+        isPos(dsKr) &&
+        (isPos(dsDoSat) || (dsUseTemp && dsTempC != null && dsTempC >= 0 && dsTempC <= 40))
+      );
     if (method === "hydraulic-jump") return isPos(hjY1) && isPos(hjQ);
     if (method === "pipe-flow") {
       // Mirrors the engine schema (_well_posed) and buildInputs, which return null
@@ -7085,9 +7693,11 @@ export function NewAnalysisWizard({
     }
     if (method === "sewer-design") {
       const baseOk = isPos(swN) && (swVMin == null || swVMin > 0) && swVMax != null && swVMax > 0;
+      // The design flow comes from the carried rational-runoff peak OR given directly.
+      const flowOk = carriedActive("sewer-design") || isPos(swQDesign);
       if (swSolveFor === "check") return baseOk && isPos(swDiameter) && isPos(swSlope);
-      if (swSolveFor === "diameter") return baseOk && isPos(swQDesign) && isPos(swSlope);
-      return baseOk && isPos(swQDesign) && isPos(swDiameter); // slope
+      if (swSolveFor === "diameter") return baseOk && flowOk && isPos(swSlope);
+      return baseOk && flowOk && isPos(swDiameter); // slope
     }
     if (method === "sedimentation") {
       // Mirrors the engine schema (_well_posed) and buildInputs: particle density is
@@ -7135,10 +7745,30 @@ export function NewAnalysisWizard({
       if (lvlAdjust && !(lvlHasClosing && isFiniteNum(lvlClosingRl))) return false; // adjustment needs a benchmark
       return true;
     }
-    if (method === "truss-joints") return trussInputError(trussValues) === null;
+    if (method === "truss-joints")
+      return trussInputError(trussValues) === null && (!trussUseDistributed || trussDistValid());
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slH, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolCode, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, rcolMx, rcolMy, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, wdTemperature, wdPh, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slH, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolCode, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, rcolMx, rcolMy, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, wdTemperature, wdPh, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI,
+    // H6–H13 — new wizard state read by the validation branches above.
+    // (H1–H5 derivation state, also read above — it was missing from this
+    // array before this batch, so toggling a build-up / d-from / bars /
+    // section option alone did not recompute validation.)
+    dvUseBuildup, dvComponents, dvSelfWeight, dvSelfWeightLabel, dvImposedCategory,
+    dvUseDFrom, dvH, dvCover, dvBarDia, dvLayers, dvBarsText, dvSection,
+    rcSpan, rsSpan,
+    carried, carriedUsed, carriedDismissed,
+    obUse, obLayers, obDepthM, obWaterTableM,
+    rcUseSpanLoad, rcSpanW, rsUseSpanLoad, rsSpanW, bnUseSpanLoad, bnSpanW, bnSpanM, bnSupport, ssUseSpanLoad, ssSpanW, ssSpanM, ssSupport,
+    dfSectionMode, dfSecShape, dfSecB, dfSecH, dfSecD, dfSpanUnit, dfIUnit,
+    axSectionMode, axSecShape, axSecB, axSecH, axSecD,
+    dsUseTemp, dsTempC, hrUseIdf, hrIdfA, hrIdfB, hrIdfC, hrIdfDuration,
+    capUseGeometry, capGeomLaneWidthFt, capGeomLateralClearanceFt, capGeomNumLanes, capGeomInterchangeDensity,
+    ptUseAxles, ptAxles, eqUseDuctility, eqDuctility, eqUseStoreys, eqStoreys,
+    trussUseDistributed, trussDistChord, trussDistW, trussDistStart, trussDistEnd,
+    rfUseColumns, rfColumns, rcolUseTributary, rcolTribArea, rcolTribGk, rcolTribQk, rcolTribStoreys, rcolTribCategory,
+    sbUseMEd, sbMEd, slUseMoments, slMSpan, slMSup, twUseMoments, twMSxSup, twMSxSpan, twMSySup, twMSySpan,
+    seUseGross, seQGross, seDfUnit, pcDUnit, swQUnit, bcDfUnit]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -7189,7 +7819,20 @@ export function NewAnalysisWizard({
   };
 
   function buildBody(): ComputeBody {
-    if (method === "truss-joints") return { module: "struct.truss", ...trussValues, standard };
+    if (method === "truss-joints") {
+      const body: ComputeBody = { module: "struct.truss", ...trussValues, standard };
+      // H10 — a distributed load on one chord (the chord joints must exist,
+      // share one height and run in increasing x order — checked in inputsValid).
+      if (trussUseDistributed && trussDistValid()) {
+        body.trussDistributed = {
+          chord: [...trussDistChord],
+          w_kn_m: Number(trussDistW),
+          ...(trussDistStart != null ? { start_m: trussDistStart } : {}),
+          ...(trussDistEnd != null ? { end_m: trussDistEnd } : {}),
+        };
+      }
+      return body;
+    }
     if (method === "frame-2d") return { module: "struct.frame_2d", ...frameValues, standard };
     if (method === "triaxial")
       return {
@@ -7249,7 +7892,13 @@ export function NewAnalysisWizard({
         body.rcBw = rcBw ?? 0;
       }
       if (rcSolveFor === "steel") {
-        body.rcMEd = rcMEd ?? 0;
+        // H8 — the demand comes from the span load (w + span + support) OR
+        // a direct M_Ed (the build-up is added below by derivationBodyFields).
+        if (rcUseSpanLoad && isPos(rcSpanW) && isPos(rcSpan)) {
+          Object.assign(body, spanLoadBodyFields(rcSpanW, (rcSpan ?? 0) / 1000, rcSupport));
+        } else {
+          body.rcMEd = rcMEd ?? 0;
+        }
         if (isPos(rcDPrime)) body.rcDPrime = rcDPrime; // optional d' for doubly design
       } else {
         body.As = rcAs ?? 0;
@@ -7269,13 +7918,15 @@ export function NewAnalysisWizard({
         pdCode: pdCode,
         pdSolveFor: pdSolveFor,
         pdNEd: pdNEd ?? 0,
-        pdQAllow: pdQAllow ?? 0,
         pdBc: pdBc ?? 0,
         pdD: pdD ?? 0,
         fck: pdFck ?? 0,
         fyk: pdFyk ?? 0,
         standard,
       };
+      // H6 — the bearing pressure comes from the carried result OR directly.
+      if (carriedActive("pad-footing")) body.upstream = carriedBody();
+      else body.pdQAllow = pdQAllow ?? 0;
       // Optional column depth (square column when omitted) and overall depth
       // (enables the gross-area minima); 0 means "not given".
       if (isPos(pdHc)) body.pdHc = pdHc;
@@ -7296,13 +7947,15 @@ export function NewAnalysisWizard({
         stCode: stCode,
         stSolveFor: stSolveFor,
         stNEd: stNEd ?? 0,
-        stQAllow: stQAllow ?? 0,
         stT: stT ?? 0,
         stD: stD ?? 0,
         fck: stFck ?? 0,
         fyk: stFyk ?? 0,
         standard,
       };
+      // H6 — the bearing pressure comes from the carried result OR directly.
+      if (carriedActive("strip-footing")) body.upstream = carriedBody();
+      else body.stQAllow = stQAllow ?? 0;
       // Optional overall depth (enables the gross-area minima); 0 means "not given".
       if (isPos(stH)) body.stH = stH;
       // Check mode needs the given width and the provided steel; design
@@ -7319,9 +7972,11 @@ export function NewAnalysisWizard({
         module: "spt-cpt-correlation",
         spMode,
         spStandard,
-        spSigmaEff: spSigmaEff ?? 0,
         standard,
       };
+      // H7 — the stresses come from the soil layers OR directly.
+      if (obReady) Object.assign(body, obBodyFields());
+      else body.spSigmaEff = spSigmaEff ?? 0;
       if (spMode === "spt") {
         body.spN = spN ?? 0;
         body.spER = spER ?? 60;
@@ -7330,7 +7985,7 @@ export function NewAnalysisWizard({
         body.spBorehole = spBorehole ?? 100;
       } else {
         body.spQc = spQc ?? 0;
-        body.spSigmaV = spSigmaV ?? 0;
+        if (!obReady) body.spSigmaV = spSigmaV ?? 0;
         body.spSoil = spSoil;
         if (spSoil === "clay") body.spNk = spNk ?? 15;
         if (isPos(spFs)) body.spFs = spFs;
@@ -7413,9 +8068,18 @@ export function NewAnalysisWizard({
         dfCase,
         dfSpan: dfSpan ?? 0,
         dfE: dfE ?? 0,
-        dfI: dfI ?? 0,
         standard,
       };
+      // H13 — the span unit governs span_m and a_m. H12 — the second moment
+      // comes from the section dimensions OR directly (the I unit applies
+      // to a direct I only).
+      if (dfSpanUnit === "mm") body.dfSpanUnit = "mm";
+      if (sectionReady(dfSectionMode, dfSecShape, dfSecB, dfSecH, dfSecD)) {
+        Object.assign(body, sectionBodyFields(dfSectionMode, dfSecShape, dfSecB, dfSecH, dfSecD));
+      } else {
+        body.dfI = dfI ?? 0;
+        if (dfIUnit === "cm4") body.dfIUnit = "cm4";
+      }
       if (["ss_udl", "cant_udl", "fixed_udl"].includes(dfCase)) body.dfW = dfW ?? 0;
       if (["ss_point_mid", "ss_point", "cant_point_end", "cant_point", "fixed_point_mid"].includes(dfCase)) {
         body.dfP = dfP ?? 0;
@@ -7458,14 +8122,21 @@ export function NewAnalysisWizard({
         body.eqSs = eqSs ?? 0;
         body.eqS1 = eqS1 ?? 0;
         body.eqSiteClass = eqSiteClass;
-        body.eqR = eqR ?? 0;
+        // H9 — R comes from the system + ductility lookup OR directly (never
+        // both); the seismic weight from the storey loads OR directly.
+        if (eqUseDuctility && eqSystem !== "other") body.eqDuctility = eqDuctility;
+        else body.eqR = eqR ?? 0;
         body.eqIe = eqIe ?? 0;
-        body.eqW = eqW ?? 0;
+        if (eqUseStoreys && eqStoreysReady) {
+          body.eqStoreys = eqStoreys.map((s) => ({ height: Number(s.height), load: Number(s.load) }));
+        } else {
+          body.eqW = eqW ?? 0;
+        }
         body.eqHn = eqHn ?? 0;
         body.eqSystem = eqSystem;
       }
-      // T / TL / T1 / storeys are engine-derived or optional — never sent
-      // from the wizard (no form fields for them).
+      // T / TL / T1 are engine-derived or optional — never sent from the
+      // wizard (no form fields for them).
       return body;
     }
     if (method === "steel-column-bs5950") {
@@ -7495,8 +8166,6 @@ export function NewAnalysisWizard({
         module: "raft-foundation",
         rfCode: rfCode,
         rfSolveFor: rfSolveFor,
-        rfNTotal: rfNTotal ?? 0,
-        rfQAllow: rfQAllow ?? 0,
         rfNCol: rfNCol ?? 0,
         rfBc: rfBc ?? 0,
         rfEdgeB: rfEdgeB ?? 0,
@@ -7506,13 +8175,26 @@ export function NewAnalysisWizard({
         fyk: rfFyk ?? 0,
         standard,
       };
+      // H6 — the bearing pressure comes from the carried result OR directly.
+      if (carriedActive("raft-foundation")) body.upstream = carriedBody();
+      else body.rfQAllow = rfQAllow ?? 0;
+      // H10 — the total load comes from the column list (which also derives
+      // M_x/M_y — never sent alongside it) OR directly.
+      if (rfColumnsReady) {
+        body.rfColumns = rfColumns.map((c) => ({ N_kN: Number(c.N_kN), x_mm: Number(c.x_mm), y_mm: Number(c.y_mm) }));
+      } else {
+        body.rfNTotal = rfNTotal ?? 0;
+      }
       // Optional column depth (square column when omitted) and overall depth
       // (enables the gross-area minima); 0 means "not given". Moments are
-      // only sent when nonzero (concentric is the engine default).
+      // only sent when nonzero (concentric is the engine default) — and
+      // never alongside the column list.
       if (isPos(rfHc)) body.rfHc = rfHc;
       if (isPos(rfH)) body.rfH = rfH;
-      if (rfMx != null && rfMx !== 0) body.rfMx = rfMx;
-      if (rfMy != null && rfMy !== 0) body.rfMy = rfMy;
+      if (!rfColumnsReady) {
+        if (rfMx != null && rfMx !== 0) body.rfMx = rfMx;
+        if (rfMy != null && rfMy !== 0) body.rfMy = rfMy;
+      }
       // Design mode sizes the plan from the aspect ratio; check mode needs
       // the given plan and the provided steel.
       if (rfSolveFor === "design") {
@@ -7533,13 +8215,15 @@ export function NewAnalysisWizard({
         cbN1: cbN1 ?? 0,
         cbN2: cbN2 ?? 0,
         cbS: cbS ?? 0,
-        cbQAllow: cbQAllow ?? 0,
         cbBc1: cbBc1 ?? 0,
         cbD: cbD ?? 0,
         fck: cbFck ?? 0,
         fyk: cbFyk ?? 0,
         standard,
       };
+      // H6 — the bearing pressure comes from the carried result OR directly.
+      if (carriedActive("combined-footing")) body.upstream = carriedBody();
+      else body.cbQAllow = cbQAllow ?? 0;
       // Optional column depths/widths (square columns when omitted) and
       // overall depth (enables the gross-area minima); 0 means "not given".
       if (isPos(cbHc1)) body.cbHc1 = cbHc1;
@@ -7569,12 +8253,19 @@ export function NewAnalysisWizard({
         slSolveFor: slSolveFor,
         slSupport: slSupport,
         slL: slL ?? 0,
-        slWEd: slWEd ?? 0,
         slD: slD ?? 0,
         fck: slFck ?? 0,
         fyk: slFyk ?? 0,
         standard,
       };
+      // H11 — the load comes from the design moments (M_span + M_sup, 0
+      // allowed) OR a direct w_Ed (the build-up is added below).
+      if (slMomentsReady) {
+        body.slMSpan = slMSpan;
+        body.slMSup = slMSup;
+      } else {
+        body.slWEd = slWEd ?? 0;
+      }
       // Overall depth enables the gross-area minima and the ACI minimum-
       // thickness deflection check; 0 means "not given".
       if (isPos(slH)) body.slH = slH;
@@ -7604,8 +8295,9 @@ export function NewAnalysisWizard({
         ddmC1: ddmC1 ?? 0,
         ddmC2: ddmC2 ?? 0,
         ddmQu: ddmQu ?? 0,
-        ddmD: ddmD ?? 0,
-        ddmL: ddmL ?? 0,
+        // H11 — D and L are sent only as a pair; with a direct q_u alone
+        // the L/D limit is not checked (stated as a limitation).
+        ...(ddmD != null && ddmL != null ? { ddmD, ddmL } : {}),
         ddmSpans1: ddmSpans1 ?? 0,
         ddmSpans2: ddmSpans2 ?? 0,
         ddmH: ddmH ?? 0,
@@ -7620,12 +8312,21 @@ export function NewAnalysisWizard({
         twEdge: twEdge,
         twLx: twLx ?? 0,
         twLy: twLy ?? 0,
-        twWEd: twWEd ?? 0,
         twD: twD ?? 0,
         fck: twFck ?? 0,
         fyk: twFyk ?? 0,
         standard,
       };
+      // H11 — the load comes from the four design moments (0 allowed) OR a
+      // direct w_Ed.
+      if (twMomentsReady) {
+        body.twMSxSup = twMSxSup;
+        body.twMSxSpan = twMSxSpan;
+        body.twMSySup = twMSySup;
+        body.twMSySpan = twMSySpan;
+      } else {
+        body.twWEd = twWEd ?? 0;
+      }
       // Inner-layer depth defaults to d in the engine; only send it when
       // given (a cleared field must not pin d_y to 0).
       if (isPos(twDy)) body.twDy = twDy;
@@ -7642,10 +8343,13 @@ export function NewAnalysisWizard({
         sbSolveFor: sbSolveFor,
         sbSupport: sbSupport,
         sbL: sbL ?? 0,
-        sbWEd: sbWEd ?? 0,
         sbFy: sbFy ?? 0,
         standard,
       };
+      // H11 — in design mode the demand comes from a direct M_Ed OR a direct
+      // w_Ed (the build-up is added below by derivationBodyFields).
+      if (sbSolveFor === "design" && sbUseMEd && isPos(sbMEd)) body.sbMEd = sbMEd;
+      else body.sbWEd = sbWEd ?? 0;
       // Unrestrained length defaults to the span; 0 means "not given".
       if (isPos(sbLb)) body.sbLb = sbLb;
       // Service load enables the deflection check and I_req; 0 skips it.
@@ -7730,8 +8434,10 @@ export function NewAnalysisWizard({
       // γ_M2 and the BS 5950 shear strength p_s are left unset — the
       // engine defaults (1.25; grade 8.8) apply.
       if (cnCode === "BS5950" && isPos(cnPlateFy)) body.cnPlateFy = cnPlateFy;
-      // The member check is added only when a member resistance is given.
-      if (isPos(cnMemberKn)) body.cnMemberKn = cnMemberKn;
+      // H6 — the member check comes from the carried steel-tension result
+      // OR a direct member resistance.
+      if (carriedActive("bolted-connection")) body.upstream = carriedBody();
+      else if (isPos(cnMemberKn)) body.cnMemberKn = cnMemberKn;
       return body;
     }
     if (method === "rc-beam-shear") {
@@ -7754,7 +8460,13 @@ export function NewAnalysisWizard({
         standard,
       };
       if (rsSolveFor === "links") {
-        body.rsVEd = rsVEd ?? 0;
+        // H8 — the demand comes from the span load OR a direct V_Ed (the
+        // build-up is added below by derivationBodyFields).
+        if (rsUseSpanLoad && isPos(rsSpanW) && isPos(rsSpan)) {
+          Object.assign(body, spanLoadBodyFields(rsSpanW, (rsSpan ?? 0) / 1000, rsSupport));
+        } else {
+          body.rsVEd = rsVEd ?? 0;
+        }
       } else {
         body.rsAsw = rsAsw ?? 0;
         body.rsS = rsS ?? 0;
@@ -7762,11 +8474,17 @@ export function NewAnalysisWizard({
       // The longitudinal steel: optional for the EC2 concrete-alone check,
       // required for the BS 8110 v_c (Table 3.8) — the form only lets a
       // BS 8110 run through with A_sl given (see inputsValid).
-      if ((rsCode === "EC2" || rsCode === "BS8110") && isPos(rsAsl)) body.rsAsl = rsAsl;
+      // H6 — the longitudinal steel comes from the carried flexure result
+      // OR directly (A_sl or bars, below).
+      if ((rsCode === "EC2" || rsCode === "BS8110") && carriedActive("rc-beam-shear")) {
+        body.upstream = carriedBody();
+      } else if ((rsCode === "EC2" || rsCode === "BS8110") && isPos(rsAsl)) {
+        body.rsAsl = rsAsl;
+      }
       // H1–H5 derivations: component loads → V_Ed ("shear"), d from
       // h/cover/Ø, links as bars, longitudinal steel as bars.
       const rsDeriv = derivationBodyFields("shear", rsSpan, rsSupport);
-      if (dvBarsText.trim() && rsSolveFor === "links") {
+      if (dvBarsText.trim() && rsSolveFor === "links" && !carriedActive("rc-beam-shear")) {
         // The shared bars field is the links notation in capacity mode; in
         // design mode the same notation supplies the longitudinal steel.
         rsDeriv.barsTextAsl = dvBarsText.trim();
@@ -7841,11 +8559,23 @@ export function NewAnalysisWizard({
         rcolShape,
         rcolSolveFor,
         rcolCover: rcolCover ?? 0,
-        rcolNEd,
         fck: rcolFck ?? 0,
         fyk: rcolFyk ?? 0,
         standard,
       };
+      // H10 — the axial demand comes from the tributary area OR directly.
+      if (rcolTributaryReady) {
+        body.rcolTributary = {
+          area_m2: Number(rcolTribArea),
+          g_k: Number(rcolTribGk),
+          q_k: Number(rcolTribQk),
+          storeys: Number(rcolTribStoreys),
+          code: rcolCode,
+          imposed_category: rcolTribCategory,
+        };
+      } else {
+        body.rcolNEd = rcolNEd;
+      }
       // Section geometry + reinforcement per shape.
       if (rcolShape === "rectangular") {
         body.rcolB = rcolB ?? 0;
@@ -7901,6 +8631,8 @@ export function NewAnalysisWizard({
         bcC,
         standard,
       };
+      // H13 — the founding depth may be stated in mm on the exam drawing.
+      if (bcDfUnit === "mm") body.bcDfUnit = "mm";
       // Drained needs φ′; undrained sets φ = 0 (engine ignores it).
       if (bcDrainage !== "undrained") body.bcPhi = bcPhi;
       // The chosen question's geometry / load.
@@ -7950,6 +8682,19 @@ export function NewAnalysisWizard({
         seSAllowMm,
         standard,
       };
+      // H7 — the pressure comes from the gross value OR the net value;
+      // H13 — the founding depth may be stated in mm.
+      if (seUseGross && isPos(seQGross)) {
+        body.seQ = null;
+        body.seQGross = seQGross;
+      }
+      if (seDfUnit === "mm") body.seDfUnit = "mm";
+      // H6 — the consolidation settlement comes from the carried result OR
+      // a direct S_c.
+      if (carriedActive("settlement")) {
+        body.upstream = carriedBody();
+        body.seScMm = null;
+      }
       return body;
     }
     if (method === "pile-capacity") {
@@ -7961,6 +8706,8 @@ export function NewAnalysisWizard({
         pcD: pcD ?? 0,
         standard,
       };
+      // H13 — the pile diameter may be stated in mm on the exam drawing.
+      if (pcDUnit === "mm") body.pcDUnit = "mm";
       // The chosen question's geometry / load.
       if (pcSolveFor === "capacity") {
         body.pcL = pcL;
@@ -8014,19 +8761,24 @@ export function NewAnalysisWizard({
         phGammaW: phGammaW ?? 0,
         standard,
       };
-    if (method === "pile-group")
-      return {
+    if (method === "pile-group") {
+      // H6 — each single-pile value comes directly OR carried forward from
+      // the pile-capacity run (a carried value replaces its direct one).
+      const body: ComputeBody = {
         module: "pile-group",
         pgRows: pgRows ?? 0,
         pgCols: pgCols ?? 0,
         pgSpacing: pgSpacing ?? 0,
         pgDiameter: pgDiameter ?? 0,
         pgLength: pgLength ?? 0,
-        pgSingleQu: pgSingleQu ?? 0,
-        pgFs: pgFs ?? 0,
-        pgQb: pgQb ?? 0,
+        pgSingleQu: carriedKeyActive("pile-group", "Qult") ? undefined : pgSingleQu ?? 0,
+        pgFs: carriedKeyActive("pile-group", "fs") ? undefined : pgFs ?? 0,
+        pgQb: carriedKeyActive("pile-group", "qb") ? undefined : pgQb ?? 0,
         standard,
       };
+      if (carriedActive("pile-group")) body.upstreamList = [carriedBody()!];
+      return body;
+    }
     if (method === "lateral-earth-pressure") {
       const body: ComputeBody = {
         module: "lateral-earth-pressure",
@@ -8121,6 +8873,9 @@ export function NewAnalysisWizard({
         consSolveFor,
         standard,
       };
+      // H7 — the initial stress comes from the soil layers OR directly.
+      const consSigma0Send = obReady ? null : consSigma0;
+      if (obReady) Object.assign(body, obBodyFields());
       // Loading: send whichever the user gave (σ'f wins when set), never a 0
       // sentinel, so the review + engine stay honest. Used by every settlement
       // path and by the optional soil that lets time/degree also report S(t).
@@ -8142,13 +8897,13 @@ export function NewAnalysisWizard({
         body.consMethod = consMethod;
         if (consMethod === "index") {
           body.consE0 = consE0;
-          body.consSigma0 = consSigma0;
+          body.consSigma0 = consSigma0Send;
           body.consCc = consCc;
           if (isNonNeg(consCr)) body.consCr = consCr;
           if (isPos(consSigmaP)) body.consSigmaP = consSigmaP; // over-consolidated
         } else {
           body.consMv = consMv;
-          if (isPos(consSigma0)) body.consSigma0 = consSigma0;
+          if (isPos(consSigma0Send)) body.consSigma0 = consSigma0Send;
         }
         return body;
       }
@@ -8162,9 +8917,9 @@ export function NewAnalysisWizard({
       body.consDrainage = consDrainage;
       if (consSolveFor === "time") body.consTargetU = consTargetU;
       else body.consTimeT = consTimeT;
-      if (isPos(consE0) && isPos(consSigma0) && isPos(consCc) && (isPos(consDeltaSigma) || isPos(consSigmaF))) {
+      if (isPos(consE0) && isPos(consSigma0Send) && isPos(consCc) && (isPos(consDeltaSigma) || isPos(consSigmaF))) {
         body.consE0 = consE0;
-        body.consSigma0 = consSigma0;
+        body.consSigma0 = consSigma0Send;
         body.consCc = consCc;
         if (isNonNeg(consCr)) body.consCr = consCr;
         if (isPos(consSigmaP)) body.consSigmaP = consSigmaP;
@@ -8310,8 +9065,8 @@ export function NewAnalysisWizard({
         sdPassClear: isPos(sdPassClear) ? sdPassClear : null,
         standard,
       };
-    if (method === "highway-capacity")
-      return {
+    if (method === "highway-capacity") {
+      const body: ComputeBody = {
         module: "highway-capacity",
         capFacility,
         capVolume: capVolume ?? 0,
@@ -8324,12 +9079,25 @@ export function NewAnalysisWizard({
         capTerrain,
         capFFS: capFFSMode === "direct" && isPos(capFFS) ? capFFS : null,
         capBFFS: capFFSMode === "bffs" && isPos(capBFFS) ? capBFFS : null,
-        capAdjLW: capAdjLW ?? 0,
-        capAdjLC: capAdjLC ?? 0,
-        capAdjN: capAdjN ?? 0,
-        capAdjID: capAdjID ?? 0,
         standard,
       };
+      // H9 — the HCM geometry (lane width, lateral clearance, lanes,
+      // interchange density) replaces the four adjustments, which stay 0.
+      if (capFFSMode === "bffs" && capGeometryReady()) {
+        body.capGeometry = {
+          lane_width_ft: Number(capGeomLaneWidthFt),
+          lateral_clearance_ft: Number(capGeomLateralClearanceFt),
+          num_lanes: Number(capGeomNumLanes ?? capNumLanes),
+          interchange_density: Number(capGeomInterchangeDensity),
+        };
+      } else {
+        body.capAdjLW = capAdjLW ?? 0;
+        body.capAdjLC = capAdjLC ?? 0;
+        body.capAdjN = capAdjN ?? 0;
+        body.capAdjID = capAdjID ?? 0;
+      }
+      return body;
+    }
     if (method === "signal-timing")
       return {
         module: "signal-timing",
@@ -8355,7 +9123,10 @@ export function NewAnalysisWizard({
         // DD/LDF default in the engine (0.5 / 0.8) when omitted.
         ptDD: isPos(ptDD) ? ptDD : null,
         ptLDF: isPos(ptLDF) ? ptLDF : null,
-        ptTF: ptTF ?? 0,
+        // H9 — the truck factor comes from the axle loads OR directly.
+        ...(ptAxlesReady
+          ? { ptAxles: ptAxles.filter((a) => a.load_kn != null && a.load_kn > 0).map((a) => ({ kind: a.kind, load_kn: Number(a.load_kn) })) }
+          : { ptTF: ptTF ?? 0 }),
         ptGrowth: ptGrowth ?? 0,
         ptLife: ptLife ?? 0,
         standard,
@@ -8363,7 +9134,9 @@ export function NewAnalysisWizard({
     if (method === "pavement-flexible")
       return {
         module: "pavement-flexible",
-        pvW18: pvW18 ?? 0,
+        // H6 — the design ESALs come from the carried pavement-traffic
+        // result OR given directly.
+        ...(carriedActive("pavement-flexible") ? { upstream: carriedBody() } : { pvW18: pvW18 ?? 0 }),
         pvCBR: pvCBR ?? 0,
         pvReliability: isPos(pvReliability) ? pvReliability : null,
         pvS0: isPos(pvS0) ? pvS0 : null,
@@ -8440,7 +9213,11 @@ export function NewAnalysisWizard({
         hrCoeff: hrCoeff ?? 0,
         hrFlowPath: hrFlowPath ?? 0,
         hrSlope: hrSlope ?? 0,
-        hrIntensity: hrIntensity ?? 0,
+        // H9 — the intensity comes from the local IDF coefficients OR
+        // given directly.
+        ...(hrIdfReady
+          ? { hrIdfA, hrIdfB, hrIdfC, hrIdfDuration }
+          : { hrIntensity: hrIntensity ?? 0 }),
         standard,
       };
     if (method === "unit-hydrograph")
@@ -8495,7 +9272,10 @@ export function NewAnalysisWizard({
       return {
         module: "axial-stress",
         axLoad: axLoad ?? 0,
-        axArea: axArea ?? 0,
+        // H12 — the cross-section comes from its dimensions OR a direct area.
+        ...(sectionReady(axSectionMode, axSecShape, axSecB, axSecH, axSecD)
+          ? sectionBodyFields(axSectionMode, axSecShape, axSecB, axSecH, axSecD)
+          : { axArea: axArea ?? 0 }),
         axModulus: axModulus ?? 0,
         axLength: axLength ?? 0,
         axYield: axYield ?? 0,
@@ -8504,7 +9284,10 @@ export function NewAnalysisWizard({
     if (method === "bending-stress")
       return {
         module: "bending-stress",
-        bnMoment: bnMoment ?? 0,
+        // H8 — the moment comes from the span load OR directly.
+        ...(bnUseSpanLoad && isPos(bnSpanW) && isPos(bnSpanM)
+          ? spanLoadBodyFields(bnSpanW, bnSpanM, bnSupport)
+          : { bnMoment: bnMoment ?? 0 }),
         bnWidth: bnWidth ?? 0,
         bnDepth: bnDepth ?? 0,
         standard,
@@ -8512,7 +9295,10 @@ export function NewAnalysisWizard({
     if (method === "shear-stress")
       return {
         module: "shear-stress",
-        ssShear: ssShear ?? 0,
+        // H8 — the shear comes from the span load OR directly.
+        ...(ssUseSpanLoad && isPos(ssSpanW) && isPos(ssSpanM)
+          ? spanLoadBodyFields(ssSpanW, ssSpanM, ssSupport)
+          : { ssShear: ssShear ?? 0 }),
         ssWidth: ssWidth ?? 0,
         ssDepth: ssDepth ?? 0,
         standard,
@@ -8563,7 +9349,10 @@ export function NewAnalysisWizard({
         d0: dsD0 ?? 0,
         kd: dsKd ?? 0,
         kr: dsKr ?? 0,
-        doSat: dsDoSat ?? 0,
+        // H9 — the saturation DO comes from the stream temperature OR given directly.
+        ...(dsUseTemp && dsTempC != null && dsTempC >= 0 && dsTempC <= 40
+          ? { dsTempC }
+          : { doSat: dsDoSat ?? 0 }),
         velocity: isPos(dsVelocity) ? dsVelocity : null,
         standard,
       };
@@ -8618,7 +9407,10 @@ export function NewAnalysisWizard({
       if (isPos(puMinorK)) body.puMinorK = puMinorK;
       if (isPos(puNpshRequired)) body.puNpshRequired = puNpshRequired;
       if (puSuctionStatic != null && puSuctionStatic !== 0) body.puSuctionStatic = puSuctionStatic;
-      if (isPos(puHfSuction)) body.puHfSuction = puHfSuction;
+      // H6 — the suction loss comes from the carried pipe-flow result OR
+      // given directly.
+      if (carriedActive("pump-sizing")) body.upstream = carriedBody();
+      else if (isPos(puHfSuction)) body.puHfSuction = puHfSuction;
       return body;
     }
     if (method === "water-demand") {
@@ -8644,15 +9436,23 @@ export function NewAnalysisWizard({
         standard,
       };
       if (swVMin != null) body.swVMin = swVMin;
+      // H6 — the design flow comes from the carried rational-runoff peak OR
+      // given directly (check mode needs no flow). H13 — the unit applies
+      // to the direct Q only.
+      if (swSolveFor !== "check") {
+        if (carriedActive("sewer-design")) body.upstream = carriedBody();
+        else {
+          body.swQDesign = swQDesign ?? 0;
+          if (swQUnit !== "m3/s") body.swQUnit = swQUnit;
+        }
+      }
       if (swSolveFor === "check") {
         body.swDiameter = swDiameter ?? 0;
         body.swSlope = swSlope ?? 0;
         if (isPos(swDepthRatio)) body.swDepthRatio = swDepthRatio;
       } else if (swSolveFor === "diameter") {
-        body.swQDesign = swQDesign ?? 0;
         body.swSlope = swSlope ?? 0;
       } else {
-        body.swQDesign = swQDesign ?? 0;
         body.swDiameter = swDiameter ?? 0;
         if (isPos(swDepthRatio)) body.swDepthRatio = swDepthRatio;
       }
@@ -10882,6 +11682,20 @@ export function NewAnalysisWizard({
               )}
             </div>
 
+            {rcSolveFor === "steel" &&
+              spanLoadFields({
+                use: rcUseSpanLoad,
+                setUse: setRcUseSpanLoad,
+                w: rcSpanW,
+                setW: setRcSpanW,
+                spanM: rcSpan != null ? rcSpan / 1000 : null,
+                setSpanM: (v) => setRcSpan(v != null ? Math.round(v * 1000) : null),
+                support: rcSupport,
+                setSupport: setRcSupport,
+                showSpan: true,
+                effectLabel: "moment",
+              })}
+
             {derivationFields({
               showBuildup: rcSolveFor === "steel",
               buildupUnit: "kN/m",
@@ -10942,6 +11756,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "pad-footing" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Design code */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Design code</p>
@@ -11187,6 +12002,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "strip-footing" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Design code */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Design code</p>
@@ -11471,6 +12287,9 @@ export function NewAnalysisWizard({
               </div>
             </div>
 
+            {/* Overburden — H7: layers give both stresses */}
+            {overburdenFields()}
+
             {/* SPT fields */}
             {spMode === "spt" && (
               <div>
@@ -11486,17 +12305,19 @@ export function NewAnalysisWizard({
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
                   </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Effective vertical stress σ′v (kPa)</span>
-                    <NumberField
-                      step="10"
-                      value={spSigmaEff}
-                      min={0}
-                      onChange={setSpSigmaEff}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Overburden less pore pressure, at the test depth.</span>
-                  </label>
+                  {!obUse && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′v (kPa)</span>
+                      <NumberField
+                        step="10"
+                        value={spSigmaEff}
+                        min={0}
+                        onChange={setSpSigmaEff}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Overburden less pore pressure, at the test depth.</span>
+                    </label>
+                  )}
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Hammer energy ratio ER (%)</span>
                     <NumberField
@@ -11567,27 +12388,31 @@ export function NewAnalysisWizard({
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
                   </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Total vertical stress σv (kPa)</span>
-                    <NumberField
-                      step="10"
-                      value={spSigmaV}
-                      min={0}
-                      onChange={setSpSigmaV}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Effective vertical stress σ′v (kPa)</span>
-                    <NumberField
-                      step="10"
-                      value={spSigmaEff}
-                      min={0}
-                      onChange={setSpSigmaEff}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Must be no greater than σv.</span>
-                  </label>
+                  {!obUse && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Total vertical stress σv (kPa)</span>
+                      <NumberField
+                        step="10"
+                        value={spSigmaV}
+                        min={0}
+                        onChange={setSpSigmaV}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  )}
+                  {!obUse && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′v (kPa)</span>
+                      <NumberField
+                        step="10"
+                        value={spSigmaEff}
+                        min={0}
+                        onChange={setSpSigmaEff}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Must be no greater than σv.</span>
+                    </label>
+                  )}
                   <div>
                     <p className="mb-1 text-xs font-medium text-faint">Soil type</p>
                     <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
@@ -12250,16 +13075,18 @@ export function NewAnalysisWizard({
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
                   </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Response modification R</span>
-                    <NumberField
-                      step="1"
-                      value={eqR}
-                      min={0}
-                      onChange={setEqR}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
+                  {!eqUseDuctility && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Response modification R</span>
+                      <NumberField
+                        step="1"
+                        value={eqR}
+                        min={0}
+                        onChange={setEqR}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  )}
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Importance I_e</span>
                     <NumberField
@@ -12270,16 +13097,18 @@ export function NewAnalysisWizard({
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
                   </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Seismic weight W (kN)</span>
-                    <NumberField
-                      step="100"
-                      value={eqW}
-                      min={0}
-                      onChange={setEqW}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
+                  {!eqUseStoreys && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Seismic weight W (kN)</span>
+                      <NumberField
+                        step="100"
+                        value={eqW}
+                        min={0}
+                        onChange={setEqW}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  )}
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Structural height h_n (m)</span>
                     <NumberField
@@ -12297,6 +13126,64 @@ export function NewAnalysisWizard({
                   factor (EC8) — higher means more ductility assumed; 8 is a special steel moment frame, 4 a
                   ductile concrete frame.
                 </p>
+                {/* H10 — storeys as the seismic weight */}
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Storeys — or give the total weight W directly</p>
+                  <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                    Give each storey's height and seismic load and the engine sums them to W and distributes the
+                    base shear by height. Leave this off and give W directly instead.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setEqUseStoreys((v) => !v)}
+                    className={`h-7 rounded-md border px-2.5 text-xs ${eqUseStoreys ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                  >
+                    {eqUseStoreys ? "✓ Storeys" : "Give storeys instead of W"}
+                  </button>
+                  {eqUseStoreys && (
+                    <div className="mt-3 space-y-2">
+                      {eqStoreys.map((s, i) => (
+                        <div key={i} className="grid grid-cols-[1fr_1fr_28px] items-end gap-2">
+                          <label className="block">
+                            <span className="text-xs font-medium text-faint">Height (m)</span>
+                            <NumberField
+                              step="0.5"
+                              value={s.height}
+                              min={0}
+                              onChange={(v) => setEqStorey(i, { height: v })}
+                              className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="text-xs font-medium text-faint">Seismic load (kN)</span>
+                            <NumberField
+                              step="50"
+                              value={s.load}
+                              min={0}
+                              onChange={(v) => setEqStorey(i, { load: v })}
+                              className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setEqStoreys((rows) => rows.filter((_, j) => j !== i))}
+                            className="mb-0.5 h-9 w-7 rounded-md border border-border text-sm text-muted hover:bg-surface-2"
+                            aria-label="Remove storey"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setEqStoreys((rows) => [...rows, { height: 3, load: null }])}
+                        className="h-7 rounded-md border border-border px-2.5 text-xs text-muted hover:bg-surface-2"
+                      >
+                        + Add storey
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <div className="mt-4">
                   <p className="mb-1 text-xs font-medium text-faint">Site class</p>
                   <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
@@ -12337,6 +13224,42 @@ export function NewAnalysisWizard({
                       </button>
                     ))}
                   </div>
+                </div>
+                {/* H9 — ductility class from the system, instead of R */}
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Ductility — from the system, or give R directly</p>
+                  <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                    ASCE 7 Table 12.2-1 ties R to the system's ductility class. Pick the class here and the
+                    engine looks R up — R must not be given alongside. Needs a named system above, not "Other".
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setEqUseDuctility((v) => !v)}
+                    disabled={eqSystem === "other"}
+                    className={`h-7 rounded-md border px-2.5 text-xs ${eqUseDuctility ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"} ${eqSystem === "other" ? "opacity-50" : ""}`}
+                  >
+                    {eqUseDuctility ? "✓ Ductility from system" : "Use ductility class instead of R"}
+                  </button>
+                  {eqUseDuctility && (
+                    <div className="mt-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["special", "Special"],
+                          ["intermediate", "Intermediate"],
+                          ["ordinary", "Ordinary"],
+                        ] as const
+                      ).map(([d, label]) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setEqDuctility(d)}
+                          className={`h-7 rounded px-2.5 ${eqDuctility === d ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -13096,14 +14019,25 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Span and stiffness</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Span L (m)</span>
-                  <NumberField
-                    step="1"
-                    value={dfSpan}
-                    min={0}
-                    onChange={setDfSpan}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Span L ({dfSpanUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={dfSpan}
+                      min={0}
+                      onChange={setDfSpan}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={dfSpanUnit}
+                      onChange={(e) => setDfSpanUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Span unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">E (MPa)</span>
@@ -13115,17 +14049,44 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">I (mm⁴)</span>
-                  <NumberField
-                    step="1000000"
-                    value={dfI}
-                    min={0}
-                    onChange={setDfI}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!dfSectionMode && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">I ({dfIUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1000000"
+                        value={dfI}
+                        min={0}
+                        onChange={setDfI}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={dfIUnit}
+                        onChange={(e) => setDfIUnit(e.target.value as "mm4" | "cm4")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Second moment of area unit"
+                      >
+                        <option value="mm4">mm⁴</option>
+                        <option value="cm4">cm⁴</option>
+                      </select>
+                    </div>
+                  </label>
+                )}
               </div>
+              {/* H12 — section dimensions instead of I */}
+              {sectionFields({
+                use: dfSectionMode,
+                setUse: setDfSectionMode,
+                shape: dfSecShape,
+                setShape: setDfSecShape,
+                b: dfSecB,
+                setB: setDfSecB,
+                h: dfSecH,
+                setH: setDfSecH,
+                d: dfSecD,
+                setD: setDfSecD,
+                directLabel: "second moment I",
+              })}
             </div>
 
             <div>
@@ -13156,7 +14117,7 @@ export function NewAnalysisWizard({
                 )}
                 {(dfCase === "ss_point" || dfCase === "cant_point") && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Load position a (m) — must be less than L</span>
+                    <span className="text-xs font-medium text-faint">Load position a ({dfSpanUnit}) — must be less than L</span>
                     <NumberField
                       step="0.1"
                       value={dfA}
@@ -13202,6 +14163,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "raft-foundation" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Design code */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Design code</p>
@@ -13269,16 +14231,18 @@ export function NewAnalysisWizard({
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Load, moments and bearing pressure</p>
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Total vertical load N_total (kN)</span>
-                  <NumberField
-                    step="10"
-                    value={rfNTotal}
-                    min={0}
-                    onChange={setRfNTotal}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!rfUseColumns && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Total vertical load N_total (kN)</span>
+                    <NumberField
+                      step="10"
+                      value={rfNTotal}
+                      min={0}
+                      onChange={setRfNTotal}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow (kPa)</span>
                   <NumberField
@@ -13289,34 +14253,105 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Moment about x-axis M_x (kN·m, optional)</span>
-                  <NumberField
-                    step="10"
-                    value={rfMx}
-                    min={0}
-                    onChange={setRfMx}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Concentric when left blank; only the magnitude matters.</span>
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Moment about y-axis M_y (kN·m, optional)</span>
-                  <NumberField
-                    step="10"
-                    value={rfMy}
-                    min={0}
-                    onChange={setRfMy}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Concentric when left blank; only the magnitude matters.</span>
-                </label>
+                {!rfUseColumns && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Moment about x-axis M_x (kN·m, optional)</span>
+                    <NumberField
+                      step="10"
+                      value={rfMx}
+                      min={0}
+                      onChange={setRfMx}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Concentric when left blank; only the magnitude matters.</span>
+                  </label>
+                )}
+                {!rfUseColumns && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Moment about y-axis M_y (kN·m, optional)</span>
+                    <NumberField
+                      step="10"
+                      value={rfMy}
+                      min={0}
+                      onChange={setRfMy}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Concentric when left blank; only the magnitude matters.</span>
+                  </label>
+                )}
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
                 One design load is used for both the plan sizing and the RC design. Strictly, BS 8110 sizes
                 the plan on service loads (1.0G_k + 1.0Q_k) and designs the RC on ultimate loads
                 (1.4G_k + 1.6Q_k); the raft self-weight is not included — add it to N_total if it is material.
               </p>
+              {/* H10 — column loads, instead of N_total + moments */}
+              <div className="mt-4">
+                <p className="mb-1 text-xs font-medium text-faint">Columns — or give N_total and the moments directly</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Give each column's load and position and the engine sums them to N_total and derives the
+                  moments — M_x and M_y must not be given alongside. The governing column load N_col below
+                  must be no larger than the column sum.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRfUseColumns((v) => !v)}
+                  className={`h-7 rounded-md border px-2.5 text-xs ${rfUseColumns ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                >
+                  {rfUseColumns ? "✓ Column loads" : "Give column loads instead of N_total"}
+                </button>
+                {rfUseColumns && (
+                  <div className="mt-3 space-y-2">
+                    {rfColumns.map((c, i) => (
+                      <div key={i} className="grid grid-cols-[1fr_1fr_1fr_28px] items-end gap-2">
+                        <label className="block">
+                          <span className="text-xs font-medium text-faint">N (kN)</span>
+                          <NumberField
+                            step="10"
+                            value={c.N_kN}
+                            min={0}
+                            onChange={(v) => setRfColumn(i, { N_kN: v })}
+                            className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="text-xs font-medium text-faint">x (mm)</span>
+                          <NumberField
+                            step="100"
+                            value={c.x_mm}
+                            onChange={(v) => setRfColumn(i, { x_mm: v })}
+                            className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="text-xs font-medium text-faint">y (mm)</span>
+                          <NumberField
+                            step="100"
+                            value={c.y_mm}
+                            onChange={(v) => setRfColumn(i, { y_mm: v })}
+                            className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setRfColumns((rows) => rows.filter((_, j) => j !== i))}
+                          className="mb-0.5 h-9 w-7 rounded-md border border-border text-sm text-muted hover:bg-surface-2"
+                          aria-label="Remove column"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setRfColumns((rows) => [...rows, { N_kN: null, x_mm: null, y_mm: null }])}
+                      className="h-7 rounded-md border border-border px-2.5 text-xs text-muted hover:bg-surface-2"
+                    >
+                      + Add column
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Plan */}
@@ -13516,6 +14551,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "combined-footing" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Design code */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Design code</p>
@@ -13969,21 +15005,63 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²)</span>
-                  <NumberField
-                    step="1"
-                    value={slWEd}
-                    min={0}
-                    onChange={setSlWEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!slUseMoments && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²)</span>
+                    <NumberField
+                      step="1"
+                      value={slWEd}
+                      min={0}
+                      onChange={setSlWEd}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
                 w_Ed is the total design load per square metre including the slab self-weight — the engine
                 does not add self-weight, because in design mode the depth is part of the answer.
               </p>
+              {/* H11 — span and support moments instead of w_Ed */}
+              <div className="mt-4">
+                <p className="mb-1 text-xs font-medium text-faint">Moments — or give w_Ed directly</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  When the analysis already gave the span and support moments, give them here and the engine
+                  designs the steel from them — no load is needed. Both together, 0 allowed. One-way shear and
+                  punching are not checked from moments.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSlUseMoments((v) => !v)}
+                  className={`h-7 rounded-md border px-2.5 text-xs ${slUseMoments ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                >
+                  {slUseMoments ? "✓ Moments" : "Give moments instead of w_Ed"}
+                </button>
+                {slUseMoments && (
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Span moment M_span (kN·m/m)</span>
+                      <NumberField
+                        step="1"
+                        value={slMSpan}
+                        min={0}
+                        onChange={setSlMSpan}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Support moment M_sup (kN·m/m)</span>
+                      <NumberField
+                        step="1"
+                        value={slMSup}
+                        min={0}
+                        onChange={setSlMSup}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
             </div>
 
             {derivationFields({
@@ -14282,6 +15360,10 @@ export function NewAnalysisWizard({
                   />
                 </label>
               </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                D and L are checked against q_u (L ≤ 2D) and must be given together. Clear both and q_u is
+                used directly, with no L/D check.
+              </p>
             </div>
 
             {/* Section and materials */}
@@ -14424,16 +15506,78 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²)</span>
-                  <NumberField
-                    step="1"
-                    value={twWEd}
-                    min={0}
-                    onChange={setTwWEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!twUseMoments && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²)</span>
+                    <NumberField
+                      step="1"
+                      value={twWEd}
+                      min={0}
+                      onChange={setTwWEd}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+              {/* H11 — the four moments instead of w_Ed */}
+              <div className="mt-4">
+                <p className="mb-1 text-xs font-medium text-faint">Moments — or give w_Ed directly</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  When the analysis already gave the four moments, give them here and the engine designs the
+                  steel from them — no load is needed. All four together, 0 allowed. Shear is not checked
+                  from moments.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTwUseMoments((v) => !v)}
+                  className={`h-7 rounded-md border px-2.5 text-xs ${twUseMoments ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                >
+                  {twUseMoments ? "✓ Moments" : "Give moments instead of w_Ed"}
+                </button>
+                {twUseMoments && (
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Support moment, short span M_sx,sup (kN·m/m)</span>
+                      <NumberField
+                        step="1"
+                        value={twMSxSup}
+                        min={0}
+                        onChange={setTwMSxSup}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Span moment, short span M_sx,span (kN·m/m)</span>
+                      <NumberField
+                        step="1"
+                        value={twMSxSpan}
+                        min={0}
+                        onChange={setTwMSxSpan}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Support moment, long span M_sy,sup (kN·m/m)</span>
+                      <NumberField
+                        step="1"
+                        value={twMSySup}
+                        min={0}
+                        onChange={setTwMSySup}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Span moment, long span M_sy,span (kN·m/m)</span>
+                      <NumberField
+                        step="1"
+                        value={twMSySpan}
+                        min={0}
+                        onChange={setTwMSySpan}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -14646,16 +15790,18 @@ export function NewAnalysisWizard({
                     Length between points of lateral restraint; defaults to the span.
                   </span>
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m)</span>
-                  <NumberField
-                    step="1"
-                    value={sbWEd}
-                    min={0}
-                    onChange={setSbWEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!(sbSolveFor === "design" && sbUseMEd) && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m)</span>
+                    <NumberField
+                      step="1"
+                      value={sbWEd}
+                      min={0}
+                      onChange={setSbWEd}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Service load w_SLS (kN/m, optional)</span>
                   <NumberField
@@ -14674,6 +15820,37 @@ export function NewAnalysisWizard({
                 w_Ed is the total design load including the beam self-weight — the engine does not add
                 self-weight, because in design mode the section is part of the answer.
               </p>
+              {/* H11 — design moment instead of w_Ed (design mode only) */}
+              {sbSolveFor === "design" && (
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Moment — or give w_Ed directly</p>
+                  <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                    When the analysis already gave the design moment, give it here and the engine sizes the
+                    section from it — no load is needed. Design mode only; no V_Ed is taken alongside.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSbUseMEd((v) => !v)}
+                    className={`h-7 rounded-md border px-2.5 text-xs ${sbUseMEd ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                  >
+                    {sbUseMEd ? "✓ Design moment" : "Give M_Ed instead of w_Ed"}
+                  </button>
+                  {sbUseMEd && (
+                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Design moment M_Ed (kN·m)</span>
+                        <NumberField
+                          step="10"
+                          value={sbMEd}
+                          min={0}
+                          onChange={setSbMEd}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {derivationFields({
@@ -15146,6 +16323,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "bolted-connection" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Design code */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Design code</p>
@@ -15464,6 +16642,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "rc-beam-shear" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Design code */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Design code</p>
@@ -15614,6 +16793,20 @@ export function NewAnalysisWizard({
                 </div>
               )}
             </div>
+
+            {rsSolveFor === "links" &&
+              spanLoadFields({
+                use: rsUseSpanLoad,
+                setUse: setRsUseSpanLoad,
+                w: rsSpanW,
+                setW: setRsSpanW,
+                spanM: rsSpan != null ? rsSpan / 1000 : null,
+                setSpanM: (v) => setRsSpan(v != null ? Math.round(v * 1000) : null),
+                support: rsSupport,
+                setSupport: setRsSupport,
+                showSpan: true,
+                effectLabel: "shear",
+              })}
 
             {derivationFields({
               showBuildup: rsSolveFor === "links",
@@ -16577,15 +17770,17 @@ export function NewAnalysisWizard({
                 ))}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Axial load N_Ed (kN, + compression)</span>
-                  <NumberField
-                    step="10"
-                    value={rcolNEd}
-                    onChange={setRcolNEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!rcolUseTributary && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Axial load N_Ed (kN, + compression)</span>
+                    <NumberField
+                      step="10"
+                      value={rcolNEd}
+                      onChange={setRcolNEd}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
                 {rcolSolveFor === "check" && (
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Moment demand M_Ed (kN·m)</span>
@@ -16624,6 +17819,73 @@ export function NewAnalysisWizard({
                 )}
               </div>
             </div>
+              {/* H10 — tributary area instead of N_Ed */}
+              <div className="mt-4">
+                <p className="mb-1 text-xs font-medium text-faint">Tributary area — or give N_Ed directly</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Give the floor area the column carries, the characteristic loads and the storey count and
+                  the engine builds N_Ed from them. The code follows the column code above.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRcolUseTributary((v) => !v)}
+                  className={`h-7 rounded-md border px-2.5 text-xs ${rcolUseTributary ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                >
+                  {rcolUseTributary ? "✓ Tributary area" : "Give tributary area instead of N_Ed"}
+                </button>
+                {rcolUseTributary && (
+                  <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Tributary area (m²)</span>
+                      <NumberField
+                        step="1"
+                        value={rcolTribArea}
+                        min={0}
+                        onChange={setRcolTribArea}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Dead load g_k (kN/m²)</span>
+                      <NumberField
+                        step="0.5"
+                        value={rcolTribGk}
+                        min={0}
+                        onChange={setRcolTribGk}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Imposed load q_k (kN/m²)</span>
+                      <NumberField
+                        step="0.5"
+                        value={rcolTribQk}
+                        min={0}
+                        onChange={setRcolTribQk}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Storeys</span>
+                      <NumberField
+                        step="1"
+                        value={rcolTribStoreys}
+                        min={1}
+                        onChange={setRcolTribStoreys}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Imposed category</span>
+                      <input
+                        value={rcolTribCategory}
+                        onChange={(e) => setRcolTribCategory(e.target.value)}
+                        className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
 
             {!inputsValid ? (
               <p className="flex items-start gap-2 text-xs text-danger">
@@ -17085,14 +18347,25 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Soil &amp; founding depth</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Founding depth D_f (m)</span>
-                  <NumberField
-                    step="0.1"
-                    value={bcDf}
-                    min={0}
-                    onChange={setBcDf}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Founding depth D_f ({bcDfUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={bcDf}
+                      min={0}
+                      onChange={setBcDf}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={bcDfUnit}
+                      onChange={(e) => setBcDfUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Founding depth unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                     Base below ground level; sets the surcharge q = γ·D_f.
                   </span>
@@ -17264,6 +18537,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "settlement" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Method */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Method</p>
@@ -17354,16 +18628,18 @@ export function NewAnalysisWizard({
 
             {/* Geometry + loading */}
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-xs font-medium text-faint">Net applied pressure Δp (kPa)</span>
-                <NumberField
-                  step="10"
-                  value={seQ}
-                  min={0}
-                  onChange={setSeQ}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
-              </label>
+              {!seUseGross && (
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Net applied pressure Δp (kPa)</span>
+                  <NumberField
+                    step="10"
+                    value={seQ}
+                    min={0}
+                    onChange={setSeQ}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              )}
               <label className="block">
                 <span className="text-xs font-medium text-faint">
                   {seShape === "circular" ? "Diameter B (m)" : "Width B (m)"}
@@ -17392,15 +18668,66 @@ export function NewAnalysisWizard({
                 </label>
               )}
               <label className="block">
-                <span className="text-xs font-medium text-faint">Founding depth D_f (m)</span>
-                <NumberField
-                  step="0.1"
-                  value={seDf}
-                  min={0}
-                  onChange={setSeDf}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Founding depth D_f ({seDfUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="0.1"
+                    value={seDf}
+                    min={0}
+                    onChange={setSeDf}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={seDfUnit}
+                    onChange={(e) => setSeDfUnit(e.target.value as "m" | "mm")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Founding depth unit"
+                  >
+                    <option value="m">m</option>
+                    <option value="mm">mm</option>
+                  </select>
+                </div>
               </label>
+            </div>
+            {/* H7 — gross pressure instead of net Δp */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Gross pressure — or give the net Δp directly</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Give the gross contact pressure and the engine takes the net as q_gross − γ·D_f. The soil
+                unit weight γ is required when D_f &gt; 0.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSeUseGross((v) => !v)}
+                className={`h-7 rounded-md border px-2.5 text-xs ${seUseGross ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+              >
+                {seUseGross ? "✓ Gross pressure" : "Give gross pressure instead of Δp"}
+              </button>
+              {seUseGross && (
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Gross pressure q_gross (kPa)</span>
+                    <NumberField
+                      step="10"
+                      value={seQGross}
+                      min={0}
+                      onChange={setSeQGross}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Unit weight γ (kN/m³)</span>
+                    <NumberField
+                      step="0.5"
+                      value={seGamma}
+                      min={0}
+                      onChange={setSeGamma}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Required when D_f &gt; 0 — the net is q_gross − γ·D_f.</span>
+                  </label>
+                </div>
+              )}
             </div>
 
             {/* Soil — elastic */}
@@ -17691,14 +19018,25 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Pile geometry and load</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Pile diameter D (m)</span>
-                  <NumberField
-                    step="0.1"
-                    value={pcD}
-                    min={0}
-                    onChange={setPcD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Pile diameter D ({pcDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={pcD}
+                      min={0}
+                      onChange={setPcD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pcDUnit}
+                      onChange={(e) => setPcDUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Pile diameter unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 {pcSolveFor === "capacity" && (
                   <label className="block">
@@ -18189,6 +19527,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "pile-group" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Group */}
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Group</p>
@@ -19361,6 +20700,9 @@ export function NewAnalysisWizard({
               </div>
             </div>
 
+            {/* Overburden — H7: layers give σ'₀ (not the cv-fitting mode) */}
+            {consSolveFor !== "cv" && overburdenFields()}
+
             {/* ── SETTLEMENT ─────────────────────────────────────────── */}
             {consSolveFor === "settlement" && (
               <>
@@ -19411,16 +20753,18 @@ export function NewAnalysisWizard({
                         className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                       />
                     </label>
-                    <label className="block">
-                      <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ (kPa)</span>
-                      <NumberField
-                        step="10"
-                        min={0}
-                        value={consSigma0}
-                        onChange={setConsSigma0}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
-                    </label>
+                    {!obUse && (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ (kPa)</span>
+                        <NumberField
+                          step="10"
+                          min={0}
+                          value={consSigma0}
+                          onChange={setConsSigma0}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    )}
                     <label className="block">
                       <span className="text-xs font-medium text-faint">Stress increment Δσ' (kPa)</span>
                       <NumberField
@@ -19629,16 +20973,18 @@ export function NewAnalysisWizard({
                         className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                       />
                     </label>
-                    <label className="block">
-                      <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ (kPa)</span>
-                      <NumberField
-                        step="10"
-                        min={0}
-                        value={consSigma0}
-                        onChange={setConsSigma0}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
-                    </label>
+                    {!obUse && (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ (kPa)</span>
+                        <NumberField
+                          step="10"
+                          min={0}
+                          value={consSigma0}
+                          onChange={setConsSigma0}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    )}
                     <label className="block">
                       <span className="text-xs font-medium text-faint">Stress increment Δσ' (kPa)</span>
                       <NumberField
@@ -20012,6 +21358,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "pump-sizing" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Head-loss law */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Head-loss law</p>
@@ -20367,6 +21714,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "sewer-design" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Solve for */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
@@ -20437,16 +21785,28 @@ export function NewAnalysisWizard({
                 reach the minimum for its type, while the design-flow velocity must stay below the scour maximum.
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
-                {swSolveFor !== "check" && (
+                {swSolveFor !== "check" && !carriedActive("sewer-design") && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Design flow Q (m³/s)</span>
-                    <NumberField
-                      step="0.01"
-                      min={0}
-                      value={swQDesign}
-                      onChange={setSwQDesign}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Design flow Q ({swQUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.01"
+                        min={0}
+                        value={swQDesign}
+                        onChange={setSwQDesign}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={swQUnit}
+                        onChange={(e) => setSwQUnit(e.target.value as "m3/s" | "L/s" | "m3/day")}
+                        className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Design flow unit"
+                      >
+                        <option value="m3/s">m³/s</option>
+                        <option value="L/s">L/s</option>
+                        <option value="m3/day">m³/day</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 {swSolveFor !== "diameter" && (
@@ -20801,7 +22161,87 @@ export function NewAnalysisWizard({
         )}
 
         {step === 3 && method === "truss-joints" && (
-          <TrussInputs value={trussValues} onChange={setTrussValues} />
+          <>
+            <TrussInputs value={trussValues} onChange={setTrussValues} />
+            {/* H10 — distributed load on a chord */}
+            <div className="space-y-5">
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Distributed load — on a chord, or point loads only</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Spread a uniform load along a chord: pick the chord joints in order and the intensity. The
+                  joints must share one height and run in increasing x order; the load may start and end
+                  part-way along the chord.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTrussUseDistributed((v) => !v)}
+                  className={`h-7 rounded-md border px-2.5 text-xs ${trussUseDistributed ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                >
+                  {trussUseDistributed ? "✓ Distributed load" : "Add a distributed load"}
+                </button>
+                {trussUseDistributed && (
+                  <div className="mt-3 space-y-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      {(trussValues.trussJoints ?? []).map((j) => {
+                        const on = trussDistChord.includes(j.name);
+                        return (
+                          <label key={j.name} className="flex items-center gap-1.5 text-xs text-faint">
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              onChange={() =>
+                                setTrussDistChord((ch) => {
+                                  const order = (trussValues.trussJoints ?? []).map((jj) => jj.name);
+                                  const next = on ? ch.filter((n) => n !== j.name) : [...ch, j.name];
+                                  return next.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+                                })
+                              }
+                              className="h-4 w-4 shrink-0 accent-primary"
+                            />
+                            {j.name} ({j.x}, {j.y})
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Intensity w (kN/m)</span>
+                        <NumberField
+                          step="1"
+                          value={trussDistW}
+                          min={0}
+                          onChange={setTrussDistW}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Start (m, optional)</span>
+                        <NumberField
+                          step="0.5"
+                          value={trussDistStart}
+                          min={0}
+                          onChange={setTrussDistStart}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <span className="mt-1 block text-[0.65rem] leading-snug text-faint">From the first chord joint; blank starts there.</span>
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">End (m, optional)</span>
+                        <NumberField
+                          step="0.5"
+                          value={trussDistEnd}
+                          min={0}
+                          onChange={setTrussDistEnd}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Blank ends at the last chord joint.</span>
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
         )}
 
         {step === 3 && method === "frame-2d" && (
@@ -21672,42 +23112,110 @@ export function NewAnalysisWizard({
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
                   </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Lane-width adjustment f_LW (mph)</span>
-                    <NumberField
-                      step="0.1"
-                      value={capAdjLW}
-                      onChange={setCapAdjLW}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Lateral-clearance adjustment f_LC (mph)</span>
-                    <NumberField
-                      step="0.1"
-                      value={capAdjLC}
-                      onChange={setCapAdjLC}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Number-of-lanes adjustment f_N (mph)</span>
-                    <NumberField
-                      step="0.1"
-                      value={capAdjN}
-                      onChange={setCapAdjN}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Interchange-density adjustment f_ID (mph)</span>
-                    <NumberField
-                      step="0.1"
-                      value={capAdjID}
-                      onChange={setCapAdjID}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
+                  {!capUseGeometry && (
+                    <>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Lane-width adjustment f_LW (mph)</span>
+                        <NumberField
+                          step="0.1"
+                          value={capAdjLW}
+                          onChange={setCapAdjLW}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Lateral-clearance adjustment f_LC (mph)</span>
+                        <NumberField
+                          step="0.1"
+                          value={capAdjLC}
+                          onChange={setCapAdjLC}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Number-of-lanes adjustment f_N (mph)</span>
+                        <NumberField
+                          step="0.1"
+                          value={capAdjN}
+                          onChange={setCapAdjN}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Interchange-density adjustment f_ID (mph)</span>
+                        <NumberField
+                          step="0.1"
+                          value={capAdjID}
+                          onChange={setCapAdjID}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </>
+                  )}
+                </div>
+              )}
+              {/* H9 — segment geometry, instead of the four adjustments */}
+              {capFFSMode === "bffs" && (
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Segment geometry — or give the four adjustments directly</p>
+                  <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                    Give the segment's lane width, lateral clearance, lane count and interchange density and
+                    the engine looks the four HCM adjustments up — the adjustments must be left at 0. The lane
+                    count must match the number of lanes above.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setCapUseGeometry((v) => !v)}
+                    className={`h-7 rounded-md border px-2.5 text-xs ${capUseGeometry ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                  >
+                    {capUseGeometry ? "✓ Segment geometry" : "Use segment geometry instead of adjustments"}
+                  </button>
+                  {capUseGeometry && (
+                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Lane width (ft)</span>
+                        <NumberField
+                          step="0.5"
+                          value={capGeomLaneWidthFt}
+                          min={0}
+                          onChange={setCapGeomLaneWidthFt}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Lateral clearance (ft)</span>
+                        <NumberField
+                          step="0.5"
+                          value={capGeomLateralClearanceFt}
+                          min={0}
+                          onChange={setCapGeomLateralClearanceFt}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Number of lanes</span>
+                        <NumberField
+                          step="1"
+                          value={capGeomNumLanes}
+                          min={2}
+                          onChange={setCapGeomNumLanes}
+                          placeholder={`${capNumLanes ?? ""}`}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Blank uses the lane count above.</span>
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Interchange density (per mile)</span>
+                        <NumberField
+                          step="0.1"
+                          value={capGeomInterchangeDensity}
+                          min={0}
+                          onChange={setCapGeomInterchangeDensity}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -21930,16 +23438,82 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Truck factor TF (ESALs per heavy vehicle)</span>
-                  <NumberField
-                    step="0.1"
-                    min={0}
-                    value={ptTF}
-                    onChange={setPtTF}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!ptUseAxles && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Truck factor TF (ESALs per heavy vehicle)</span>
+                    <NumberField
+                      step="0.1"
+                      min={0}
+                      value={ptTF}
+                      onChange={setPtTF}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+              {/* H9 — axle loads instead of the truck factor */}
+              <div className="mt-4">
+                <p className="mb-1 text-xs font-medium text-faint">Axle loads — or give the truck factor directly</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Give the axle groups and the engine derives the truck factor from the load-equivalency
+                  factors. At least one axle with a positive load.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPtUseAxles((v) => !v)}
+                  className={`h-7 rounded-md border px-2.5 text-xs ${ptUseAxles ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                >
+                  {ptUseAxles ? "✓ Axle loads" : "Give axle loads instead of TF"}
+                </button>
+                {ptUseAxles && (
+                  <div className="mt-3 space-y-2">
+                    {ptAxles.map((a, i) => (
+                      <div key={i} className="grid grid-cols-[1fr_1fr_28px] items-end gap-2">
+                        <label className="block">
+                          <span className="text-xs font-medium text-faint">Axle group</span>
+                          <select
+                            value={a.kind}
+                            onChange={(e) =>
+                              setPtAxles((rows) => rows.map((r, j) => (j === i ? { ...r, kind: e.target.value as "single" | "tandem" | "tridem" } : r)))
+                            }
+                            className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm outline-none focus:border-primary"
+                          >
+                            <option value="single">Single</option>
+                            <option value="tandem">Tandem</option>
+                            <option value="tridem">Tridem</option>
+                          </select>
+                        </label>
+                        <label className="block">
+                          <span className="text-xs font-medium text-faint">Load (kN)</span>
+                          <NumberField
+                            step="5"
+                            value={a.load_kn}
+                            min={0}
+                            onChange={(v) =>
+                              setPtAxles((rows) => rows.map((r, j) => (j === i ? { ...r, load_kn: v } : r)))
+                            }
+                            className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setPtAxles((rows) => rows.filter((_, j) => j !== i))}
+                          className="mb-0.5 h-9 w-7 rounded-md border border-border text-sm text-muted hover:bg-surface-2"
+                          aria-label="Remove axle"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setPtAxles((rows) => [...rows, { kind: "single", load_kn: null }])}
+                      className="h-7 rounded-md border border-border px-2.5 text-xs text-muted hover:bg-surface-2"
+                    >
+                      + Add axle
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -21992,6 +23566,7 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "pavement-flexible" && (
           <div className="space-y-5">
+            {carriedNotice()}
             {/* Traffic & subgrade */}
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Design traffic &amp; subgrade</p>
@@ -22680,16 +24255,77 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Design intensity i (mm/hr, IDF)</span>
-                  <NumberField
-                    step="5"
-                    min={0}
-                    value={hrIntensity}
-                    onChange={setHrIntensity}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!hrUseIdf && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Design intensity i (mm/hr, IDF)</span>
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={hrIntensity}
+                      onChange={setHrIntensity}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+              {/* H9 — local IDF coefficients instead of the intensity */}
+              <div className="mt-4">
+                <p className="mb-1 text-xs font-medium text-faint">IDF curve — or give the intensity directly</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Give the local IDF coefficients (i = a / (duration + b)^c) and the storm duration and the
+                  engine works the intensity out. Leave this off and give the intensity directly instead.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setHrUseIdf((v) => !v)}
+                  className={`h-7 rounded-md border px-2.5 text-xs ${hrUseIdf ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                >
+                  {hrUseIdf ? "✓ IDF curve" : "Use IDF curve instead of intensity"}
+                </button>
+                {hrUseIdf && (
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">IDF coefficient a</span>
+                      <NumberField
+                        step="10"
+                        value={hrIdfA}
+                        min={0}
+                        onChange={setHrIdfA}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">IDF coefficient b</span>
+                      <NumberField
+                        step="1"
+                        value={hrIdfB}
+                        min={0}
+                        onChange={setHrIdfB}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">IDF coefficient c</span>
+                      <NumberField
+                        step="0.1"
+                        value={hrIdfC}
+                        min={0}
+                        onChange={setHrIdfC}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Storm duration (min)</span>
+                      <NumberField
+                        step="5"
+                        value={hrIdfDuration}
+                        min={0}
+                        onChange={setHrIdfDuration}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -23158,16 +24794,18 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Cross-sectional area A (mm²)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={axArea}
-                    onChange={setAxArea}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!axSectionMode && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Cross-sectional area A (mm²)</span>
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={axArea}
+                      onChange={setAxArea}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Bar length L (m)</span>
                   <NumberField
@@ -23179,6 +24817,20 @@ export function NewAnalysisWizard({
                   />
                 </label>
               </div>
+              {/* H12 — section dimensions instead of the area */}
+              {sectionFields({
+                use: axSectionMode,
+                setUse: setAxSectionMode,
+                shape: axSecShape,
+                setShape: setAxSecShape,
+                b: axSecB,
+                setB: setAxSecB,
+                h: axSecH,
+                setH: setAxSecH,
+                d: axSecD,
+                setD: setAxSecD,
+                directLabel: "cross-sectional area",
+              })}
             </div>
 
             {/* Material */}
@@ -23240,15 +24892,17 @@ export function NewAnalysisWizard({
                 stress. Rectangular sections only — any other shape needs its own I and Z.
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Bending moment M (kN·m, + sagging / − hogging)</span>
-                  <NumberField
-                    step="5"
-                    value={bnMoment}
-                    onChange={setBnMoment}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!bnUseSpanLoad && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Bending moment M (kN·m, + sagging / − hogging)</span>
+                    <NumberField
+                      step="5"
+                      value={bnMoment}
+                      onChange={setBnMoment}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Section width b (mm)</span>
                   <NumberField
@@ -23270,6 +24924,19 @@ export function NewAnalysisWizard({
                   />
                 </label>
               </div>
+              {/* H8 — span load instead of the moment */}
+              {spanLoadFields({
+                use: bnUseSpanLoad,
+                setUse: setBnUseSpanLoad,
+                w: bnSpanW,
+                setW: setBnSpanW,
+                spanM: bnSpanM,
+                setSpanM: setBnSpanM,
+                support: bnSupport,
+                setSupport: setBnSupport,
+                showSpan: true,
+                effectLabel: "moment",
+              })}
             </div>
 
             {!inputsValid ? (
@@ -23299,15 +24966,17 @@ export function NewAnalysisWizard({
                 and this factor does not apply. Negative shear is legitimate (reversed shear).
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Shear force V (kN, negative if reversed)</span>
-                  <NumberField
-                    step="5"
-                    value={ssShear}
-                    onChange={setSsShear}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!ssUseSpanLoad && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Shear force V (kN, negative if reversed)</span>
+                    <NumberField
+                      step="5"
+                      value={ssShear}
+                      onChange={setSsShear}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Section width b (mm)</span>
                   <NumberField
@@ -23329,6 +24998,19 @@ export function NewAnalysisWizard({
                   />
                 </label>
               </div>
+              {/* H8 — span load instead of the shear */}
+              {spanLoadFields({
+                use: ssUseSpanLoad,
+                setUse: setSsUseSpanLoad,
+                w: ssSpanW,
+                setW: setSsSpanW,
+                spanM: ssSpanM,
+                setSpanM: setSsSpanM,
+                support: ssSupport,
+                setSupport: setSsSupport,
+                showSpan: true,
+                effectLabel: "shear",
+              })}
             </div>
 
             {!inputsValid ? (
@@ -23650,16 +25332,48 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Saturation DO (mg/L)</span>
-                  <NumberField
-                    step="0.1"
-                    value={dsDoSat}
-                    min={0}
-                    onChange={setDsDoSat}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {!dsUseTemp && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Saturation DO (mg/L)</span>
+                    <NumberField
+                      step="0.1"
+                      value={dsDoSat}
+                      min={0}
+                      onChange={setDsDoSat}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+              {/* H9 — stream temperature instead of the saturation DO */}
+              <div className="mt-4">
+                <p className="mb-1 text-xs font-medium text-faint">Temperature — or give the saturation DO directly</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Give the stream temperature and the engine works the saturation DO out (0–40 °C). Leave this
+                  off and give the saturation DO directly instead.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDsUseTemp((v) => !v)}
+                  className={`h-7 rounded-md border px-2.5 text-xs ${dsUseTemp ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:bg-surface-2"}`}
+                >
+                  {dsUseTemp ? "✓ Stream temperature" : "Use temperature instead of saturation DO"}
+                </button>
+                {dsUseTemp && (
+                  <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Stream temperature (°C)</span>
+                      <NumberField
+                        step="1"
+                        value={dsTempC}
+                        min={0}
+                        max={40}
+                        onChange={setDsTempC}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
 

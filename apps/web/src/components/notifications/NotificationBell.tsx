@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import type { Notification } from "@/lib/db/notifications";
+import { notificationCategory } from "@/lib/notifications/categories";
 import {
   fetchNotificationsAction,
   markAllNotificationsReadAction,
-  markNotificationReadAction,
+  markNotificationGroupReadAction,
 } from "@/app/(app)/notifications/actions";
 
 /**
@@ -34,7 +35,10 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
     try {
       const list = await fetchNotificationsAction();
       setItems(list);
-      setUnread(list.filter((n) => n.isUnread).length);
+      // Unread ROWS, not entries: a grouped "Comments" entry with 3
+      // unread comments is 3 unread, so the badge agrees with the
+      // layout's server count (fetchUnreadCount).
+      setUnread(list.reduce((sum, n) => sum + n.unreadCount, 0));
     } finally {
       setLoading(false);
     }
@@ -60,9 +64,9 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
   const openItem = async (n: Notification) => {
     setOpen(false);
     if (!n.isUnread) return;
-    setUnread((u) => Math.max(0, u - 1));
-    setItems((prev) => prev?.map((x) => (x.id === n.id ? { ...x, isUnread: false, readAt: new Date().toISOString() } : x)) ?? prev);
-    await markNotificationReadAction(n.id);
+    setUnread((u) => Math.max(0, u - n.unreadCount));
+    setItems((prev) => prev?.map((x) => (x.id === n.id ? { ...x, isUnread: false, unreadCount: 0, readAt: new Date().toISOString() } : x)) ?? prev);
+    await markNotificationGroupReadAction(n.ids);
   };
 
   const markAll = async () => {
@@ -70,7 +74,7 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
     try {
       await markAllNotificationsReadAction();
       setUnread(0);
-      setItems((prev) => prev?.map((n) => ({ ...n, isUnread: false, readAt: new Date().toISOString() })) ?? prev);
+      setItems((prev) => prev?.map((n) => ({ ...n, isUnread: false, unreadCount: 0, readAt: new Date().toISOString() })) ?? prev);
     } finally {
       setMarkingAll(false);
     }
@@ -174,6 +178,7 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
 }
 
 function NotificationRow({ n }: { n: Notification }) {
+  const category = notificationCategory(n.kind);
   return (
     <span className="flex items-start gap-2.5">
       <span
@@ -181,6 +186,19 @@ function NotificationRow({ n }: { n: Notification }) {
         aria-hidden="true"
       />
       <span className="min-w-0">
+        <span className="mb-1 flex flex-wrap items-center gap-1.5">
+          <span className="rounded-full border border-border bg-surface-muted px-1.5 py-px text-[0.65rem] font-medium text-muted">
+            {category.label}
+          </span>
+          {n.count > 1 ? (
+            <span
+              className="rounded-full bg-accent px-1.5 py-px text-[0.65rem] font-semibold text-white"
+              aria-label={`${n.count} comments in this group`}
+            >
+              {n.count}
+            </span>
+          ) : null}
+        </span>
         <span className={`block text-sm leading-snug ${n.isUnread ? "font-semibold" : ""}`}>{n.title}</span>
         {n.body ? <span className="mt-0.5 block truncate text-sm text-muted">{n.body}</span> : null}
         <span className="mt-0.5 block text-xs text-muted">{n.when}</span>

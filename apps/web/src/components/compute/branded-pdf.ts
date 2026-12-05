@@ -464,7 +464,23 @@ function buildSignOffPage(
   const b = new PageBuilder("a");
   b.addText("heading", "Approval", { fontSize: 15, lineHeight: 1.3, color: accent });
   const prepared = signOffCell(signOff?.prepared, "—");
-  const reviewed = signOffCell(signOff?.reviewed, "Not yet reviewed");
+  // Reviewed by lists EVERY reviewer (R1), comma-joined in review order;
+  // the legacy single `reviewed` slot is the fallback when the list is
+  // absent (e.g. a caller that built a ReportSignOff by hand).
+  const reviewers = signOff?.reviewers?.length
+    ? signOff.reviewers
+    : signOff?.reviewed
+      ? [signOff.reviewed]
+      : [];
+  const reviewed =
+    reviewers.length > 0
+      ? {
+          name: reviewers.map((r) => r.name).join(", "),
+          date: reviewers
+            .map((r) => (r.dateISO ? fmtDate(r.dateISO) : "date not recorded"))
+            .join(", "),
+        }
+      : { name: "—", date: "Not yet reviewed" };
   const approved = signOffCell(signOff?.approved, "Not yet approved");
   b.addTable(
     "signoff",

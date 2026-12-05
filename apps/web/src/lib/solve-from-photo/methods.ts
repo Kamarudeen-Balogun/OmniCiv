@@ -354,6 +354,66 @@ function barsField(v: Record<string, number | string>): Partial<ComputeBody> {
   return text ? { barsText: text } : {};
 }
 
+/**
+ * H6–H13 derivations for photo specs. Exam photos give a single total UDL
+ * + span, a design moment directly, or a section as dimensions — the same
+ * derivations the wizard offers (run.ts maps the shared fields below into
+ * the engine's span_load / section / direct-moment inputs).
+ *
+ * - spanLoadFields: a total uniform load w (kN/m) + span (mm on the photo)
+ *   → { spW, spSpanM, spSupport }. Unlike buildUpFields, which splits dead
+ *   + imposed components and factors them, span_load takes the UDL as given
+ *   and converts it to the effect (wL²/8 moment, wL/2 shear). The effect
+ *   itself is NOT a body field — the run.ts spec passes it to
+ *   buildSpanLoad(b, effect) — so `effect` is accepted here only to name
+ *   the conversion the caller wants.
+ * - directMomentFields: a design moment given directly — steel_beam M_Ed
+ *   → sbMEd, or the rc_slab pair M_span + M_sup → slMSpan/slMSup (both,
+ *   0 allowed — a simply supported slab has no support moment). Only the
+ *   keys the photo actually gave are emitted.
+ * - sectionFields: section dimensions → { secShape, secB/secH } for a
+ *   rectangle, { secShape: "circle", secD } for a circle — the fields
+ *   run.ts buildSection reads. NOTE: no photo spec takes a section yet
+ *   (beam_deflection / axial_stress have no spec), so this helper is
+ *   unwired until those specs land — it is kept here so the mapping is
+ *   defined once, against the landed run.ts contract.
+ */
+function spanLoadFields(
+  v: Record<string, number | string>,
+  opts: { support: string; effect: "moment" | "shear" },
+): Partial<ComputeBody> {
+  const w = num(v.w);
+  const spanMm = num(v.span);
+  if (!(w > 0 && spanMm > 0)) return {};
+  return { spW: w, spSpanM: spanMm / 1000, spSupport: opts.support };
+}
+
+function directMomentFields(v: Record<string, number | string>): Partial<ComputeBody> {
+  const out: Partial<ComputeBody> = {};
+  const mEd = num(v.M_Ed);
+  if (mEd > 0) out.sbMEd = mEd;
+  const hasMoment = (k: string) =>
+    v[k] !== undefined && v[k] !== "" && Number.isFinite(num(v[k])) && num(v[k]) >= 0;
+  if (hasMoment("M_span") && hasMoment("M_sup")) {
+    out.slMSpan = num(v.M_span);
+    out.slMSup = num(v.M_sup);
+  }
+  return out;
+}
+
+function sectionFields(v: Record<string, number | string>): Partial<ComputeBody> {
+  const shape = v.section_shape === "circle" ? "circle" : "rectangle";
+  if (shape === "circle") {
+    const d = num(v.section_d);
+    if (!(d > 0)) return {};
+    return { secShape: shape, secD: d };
+  }
+  const b = num(v.section_b);
+  const h = num(v.section_h);
+  if (!(b > 0 && h > 0)) return {};
+  return { secShape: shape, secB: b, secH: h };
+}
+
 export const PHOTO_METHODS: PhotoMethodSpec[] = [
   {
     key: "beam",
@@ -420,6 +480,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       { name: "span", label: "Span L", unit: "mm", required: false, kind: "number", hint: "Needed only when the question gives component loads instead of a design moment." },
       { name: "dead_load", label: "Dead load (components)", unit: "kN/m", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct M_Ed." },
       { name: "imposed_load", label: "Imposed load", unit: "kN/m", required: false, kind: "number", hint: "Combined with the dead load instead of a direct M_Ed." },
+      { name: "w", label: "Total uniform load w", unit: "kN/m", required: false, kind: "number", aliases: ["udl"], hint: "The whole UDL as one total — converted to the design moment (wL²/8) instead of a direct M_Ed or component loads." },
       { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
       // Either the steel or the moment — never both demanded, never either
@@ -459,7 +520,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
           "Not needed — the steel given decides the solve. Clear the steel to design from a moment instead.",
       },
     ],
-    needsOneOf: [["As", "bars", "M_Ed", "dead_load"]],
+    needsOneOf: [["As", "bars", "M_Ed", "dead_load", "w"]],
     buildBody: (v, standard, code) => {
       const b = num(v.b);
       const fck = num(v.fck);
@@ -472,6 +533,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       const bars = barsField(v);
       const mEd = num(v.M_Ed);
       const buildup = buildUpFields(v, { spanMm: num(v.span), support: "simply_supported", effect: "moment", unit: "kN/m" });
+      const spanLoad = spanLoadFields(v, { support: "simply_supported", effect: "moment" });
       // Steel given → analysis (the steel is known, the capacity is the
       // question). Moment given without steel → design (the steel is the
       // question). Both given: analysis — discarding given steel to
@@ -490,7 +552,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
           standard,
         };
       }
-      if (mEd > 0 || Object.keys(buildup).length > 0) {
+      if (mEd > 0 || Object.keys(buildup).length > 0 || Object.keys(spanLoad).length > 0) {
         return {
           module: "rc-beam-flexure",
           rcCode: code ?? "EC2",
@@ -498,6 +560,9 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
           rcSolveFor: "steel",
           ...(mEd > 0 ? { rcMEd: mEd } : {}),
           ...buildup,
+          // A direct M_Ed wins over the span-load derivation — the engine
+          // takes exactly one demand path, never both.
+          ...(mEd > 0 ? {} : spanLoad),
           b,
           ...(Object.keys(dFrom).length > 0 ? dFrom : { d }),
           fck,
@@ -537,6 +602,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       { name: "span", label: "Span L", unit: "mm", required: false, kind: "number", hint: "Needed only when the question gives component loads instead of a design shear." },
       { name: "dead_load", label: "Dead load (components)", unit: "kN/m", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct V_Ed." },
       { name: "imposed_load", label: "Imposed load", unit: "kN/m", required: false, kind: "number", hint: "Combined with the dead load instead of a direct V_Ed." },
+      { name: "w", label: "Total uniform load w", unit: "kN/m", required: false, kind: "number", aliases: ["udl"], hint: "The whole UDL as one total — converted to the design shear (wL/2) instead of a direct V_Ed or component loads." },
       { name: "V_Ed", label: "Design shear V_Ed", unit: "kN", required: false, kind: "number", hint: "Leave blank when the question gives component loads + a span — V_Ed is derived." },
       { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
@@ -557,7 +623,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
         hint: "e.g. 4T20 — the question's own wording, converted to mm². Use this or A_sl, not both.",
       },
     ],
-    needsOneOf: [["V_Ed", "dead_load"], ["Asl", "bars"]],
+    needsOneOf: [["V_Ed", "dead_load", "w"], ["Asl", "bars"]],
     buildBody: (v, standard, code) => {
       const b = num(v.b);
       const fck = num(v.fck);
@@ -568,7 +634,8 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       if (!(Object.keys(dFrom).length > 0 || d > 0)) return null;
       const vEd = num(v.V_Ed);
       const buildup = buildUpFields(v, { spanMm: num(v.span), support: "simply_supported", effect: "shear", unit: "kN/m" });
-      if (!(vEd > 0 || Object.keys(buildup).length > 0)) return null;
+      const spanLoad = spanLoadFields(v, { support: "simply_supported", effect: "shear" });
+      if (!(vEd > 0 || Object.keys(buildup).length > 0 || Object.keys(spanLoad).length > 0)) return null;
       const asl = num(v.Asl);
       const bars = String(v.bars ?? "").trim();
       if (!(asl > 0 || bars)) return null;
@@ -581,6 +648,9 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
         ...(Object.keys(dFrom).length > 0 ? dFrom : { rsD: d }),
         ...(vEd > 0 ? { rsVEd: vEd } : {}),
         ...buildup,
+        // A direct V_Ed wins over the span-load derivation — the engine
+        // takes exactly one demand path, never both.
+        ...(vEd > 0 ? {} : spanLoad),
         fck,
         fyk,
         standard,
@@ -809,6 +879,8 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       { name: "w_Ed", label: "Total design load w_Ed", unit: "kN/m²", required: false, kind: "number", hint: "Total load including self-weight. Leave blank when the question gives the component loads — they are combined instead." },
       { name: "dead_load", label: "Dead load (components)", unit: "kN/m²", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct w_Ed." },
       { name: "imposed_load", label: "Imposed load", unit: "kN/m²", required: false, kind: "number", hint: "Combined with the dead load instead of a direct w_Ed." },
+      { name: "M_span", label: "Design span moment M_span", unit: "kN·m/m", required: false, kind: "number", hint: "Given directly with M_sup — the steel is sized for these moments instead of deriving them from the load." },
+      { name: "M_sup", label: "Design support moment M_sup", unit: "kN·m/m", required: false, kind: "number", hint: "Given directly with M_span (0 is allowed — a simply supported slab has no support moment)." },
       { name: "d", label: "Effective depth d", unit: "mm", required: false, kind: "number", hint: "Leave blank when the question gives h, cover and the bar size — d is derived." },
       { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; with cover + bar size, d is derived as h − cover − Ø/2." },
       { name: "cover", label: "Concrete cover", unit: "mm", required: false, kind: "number", hint: "With h + bar size, d is derived." },
@@ -816,7 +888,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number", codeDefault: true },
     ],
-    needsOneOf: [["w_Ed", "dead_load"]],
+    needsOneOf: [["w_Ed", "dead_load", "M_span"]],
     buildBody: (v, standard, code) => {
       const span = num(v.L);
       const fck = num(v.fck);
@@ -827,7 +899,8 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       if (!(Object.keys(dFrom).length > 0 || d > 0)) return null;
       const wEd = num(v.w_Ed);
       const buildup = buildUpFields(v, { spanMm: span, support: "simply_supported", effect: "none", unit: "kN/m²" });
-      if (!(wEd > 0 || Object.keys(buildup).length > 0)) return null;
+      const moments = directMomentFields(v);
+      if (!(wEd > 0 || Object.keys(buildup).length > 0 || Object.keys(moments).length > 0)) return null;
       const body: ComputeBody = {
         module: "rc-slab",
         slCode: code ?? "BS8110",
@@ -836,6 +909,9 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
         slL: span,
         ...(wEd > 0 ? { slWEd: wEd } : {}),
         ...buildup,
+        // A direct w_Ed / build-up wins over the given moments — the
+        // engine takes exactly one demand path, never both.
+        ...(wEd > 0 || Object.keys(buildup).length > 0 ? {} : moments),
         ...(Object.keys(dFrom).length > 0 ? dFrom : { slD: d }),
         fck,
         fyk,
@@ -1010,6 +1086,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       { name: "w_Ed", label: "Design load w_Ed", unit: "kN/m", required: false, kind: "number", hint: "Total load including self-weight. Leave blank when the question gives the component loads — they are combined instead." },
       { name: "dead_load", label: "Dead load (components)", unit: "kN/m", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct w_Ed." },
       { name: "imposed_load", label: "Imposed load", unit: "kN/m", required: false, kind: "number", hint: "Combined with the dead load instead of a direct w_Ed." },
+      { name: "M_Ed", label: "Design moment M_Ed", unit: "kN·m", required: false, kind: "number", aliases: ["M"], hint: "Given directly (design mode) — the required section modulus is sized from it, with no section needed and no shear or deflection demand." },
       { name: "w_SLS", label: "Service load w_SLS", unit: "kN/m", required: false, kind: "number", hint: "Leave blank to skip the deflection check." },
       { name: "section", label: "Section designation", unit: "", required: false, kind: "text", hint: "e.g. UB 457×191×67 — the properties are looked up from the published tables. Use this or the hand-typed properties, not both." },
       { name: "D", label: "Section depth D", unit: "mm", required: false, kind: "number", hint: "Leave blank when the designation is given — the properties are looked up." },
@@ -1027,12 +1104,39 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       { name: "Cw", label: "Warping constant C_w", unit: "mm⁶", required: false, kind: "number", hint: "Estimated as I_y·h_o²/4 when blank." },
       { name: "fy", label: "Steel grade p_y / f_y", unit: "MPa", required: true, kind: "number" },
     ],
-    needsOneOf: [["w_Ed", "dead_load"], ["section", "D"]],
+    needsOneOf: [["w_Ed", "dead_load", "M_Ed"]],
+    // Check mode needs a section (designation or hand-typed properties);
+    // design-from-M_Ed needs none. A needsOneOf group cannot express that
+    // conditional, so the section requirement lives here instead of in the
+    // group — a derivation-only (M_Ed) photo must never be blocked asking
+    // for a section it does not need.
+    extraCheck: (v) => {
+      if (num(v.M_Ed) > 0) return null;
+      if (String(v.section ?? "").trim()) return null;
+      if (num(v.D) > 0) return null;
+      return "A check needs a section designation or the hand-typed section properties — or give M_Ed to design from the moment instead.";
+    },
     buildBody: (v, standard) => {
       const span = num(v.L);
       const fy = num(v.fy);
       const section = String(v.section ?? "").trim();
       if (!(span > 0 && fy > 0)) return null;
+      const moments = directMomentFields(v);
+      // A direct M_Ed is design mode only: the required section modulus is
+      // sized from it, so no section (designation or properties) is needed
+      // and no shear or deflection demand is carried.
+      if (Object.keys(moments).length > 0 && num(v.M_Ed) > 0) {
+        return {
+          module: "steel-beam",
+          sbCode: "BS5950",
+          sbSolveFor: "design",
+          sbSupport: "simply_supported",
+          sbL: span,
+          ...moments,
+          sbFy: fy,
+          standard,
+        };
+      }
       const wEd = num(v.w_Ed);
       const buildup = buildUpFields(v, { spanMm: span, support: "simply_supported", effect: "none", unit: "kN/m" });
       if (!(wEd > 0 || Object.keys(buildup).length > 0)) return null;

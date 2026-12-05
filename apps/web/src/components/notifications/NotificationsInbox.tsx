@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import type { Notification } from "@/lib/db/notifications";
+import { notificationCategory } from "@/lib/notifications/categories";
 import {
   markAllNotificationsReadAction,
-  markNotificationReadAction,
+  markNotificationGroupReadAction,
 } from "@/app/(app)/notifications/actions";
 
 /**
@@ -23,16 +24,18 @@ export function NotificationsInbox({ items: initial }: { items: Notification[] }
   const [markingAll, setMarkingAll] = useState(false);
   const [, start] = useTransition();
 
-  const unread = items.filter((n) => n.isUnread).length;
-  const shown = filter === "unread" ? items.filter((n) => n.isUnread) : items;
+  // Unread ROWS, not entries: a grouped "Comments" entry with 3 unread
+  // comments is 3 unread, so this agrees with the bell badge.
+  const unread = items.reduce((sum, n) => sum + n.unreadCount, 0);
+  const shown = filter === "unread" ? items.filter((n) => n.unreadCount > 0) : items;
 
   const openItem = (n: Notification) => {
     if (!n.isUnread) return;
     setItems((prev) =>
-      prev.map((x) => (x.id === n.id ? { ...x, isUnread: false, readAt: new Date().toISOString() } : x)),
+      prev.map((x) => (x.id === n.id ? { ...x, isUnread: false, unreadCount: 0, readAt: new Date().toISOString() } : x)),
     );
     start(async () => {
-      await markNotificationReadAction(n.id);
+      await markNotificationGroupReadAction(n.ids);
       router.refresh();
     });
   };
@@ -41,7 +44,7 @@ export function NotificationsInbox({ items: initial }: { items: Notification[] }
     setMarkingAll(true);
     start(async () => {
       await markAllNotificationsReadAction();
-      setItems((prev) => prev.map((n) => ({ ...n, isUnread: false, readAt: new Date().toISOString() })));
+      setItems((prev) => prev.map((n) => ({ ...n, isUnread: false, unreadCount: 0, readAt: new Date().toISOString() })));
       setMarkingAll(false);
       router.refresh();
     });
@@ -115,6 +118,7 @@ export function NotificationsInbox({ items: initial }: { items: Notification[] }
 }
 
 function NotificationRow({ n }: { n: Notification }) {
+  const category = notificationCategory(n.kind);
   return (
     <>
       <span
@@ -122,6 +126,19 @@ function NotificationRow({ n }: { n: Notification }) {
         aria-hidden="true"
       />
       <span className="min-w-0">
+        <span className="mb-1 flex flex-wrap items-center gap-1.5">
+          <span className="rounded-full border border-border bg-surface-muted px-1.5 py-px text-[0.65rem] font-medium text-muted">
+            {category.label}
+          </span>
+          {n.count > 1 ? (
+            <span
+              className="rounded-full bg-accent px-1.5 py-px text-[0.65rem] font-semibold text-white"
+              aria-label={`${n.count} comments in this group`}
+            >
+              {n.count}
+            </span>
+          ) : null}
+        </span>
         <span className={`block text-sm leading-snug ${n.isUnread ? "font-semibold" : ""}`}>{n.title}</span>
         {n.body ? <span className="mt-0.5 block text-sm text-muted">{n.body}</span> : null}
         <span className="mt-0.5 block text-xs text-muted">{n.when}</span>

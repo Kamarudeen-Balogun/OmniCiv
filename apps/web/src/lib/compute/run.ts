@@ -2618,6 +2618,47 @@ export type ComputeBody = {
   barsTextLong?: string; // combined footing: longitudinal bars, e.g. "6T20"
   barsTextTrans?: string; // combined footing: transverse bars, e.g. "T12 @ 150"
   sectionDesignation?: string; // steel section, e.g. "UB 457×191×67" or "IPE 300"
+  // H6–H13 derivations (shared — same one-module-at-a-time rule as H1–H5;
+  // run.ts maps them into the engine's overburden / span_load / section /
+  // upstream inputs). Every field is optional and every module that accepts
+  // one also accepts the direct value.
+  upstream?: UpstreamResultBody | null; // H6 — one carried-forward result {module_key, output_key, value, unit, label?}
+  upstreamList?: UpstreamResultBody[]; // H6 — pile_group: several carried results (Qult / fs / qb)
+  obLayers?: { thickness_m: number; gamma_kn_m3: number; gamma_sat_kn_m3?: number | null }[]; // H7 — soil layers, top-down
+  obDepthM?: number; // H7 — depth of interest (m)
+  obWaterTableM?: number | null; // H7 — water-table depth (m); null = dry profile
+  spW?: number; // H8 — uniform line load w (kN/m)
+  spSpanM?: number; // H8 — span L (m)
+  spSupport?: string; // H8 — "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever"
+  dsTempC?: number; // H9 — do_sag stream temperature (°C, 0–40) instead of do_sat
+  hrIdfA?: number; // H9 — rational_runoff IDF coefficient a
+  hrIdfB?: number; // H9 — rational_runoff IDF coefficient b (minutes)
+  hrIdfC?: number; // H9 — rational_runoff IDF coefficient c
+  hrIdfDuration?: number; // H9 — rational_runoff storm duration t = Tc (minutes)
+  capGeometry?: { lane_width_ft: number; lateral_clearance_ft: number; num_lanes: number; interchange_density: number }; // H9 — highway_capacity HCM geometry
+  ptAxles?: { kind: string; load_kn: number }[]; // H9 — pavement_traffic axle loads ({kind: single|tandem|tridem, load_kn})
+  eqDuctility?: string; // H9 — seismic_base_shear ductility ("special" | "intermediate" | "ordinary") instead of R
+  trussDistributed?: { chord: string[]; w_kn_m: number; start_m?: number | null; end_m?: number | null }; // H10 — truss UDL along one chord
+  rfColumns?: { N_kN: number; x_mm: number; y_mm: number }[]; // H10 — raft_foundation column loads with plan positions
+  rcolTributary?: { area_m2: number; g_k: number; q_k: number; storeys: number; code: string; imposed_category?: string }; // H10 — rc_column tributary area
+  slMSpan?: number | null; // H11 — rc_slab design span moment M_span (kN·m/m; 0 allowed)
+  slMSup?: number | null; // H11 — rc_slab design support moment M_sup (kN·m/m; 0 allowed)
+  twMSxSup?: number | null; // H11 — rc_slab_two_way M_sx,sup (kN·m/m; 0 allowed)
+  twMSxSpan?: number | null; // H11 — rc_slab_two_way M_sx,span (kN·m/m; 0 allowed)
+  twMSySup?: number | null; // H11 — rc_slab_two_way M_sy,sup (kN·m/m; 0 allowed)
+  twMSySpan?: number | null; // H11 — rc_slab_two_way M_sy,span (kN·m/m; 0 allowed)
+  sbMEd?: number | null; // H11 — steel_beam design moment M_Ed (kN·m; design mode only)
+  secShape?: string; // H12 — section shape ("rectangle" | "circle") instead of I / area
+  secB?: number; // H12 — rectangle breadth b (mm)
+  secH?: number; // H12 — rectangle depth h (mm)
+  secD?: number; // H12 — circle diameter d (mm)
+  dfSpanUnit?: string; // H13 — beam_deflection span unit ("m" | "mm"; governs span_m and a_m)
+  dfIUnit?: string; // H13 — beam_deflection I unit ("mm4" | "cm4"; direct I only)
+  pcDUnit?: string; // H13 — pile_capacity D unit ("m" | "mm")
+  swQUnit?: string; // H13 — sewer_design Q unit ("m3/s" | "L/s" | "m3/day")
+  bcDfUnit?: string; // H13 — bearing_capacity Df unit ("m" | "mm")
+  seDfUnit?: string; // H13 — settlement Df unit ("m" | "mm")
+  seQGross?: number | null; // H7 — settlement gross contact pressure q_gross (kPa) instead of net q
   fck?: number;
   fyk?: number;
   alphaCc?: number;
@@ -3656,7 +3697,10 @@ export function buildBars(b: ComputeBody): { text: string } | null {
 }
 
 /** One-line summary rows for a derivation the body carries. */
-export function derivationSummaryRows(b: ComputeBody): { label: string; value: string }[] {
+export function derivationSummaryRows(
+  b: ComputeBody,
+  spanEffect: "moment" | "shear" = "moment",
+): { label: string; value: string }[] {
   const rows: { label: string; value: string }[] = [];
   if (Array.isArray(b.lbComponents) && b.lbComponents.length > 0) {
     rows.push({
@@ -3670,7 +3714,202 @@ export function derivationSummaryRows(b: ComputeBody): { label: string; value: s
   if (typeof b.barsTextLong === "string" && b.barsTextLong.trim()) rows.push({ label: "Longitudinal bars", value: b.barsTextLong.trim() });
   if (typeof b.barsTextTrans === "string" && b.barsTextTrans.trim()) rows.push({ label: "Transverse bars", value: b.barsTextTrans.trim() });
   if (typeof b.sectionDesignation === "string" && b.sectionDesignation.trim()) rows.push({ label: "Section", value: b.sectionDesignation.trim() });
+  // H6–H13 derivations (same rule: a row only when the body carries it).
+  const ob = buildOverburden(b);
+  if (ob)
+    rows.push({
+      label: "Overburden σ′ at depth",
+      value: `${ob.layers.map((l) => `${l.thickness_m} m @ γ ${l.gamma_kn_m3}${l.gamma_sat_kn_m3 != null ? ` / γ_sat ${l.gamma_sat_kn_m3}` : ""}`).join(" + ")} · depth ${ob.depth_m} m${ob.water_table_m != null ? ` · water table ${ob.water_table_m} m` : " · dry"}`,
+    });
+  const spanLoad = buildSpanLoad(b, spanEffect);
+  if (spanLoad)
+    rows.push({
+      label: "Span load",
+      value: `w ${spanLoad.w_kn_m} kN/m · L ${spanLoad.span_m} m · ${spanLoad.support.replaceAll("_", " ")} → ${spanLoad.effect === "moment" ? "moment" : "shear"}`,
+    });
+  const sec = buildSection(b);
+  if (sec)
+    rows.push({
+      label: "Section",
+      value: sec.shape === "rectangle" ? `rectangle ${sec.b_mm} × ${sec.h_mm} mm` : `circle ⌀${sec.d_mm} mm`,
+    });
+  const up = buildUpstream(b);
+  if (up)
+    rows.push({
+      label: "Carried forward",
+      value: `${up.label ?? up.output_key} = ${up.value} ${up.unit} (from ${up.module_key})`,
+    });
+  const ups = buildUpstreamList(b);
+  if (ups)
+    rows.push({
+      label: "Carried forward",
+      value: ups.map((u) => `${u.label ?? u.output_key} = ${u.value} ${u.unit}`).join(" · "),
+    });
+  const trib = buildTributary(b);
+  if (trib)
+    rows.push({
+      label: "Tributary area",
+      value: `${trib.area_m2} m²/storey · g_k ${trib.g_k} + q_k ${trib.q_k} kN/m² · ${trib.storeys} storeys (${trib.code})`,
+    });
   return rows;
+}
+
+/**
+ * H6–H13 derivation helpers — same shape as the H1–H5 helpers above: each
+ * returns null when the body carries no derivation, so the direct path is
+ * untouched. The engine refuses a mismatched output_key by name, so a
+ * carried value can never silently feed the wrong module.
+ */
+export type UpstreamResultBody = {
+  module_key: string;
+  output_key: string;
+  value: number;
+  unit: string;
+  label?: string;
+};
+
+/** The single carried-forward result for the engine `upstream`, or null. */
+export function buildUpstream(b: ComputeBody): UpstreamResultBody | null {
+  const u = b.upstream;
+  if (u == null) return null;
+  const moduleKey = typeof u.module_key === "string" ? u.module_key.trim() : "";
+  const outputKey = typeof u.output_key === "string" ? u.output_key.trim() : "";
+  const unit = typeof u.unit === "string" ? u.unit.trim() : "";
+  const value = Number(u.value);
+  if (!moduleKey || !outputKey || !unit || !Number.isFinite(value)) return null;
+  const out: UpstreamResultBody = { module_key: moduleKey, output_key: outputKey, value, unit };
+  if (typeof u.label === "string" && u.label.trim()) out.label = u.label.trim();
+  return out;
+}
+
+/** The carried-forward list for the engine `upstream` (pile_group), or null. */
+export function buildUpstreamList(b: ComputeBody): UpstreamResultBody[] | null {
+  if (!Array.isArray(b.upstreamList) || b.upstreamList.length === 0) return null;
+  const ups = b.upstreamList
+    .map((u) => buildUpstream({ upstream: u } as ComputeBody))
+    .filter((u): u is UpstreamResultBody => u !== null);
+  if (ups.length === 0) return null;
+  // One entry per output_key — the engine refuses a key carried twice.
+  const seen = new Set<string>();
+  for (const u of ups) {
+    if (seen.has(u.output_key)) return null;
+    seen.add(u.output_key);
+  }
+  return ups;
+}
+
+/** Build the engine `overburden` from the shared body fields, or null. */
+export function buildOverburden(b: ComputeBody): {
+  layers: { thickness_m: number; gamma_kn_m3: number; gamma_sat_kn_m3?: number }[];
+  depth_m: number;
+  water_table_m?: number;
+} | null {
+  const layers = (Array.isArray(b.obLayers) ? b.obLayers : [])
+    .filter((l) => Number(l.thickness_m) > 0 && Number(l.gamma_kn_m3) > 0)
+    .map((l) => {
+      const layer: { thickness_m: number; gamma_kn_m3: number; gamma_sat_kn_m3?: number } = {
+        thickness_m: Number(l.thickness_m),
+        gamma_kn_m3: Number(l.gamma_kn_m3),
+      };
+      if (l.gamma_sat_kn_m3 != null && Number(l.gamma_sat_kn_m3) > 0) layer.gamma_sat_kn_m3 = Number(l.gamma_sat_kn_m3);
+      return layer;
+    });
+  const depth = Number(b.obDepthM);
+  if (layers.length === 0 || !(depth >= 0)) return null;
+  const out: {
+    layers: { thickness_m: number; gamma_kn_m3: number; gamma_sat_kn_m3?: number }[];
+    depth_m: number;
+    water_table_m?: number;
+  } = { layers, depth_m: depth };
+  if (b.obWaterTableM != null && Number(b.obWaterTableM) >= 0) out.water_table_m = Number(b.obWaterTableM);
+  return out;
+}
+
+/** Build the engine `span_load` from the shared body fields, or null. */
+export function buildSpanLoad(b: ComputeBody, effect: "moment" | "shear"): {
+  w_kn_m: number;
+  span_m: number;
+  support: string;
+  effect: "moment" | "shear";
+} | null {
+  const w = Number(b.spW);
+  const span = Number(b.spSpanM);
+  if (!(w > 0 && span > 0)) return null;
+  const support =
+    b.spSupport === "one_end_continuous" ||
+    b.spSupport === "both_ends_continuous" ||
+    b.spSupport === "cantilever"
+      ? b.spSupport
+      : "simply_supported";
+  return { w_kn_m: w, span_m: span, support, effect };
+}
+
+/** Build the engine `section` (H12) from the shared body fields, or null. */
+export function buildSection(b: ComputeBody): {
+  shape: "rectangle" | "circle";
+  b_mm?: number;
+  h_mm?: number;
+  d_mm?: number;
+} | null {
+  if (b.secShape === "circle") {
+    const d = Number(b.secD);
+    if (!(d > 0)) return null;
+    return { shape: "circle", d_mm: d };
+  }
+  if (b.secShape === "rectangle") {
+    const bw = Number(b.secB);
+    const h = Number(b.secH);
+    if (!(bw > 0 && h > 0)) return null;
+    return { shape: "rectangle", b_mm: bw, h_mm: h };
+  }
+  return null;
+}
+
+/** Build the engine `axles` (H9 pavement_traffic) from the shared body fields, or null. */
+export function buildAxles(b: ComputeBody): { kind: string; load_kn: number }[] | null {
+  if (!Array.isArray(b.ptAxles) || b.ptAxles.length === 0) return null;
+  const axles = b.ptAxles
+    .filter((a) => (a.kind === "single" || a.kind === "tandem" || a.kind === "tridem") && Number(a.load_kn) > 0)
+    .map((a) => ({ kind: a.kind, load_kn: Number(a.load_kn) }));
+  return axles.length > 0 ? axles : null;
+}
+
+/** Build the engine `columns` (H10 raft_foundation) from the shared body fields, or null. */
+export function buildRaftColumns(b: ComputeBody): { N_kN: number; x_mm: number; y_mm: number }[] | null {
+  if (!Array.isArray(b.rfColumns) || b.rfColumns.length === 0) return null;
+  const cols = b.rfColumns
+    .filter((c) => Number(c.N_kN) >= 0 && Number.isFinite(Number(c.x_mm)) && Number.isFinite(Number(c.y_mm)))
+    .map((c) => ({ N_kN: Number(c.N_kN), x_mm: Number(c.x_mm), y_mm: Number(c.y_mm) }));
+  return cols.length > 0 ? cols : null;
+}
+
+/** Build the engine `tributary` (H10 rc_column) from the shared body fields, or null. */
+export function buildTributary(b: ComputeBody): {
+  area_m2: number;
+  g_k: number;
+  q_k: number;
+  storeys: number;
+  code: string;
+  imposed_category?: string;
+} | null {
+  const t = b.rcolTributary;
+  if (t == null) return null;
+  const area = Number(t.area_m2);
+  const gk = Number(t.g_k);
+  const qk = Number(t.q_k);
+  const storeys = Number(t.storeys);
+  const code = t.code === "EC2" || t.code === "ACI" ? t.code : "BS8110";
+  if (!(area > 0 && gk >= 0 && qk >= 0 && Number.isInteger(storeys) && storeys >= 1)) return null;
+  const out: {
+    area_m2: number;
+    g_k: number;
+    q_k: number;
+    storeys: number;
+    code: string;
+    imposed_category?: string;
+  } = { area_m2: area, g_k: gk, q_k: qk, storeys, code };
+  if (typeof t.imposed_category === "string" && t.imposed_category.trim()) out.imposed_category = t.imposed_category.trim();
+  return out;
 }
 
 const MODULES: Record<string, ModuleSpec> = {
@@ -4037,8 +4276,10 @@ const MODULES: Record<string, ModuleSpec> = {
         }
       } else {
         const buildup = buildLoadBuildup(b, "moment");
+        const spanLoad = buildSpanLoad(b, "moment");
         const med = Number(b.rcMEd);
         if (buildup) inputs.load_buildup = buildup;
+        else if (spanLoad) inputs.span_load = spanLoad;
         else if (med > 0) inputs.M_Ed = med;
         else return null;
         // Optional d' for doubly-reinforced design (engine assumes 0.1d otherwise).
@@ -4069,7 +4310,7 @@ const MODULES: Record<string, ModuleSpec> = {
       }
       rows.push({ label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.d ?? "?"} mm` });
       if (solveFor === "steel") {
-        if (!buildLoadBuildup(b, "moment")) rows.push({ label: "Design moment M_Ed", value: `${b.rcMEd ?? "?"} kN·m` });
+        if (!buildLoadBuildup(b, "moment") && !buildSpanLoad(b, "moment")) rows.push({ label: "Design moment M_Ed", value: `${b.rcMEd ?? "?"} kN·m` });
       } else {
         rows.push({ label: "Tension steel A_s", value: `${b.As ?? b.barsText ?? "?"} mm²` });
         if (b.rcAsPrime != null && Number(b.rcAsPrime) > 0) {
@@ -4108,14 +4349,19 @@ const MODULES: Record<string, ModuleSpec> = {
       const dFrom = buildEffectiveDepth(b);
       const nEd = Number(b.pdNEd);
       const depth = Number(b.pdD ?? b.d);
+      const upstream = buildUpstream(b);
       // Pressure + column + materials are always required; the load comes
-      // from the build-up OR a direct N_Ed, the depth from d_from OR direct d.
-      if (!(qAllow > 0 && bc > 0 && fck > 0 && fyk > 0)) return null;
+      // from the build-up OR a direct N_Ed, the depth from d_from OR direct d,
+      // the bearing pressure from the carried bearing-capacity result OR a direct q_allow.
+      if (!(bc > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(upstream || qAllow > 0)) return null;
       if (!(buildup || nEd > 0)) return null;
       if (!(dFrom || depth > 0)) return null;
       const code = b.pdCode === "ACI" ? "ACI" : b.pdCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.pdSolveFor === "check" ? "check" : "design";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, q_allow: qAllow, bc, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, bc, fck, fyk };
+      if (upstream) inputs.upstream = upstream;
+      else inputs.q_allow = qAllow;
       if (buildup) inputs.load_buildup = buildup;
       else inputs.N_Ed = nEd;
       if (dFrom) inputs.d_from = dFrom;
@@ -4156,7 +4402,7 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size plan + steel)" },
         ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Column load N_Ed", value: `${b.pdNEd ?? "?"} kN` }]),
-        { label: "Bearing pressure q_allow", value: `${b.pdQAllow ?? "?"} kPa` },
+        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.pdQAllow ?? "?"} kPa` }]),
         { label: "Column b_c × h_c", value: `${b.pdBc ?? "?"} × ${b.pdHc ?? b.pdBc ?? "?"} mm` },
         { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.pdD ?? b.d ?? "?"} mm` },
         ...derivationSummaryRows(b),
@@ -4197,15 +4443,20 @@ const MODULES: Record<string, ModuleSpec> = {
       const dFrom = buildEffectiveDepth(b);
       const nEd = Number(b.stNEd);
       const depth = Number(b.stD ?? b.d);
+      const upstream = buildUpstream(b);
       // Allowable pressure + wall thickness + materials are always required;
       // the load comes from the build-up OR a direct N_Ed, the depth from
-      // d_from OR a direct d.
-      if (!(qAllow > 0 && t > 0 && fck > 0 && fyk > 0)) return null;
+      // d_from OR a direct d, the bearing pressure from the carried
+      // bearing-capacity result OR a direct q_allow.
+      if (!(t > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(upstream || qAllow > 0)) return null;
       if (!(buildup || nEd > 0)) return null;
       if (!(dFrom || depth > 0)) return null;
       const code = b.stCode === "ACI" ? "ACI" : b.stCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.stSolveFor === "check" ? "check" : "design";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, q_allow: qAllow, t, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, t, fck, fyk };
+      if (upstream) inputs.upstream = upstream;
+      else inputs.q_allow = qAllow;
       if (buildup) inputs.load_buildup = buildup;
       else inputs.N_Ed = nEd;
       if (dFrom) inputs.d_from = dFrom;
@@ -4244,7 +4495,7 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size width + steel)" },
         ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Wall line load N_Ed", value: `${b.stNEd ?? "?"} kN/m` }]),
-        { label: "Bearing pressure q_allow", value: `${b.stQAllow ?? "?"} kPa` },
+        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.stQAllow ?? "?"} kPa` }]),
         { label: "Wall thickness t", value: `${b.stT ?? "?"} mm` },
         { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.stD ?? b.d ?? "?"} mm` },
         ...derivationSummaryRows(b),
@@ -4324,10 +4575,29 @@ const MODULES: Record<string, ModuleSpec> = {
       if (b.capFFS != null && Number(b.capFFS) > 0) inputs.free_flow_speed = Number(b.capFFS);
       else if (b.capBFFS != null && Number(b.capBFFS) > 0) {
         inputs.base_free_flow_speed = Number(b.capBFFS);
-        inputs.lane_width_adj = Number(b.capAdjLW ?? 0);
-        inputs.lateral_clearance_adj = Number(b.capAdjLC ?? 0);
-        inputs.num_lanes_adj = Number(b.capAdjN ?? 0);
-        inputs.interchange_density_adj = Number(b.capAdjID ?? 0);
+        const geom = b.capGeometry;
+        const geomOk =
+          geom != null &&
+          Number(geom.lane_width_ft) > 0 &&
+          Number(geom.lateral_clearance_ft) >= 0 &&
+          Number(geom.num_lanes) >= 2 &&
+          Number(geom.num_lanes) === lanes &&
+          Number(geom.interchange_density) >= 0;
+        if (geomOk) {
+          // The four HCM adjustments are looked up from the geometry —
+          // they must be left at 0 (the engine refuses both together).
+          inputs.geometry = {
+            lane_width_ft: Number(geom.lane_width_ft),
+            lateral_clearance_ft: Number(geom.lateral_clearance_ft),
+            num_lanes: Number(geom.num_lanes),
+            interchange_density: Number(geom.interchange_density),
+          };
+        } else {
+          inputs.lane_width_adj = Number(b.capAdjLW ?? 0);
+          inputs.lateral_clearance_adj = Number(b.capAdjLC ?? 0);
+          inputs.num_lanes_adj = Number(b.capAdjN ?? 0);
+          inputs.interchange_density_adj = Number(b.capAdjID ?? 0);
+        }
       } else return null;
       return inputs;
     },
@@ -4339,7 +4609,20 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Lanes N", value: `${b.capNumLanes ?? "?"}` },
       ];
       if (b.capFFS != null && Number(b.capFFS) > 0) rows.push({ label: "Free-flow speed FFS", value: `${b.capFFS} mph` });
-      else if (b.capBFFS != null) rows.push({ label: "Base free-flow speed BFFS", value: `${b.capBFFS} mph` });
+      else if (b.capBFFS != null) {
+        rows.push({ label: "Base free-flow speed BFFS", value: `${b.capBFFS} mph` });
+        const geom = b.capGeometry;
+        if (
+          geom != null &&
+          Number(geom.lane_width_ft) > 0 &&
+          Number(geom.num_lanes) === Number(b.capNumLanes)
+        ) {
+          rows.push({
+            label: "Segment geometry (HCM lookup)",
+            value: `lanes ${geom.lane_width_ft} ft · clearance ${geom.lateral_clearance_ft} ft · ${geom.num_lanes} lanes · ${geom.interchange_density} ramps/mi`,
+          });
+        }
+      }
       return rows;
     },
   },
@@ -4392,8 +4675,16 @@ const MODULES: Record<string, ModuleSpec> = {
       const mode = b.spMode === "cpt" ? "cpt" : "spt";
       const standard = b.spStandard === "ASTM" ? "ASTM" : "BS";
       const sigmaEff = Number(b.spSigmaEff);
-      if (!(sigmaEff > 0)) return null;
-      const inputs: Record<string, unknown> = { mode, standard, sigma_v_eff: sigmaEff };
+      const overburden = buildOverburden(b);
+      // The stresses come from the soil layers OR directly — never both.
+      if (overburden) {
+        // spt mode takes σ'v from it; cpt mode takes σv and σ'v.
+      } else if (!(sigmaEff > 0)) {
+        return null;
+      }
+      const inputs: Record<string, unknown> = { mode, standard };
+      if (overburden) inputs.overburden = overburden;
+      else inputs.sigma_v_eff = sigmaEff;
       if (mode === "spt") {
         const n = Number(b.spN);
         if (!(n > 0)) return null;
@@ -4405,10 +4696,14 @@ const MODULES: Record<string, ModuleSpec> = {
       } else {
         const qc = Number(b.spQc);
         const sigmaV = Number(b.spSigmaV);
-        if (!(qc > 0 && sigmaV > 0 && sigmaEff <= sigmaV)) return null;
+        if (overburden) {
+          if (!(qc > 0)) return null;
+        } else if (!(qc > 0 && sigmaV > 0 && sigmaEff <= sigmaV)) {
+          return null;
+        }
         const soil = b.spSoil === "clay" ? "clay" : "sand";
         inputs.qc = qc;
-        inputs.sigma_v = sigmaV;
+        if (!overburden) inputs.sigma_v = sigmaV;
         inputs.soil = soil;
         if (soil === "clay") inputs.cone_factor = Number(b.spNk ?? 15);
         if (b.spFs != null && Number(b.spFs) > 0) inputs.fs = Number(b.spFs);
@@ -4425,15 +4720,16 @@ const MODULES: Record<string, ModuleSpec> = {
       rows.push({ label: "Standard", value: b.spStandard === "ASTM" ? "ASTM (D1586 / D5778)" : "BS EN ISO 22476-3 / 22476-1" });
       if (b.spMode === "cpt") {
         rows.push({ label: "Cone resistance qc", value: `${b.spQc ?? "?"} kPa` });
-        rows.push({ label: "Total stress σv", value: `${b.spSigmaV ?? "?"} kPa` });
-        rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} kPa` });
+        if (!buildOverburden(b)) rows.push({ label: "Total stress σv", value: `${b.spSigmaV ?? "?"} kPa` });
+        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} kPa` });
         rows.push({ label: "Soil", value: `${b.spSoil ?? "?"}` });
       } else {
         rows.push({ label: "Raw blow count N", value: `${b.spN ?? "?"} blows/300 mm` });
-        rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} kPa` });
+        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} kPa` });
         rows.push({ label: "Energy ratio ER", value: `${b.spER ?? 60}%` });
         rows.push({ label: "Rod length", value: `${b.spRod ?? 10} m` });
       }
+      rows.push(...derivationSummaryRows(b));
       return rows;
     },
   },
@@ -4614,15 +4910,32 @@ const MODULES: Record<string, ModuleSpec> = {
         const ie = Number(b.eqIe);
         const w = Number(b.eqW);
         const hn = Number(b.eqHn);
-        if (!(ss > 0 && s1 > 0 && r > 0 && ie > 0 && w > 0 && hn > 0)) return null;
+        const ductility =
+          b.eqDuctility === "special" || b.eqDuctility === "intermediate" || b.eqDuctility === "ordinary"
+            ? b.eqDuctility
+            : null;
+        const system = b.eqSystem ?? "steel_moment";
+        const storeys = Array.isArray(b.eqStoreys) && b.eqStoreys.length > 0 ? b.eqStoreys : null;
+        // R comes from the Table 12.2-1 lookup (system + ductility) OR
+        // directly — never both; a named system is required for the lookup.
+        // The seismic weight comes directly OR from the storey loads.
+        if (!(ss > 0 && s1 > 0 && ie > 0 && hn > 0)) return null;
+        if (ductility) {
+          if (system === "other") return null;
+          if (b.eqR != null) return null; // R and ductility are exclusive
+        } else if (!(r > 0)) {
+          return null;
+        }
+        if (!(w > 0 || storeys)) return null;
         inputs.Ss = ss;
         inputs.S1 = s1;
         inputs.site_class = b.eqSiteClass ?? "D";
-        inputs.R = r;
+        if (ductility) inputs.ductility = ductility;
+        else inputs.R = r;
         inputs.Ie = ie;
-        inputs.W = w;
+        if (w > 0) inputs.W = w;
         inputs.hn = hn;
-        inputs.system = b.eqSystem ?? "steel_moment";
+        inputs.system = system;
         if (b.eqT != null && Number(b.eqT) > 0) inputs.T = Number(b.eqT);
         if (b.eqTL != null && Number(b.eqTL) > 0) inputs.TL = Number(b.eqTL);
         if (Array.isArray(b.eqStoreys) && b.eqStoreys.length > 0) inputs.storeys = b.eqStoreys;
@@ -4661,9 +4974,20 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "S_s", value: `${b.eqSs ?? "?"} g` });
         rows.push({ label: "S_1", value: `${b.eqS1 ?? "?"} g` });
         rows.push({ label: "Site class", value: `${b.eqSiteClass ?? "D"}` });
-        rows.push({ label: "Response modification R", value: `${b.eqR ?? "?"}` });
+        if (b.eqDuctility === "special" || b.eqDuctility === "intermediate" || b.eqDuctility === "ordinary") {
+          rows.push({ label: "System / ductility", value: `${b.eqSystem ?? "steel_moment"} · ${b.eqDuctility} (R from ASCE 7 Table 12.2-1)` });
+        } else {
+          rows.push({ label: "Response modification R", value: `${b.eqR ?? "?"}` });
+        }
         rows.push({ label: "Importance I_e", value: `${b.eqIe ?? "?"}` });
-        rows.push({ label: "Seismic weight W", value: `${b.eqW ?? "?"} kN` });
+        if (Array.isArray(b.eqStoreys) && b.eqStoreys.length > 0) {
+          rows.push({
+            label: "Storeys (seismic weight)",
+            value: b.eqStoreys.map((s, i) => `storey ${i + 1}: ${s.height} m, ${s.load} kN`).join("; "),
+          });
+        } else {
+          rows.push({ label: "Seismic weight W", value: `${b.eqW ?? "?"} kN` });
+        }
         rows.push({ label: "Height h_n", value: `${b.eqHn ?? "?"} m` });
       }
       return rows;
@@ -4852,13 +5176,24 @@ const MODULES: Record<string, ModuleSpec> = {
     buildInputs: (b) => {
       const span = Number(b.dfSpan);
       const E = Number(b.dfE);
+      const section = buildSection(b);
       const I = Number(b.dfI);
-      if (!(span > 0 && E > 0 && I > 0)) return null;
+      // The second moment comes from the section dimensions OR directly.
+      if (!(span > 0 && E > 0)) return null;
+      if (!(section || I > 0)) return null;
       const kase = b.dfCase ?? "ss_udl";
       const udlCases = ["ss_udl", "cant_udl", "fixed_udl"];
       const pointCases = ["ss_point_mid", "ss_point", "cant_point_end", "cant_point", "fixed_point_mid"];
       if (![...udlCases, ...pointCases].includes(kase)) return null;
-      const inputs: Record<string, unknown> = { case: kase, span_m: span, E_MPa: E, I_mm4: I };
+      const inputs: Record<string, unknown> = { case: kase, span_m: span, E_MPa: E };
+      // The span unit governs span_m and a_m; the I unit applies to a direct
+      // I only — a section derives I in mm⁴ itself (the engine refuses cm⁴ with a section).
+      if (b.dfSpanUnit === "mm") inputs.span_unit = "mm";
+      if (section) inputs.section = section;
+      else {
+        inputs.I_mm4 = I;
+        if (b.dfIUnit === "cm4") inputs.I_unit = "cm4";
+      }
       if (udlCases.includes(kase)) {
         const w = Number(b.dfW);
         if (!(w > 0)) return null;
@@ -4879,13 +5214,16 @@ const MODULES: Record<string, ModuleSpec> = {
     inputsSummary: (b) => {
       const rows: { label: string; value: string }[] = [
         { label: "Load case", value: `${b.dfCase ?? "ss_udl"}` },
-        { label: "Span L", value: `${b.dfSpan ?? "?"} m` },
+        { label: "Span L", value: `${b.dfSpan ?? "?"} ${b.dfSpanUnit === "mm" ? "mm" : "m"}` },
         { label: "E", value: `${b.dfE ?? "?"} MPa` },
-        { label: "I", value: `${b.dfI ?? "?"} mm⁴` },
+        ...(buildSection(b)
+          ? []
+          : [{ label: "I", value: `${b.dfI ?? "?"} ${b.dfIUnit === "cm4" ? "cm⁴" : "mm⁴"}` }]),
+        ...derivationSummaryRows(b),
       ];
       if (b.dfW != null) rows.push({ label: "UDL w", value: `${b.dfW} kN/m` });
       if (b.dfP != null) rows.push({ label: "Point load P", value: `${b.dfP} kN` });
-      if (b.dfA != null) rows.push({ label: "Load position a", value: `${b.dfA} m` });
+      if (b.dfA != null) rows.push({ label: "Load position a", value: `${b.dfA} ${b.dfSpanUnit === "mm" ? "mm" : "m"}` });
       rows.push({ label: "Deflection limit ratio", value: `${b.dfLimitRatio ?? 250}` });
       return rows;
     },
@@ -4919,16 +5257,24 @@ const MODULES: Record<string, ModuleSpec> = {
       const dFrom = buildEffectiveDepth(b);
       const nTotal = Number(b.rfNTotal);
       const depth = Number(b.rfD ?? b.d);
+      const upstream = buildUpstream(b);
+      const columns = buildRaftColumns(b);
       // Allowable pressure + governing column + edges + materials are always
       // required; the total load comes from the build-up OR a direct
-      // N_total, the depth from d_from OR a direct d.
-      if (!(qAllow > 0 && nCol > 0 && bc > 0 && edgeB > 0 && edgeL > 0 && fck > 0 && fyk > 0)) return null;
-      if (!(buildup || nTotal > 0)) return null;
+      // N_total OR the column list (which also derives M_x/M_y — never send
+      // them alongside it), the depth from d_from OR a direct d, the bearing
+      // pressure from the carried bearing-capacity result OR a direct q_allow.
+      if (!(nCol > 0 && bc > 0 && edgeB > 0 && edgeL > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(upstream || qAllow > 0)) return null;
+      if (!(buildup || columns || nTotal > 0)) return null;
       if (!(dFrom || depth > 0)) return null;
       const code = b.rfCode === "ACI" ? "ACI" : b.rfCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.rfSolveFor === "check" ? "check" : "design";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, q_allow: qAllow, N_col: nCol, bc, edge_B: edgeB, edge_L: edgeL, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_col: nCol, bc, edge_B: edgeB, edge_L: edgeL, fck, fyk };
+      if (upstream) inputs.upstream = upstream;
+      else inputs.q_allow = qAllow;
       if (buildup) inputs.load_buildup = buildup;
+      else if (columns) inputs.columns = columns;
       else inputs.N_total = nTotal;
       if (dFrom) inputs.d_from = dFrom;
       else inputs.d = depth;
@@ -4952,9 +5298,9 @@ const MODULES: Record<string, ModuleSpec> = {
         else inputs.As_prov = asProv;
       }
       const mx = Number(b.rfMx);
-      if (Number.isFinite(mx) && mx !== 0) inputs.M_x = mx;
+      if (!columns && Number.isFinite(mx) && mx !== 0) inputs.M_x = mx;
       const my = Number(b.rfMy);
-      if (Number.isFinite(my) && my !== 0) inputs.M_y = my;
+      if (!columns && Number.isFinite(my) && my !== 0) inputs.M_y = my;
       if (b.rfHc != null && Number(b.rfHc) > 0) inputs.hc = Number(b.rfHc);
 
       // Overall depth enables the BS 8110 Table 3.25 / ACI §13.3.3.2
@@ -4975,8 +5321,10 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given raft" : "design (size plan + steel)" },
-        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Total load N_total", value: `${b.rfNTotal ?? "?"} kN` }]),
-        { label: "Bearing pressure q_allow", value: `${b.rfQAllow ?? "?"} kPa` },
+        ...(buildLoadBuildup(b, "none") || buildRaftColumns(b)
+          ? []
+          : [{ label: "Total load N_total", value: `${b.rfNTotal ?? "?"} kN` }]),
+        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.rfQAllow ?? "?"} kPa` }]),
         { label: "Governing column N_col", value: `${b.rfNCol ?? "?"} kN` },
         { label: "Column b_c × h_c", value: `${b.rfBc ?? "?"} × ${b.rfHc ?? b.rfBc ?? "?"} mm` },
         { label: "Edge distances e_B / e_L", value: `${b.rfEdgeB ?? "?"} / ${b.rfEdgeL ?? "?"} mm` },
@@ -5022,14 +5370,19 @@ const MODULES: Record<string, ModuleSpec> = {
       const fyk = Number(b.fyk);
       const dFrom = buildEffectiveDepth(b);
       const depth = Number(b.cbD ?? b.d);
+      const upstream = buildUpstream(b);
       // Both column loads + spacing + allowable pressure + column 1 +
-      // materials are always required; the depth comes from d_from OR direct d.
-      if (!(n1 > 0 && n2 > 0 && s > 0 && qAllow > 0 && bc1 > 0 && fck > 0 && fyk > 0)) return null;
+      // materials are always required; the depth comes from d_from OR direct d;
+      // the bearing pressure from the carried bearing-capacity result OR a direct q_allow.
+      if (!(n1 > 0 && n2 > 0 && s > 0 && bc1 > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(upstream || qAllow > 0)) return null;
       if (!(dFrom || depth > 0)) return null;
       const code = b.cbCode === "ACI" ? "ACI" : b.cbCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.cbSolveFor === "check" ? "check" : "design";
       const shape = b.cbShape === "trapezoidal" ? "trapezoidal" : "rectangular";
-      const inputs: Record<string, unknown> = { code, solve_for: solveFor, shape, N1: n1, N2: n2, s, q_allow: qAllow, bc1, fck, fyk };
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, shape, N1: n1, N2: n2, s, bc1, fck, fyk };
+      if (upstream) inputs.upstream = upstream;
+      else inputs.q_allow = qAllow;
       if (dFrom) inputs.d_from = dFrom;
       else inputs.d = depth;
 
@@ -5089,7 +5442,7 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Column 1 load N_1", value: `${b.cbN1 ?? "?"} kN` },
         { label: "Column 2 load N_2", value: `${b.cbN2 ?? "?"} kN` },
         { label: "Column spacing s", value: `${b.cbS ?? "?"} mm` },
-        { label: "Bearing pressure q_allow", value: `${b.cbQAllow ?? "?"} kPa` },
+        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.cbQAllow ?? "?"} kPa` }]),
         { label: "Column 1 b_c1 × h_c1", value: `${b.cbBc1 ?? "?"} × ${b.cbHc1 ?? b.cbBc1 ?? "?"} mm` },
         { label: "Column 2 b_c2 × h_c2", value: `${b.cbBc2 ?? b.cbBc1 ?? "?"} × ${b.cbHc2 ?? b.cbBc2 ?? b.cbBc1 ?? "?"} mm` },
         { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.cbD ?? b.d ?? "?"} mm` },
@@ -5137,9 +5490,14 @@ const MODULES: Record<string, ModuleSpec> = {
       const dFrom = buildEffectiveDepth(b);
       const wEd = Number(b.slWEd);
       // Span + materials are always required; the load comes from the
-      // build-up OR a direct w_Ed, the depth from d_from OR a direct d.
+      // build-up OR a direct w_Ed OR the moments given directly (M_span +
+      // M_sup together, 0 allowed); the depth from d_from OR a direct d.
       if (!(span > 0 && fck > 0 && fyk > 0)) return null;
-      if (!(buildup || wEd > 0)) return null;
+      const moments =
+        b.slMSpan != null && b.slMSup != null && Number(b.slMSpan) >= 0 && Number(b.slMSup) >= 0
+          ? { M_span: Number(b.slMSpan), M_sup: Number(b.slMSup) }
+          : null;
+      if (!(buildup || wEd > 0 || moments)) return null;
       if (!(dFrom || depth > 0)) return null;
       const code = b.slCode === "ACI" ? "ACI" : b.slCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.slSolveFor === "check" ? "check" : "design";
@@ -5153,6 +5511,7 @@ const MODULES: Record<string, ModuleSpec> = {
               : "simply_supported";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, fck, fyk };
       if (buildup) inputs.load_buildup = buildup;
+      else if (moments) Object.assign(inputs, moments);
       else inputs.w_Ed = wEd;
       if (dFrom) inputs.d_from = dFrom;
       else inputs.d = depth;
@@ -5209,7 +5568,9 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Effective span L", value: `${b.slL ?? "?"} mm` },
         ...(buildLoadBuildup(b, "none")
           ? []
-          : [{ label: "Total design load w_Ed", value: `${b.slWEd ?? "?"} kN/m²` }]),
+          : b.slMSpan != null && b.slMSup != null
+            ? [{ label: "Moments M_span / M_sup", value: `${b.slMSpan} / ${b.slMSup} kN·m/m` }]
+            : [{ label: "Total design load w_Ed", value: `${b.slWEd ?? "?"} kN/m²` }]),
         ...(buildEffectiveDepth(b)
           ? []
           : [{ label: "Effective depth d", value: `${b.slD ?? b.d ?? "?"} mm` }]),
@@ -5244,9 +5605,20 @@ const MODULES: Record<string, ModuleSpec> = {
       const wEd = Number(b.twWEd);
       const depth = Number(b.twD ?? b.d);
       // Spans + materials are always required; the load comes from the
-      // build-up OR a direct w_Ed, the depth from d_from OR a direct d.
+      // build-up OR a direct w_Ed OR the four moments given directly (all
+      // four together, 0 allowed); the depth from d_from OR a direct d.
       if (!(lx > 0 && ly > 0 && fck > 0 && fyk > 0)) return null;
-      if (!(buildup || wEd > 0)) return null;
+      const moments =
+        b.twMSxSup != null && b.twMSxSpan != null && b.twMSySup != null && b.twMSySpan != null &&
+        Number(b.twMSxSup) >= 0 && Number(b.twMSxSpan) >= 0 && Number(b.twMSySup) >= 0 && Number(b.twMSySpan) >= 0
+          ? {
+              M_sx_sup: Number(b.twMSxSup),
+              M_sx_span: Number(b.twMSxSpan),
+              M_sy_sup: Number(b.twMSySup),
+              M_sy_span: Number(b.twMSySpan),
+            }
+          : null;
+      if (!(buildup || wEd > 0 || moments)) return null;
       if (!(dFrom || depth > 0)) return null;
       const edge =
         b.twEdge === "simply_supported"
@@ -5273,6 +5645,7 @@ const MODULES: Record<string, ModuleSpec> = {
       if (edge === null) return null;
       const inputs: Record<string, unknown> = { edge_condition: edge, lx, ly, fcu: fck, fy: fyk };
       if (buildup) inputs.load_buildup = buildup;
+      else if (moments) Object.assign(inputs, moments);
       else inputs.w_Ed = wEd;
       if (dFrom) inputs.d_from = dFrom;
       else inputs.d = depth;
@@ -5311,7 +5684,11 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Edge condition", value: edge },
         { label: "Short span l_x", value: `${b.twLx ?? "?"} mm` },
         { label: "Long span l_y", value: `${b.twLy ?? "?"} mm` },
-        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Total design load w_Ed", value: `${b.twWEd ?? "?"} kN/m²` }]),
+        ...(buildLoadBuildup(b, "none")
+          ? []
+          : b.twMSxSup != null && b.twMSxSpan != null && b.twMSySup != null && b.twMSySpan != null
+            ? [{ label: "Moments M_sx,sup / M_sx,span / M_sy,sup / M_sy,span", value: `${b.twMSxSup} / ${b.twMSxSpan} / ${b.twMSySup} / ${b.twMSySpan} kN·m/m` }]
+            : [{ label: "Total design load w_Ed", value: `${b.twWEd ?? "?"} kN/m²` }]),
         ...(buildEffectiveDepth(b) ? [] : [{ label: "Effective depth d", value: `${b.twD ?? b.d ?? "?"} mm` }]),
         ...derivationSummaryRows(b),
       ];
@@ -5339,23 +5716,31 @@ const MODULES: Record<string, ModuleSpec> = {
       const buildup = buildLoadBuildup(b, "none");
       const dFrom = buildEffectiveDepth(b);
       const qu = Number(b.ddmQu);
-      const D = Number(b.ddmD);
-      const L = Number(b.ddmL);
       const depth = Number(b.ddmDepth ?? b.d);
       // Geometry + section + materials are always required; the load comes
-      // from the build-up (which also derives D and L) OR a direct q_u with
-      // D and L. Spans default to 3 in the engine when omitted.
+      // from the build-up (which also derives D and L) OR a direct q_u —
+      // D and L are optional with a direct q_u (the §8.10.2.6 L/D ≤ 2 limit
+      // is then not checked, stated as a limitation), but must come as a
+      // pair when given at all. Spans default to 3 in the engine when omitted.
       if (!(l1 > 0 && l2 > 0 && c1 > 0 && c2 > 0 && h > 0 && fc > 0 && fy > 0)) return null;
       if (!(dFrom || depth > 0)) return null;
+      const hasD = b.ddmD != null && Number(b.ddmD) >= 0;
+      const hasL = b.ddmL != null && Number(b.ddmL) >= 0;
       if (buildup) {
         // D and L are derived from the components — do not send direct ones.
-      } else if (!(qu > 0 && D >= 0 && L >= 0)) return null;
+      } else if (!(qu > 0)) {
+        return null;
+      } else if (hasD !== hasL) {
+        return null; // D and L come as a pair or not at all
+      }
       const inputs: Record<string, unknown> = { l1, l2, c1, c2, h, fc, fy };
       if (buildup) inputs.load_buildup = buildup;
       else {
         inputs.qu = qu;
-        inputs.D = D;
-        inputs.L = L;
+        if (hasD && hasL) {
+          inputs.D = Number(b.ddmD);
+          inputs.L = Number(b.ddmL);
+        }
       }
       if (dFrom) inputs.d_from = dFrom;
       else inputs.d = depth;
@@ -5374,8 +5759,12 @@ const MODULES: Record<string, ModuleSpec> = {
           ? []
           : [
               { label: "Total factored load q_u", value: `${b.ddmQu ?? "?"} kN/m²` },
-              { label: "Unfactored dead load D", value: `${b.ddmD ?? "?"} kN/m²` },
-              { label: "Unfactored live load L", value: `${b.ddmL ?? "?"} kN/m²` },
+              ...(b.ddmD != null && b.ddmL != null
+                ? [
+                    { label: "Unfactored dead load D", value: `${b.ddmD} kN/m²` },
+                    { label: "Unfactored live load L", value: `${b.ddmL} kN/m²` },
+                  ]
+                : []),
             ]),
         { label: "Continuous spans (l_1 × l_2)", value: `${b.ddmSpans1 ?? 3} × ${b.ddmSpans2 ?? 3}` },
         { label: "Overall thickness h", value: `${b.ddmH ?? "?"} mm` },
@@ -5409,12 +5798,18 @@ const MODULES: Record<string, ModuleSpec> = {
       const fy = Number(b.sbFy);
       const buildup = buildLoadBuildup(b, "none");
       const wEd = Number(b.sbWEd);
+      const mEd = Number(b.sbMEd);
       // Span + steel strength are always required; the load comes from the
-      // build-up OR a direct w_Ed.
+      // build-up OR a direct w_Ed — or, in design mode only, a direct M_Ed
+      // (no shear demand and no deflection check unless the load is also given).
       if (!(span > 0 && fy > 0)) return null;
-      if (!(buildup || wEd > 0)) return null;
       const code = b.sbCode === "AISC" ? "AISC" : b.sbCode === "EC3" ? "EC3" : "BS5950";
       const solveFor = b.sbSolveFor === "design" ? "design" : "check";
+      if (solveFor === "design") {
+        if (!(buildup || wEd > 0 || mEd > 0)) return null;
+      } else if (!(buildup || wEd > 0)) {
+        return null;
+      }
       const support =
         b.sbSupport === "one_end_continuous"
           ? "one_end_continuous"
@@ -5425,6 +5820,7 @@ const MODULES: Record<string, ModuleSpec> = {
               : "simply_supported";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, fy };
       if (buildup) inputs.load_buildup = buildup;
+      else if (solveFor === "design" && mEd > 0) inputs.M_Ed = mEd;
       else inputs.w_Ed = wEd;
 
       // Unrestrained length defaults to the span (the engine does the same).
@@ -5493,7 +5889,13 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Span L", value: `${b.sbL ?? "?"} mm` },
       ];
       if (b.sbLb != null && Number(b.sbLb) > 0) rows.push({ label: "Unrestrained length L_b", value: `${b.sbLb} mm` });
-      if (!buildLoadBuildup(b, "none")) rows.push({ label: "Total design load w_Ed", value: `${b.sbWEd ?? "?"} kN/m` });
+      if (!buildLoadBuildup(b, "none")) {
+        if (solveFor === "design" && b.sbMEd != null && Number(b.sbMEd) > 0) {
+          rows.push({ label: "Design moment M_Ed", value: `${b.sbMEd} kN·m` });
+        } else {
+          rows.push({ label: "Total design load w_Ed", value: `${b.sbWEd ?? "?"} kN/m` });
+        }
+      }
       rows.push(...derivationSummaryRows(b));
       if (b.sbWSLS != null && Number(b.sbWSLS) > 0) rows.push({ label: "Service load w_SLS", value: `${b.sbWSLS} kN/m` });
       if (solveFor === "check" && !b.sectionDesignation) {
@@ -5640,8 +6042,11 @@ const MODULES: Record<string, ModuleSpec> = {
       }
       // EC3 partial factor only (the engine default is the recommended 1.25).
       if (code === "EC3" && b.cnGammaM2 != null && Number(b.cnGammaM2) > 0) inputs.gamma_M2 = Number(b.cnGammaM2);
-      // The member check is added only when a member resistance is given.
-      if (b.cnMemberKn != null && Number(b.cnMemberKn) > 0) inputs.member_resistance_kn = Number(b.cnMemberKn);
+      // The member check is added only when a member resistance is given —
+      // directly, or carried forward from the steel-tension run.
+      const upstream = buildUpstream(b);
+      if (upstream) inputs.upstream = upstream;
+      else if (b.cnMemberKn != null && Number(b.cnMemberKn) > 0) inputs.member_resistance_kn = Number(b.cnMemberKn);
       return inputs;
     },
     inputsSummary: (b) => {
@@ -5660,7 +6065,10 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Plate", value: `${b.cnB ?? "?"} × ${b.cnT ?? "?"} mm, ${code === "AISC 360" ? "F_u" : "f_u"} ${b.cnFu ?? "?"} MPa` },
         { label: "Geometry", value: `e_1 ${b.cnE1 ?? "?"} mm, e_2 ${b.cnE2 ?? "?"} mm, p_1 ${b.cnP1 ?? "?"} mm` },
       ];
-      if (b.cnMemberKn != null && Number(b.cnMemberKn) > 0)
+      const up = buildUpstream(b);
+      if (up)
+        rows.push({ label: "Carried forward", value: `${up.label ?? up.output_key} = ${up.value} ${up.unit} (from ${up.module_key})` });
+      else if (b.cnMemberKn != null && Number(b.cnMemberKn) > 0)
         rows.push({ label: "Member tension resistance", value: `${b.cnMemberKn} kN` });
       return rows;
     },
@@ -5730,8 +6138,10 @@ const MODULES: Record<string, ModuleSpec> = {
         if (code === "EC2" && b.rsTheta != null && Number(b.rsTheta) > 0) inputs.theta_deg = Number(b.rsTheta);
       } else {
         const buildup = buildLoadBuildup(b, "shear");
+        const spanLoad = buildSpanLoad(b, "shear");
         const ved = Number(b.rsVEd);
         if (buildup) inputs.load_buildup = buildup;
+        else if (spanLoad) inputs.span_load = spanLoad;
         else if (ved > 0) inputs.V_Ed = ved;
         else return null;
       }
@@ -5740,10 +6150,13 @@ const MODULES: Record<string, ModuleSpec> = {
       // BS 8110 v_c (Table 3.8) needs the longitudinal steel too — it is
       // required, not optional, on a BS 8110 run (the form enforces it).
       // The longitudinal steel takes its own notation (barsTextAsl): the
-      // shared barsText already supplies the links in capacity mode.
+      // shared barsText already supplies the links in capacity mode. It may
+      // also be carried forward from the flexure design (A_s_req).
       if (code === "EC2" || code === "BS8110") {
+        const upstream = buildUpstream(b);
         if (b.rsAsl != null && Number(b.rsAsl) > 0) inputs.Asl = Number(b.rsAsl);
         else if (typeof b.barsTextAsl === "string" && b.barsTextAsl.trim()) inputs.bars = { text: b.barsTextAsl.trim() };
+        else if (upstream) inputs.upstream = upstream;
       }
       if (code === "EC2") {
         if (b.rsNEd != null && Number(b.rsNEd) !== 0) inputs.N_Ed = Number(b.rsNEd);
@@ -5772,9 +6185,9 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Section width b", value: `${b.b ?? "?"} mm` });
       }
       rows.push({ label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.rsD ?? b.d ?? "?"} mm` });
-      rows.push(...derivationSummaryRows(b));
+      rows.push(...derivationSummaryRows(b, "shear"));
       if (solveFor === "links") {
-        if (!buildLoadBuildup(b, "shear")) rows.push({ label: "Design shear V_Ed", value: `${b.rsVEd ?? "?"} kN` });
+        if (!buildLoadBuildup(b, "shear") && !buildSpanLoad(b, "shear")) rows.push({ label: "Design shear V_Ed", value: `${b.rsVEd ?? "?"} kN` });
       } else {
         rows.push({ label: "Links A_sw @ s", value: b.barsText ? `${b.barsText} (links)` : `${b.rsAsw ?? "?"} mm² @ ${b.rsS ?? "?"} mm` });
         if (code === "EC2" && b.rsTheta != null && Number(b.rsTheta) > 0) {
@@ -5834,7 +6247,10 @@ const MODULES: Record<string, ModuleSpec> = {
       const solveFor = b.rcolSolveFor === "check" ? "check" : b.rcolSolveFor === "biaxial" ? "biaxial" : "moment";
       const buildup = buildLoadBuildup(b, "none");
       const nEdDirect = Number(b.rcolNEd);
-      if (!buildup && !Number.isFinite(nEdDirect)) return null;
+      const tributary = buildTributary(b);
+      // The axial demand comes from the component loads, the tributary
+      // area, or a direct N_Ed — exactly one.
+      if (!buildup && !tributary && !Number.isFinite(nEdDirect)) return null;
       const inputs: Record<string, unknown> = {
         code,
         shape,
@@ -5843,6 +6259,7 @@ const MODULES: Record<string, ModuleSpec> = {
         fyk,
       };
       if (buildup) inputs.load_buildup = buildup;
+      else if (tributary) inputs.tributary = tributary;
       else inputs.N_Ed = nEdDirect;
       if (b.rcolCover != null && Number(b.rcolCover) > 0) inputs.cover = Number(b.rcolCover);
 
@@ -5932,7 +6349,7 @@ const MODULES: Record<string, ModuleSpec> = {
           value: b.rcolCastDirection === "horizontal" ? "Horizontally cast (max 8% A_g)" : "Vertically cast (max 6% A_g)",
         });
       }
-      if (!buildLoadBuildup(b, "none")) rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} kN` });
+      if (!buildLoadBuildup(b, "none") && !buildTributary(b)) rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} kN` });
       rows.push(...derivationSummaryRows(b));
       if (solveFor === "check") {
         rows.push({ label: "Moment demand M_Ed", value: `${b.rcolMEd ?? "?"} kN·m` });
@@ -5983,6 +6400,8 @@ const MODULES: Record<string, ModuleSpec> = {
         phi: drainage === "undrained" ? 0 : phi,
       };
       if (b.bcDf != null && Number(b.bcDf) >= 0) inputs.Df = Number(b.bcDf);
+      // The founding depth may be stated in mm on the exam drawing.
+      if (b.bcDfUnit === "mm") inputs.Df_unit = "mm";
 
       // The chosen question's geometry / load.
       if (solveFor === "capacity") {
@@ -6058,7 +6477,7 @@ const MODULES: Record<string, ModuleSpec> = {
         if (shape === "rectangular") rows.push({ label: "Length L", value: `${b.bcL ?? "?"} m` });
         if (b.bcQ != null) rows.push({ label: "Applied load Q", value: `${b.bcQ} ${loadUnit}` });
       }
-      rows.push({ label: "Founding depth D_f", value: `${b.bcDf ?? 0} m` });
+      rows.push({ label: "Founding depth D_f", value: `${b.bcDf ?? 0} ${b.bcDfUnit === "mm" ? "mm" : "m"}` });
       rows.push({ label: "Unit weight γ", value: `${b.bcGamma ?? "?"} kN/m³` });
       rows.push({
         label: b.bcDrainage === "undrained" ? "Undrained strength c_u" : "Cohesion c′",
@@ -6091,7 +6510,11 @@ const MODULES: Record<string, ModuleSpec> = {
           : SETTLEMENT_EXAMPLE,
     buildInputs: (b) => {
       const q = Number(b.seQ);
-      if (!(q > 0)) return null;
+      const qGross = Number(b.seQGross);
+      // The pressure comes from the net value OR the gross value (the
+      // engine deducts γ·D_f); the consolidation settlement from a direct
+      // S_c OR the carried-forward consolidation result.
+      if (!((q > 0) || (qGross > 0))) return null;
       const method = b.seMethod === "schmertmann" ? "schmertmann" : "elastic";
       const shape =
         b.seShape === "strip" || b.seShape === "circular" || b.seShape === "rectangular"
@@ -6110,11 +6533,16 @@ const MODULES: Record<string, ModuleSpec> = {
         method,
         shape,
         position,
-        q,
         B,
       };
+      if (q > 0) inputs.q = q;
+      else inputs.q_gross_kpa = qGross;
       if (L != null && L > 0) inputs.L = L;
       if (b.seDf != null && Number(b.seDf) >= 0) inputs.Df = Number(b.seDf);
+      if (b.seDfUnit === "mm") inputs.Df_unit = "mm";
+      // A gross pressure needs γ to deduct the overburden when D_f > 0.
+      const dfVal = b.seDf != null ? Number(b.seDf) : 0;
+      if (qGross > 0 && dfVal > 0 && !(Number(b.seGamma) > 0)) return null;
       if (method === "elastic") {
         const Es = Number(b.seEs);
         if (!(Es > 0)) return null;
@@ -6141,7 +6569,11 @@ const MODULES: Record<string, ModuleSpec> = {
         }
         if (b.seTYears != null && Number(b.seTYears) > 0) inputs.t_years = Number(b.seTYears);
       }
-      if (b.seScMm != null && Number(b.seScMm) >= 0) inputs.Sc_mm = Number(b.seScMm);
+      // The consolidation settlement comes from a direct S_c OR the
+      // carried-forward consolidation result — never both.
+      const upstream = buildUpstream(b);
+      if (upstream) inputs.upstream = upstream;
+      else if (b.seScMm != null && Number(b.seScMm) >= 0) inputs.Sc_mm = Number(b.seScMm);
       if (b.seSAllowMm != null && Number(b.seSAllowMm) > 0) inputs.S_allow_mm = Number(b.seSAllowMm);
       return inputs;
     },
@@ -6152,10 +6584,14 @@ const MODULES: Record<string, ModuleSpec> = {
       const shape =
         b.seShape === "strip" ? "Strip" : b.seShape === "circular" ? "Circular" : b.seShape === "rectangular" ? "Rectangular" : "Square";
       rows.push({ label: "Footing shape", value: shape });
-      rows.push({ label: "Net applied pressure Δp", value: `${b.seQ ?? "?"} kPa` });
+      if (b.seQGross != null && Number(b.seQGross) > 0) {
+        rows.push({ label: "Gross pressure q_gross", value: `${b.seQGross} kPa (net Δp = q_gross − γ·D_f)` });
+      } else {
+        rows.push({ label: "Net applied pressure Δp", value: `${b.seQ ?? "?"} kPa` });
+      }
       rows.push({ label: "Footing width B", value: `${b.seB ?? "?"} m` });
       if (b.seL != null) rows.push({ label: "Footing length L", value: `${b.seL} m` });
-      rows.push({ label: "Founding depth D_f", value: `${b.seDf ?? 0} m` });
+      rows.push({ label: "Founding depth D_f", value: `${b.seDf ?? 0} ${b.seDfUnit === "mm" ? "mm" : "m"}` });
       if (b.seMethod === "schmertmann") {
         rows.push({ label: "Unit weight γ", value: `${b.seGamma ?? "?"} kN/m³` });
         if (Array.isArray(b.seLayers) && b.seLayers.length > 0) {
@@ -6174,7 +6610,9 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Poisson's ratio ν", value: `${b.seNu ?? 0.3}` });
         rows.push({ label: "Position", value: `${b.sePosition ?? "centre"}` });
       }
-      if (b.seScMm != null) rows.push({ label: "Consolidation settlement S_c (supplied)", value: `${b.seScMm} mm` });
+      const up = buildUpstream(b);
+      if (up) rows.push({ label: "Carried forward", value: `${up.label ?? up.output_key} = ${up.value} ${up.unit} (from ${up.module_key})` });
+      else if (b.seScMm != null) rows.push({ label: "Consolidation settlement S_c (supplied)", value: `${b.seScMm} mm` });
       rows.push({ label: "Allowable settlement", value: `${b.seSAllowMm ?? 25} mm` });
       return rows;
     },
@@ -6223,6 +6661,7 @@ const MODULES: Record<string, ModuleSpec> = {
       }
 
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, soil, D };
+      if (b.pcDUnit === "mm") inputs.D_unit = "mm";
       if (solveFor === "capacity") inputs.L = Number(b.pcL);
       const load = b.pcQ != null ? Number(b.pcQ) : NaN;
       if (load > 0) inputs.Q = load;
@@ -6303,7 +6742,7 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: codeLabel },
         { label: "Pile / analysis", value: `${soilLabel} · ${solveFor}` },
-        { label: "Pile diameter D", value: `${b.pcD ?? "?"} m` },
+        { label: "Pile diameter D", value: `${b.pcD ?? "?"} ${b.pcDUnit === "mm" ? "mm" : "m"}` },
       ];
       if (b.pcSolveFor === "pile_length") {
         rows.push({ label: "Required load Q", value: `${b.pcQ ?? "?"} kN` });
@@ -6381,9 +6820,9 @@ const MODULES: Record<string, ModuleSpec> = {
       const singleQu = Number(b.pgSingleQu);
       const fs = Number(b.pgFs);
       const qb = Number(b.pgQb);
-      // The grid must hold whole piles; geometry and the single-pile
-      // capacity must be positive; the unit resistances may be zero
-      // (a frictionless shaft, a tip in nothing) but never negative.
+      // The grid must hold whole piles; geometry must be positive. Each of
+      // the three single-pile values comes directly OR carried forward from
+      // the pile-capacity run — not both, not neither (mirrors the schema).
       if (
         !(
           Number.isInteger(rows) &&
@@ -6392,32 +6831,50 @@ const MODULES: Record<string, ModuleSpec> = {
           cols >= 1 &&
           spacing > 0 &&
           diameter > 0 &&
-          length > 0 &&
-          singleQu > 0 &&
-          fs >= 0 &&
-          qb >= 0
+          length > 0
         )
       )
         return null;
-      return {
+      const ups = buildUpstreamList(b);
+      const carried = new Set((ups ?? []).map((u) => u.output_key));
+      // A carried value replaces its direct one; a non-carried value must be given.
+      if (!carried.has("Qult") && !(singleQu > 0)) return null;
+      if (!carried.has("fs") && !(fs >= 0)) return null;
+      if (!carried.has("qb") && !(qb >= 0)) return null;
+      const inputs: Record<string, unknown> = {
         rows,
         cols,
         spacing,
         diameter,
         length,
-        single_capacity: singleQu,
-        shaft_friction: fs,
-        base_pressure: qb,
       };
+      if (ups) inputs.upstream = ups;
+      if (!carried.has("Qult")) inputs.single_capacity = singleQu;
+      if (!carried.has("fs")) inputs.shaft_friction = fs;
+      if (!carried.has("qb")) inputs.base_pressure = qb;
+      return inputs;
     },
-    inputsSummary: (b) => [
-      { label: "Pile group", value: `${b.pgRows ?? "?"} × ${b.pgCols ?? "?"} piles, spacing s = ${b.pgSpacing ?? "?"} m` },
-      { label: "Pile diameter D", value: `${b.pgDiameter ?? "?"} m` },
-      { label: "Pile length L", value: `${b.pgLength ?? "?"} m` },
-      { label: "Single-pile capacity Q_u", value: `${b.pgSingleQu ?? "?"} kN (given)` },
-      { label: "Unit shaft friction f_s", value: `${b.pgFs ?? "?"} kPa (given)` },
-      { label: "End-bearing pressure q_b", value: `${b.pgQb ?? "?"} kPa (given)` },
-    ],
+    inputsSummary: (b) => {
+      const ups = buildUpstreamList(b);
+      const carried = new Set((ups ?? []).map((u) => u.output_key));
+      return [
+        { label: "Pile group", value: `${b.pgRows ?? "?"} × ${b.pgCols ?? "?"} piles, spacing s = ${b.pgSpacing ?? "?"} m` },
+        { label: "Pile diameter D", value: `${b.pgDiameter ?? "?"} m` },
+        { label: "Pile length L", value: `${b.pgLength ?? "?"} m` },
+        ...(carried.has("Qult")
+          ? []
+          : [{ label: "Single-pile capacity Q_u", value: `${b.pgSingleQu ?? "?"} kN (given)` }]),
+        ...(carried.has("fs")
+          ? []
+          : [{ label: "Unit shaft friction f_s", value: `${b.pgFs ?? "?"} kPa (given)` }]),
+        ...(carried.has("qb")
+          ? []
+          : [{ label: "End-bearing pressure q_b", value: `${b.pgQb ?? "?"} kPa (given)` }]),
+        ...(ups
+          ? [{ label: "Carried forward", value: ups.map((u) => `${u.label ?? u.output_key} = ${u.value} ${u.unit}`).join(" · ") }]
+          : []),
+      ];
+    },
   },
   "geotech.lateral_earth_pressure": {
     engineKey: "geotech.lateral_earth_pressure",
@@ -6685,6 +7142,11 @@ const MODULES: Record<string, ModuleSpec> = {
       const sigF = num(b.consSigmaF);
       const drainage = b.consDrainage === "single" ? "single" : "double";
       const inputs: Record<string, unknown> = { solve_for: solveFor, method, drainage };
+      // H7 — the initial effective stress comes from the soil layers OR
+      // directly, never both; the overburden is attached wherever sigma0
+      // would have been.
+      const overburden = buildOverburden(b);
+      if (overburden) inputs.overburden = overburden;
 
       // Optional soil so the time / degree modes can also report S(t) = U·Sc.
       // Mirrors the engine's _maybe_settlement (respects the chosen method).
@@ -6693,7 +7155,7 @@ const MODULES: Record<string, ModuleSpec> = {
           const mv = num(b.consMv);
           if (mv != null && mv > 0) {
             inputs.mv = mv;
-            if (sigma0 != null && sigma0 > 0) inputs.sigma0 = sigma0;
+            if (!overburden && sigma0 != null && sigma0 > 0) inputs.sigma0 = sigma0;
             if (dSig != null && dSig > 0) inputs.delta_sigma = dSig;
             if (sigF != null && sigF > 0) inputs.sigma_f = sigF;
           }
@@ -6702,9 +7164,9 @@ const MODULES: Record<string, ModuleSpec> = {
         const e0 = num(b.consE0);
         const Cc = num(b.consCc);
         const loaded = (dSig != null && dSig > 0) || (sigF != null && sigF > 0);
-        if (e0 != null && e0 > 0 && sigma0 != null && sigma0 > 0 && Cc != null && Cc > 0 && loaded) {
+        if (e0 != null && e0 > 0 && ((sigma0 != null && sigma0 > 0) || overburden) && Cc != null && Cc > 0 && loaded) {
           inputs.e0 = e0;
-          inputs.sigma0 = sigma0;
+          if (!overburden) inputs.sigma0 = sigma0;
           inputs.Cc = Cc;
           const Cr = num(b.consCr);
           if (Cr != null && Cr >= 0) inputs.Cr = Cr;
@@ -6726,10 +7188,10 @@ const MODULES: Record<string, ModuleSpec> = {
         if (method === "index") {
           const e0 = num(b.consE0);
           const Cc = num(b.consCc);
-          if (!(e0 != null && e0 > 0) || !(sigma0 != null && sigma0 > 0) || !(Cc != null && Cc > 0))
+          if (!(e0 != null && e0 > 0) || !((sigma0 != null && sigma0 > 0) || overburden) || !(Cc != null && Cc > 0))
             return null;
           inputs.e0 = e0;
-          inputs.sigma0 = sigma0;
+          if (!overburden) inputs.sigma0 = sigma0;
           inputs.Cc = Cc;
           const Cr = num(b.consCr);
           if (Cr != null && Cr >= 0) inputs.Cr = Cr;
@@ -6739,7 +7201,7 @@ const MODULES: Record<string, ModuleSpec> = {
           const mv = num(b.consMv);
           if (!(mv != null && mv > 0)) return null;
           inputs.mv = mv;
-          if (sigma0 != null && sigma0 > 0) inputs.sigma0 = sigma0;
+          if (!overburden && sigma0 != null && sigma0 > 0) inputs.sigma0 = sigma0;
         }
         if (dSig != null && dSig > 0) inputs.delta_sigma = dSig;
         if (sigF != null && sigF > 0) inputs.sigma_f = sigF;
@@ -6795,7 +7257,7 @@ const MODULES: Record<string, ModuleSpec> = {
         } else if (b.consMv != null) {
           rows.push({ label: "Volume compressibility mv", value: `${b.consMv} m²/MN` });
         }
-        if (b.consSigma0 != null) rows.push({ label: "Initial stress σ'₀", value: `${b.consSigma0} kPa` });
+        if (b.consSigma0 != null && !buildOverburden(b)) rows.push({ label: "Initial stress σ'₀", value: `${b.consSigma0} kPa` });
         if (b.consDeltaSigma != null) rows.push({ label: "Stress increment Δσ'", value: `${b.consDeltaSigma} kPa` });
         if (b.consSigmaF != null) rows.push({ label: "Final stress σ'f", value: `${b.consSigmaF} kPa` });
         if (b.consSigmaP != null) rows.push({ label: "Preconsolidation σ'p", value: `${b.consSigmaP} kPa` });
@@ -6811,6 +7273,7 @@ const MODULES: Record<string, ModuleSpec> = {
         if (solveFor === "time") rows.push({ label: "Target degree U", value: `${b.consTargetU ?? "?"} %` });
         if (solveFor === "degree") rows.push({ label: "Elapsed time t", value: `${b.consTimeT ?? "?"} yr` });
       }
+      rows.push(...derivationSummaryRows(b));
       return rows;
     },
   },
@@ -7302,7 +7765,11 @@ const MODULES: Record<string, ModuleSpec> = {
       input.efficiency = eta;
       if (npshr > 0) input.NPSH_required = npshr;
       if (suctionStatic !== 0) input.suction_static = suctionStatic;
-      if (hfSuction > 0) input.h_f_suction = hfSuction;
+      // The suction loss comes from the pipe-flow run carried forward OR
+      // given directly — never both.
+      const upstream = buildUpstream(b);
+      if (upstream) input.upstream = upstream;
+      else if (hfSuction > 0) input.h_f_suction = hfSuction;
       return input;
     },
     inputsSummary: (b) => {
@@ -7325,6 +7792,9 @@ const MODULES: Record<string, ModuleSpec> = {
       if (b.puMinorK != null && Number(b.puMinorK) > 0) rows.push({ label: "Minor-loss ΣK", value: `${b.puMinorK}` });
       rows.push({ label: "Pump efficiency η", value: `${b.puEfficiency ?? 0.7}` });
       if (b.puNpshRequired != null) rows.push({ label: "NPSH required", value: `${b.puNpshRequired} m` });
+      const up = buildUpstream(b);
+      if (up) rows.push({ label: "Carried forward", value: `${up.label ?? up.output_key} = ${up.value} ${up.unit} (from ${up.module_key})` });
+      else if (b.puHfSuction != null && Number(b.puHfSuction) > 0) rows.push({ label: "Suction loss h_f", value: `${b.puHfSuction} m` });
       return rows;
     },
   },
@@ -7386,18 +7856,26 @@ const MODULES: Record<string, ModuleSpec> = {
       // applies the sewer-type default (foul 0.75, surface water 1.0 m/s).
       const input: Record<string, unknown> = { solve_for: solveFor, n, sewer_type: sewerType, v_max: vMax };
       if (b.swVMin != null) input.v_min = Number(b.swVMin);
+      // The design flow comes from the rational-runoff peak carried forward
+      // OR given directly — never both. The unit applies to the direct Q
+      // only; a carried-forward Qp is already in m³/s.
+      const upstream = buildUpstream(b);
+      const flowOk = Q > 0 || upstream;
+      if (upstream) input.upstream = upstream;
+      else if (Q > 0) {
+        input.Q_design = Q;
+        if (b.swQUnit === "L/s" || b.swQUnit === "m3/day") input.Q_unit = b.swQUnit;
+      }
       if (solveFor === "check") {
         if (!(D > 0) || !(S > 0)) return null;
         input.D = D;
         input.bed_slope = S;
         if (depthRatio > 0 && depthRatio <= 1) input.depth_ratio = depthRatio;
       } else if (solveFor === "diameter") {
-        if (!(Q > 0) || !(S > 0)) return null;
-        input.Q_design = Q;
+        if (!flowOk || !(S > 0)) return null;
         input.bed_slope = S;
       } else if (solveFor === "slope") {
-        if (!(Q > 0) || !(D > 0)) return null;
-        input.Q_design = Q;
+        if (!flowOk || !(D > 0)) return null;
         input.D = D;
         if (depthRatio > 0 && depthRatio <= 1) input.depth_ratio = depthRatio;
       } else {
@@ -7416,7 +7894,11 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Solve for", value: solveLabel[solveFor] ?? solveFor },
       ];
       if (solveFor !== "diameter") rows.push({ label: "Diameter D", value: `${b.swDiameter ?? "?"} m` });
-      if (solveFor !== "check") rows.push({ label: "Design flow Q", value: `${b.swQDesign ?? "?"} m³/s` });
+      if (solveFor !== "check") {
+        const up = buildUpstream(b);
+        if (up) rows.push({ label: "Carried forward", value: `${up.label ?? up.output_key} = ${up.value} ${up.unit} (from ${up.module_key})` });
+        else rows.push({ label: "Design flow Q", value: `${b.swQDesign ?? "?"} ${b.swQUnit === "L/s" ? "L/s" : b.swQUnit === "m3/day" ? "m³/day" : "m³/s"}` });
+      }
       rows.push({ label: "Manning n", value: `${b.swN ?? 0.013}` });
       if (solveFor !== "slope") rows.push({ label: "Bed slope S", value: `${b.swSlope ?? "?"} m/m` });
       if (solveFor !== "diameter" && b.swDepthRatio != null)
@@ -7819,11 +8301,14 @@ const MODULES: Record<string, ModuleSpec> = {
       const tf = Number(b.ptTF);
       const growth = b.ptGrowth != null ? Number(b.ptGrowth) : NaN;
       const life = Number(b.ptLife);
-      // AADT, truck factor, growth and life are always required; the
-      // distributions default in the engine (0.5 / 0.8) when omitted.
-      // pct_heavy = 0 is meaningful — the engine flags the zero-traffic
-      // road as an anomaly with results, so it passes through.
-      if (!(aadt > 0 && tf > 0 && life > 0)) return null;
+      const axles = buildAxles(b);
+      // AADT, growth and life are always required; the truck factor comes
+      // from the axle loads OR directly — never both. The distributions
+      // default in the engine (0.5 / 0.8) when omitted. pct_heavy = 0 is
+      // meaningful — the engine flags the zero-traffic road as an anomaly
+      // with results, so it passes through.
+      if (!(aadt > 0 && life > 0)) return null;
+      if (!(axles || tf > 0)) return null;
       if (!Number.isFinite(growth) || growth < 0) return null;
       const pct = b.ptPctHeavy != null ? Number(b.ptPctHeavy) : NaN;
       if (!Number.isFinite(pct) || pct < 0 || pct > 100) return null;
@@ -7831,10 +8316,11 @@ const MODULES: Record<string, ModuleSpec> = {
         code: "AASHTO",
         AADT: aadt,
         pct_heavy: pct,
-        truck_factor: tf,
         growth_rate: growth,
         design_life: life,
       };
+      if (axles) inputs.axles = axles;
+      else inputs.truck_factor = tf;
       if (b.ptDD != null && Number(b.ptDD) > 0 && Number(b.ptDD) <= 1)
         inputs.directional_distribution = Number(b.ptDD);
       if (b.ptLDF != null && Number(b.ptLDF) > 0 && Number(b.ptLDF) <= 1)
@@ -7848,7 +8334,9 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Heavy vehicles", value: `${b.ptPctHeavy ?? "?"}% of AADT` },
         { label: "Directional distribution", value: `${b.ptDD ?? 0.5}` },
         { label: "Lane distribution factor", value: `${b.ptLDF ?? 0.8}` },
-        { label: "Truck factor", value: `${b.ptTF ?? "?"} ESALs/HV` },
+        ...(buildAxles(b)
+          ? [{ label: "Axle loads", value: buildAxles(b)!.map((a) => `${a.kind} ${a.load_kn} kN`).join(" + ") }]
+          : [{ label: "Truck factor", value: `${b.ptTF ?? "?"} ESALs/HV` }]),
         { label: "Growth rate r", value: `${b.ptGrowth ?? "?"}%/year` },
         { label: "Design life n", value: `${b.ptLife ?? "?"} years` },
       ];
@@ -7865,16 +8353,21 @@ const MODULES: Record<string, ModuleSpec> = {
       const cbr = Number(b.pvCBR);
       const a1 = Number(b.pvA1);
       const d1 = Number(b.pvD1);
+      const upstream = buildUpstream(b);
       // Traffic, subgrade and the surface layer are always required; the
-      // base and subbase are optional (omitted = no such layer).
-      if (!(w18 > 0 && cbr > 0 && a1 > 0 && d1 > 0)) return null;
+      // base and subbase are optional (omitted = no such layer). The design
+      // ESALs come from the pavement-traffic run carried forward OR given
+      // directly — never both.
+      if (!(cbr > 0 && a1 > 0 && d1 > 0)) return null;
+      if (!(upstream || w18 > 0)) return null;
       const inputs: Record<string, unknown> = {
         code: "AASHTO",
-        W18: w18,
         CBR: cbr,
         a1,
         D1_mm: d1,
       };
+      if (upstream) inputs.upstream = upstream;
+      else inputs.W18 = w18;
       if (b.pvReliability != null && Number(b.pvReliability) > 0)
         inputs.reliability = Number(b.pvReliability);
       if (b.pvS0 != null && Number(b.pvS0) > 0) inputs.S0 = Number(b.pvS0);
@@ -7893,9 +8386,12 @@ const MODULES: Record<string, ModuleSpec> = {
       return inputs;
     },
     inputsSummary: (b) => {
+      const up = buildUpstream(b);
       const rows: { label: string; value: string }[] = [
         { label: "Design standard", value: "AASHTO 1993" },
-        { label: "Design ESALs W₁₈", value: `${b.pvW18 ?? "?"} ESALs` },
+        ...(up
+          ? [{ label: "Carried forward", value: `${up.label ?? up.output_key} = ${up.value} ${up.unit} (from ${up.module_key})` }]
+          : [{ label: "Design ESALs W₁₈", value: `${b.pvW18 ?? "?"} ESALs` }]),
         { label: "Subgrade CBR", value: `${b.pvCBR ?? "?"}%` },
         { label: "Reliability R", value: `${b.pvReliability ?? 90}%` },
         { label: "Overall standard deviation S₀", value: `${b.pvS0 ?? 0.45}` },
@@ -7997,13 +8493,21 @@ const MODULES: Record<string, ModuleSpec> = {
       const kd = Number(b.kd);
       const kr = Number(b.kr);
       const doSat = Number(b.doSat);
-      // The BOD load, both rate constants and the saturation DO must be positive
-      // to define a sag; the initial deficit defaults to 0 and velocity is
-      // optional. Validity constraints (kr > kd, D0 ≤ DO_sat) are the engine
-      // validator's to enforce, so a bad-but-complete run gets its specific error.
-      if (!(l0 > 0 && kd > 0 && kr > 0 && doSat > 0)) return null;
+      const tempC = Number(b.dsTempC);
+      // The BOD load and both rate constants must be positive to define a
+      // sag; the saturation DO comes from the stream temperature (0–40 °C)
+      // OR given directly — never both. The initial deficit defaults to 0
+      // and velocity is optional. Validity constraints (kr > kd, D0 ≤ DO_sat)
+      // are the engine validator's to enforce, so a bad-but-complete run
+      // gets its specific error.
+      if (!(l0 > 0 && kd > 0 && kr > 0)) return null;
+      const hasTemp = b.dsTempC != null && tempC >= 0 && tempC <= 40;
+      const hasSat = doSat > 0;
+      if (!(hasTemp || hasSat)) return null;
       const d0 = b.d0 != null && Number(b.d0) >= 0 ? Number(b.d0) : 0;
-      const inputs: Record<string, unknown> = { l0, d0, kd, kr, do_sat: doSat };
+      const inputs: Record<string, unknown> = { l0, d0, kd, kr };
+      if (hasTemp) inputs.temperature_c = tempC;
+      else inputs.do_sat = doSat;
       if (b.velocity != null && Number(b.velocity) > 0) inputs.velocity = Number(b.velocity);
       return inputs;
     },
@@ -8012,7 +8516,9 @@ const MODULES: Record<string, ModuleSpec> = {
       { label: "Initial DO deficit D₀", value: `${b.d0 ?? 0} mg/L` },
       { label: "Deoxygenation rate k_d", value: `${b.kd ?? "?"} 1/day` },
       { label: "Reaeration rate k_r", value: `${b.kr ?? "?"} 1/day` },
-      { label: "Saturation DO", value: `${b.doSat ?? "?"} mg/L` },
+      ...(b.dsTempC != null && Number(b.dsTempC) >= 0 && Number(b.dsTempC) <= 40
+        ? [{ label: "Stream temperature", value: `${b.dsTempC} °C (DO_sat from the Benson–Krause lookup)` }]
+        : [{ label: "Saturation DO", value: `${b.doSat ?? "?"} mg/L` }]),
       ...(b.velocity != null && Number(b.velocity) > 0
         ? [{ label: "Stream velocity u", value: `${b.velocity} m/s` }]
         : []),
@@ -8254,26 +8760,46 @@ const MODULES: Record<string, ModuleSpec> = {
       const path = Number(b.hrFlowPath);
       const slope = Number(b.hrSlope);
       const intensity = Number(b.hrIntensity);
-      // Area, path, slope and intensity must be positive; the coefficient
-      // is a fraction (0, 1]. The intensity is a given IDF input — the
-      // engine never calculates it.
-      if (!(area > 0 && path > 0 && slope > 0 && intensity > 0)) return null;
+      const idfA = Number(b.hrIdfA);
+      const idfB = Number(b.hrIdfB);
+      const idfC = Number(b.hrIdfC);
+      const idfT = Number(b.hrIdfDuration);
+      // Area, path, slope must be positive; the coefficient is a fraction
+      // (0, 1]. The intensity comes from the local IDF coefficients
+      // (a, b, c, duration) OR given directly — never both.
+      if (!(area > 0 && path > 0 && slope > 0)) return null;
       if (!(coeff > 0 && coeff <= 1)) return null;
-      return {
+      const idf =
+        idfA > 0 && idfB >= 0 && idfC > 0 && idfT > 0
+          ? { a: idfA, b: idfB, c: idfC, duration_min: idfT }
+          : null;
+      if (!(idf || intensity > 0)) return null;
+      const inputs: Record<string, unknown> = {
         area_km2: area,
         runoff_coefficient: coeff,
         flow_path_m: path,
         slope,
-        intensity_mm_hr: intensity,
       };
+      if (idf) inputs.idf = idf;
+      else inputs.intensity_mm_hr = intensity;
+      return inputs;
     },
-    inputsSummary: (b) => [
-      { label: "Catchment area A", value: `${b.hrArea ?? "?"} km²` },
-      { label: "Runoff coefficient C", value: `${b.hrCoeff ?? "?"}` },
-      { label: "Longest flow path L", value: `${b.hrFlowPath ?? "?"} m` },
-      { label: "Catchment slope S", value: `${b.hrSlope ?? "?"}` },
-      { label: "Design intensity i", value: `${b.hrIntensity ?? "?"} mm/hr (IDF, duration = Tc)` },
-    ],
+    inputsSummary: (b) => {
+      const idf =
+        b.hrIdfA != null && Number(b.hrIdfA) > 0 &&
+        b.hrIdfB != null && Number(b.hrIdfB) >= 0 &&
+        b.hrIdfC != null && Number(b.hrIdfC) > 0 &&
+        b.hrIdfDuration != null && Number(b.hrIdfDuration) > 0;
+      return [
+        { label: "Catchment area A", value: `${b.hrArea ?? "?"} km²` },
+        { label: "Runoff coefficient C", value: `${b.hrCoeff ?? "?"}` },
+        { label: "Longest flow path L", value: `${b.hrFlowPath ?? "?"} m` },
+        { label: "Catchment slope S", value: `${b.hrSlope ?? "?"}` },
+        ...(idf
+          ? [{ label: "IDF coefficients", value: `a ${b.hrIdfA} · b ${b.hrIdfB ?? 0} min · c ${b.hrIdfC} · duration ${b.hrIdfDuration} min (i = a/(t+b)^c)` }]
+          : [{ label: "Design intensity i", value: `${b.hrIntensity ?? "?"} mm/hr (IDF, duration = Tc)` }]),
+      ];
+    },
   },
   "hyd.unit_hydrograph": {
     engineKey: "hyd.unit_hydrograph",
@@ -8428,26 +8954,34 @@ const MODULES: Record<string, ModuleSpec> = {
     buildInputs: (b) => {
       const load = Number(b.axLoad);
       const area = Number(b.axArea);
+      const section = buildSection(b);
       const modulus = Number(b.axModulus);
       const length = Number(b.axLength);
       const yieldMpa = Number(b.axYield);
       // Load must be non-zero (tension positive, compression negative);
-      // area, modulus, length and yield must all be positive.
-      if (!(load !== 0 && area > 0 && modulus > 0 && length > 0 && yieldMpa > 0)) return null;
-      return {
+      // modulus, length and yield must be positive; the cross-section
+      // comes from its dimensions OR a direct area — never both.
+      if (!(load !== 0 && modulus > 0 && length > 0 && yieldMpa > 0)) return null;
+      if (!(section || area > 0)) return null;
+      const inputs: Record<string, unknown> = {
         load_kn: load,
-        area_mm2: area,
         modulus_gpa: modulus,
         length_m: length,
         yield_mpa: yieldMpa,
       };
+      if (section) inputs.section = section;
+      else inputs.area_mm2 = area;
+      return inputs;
     },
     inputsSummary: (b) => [
       { label: "Axial load P", value: `${b.axLoad ?? "?"} kN (${Number(b.axLoad) < 0 ? "compression" : "tension"})` },
-      { label: "Cross-sectional area A", value: `${b.axArea ?? "?"} mm²` },
+      ...(buildSection(b)
+        ? []
+        : [{ label: "Cross-sectional area A", value: `${b.axArea ?? "?"} mm²` }]),
       { label: "Modulus of elasticity E", value: `${b.axModulus ?? "?"} GPa (steel)` },
       { label: "Bar length L", value: `${b.axLength ?? "?"} m` },
       { label: "Yield strength f_y", value: `${b.axYield ?? "?"} MPa (S275 steel)` },
+      ...derivationSummaryRows(b),
     ],
   },
   "struct.bending_stress": {
@@ -8457,20 +8991,28 @@ const MODULES: Record<string, ModuleSpec> = {
     defaultStandard: SOM_BENDING_ENGINE_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const moment = Number(b.bnMoment);
+      const spanLoad = buildSpanLoad(b, "moment");
       const width = Number(b.bnWidth);
       const depth = Number(b.bnDepth);
       // Moment must be non-zero (sagging positive, hogging negative);
-      // width and depth must be positive (rectangular section only).
-      if (!(moment !== 0 && width > 0 && depth > 0)) return null;
-      return {
-        moment_knm: moment,
+      // width and depth must be positive (rectangular section only). The
+      // moment comes from the span load OR directly — never both.
+      if (!(spanLoad || moment !== 0)) return null;
+      if (!(width > 0 && depth > 0)) return null;
+      const inputs: Record<string, unknown> = {
         width_mm: width,
         depth_mm: depth,
       };
+      if (spanLoad) inputs.span_load = spanLoad;
+      else inputs.moment_knm = moment;
+      return inputs;
     },
     inputsSummary: (b) => [
-      { label: "Bending moment M", value: `${b.bnMoment ?? "?"} kN·m (${Number(b.bnMoment) < 0 ? "hogging" : "sagging"})` },
+      ...(buildSpanLoad(b, "moment")
+        ? []
+        : [{ label: "Bending moment M", value: `${b.bnMoment ?? "?"} kN·m (${Number(b.bnMoment) < 0 ? "hogging" : "sagging"})` }]),
       { label: "Section", value: `Rectangle, b = ${b.bnWidth ?? "?"} mm, d = ${b.bnDepth ?? "?"} mm` },
+      ...derivationSummaryRows(b),
     ],
   },
   "struct.shear_stress": {
@@ -8480,20 +9022,28 @@ const MODULES: Record<string, ModuleSpec> = {
     defaultStandard: SOM_SHEAR_ENGINE_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const shear = Number(b.ssShear);
+      const spanLoad = buildSpanLoad(b, "shear");
       const width = Number(b.ssWidth);
       const depth = Number(b.ssDepth);
       // Shear must be non-zero; width and depth must be positive
       // (rectangular section only — the 1.5 factor belongs to rectangles).
-      if (!(shear !== 0 && width > 0 && depth > 0)) return null;
-      return {
-        shear_kn: shear,
+      // The shear comes from the span load OR directly — never both.
+      if (!(spanLoad || shear !== 0)) return null;
+      if (!(width > 0 && depth > 0)) return null;
+      const inputs: Record<string, unknown> = {
         width_mm: width,
         depth_mm: depth,
       };
+      if (spanLoad) inputs.span_load = spanLoad;
+      else inputs.shear_kn = shear;
+      return inputs;
     },
     inputsSummary: (b) => [
-      { label: "Shear force V", value: `${b.ssShear ?? "?"} kN` },
+      ...(buildSpanLoad(b, "shear")
+        ? []
+        : [{ label: "Shear force V", value: `${b.ssShear ?? "?"} kN` }]),
       { label: "Section", value: `Rectangle, b = ${b.ssWidth ?? "?"} mm, d = ${b.ssDepth ?? "?"} mm` },
+      ...derivationSummaryRows(b, "shear"),
     ],
   },
   "struct.torsion": {
@@ -8779,6 +9329,27 @@ const MODULES: Record<string, ModuleSpec> = {
         length_unit: b.trussLengthUnit || "m",
         force_unit: b.trussForceUnit || "kN",
       };
+      // H10 — a distributed load on one chord: the chord joints must exist,
+      // share one height, run in increasing x order with no repeats, and the
+      // intensity must be non-negative (the engine resolves it to joint loads).
+      const dist = b.trussDistributed;
+      if (dist && Array.isArray(dist.chord) && dist.chord.length >= 2) {
+        const chord = dist.chord.map((c) => (c ?? "").trim());
+        if (chord.some((c) => !c || !names.has(c))) return null;
+        if (new Set(chord).size !== chord.length) return null;
+        const pts = chord.map((c) => joints.find((j) => j.name === c)!);
+        const y0 = Number(pts[0].y);
+        if (!pts.every((p) => Number(p.y) === y0)) return null;
+        for (let i = 1; i < pts.length; i++) if (!(Number(pts[i].x) > Number(pts[i - 1].x))) return null;
+        const w = num(dist.w_kn_m);
+        if (w == null || w < 0) return null;
+        const distributed: Record<string, unknown> = { chord, w_kn_m: w };
+        const s = num(dist.start_m);
+        const e = num(dist.end_m);
+        if (s != null) distributed.start_m = s;
+        if (e != null) distributed.end_m = e;
+        inputs.distributed = distributed;
+      }
       const sm = b.trussSectionMember;
       if (
         (method === "sections" || method === "both") &&
@@ -8825,6 +9396,13 @@ const MODULES: Record<string, ModuleSpec> = {
       const sm = b.trussSectionMember;
       if ((method === "sections" || method === "both") && Array.isArray(sm) && sm.length === 2) {
         out.push({ label: "Section member", value: `${sm[0]}${sm[1]}` });
+      }
+      const dist = b.trussDistributed;
+      if (dist && Array.isArray(dist.chord) && dist.chord.length >= 2) {
+        out.push({
+          label: "Distributed load",
+          value: `${dist.w_kn_m ?? "?"} kN/m on ${dist.chord.join(" → ")}${dist.start_m != null ? ` from ${dist.start_m} m` : ""}${dist.end_m != null ? ` to ${dist.end_m} m` : ""}`,
+        });
       }
       return out;
     },

@@ -10,8 +10,15 @@ import {
   DEFAULT_PREFERENCES,
   type NotificationPreferences,
 } from "@/lib/notifications/preferences";
+import {
+  kindEmailGroup,
+  type NotificationKind,
+} from "@/lib/notifications/categories";
+import { groupInboxRows, type InboxEntry } from "@/lib/notifications/grouping";
 
 export { DEFAULT_PREFERENCES, type NotificationPreferences } from "@/lib/notifications/preferences";
+export { kindEmailGroup, type NotificationKind } from "@/lib/notifications/categories";
+export type { InboxEntry } from "@/lib/notifications/grouping";
 
 /**
  * Notifications — the in-app inbox plus email, for the events that need a
@@ -20,7 +27,9 @@ export { DEFAULT_PREFERENCES, type NotificationPreferences } from "@/lib/notific
  *
  * In-app first: the row always exists before any mail is attempted, and
  * mail is best-effort (no RESEND_API_KEY, or a failed send, just means no
- * email — the inbox still has it). Writes go through the service-role
+ * email — the inbox still has it). Comments, replies and mentions are
+ * inbox-only and are NEVER emailed (R3) — only report sign-off steps
+ * send mail. Writes go through the service-role
  * client, the same pattern as audit_log: the app inserts rows for OTHER
  * members, which a user-scoped INSERT policy cannot express. Reads and
  * mark-read go through the user-scoped client under the table's RLS
@@ -28,52 +37,19 @@ export { DEFAULT_PREFERENCES, type NotificationPreferences } from "@/lib/notific
  * logged and never fails the action that triggered it (sign-off, comment).
  * Until the migration is applied every function degrades gracefully:
  * reads return empty, writes log and return false.
+ *
+ * The inbox groups comment notifications per project into one entry
+ * (see lib/notifications/grouping.ts): one "Comments" entry per project
+ * with a count that grows as more comments arrive, instead of one row
+ * per comment.
  */
-
-export type NotificationKind =
-  | "report_submitted"
-  | "report_reviewed"
-  | "report_approved"
-  | "report_sent_back"
-  | "comment"
-  | "comment_reply"
-  | "mention"
-  | "invite_accepted"
-  | "shared";
 
 export type NotificationTarget = "report" | "analysis";
 
-export type Notification = {
-  id: string;
-  kind: NotificationKind;
-  title: string;
-  body: string;
-  link: string | null;
-  actorName: string | null;
-  readAt: string | null;
-  createdAt: string;
-  /** "3h ago" — rendered server-side so the list needs no client clock. */
-  when: string;
-  isUnread: boolean;
-};
-
-/** Which preference group gates email for a kind; null means never emailed. */
-export function kindEmailGroup(kind: NotificationKind): "comments" | "signoff" | null {
-  switch (kind) {
-    case "comment":
-    case "comment_reply":
-    case "mention":
-      return "comments";
-    case "report_submitted":
-    case "report_reviewed":
-    case "report_approved":
-    case "report_sent_back":
-      return "signoff";
-    case "invite_accepted":
-    case "shared":
-      return null;
-  }
-}
+/** One inbox entry: a single notification, or one grouped "Comments"
+ *  entry per project (count > 1). `ids` are the rows it covers — marking
+ *  the entry read marks them all read. */
+export type Notification = InboxEntry;
 
 const MAX_BODY_PREVIEW = 200;
 
@@ -231,12 +207,11 @@ async function fetchPreferences(
   try {
     const { data } = await admin
       .from("notification_preferences")
-      .select("user_id, email_enabled, email_on_comments, email_on_signoff")
+      .select("user_id, email_enabled, email_on_signoff")
       .in("user_id", userIds);
     for (const p of data ?? []) {
       prefs.set(p.user_id, {
         emailEnabled: p.email_enabled ?? true,
-        emailOnComments: p.email_on_comments ?? true,
         emailOnSignoff: p.email_on_signoff ?? true,
       });
     }
@@ -300,7 +275,9 @@ export async function notifyMembers(input: {
     return false;
   }
   // Email: same text, only for kinds that are emailed and recipients who
-  // have it enabled. Fire-and-forget per recipient; a failed send is logged.
+  // have it enabled. Comments, replies and mentions never reach this
+  // block — kindEmailGroup returns null for them (R3, inbox-only).
+  // Fire-and-forget per recipient; a failed send is logged.
   // Branded like the auth mail (see lib/mail/templates.ts).
   const group = kindEmailGroup(input.kind);
   if (group) {
@@ -312,8 +289,7 @@ export async function notifyMembers(input: {
     await Promise.all(
       recipients.map(async (userId) => {
         const pref = prefs.get(userId) ?? DEFAULT_PREFERENCES;
-        const enabled =
-          pref.emailEnabled && (group === "comments" ? pref.emailOnComments : pref.emailOnSignoff);
+        const enabled = pref.emailEnabled && pref.emailOnSignoff;
         const to = emails.get(userId);
         if (!enabled || !to) return;
         const text = `${title}\n\n${body}\n\nOpen it: ${url}\n\nTo stop these emails, open Settings → Notifications in OmniCiv.`;
@@ -445,31 +421,50 @@ export async function resolveCommentTarget(input: {
   }
 }
 
-/** The signed-in user's inbox, newest first. Empty (not an error) pre-migration. */
+/** The signed-in user's inbox, newest first. Comment notifications are
+ *  grouped per project into one entry (see lib/notifications/grouping.ts).
+ *  Empty (not an error) pre-migration. */
 export async function fetchNotifications(limit = 50): Promise<Notification[]> {
   try {
     const { db, userId } = await getDbContext();
     const { data, error } = await db
       .from("notifications")
-      .select("id, kind, title, body, link, actor_id, read_at, created_at")
+      .select("id, kind, title, body, link, actor_id, project_id, read_at, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(limit);
     if (error || !data) return [];
     const actorIds = [...new Set(data.map((r) => r.actor_id).filter(Boolean))] as string[];
     const names = await memberNames(actorIds);
-    return data.map((r) => ({
-      id: r.id,
-      kind: r.kind as NotificationKind,
-      title: r.title,
-      body: r.body ?? "",
-      link: r.link,
-      actorName: r.actor_id ? (names.get(r.actor_id) ?? null) : null,
-      readAt: r.read_at,
-      createdAt: r.created_at,
-      when: relativeTime(r.created_at),
-      isUnread: !r.read_at,
-    }));
+    const projectIds = [
+      ...new Set(data.map((r) => r.project_id).filter(Boolean)),
+    ] as string[];
+    const projectNames = new Map<string, string>();
+    if (projectIds.length) {
+      const { data: projects } = await db
+        .from("projects")
+        .select("id, name")
+        .in("id", projectIds);
+      for (const p of projects ?? []) {
+        if (p.name) projectNames.set(p.id, p.name);
+      }
+    }
+    return groupInboxRows(
+      data.map((r) => ({
+        id: r.id,
+        kind: r.kind as NotificationKind,
+        title: r.title,
+        body: r.body ?? "",
+        link: r.link,
+        actorName: r.actor_id ? (names.get(r.actor_id) ?? null) : null,
+        readAt: r.read_at,
+        createdAt: r.created_at,
+        when: relativeTime(r.created_at),
+        isUnread: !r.read_at,
+        projectId: r.project_id ?? null,
+      })),
+      projectNames,
+    );
   } catch {
     return [];
   }
@@ -494,12 +489,25 @@ export async function fetchUnreadCount(): Promise<number> {
 export async function markNotificationRead(
   id: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  return markNotificationsRead([id]);
+}
+
+/**
+ * Mark a set of rows read — one inbox entry's `ids` (a grouped "Comments"
+ * entry covers every comment row in its group, so opening it clears the
+ * whole group). Only the signed-in user's own unread rows.
+ */
+export async function markNotificationsRead(
+  ids: string[],
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const unique = [...new Set(ids)].filter(Boolean);
+  if (!unique.length) return { ok: true };
   try {
     const { db, userId } = await getDbContext();
     const { error } = await db
       .from("notifications")
       .update({ read_at: new Date().toISOString() })
-      .eq("id", id)
+      .in("id", unique)
       .eq("user_id", userId)
       .is("read_at", null);
     if (error) return { ok: false, error: error.message };
@@ -542,14 +550,13 @@ export async function fetchNotificationPreferencesState(): Promise<{
     const { db, userId } = await getDbContext();
     const { data } = await db
       .from("notification_preferences")
-      .select("email_enabled, email_on_comments, email_on_signoff")
+      .select("email_enabled, email_on_signoff")
       .eq("user_id", userId)
       .maybeSingle();
     if (!data) return { prefs: DEFAULT_PREFERENCES, hasSaved: false };
     return {
       prefs: {
         emailEnabled: data.email_enabled ?? true,
-        emailOnComments: data.email_on_comments ?? true,
         emailOnSignoff: data.email_on_signoff ?? true,
       },
       hasSaved: true,
@@ -568,7 +575,6 @@ export async function updateNotificationPreferences(
       {
         user_id: userId,
         email_enabled: prefs.emailEnabled,
-        email_on_comments: prefs.emailOnComments,
         email_on_signoff: prefs.emailOnSignoff,
       },
       { onConflict: "user_id" },

@@ -30,7 +30,7 @@ export function AcceptInviteButton({ token }: { token: string }) {
             }
           })
         }
-        className="btn btn-primary h-9 px-4 text-sm disabled:opacity-50"
+        className="btn btn-primary h-11 w-full px-4 text-sm disabled:opacity-50"
       >
         {pending ? "Joining…" : "Join project"}
       </button>

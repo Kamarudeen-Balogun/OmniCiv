@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   fetchNotifications,
   markAllNotificationsRead,
-  markNotificationRead,
+  markNotificationsRead,
   updateNotificationPreferences,
   type Notification,
   type NotificationPreferences,
@@ -15,8 +15,12 @@ export async function fetchNotificationsAction(): Promise<Notification[]> {
   return fetchNotifications();
 }
 
-export async function markNotificationReadAction(id: string) {
-  const res = await markNotificationRead(id);
+/**
+ * Mark one inbox entry read. An entry's ids cover every row it folds in,
+ * so opening a grouped "Comments" entry marks the whole group read.
+ */
+export async function markNotificationGroupReadAction(ids: string[]) {
+  const res = await markNotificationsRead(ids);
   if (res.ok) revalidatePath("/", "layout");
   return res;
 }

@@ -12,7 +12,8 @@ import { NotificationsInbox } from "@/components/notifications/NotificationsInbo
  */
 export default async function NotificationsPage() {
   const items = await fetchNotifications(100);
-  const unread = items.filter((n) => n.isUnread).length;
+  // Unread rows, not entries — agrees with the bell badge.
+  const unread = items.reduce((sum, n) => sum + n.unreadCount, 0);
   return (
     <div>
       <PageHeader

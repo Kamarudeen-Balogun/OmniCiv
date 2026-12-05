@@ -140,7 +140,7 @@ async function resolveReport(
   db: DbClient,
   projectId: string,
   reportSlug: string,
-): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null; share_token: string | null; created_by: string | null; reviewed_by: string | null; approved_by: string | null; sealed_at: string | null; archived_at: string | null } | null> {
+): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null; share_token: string | null; created_by: string | null; reviewed_by: string | null; approved_by: string | null; sealed_at: string | null; archived_at: string | null; reviewers: string[] } | null> {
   const cols = "id,slug,title,status,created_at,template_key,share_token,created_by,reviewed_by,approved_by,sealed_at,archived_at";
   const colsKnown = cols.replace(",archived_at", "");
   async function selectOne(by: "slug" | "id") {
@@ -178,15 +178,19 @@ async function resolveReport(
     return { ...d, archived_at: null };
   }
   const data = await selectOne("slug");
-  if (data) return data;
-  if (UUID_RE.test(reportSlug)) {
-    const byId = await selectOne("id");
-    if (byId) return byId;
+  let row = data;
+  if (!row && UUID_RE.test(reportSlug)) {
+    row = await selectOne("id");
   }
-  // Zero rows after both lookups: 404 only under a valid session — see
-  // the guard (lib/db/null-guard.ts).
-  await guardNullResult();
-  return null;
+  if (!row) {
+    // Zero rows after both lookups: 404 only under a valid session — see
+    // the guard (lib/db/null-guard.ts).
+    await guardNullResult();
+    return null;
+  }
+  // The reviewer list rides with the row so every gate sees ALL reviewers,
+  // not just the legacy single slot (R1).
+  return { ...row, reviewers: await fetchReviewerIds(db, row.id, row.reviewed_by) };
 }
 
 /** Resolve an analysis slug (uuid fallback) → the fields a section needs. */
@@ -1532,11 +1536,113 @@ type ReportSignOffRow = {
 };
 
 /**
+ * The reviewer list for one report, earliest first (R1, 2026-12-05).
+ * Reads `report_reviewers`; before migration 20261205194200 lands the
+ * table does not exist, so the read fails and the caller falls back to the
+ * legacy single `reviewed_by` slot — the card still shows the one recorded
+ * reviewer instead of breaking.
+ */
+type ReviewerRow = { reviewer_id: string; reviewed_at: string | null };
+
+async function fetchReviewerRows(
+  db: DbClient,
+  reportId: string,
+): Promise<ReviewerRow[] | null> {
+  try {
+    const { data, error } = await db
+      .from("report_reviewers")
+      .select("reviewer_id,reviewed_at")
+      .eq("report_id", reportId)
+      .order("reviewed_at", { ascending: true });
+    if (error) return null;
+    return (data ?? []).map((r) => ({ reviewer_id: r.reviewer_id, reviewed_at: r.reviewed_at }));
+  } catch {
+    return null;
+  }
+}
+
+/** Reviewer ids only, for the gates — same pre-migration fallback. */
+async function fetchReviewerIds(
+  db: DbClient,
+  reportId: string,
+  legacyReviewedBy: string | null,
+): Promise<string[]> {
+  const rows = await fetchReviewerRows(db, reportId);
+  if (rows) return rows.map((r) => r.reviewer_id);
+  return legacyReviewedBy ? [legacyReviewedBy] : [];
+}
+
+/**
+ * Add one reviewer to the list (R1). The insert is idempotent — a reviewer
+ * who reviews again adds no second row (PK), and the legacy
+ * `reports.reviewed_by` mirror is only set when it is still empty, so it
+ * keeps pointing at the FIRST reviewer. Pre-migration the table is absent
+ * and the call falls back to the old single-slot update, so review keeps
+ * working (with the old overwrite behaviour) until the migration lands.
+ */
+async function addReportReviewer(
+  db: DbClient,
+  reportId: string,
+  projectId: string,
+  userId: string,
+  now: string,
+  legacyReviewedBy: string | null,
+): Promise<SimpleWriteResult> {
+  let tableMissing = false;
+  try {
+    const { error } = await db
+      .from("report_reviewers")
+      .upsert(
+        { report_id: reportId, reviewer_id: userId, reviewed_at: now },
+        { onConflict: "report_id,reviewer_id", ignoreDuplicates: true },
+      );
+    if (error) {
+      if (/report_reviewers|does not exist|PGRST205|42P01/i.test(error.message)) {
+        tableMissing = true;
+      } else {
+        return { ok: false, error: error.message };
+      }
+    }
+  } catch {
+    tableMissing = true;
+  }
+  if (tableMissing) {
+    // No list yet — the single slot is all there is.
+    return updateReportSignOff(reportId, projectId, {
+      reviewed_by: userId,
+      reviewed_at: now,
+    });
+  }
+  if (legacyReviewedBy) return { ok: true };
+  return updateReportSignOff(reportId, projectId, {
+    reviewed_by: userId,
+    reviewed_at: now,
+  });
+}
+
+/**
+ * Clear the reviewer list — send-back and reopen start a fresh review
+ * round, so no reviewer carries over. Best-effort: pre-migration the
+ * table is absent and there is nothing to clear (the mirror is cleared by
+ * the caller's patch either way).
+ */
+async function clearReportReviewers(db: DbClient, reportId: string): Promise<void> {
+  try {
+    await db.from("report_reviewers").delete().eq("report_id", reportId);
+  } catch {
+    // Table absent pre-migration — nothing to clear.
+  }
+}
+
+/**
  * Resolve the recorded sign-off for a report row: who prepared / reviewed /
- * approved it, and when. Names come from `profiles` in one query; a missing
- * profile (or a profile without a name) falls back to the member's email
- * (admin listUsers), and only to "Project member" when neither exists —
- * the step still shows as done, just unnamed. `reviewed_at` / `approved_at`
+ * approved it, and when. `reviewed` is the FIRST reviewer (kept for every
+ * existing reader); `reviewers` is the full list, earliest first — a
+ * second review appends, it never replaces the first (R1). Names come from
+ * `profiles` in one query; a missing profile (or a profile without a name)
+ * falls back to the member's email (admin listUsers), and only to
+ * "Project member" when neither exists — the step still shows as done,
+ * just unnamed. `reviewed_at` / `approved_at`
  * land with migration 20261130191500; until then the timestamp query fails
  * and the slots render names without dates (the audit log still carries the
  * exact time of each step).
@@ -1557,7 +1663,16 @@ async function resolveSignOff(db: DbClient, report: ReportSignOffRow): Promise<R
   } catch {
     // Columns absent until the migration lands — names without dates.
   }
-  const ids = [report.created_by, report.reviewed_by, report.approved_by].filter(
+  // The list is the authority; the single slot is only the pre-migration
+  // fallback (one entry, dated from the legacy reviewed_at above).
+  const reviewerRows = await fetchReviewerRows(db, report.id);
+  const reviewers: { id: string; at: string | null }[] =
+    reviewerRows !== null
+      ? reviewerRows.map((r) => ({ id: r.reviewer_id, at: r.reviewed_at }))
+      : report.reviewed_by
+        ? [{ id: report.reviewed_by, at: reviewedAt }]
+        : [];
+  const ids = [report.created_by, ...reviewers.map((r) => r.id), report.approved_by].filter(
     (x): x is string => Boolean(x),
   );
   const names = new Map<string, string>();
@@ -1586,9 +1701,15 @@ async function resolveSignOff(db: DbClient, report: ReportSignOffRow): Promise<R
   }
   const slot = (id: string | null, at: string | null): SignOffEntry | null =>
     id ? { name: names.get(id) ?? "Project member", dateISO: at } : null;
+  const reviewerEntries: SignOffEntry[] = reviewers
+    .map((r) => slot(r.id, r.at))
+    .filter((e): e is SignOffEntry => e !== null);
   return {
     prepared: slot(report.created_by, report.created_at),
-    reviewed: slot(report.reviewed_by, reviewedAt),
+    // First reviewer, earliest — the legacy single slot, kept for every
+    // reader that only knows one reviewer. The full list is `reviewers`.
+    reviewed: reviewerEntries[0] ?? null,
+    reviewers: reviewerEntries,
     approved: slot(report.approved_by, approvedAt),
   };
 }
@@ -1653,6 +1774,9 @@ function sealedError(report: { status: string }): string | null {
 type GateReport = {
   created_by: string | null;
   reviewed_by: string | null;
+  /** ALL reviewers, earliest first — the separation-of-duties check must
+   *  see every reviewer, not just the legacy single slot (R1). */
+  reviewers: string[];
 };
 
 /** The people on a project: workspace owner as 'owner', then the project
@@ -1729,11 +1853,15 @@ async function approveGate(
       error: `The report's author can't ${verb} it — ask another project member to ${verb}.`,
     };
   }
-  if (people.length > 1 && report.reviewed_by === userId) {
+  // Separation of duties runs against EVERY reviewer: the approver must
+  // differ from all of them whenever another eligible owner/editor exists
+  // (R1 — with one reviewed_by slot, only the last reviewer was blocked).
+  if (people.length > 1 && report.reviewers.includes(userId)) {
     const others = people.filter(
       (m) =>
         m.user_id !== userId &&
         m.user_id !== report.created_by &&
+        !report.reviewers.includes(m.user_id) &&
         (m.role === "owner" || m.role === "editor"),
     );
     if (others.length > 0) {
@@ -1775,7 +1903,7 @@ export async function fetchSignOffPermissions(input: {
   let approveOk = false;
   let approveHint: string | null = null;
   if (report.status === "in_review") {
-    if (!report.reviewed_by) {
+    if (report.reviewers.length === 0) {
       approveHint = "Mark the report as reviewed before approving it.";
     } else {
       const approve = await approveGate(db, project.id, userId, report);
@@ -1792,7 +1920,7 @@ export async function fetchSignOffPermissions(input: {
   }
   return {
     canReview: report.status === "in_review" && review.ok,
-    canApprove: report.status === "in_review" && Boolean(report.reviewed_by) && approveOk,
+    canApprove: report.status === "in_review" && report.reviewers.length > 0 && approveOk,
     reviewHint: report.status === "in_review" ? (review.ok ? null : review.error) : null,
     approveHint,
     canSeal: report.status === "approved" && sealOk,
@@ -1920,6 +2048,10 @@ export async function submitReportForReview(input: {
 
 /** In review → reviewed (stays In review until approved). Records who + when.
  *
+ * Reviews ACCUMULATE (R1): the reviewer is appended to the report's
+ * reviewer list — a second reviewer never erases the first. The same
+ * person reviewing again adds no duplicate.
+ *
  * The reviewer must not be the report's author — in a project with more
  * than one person, self-review is refused. A one-person project is the
  * exception: the author may review their own work, or solo use would be
@@ -1937,19 +2069,27 @@ export async function markReportReviewed(input: {
     return { ok: false, error: "Only a report in review can be marked as reviewed." };
   const gate = await reviewGate(db, project.id, userId, report);
   if (!gate.ok) return gate;
-  const res = await updateReportSignOff(report.id, project.id, {
-    reviewed_by: userId,
-    reviewed_at: new Date().toISOString(),
-  });
+  // Appends to the reviewer list — a second reviewer never erases the
+  // first (R1). The same person reviewing again adds no duplicate row.
+  const now = new Date().toISOString();
+  const res = await addReportReviewer(
+    db,
+    report.id,
+    project.id,
+    userId,
+    now,
+    report.reviewed_by,
+  );
   if (!res.ok) return res;
+  const reviewers = await fetchReviewerIds(db, report.id, report.reviewed_by);
   await recordAudit({
     action: "report_reviewed",
     targetType: "report",
     targetId: report.id,
     workspaceId: project.workspaceId,
     actorId: userId,
-    before: { status: "in_review" },
-    after: { status: "in_review", reviewed_by: userId },
+    before: { status: "in_review", reviewers: report.reviewers },
+    after: { status: "in_review", reviewed_by: userId, reviewers },
   });
   await notifyReportEvent({
     workspaceId: project.workspaceId,
@@ -1984,7 +2124,7 @@ export async function approveReport(input: {
   if (!report) return { ok: false, error: "Report not found." };
   if (report.status !== "in_review")
     return { ok: false, error: "Only a report in review can be approved." };
-  if (!report.reviewed_by)
+  if (report.reviewers.length === 0)
     return { ok: false, error: "Mark the report as reviewed before approving it." };
   const gate = await approveGate(db, project.id, userId, report);
   if (!gate.ok) return gate;
@@ -2001,7 +2141,7 @@ export async function approveReport(input: {
     targetId: report.id,
     workspaceId: project.workspaceId,
     actorId: userId,
-    before: { status: "in_review", reviewed_by: report.reviewed_by },
+    before: { status: "in_review", reviewers: report.reviewers },
     after: { status: "approved", approved_by: userId },
   });
   await notifyReportEvent({
@@ -2013,7 +2153,7 @@ export async function approveReport(input: {
     reportId: report.id,
     projectSlug: input.projectSlug,
     reportSlug: report.slug ?? input.reportSlug,
-    extraRecipients: [report.created_by, report.reviewed_by].filter(Boolean) as string[],
+    extraRecipients: [report.created_by, ...report.reviewers].filter(Boolean) as string[],
   });
   await emitReportStatusChanged({
     userId,
@@ -2094,13 +2234,16 @@ export async function sendReportBack(input: {
     reviewed_at: null,
   });
   if (!res.ok) return res;
+  // A fresh review round starts from zero reviewers — the old list does
+  // not carry over (R1: the list, not just the mirror, is cleared).
+  await clearReportReviewers(db, report.id);
   await recordAudit({
     action: "report_sent_back",
     targetType: "report",
     targetId: report.id,
     workspaceId: project.workspaceId,
     actorId: userId,
-    before: { status: "in_review", reviewed_by: report.reviewed_by },
+    before: { status: "in_review", reviewers: report.reviewers },
     after: { status: "draft" },
   });
   await notifyReportEvent({
@@ -2153,6 +2296,9 @@ export async function reopenReport(input: {
     sealed_at: null,
   });
   if (!res.ok) return res;
+  // Same fresh-round rule as send-back: the reviewer list is cleared with
+  // the mirror (R1).
+  await clearReportReviewers(db, report.id);
   await recordAudit({
     action: "report_reopened",
     targetType: "report",

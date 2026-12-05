@@ -2272,6 +2272,39 @@ export type Database = {
           },
         ]
       }
+      report_reviewers: {
+        Row: {
+          report_id: string
+          reviewed_at: string
+          reviewer_id: string
+        }
+        Insert: {
+          report_id: string
+          reviewed_at?: string
+          reviewer_id: string
+        }
+        Update: {
+          report_id?: string
+          reviewed_at?: string
+          reviewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_reviewers_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_reviewers_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reports: {
         Row: {
           approved_at: string | null

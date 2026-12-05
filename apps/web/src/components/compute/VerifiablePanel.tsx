@@ -13,6 +13,7 @@ import { Icon } from "@/components/ui/Icon";
 import { WorkedCalculation } from "./WorkedCalculation";
 import { ParametersTable } from "./ParametersTable";
 import { CopyButton } from "./CopyButton";
+import { CarryForwardButton, isCarryable } from "./CarryForwardButton";
 import { FigureGroup } from "./FigureGroup";
 import { plotFigures, groupFigures } from "./plot-figures";
 import { Math as Tex } from "./Math";
@@ -196,6 +197,19 @@ export function VerifiablePanel({
               <span className="mono text-base text-muted">{r.display.unit}</span>
             </div>
             <p className="mt-0.5 text-xs text-muted">{r.label}</p>
+            {/* H6 — a result another calculation can take as an input
+                (q_allow, Sc, hf, Qp, A_s_req, N_t_Rd, W18, Qult/fs/qb):
+                carrying it stores a snapshot in localStorage for the
+                wizard to offer on the next calculation. */}
+            {isCarryable(ex.provenance.moduleKey, r.key) && Number.isFinite(r.value) ? (
+              <CarryForwardButton
+                moduleKey={ex.provenance.moduleKey}
+                outputKey={r.key}
+                value={r.value}
+                unit={r.unit}
+                label={r.label}
+              />
+            ) : null}
           </div>
         ))}
       </div>
