@@ -2422,6 +2422,12 @@ const SOON: Course[] = [
           {
             kind: "callout",
             tone: "note",
+            title: "A calculation never leaves a condition unstated",
+            text: "The strut-angle step compares V_Ed = 400 kN with V_Rd,max = 376.06 kN at the flattest strut and says the strut steepens to θ = 23.59°; the link step compares the designed intensity A_sw/s = 0.9921 mm²/mm with the minimum 0.2629 mm²/mm and says the designed links govern; and the concrete-alone step compares the calculated v_Rd,c = 0.6393 MPa with the minimum 0.4125 MPa and says the calculated value stands. When a condition does not bite, the step says so — nothing is left for you to guess.",
+          },
+          {
+            kind: "callout",
+            tone: "note",
             title: "Design concrete strength (EC2)",
             text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30, the same value as the flexure and column courses. (The engine defaults to the EC2 recommended α_cc = 1.0 — supply α_cc to change it.)",
           },
@@ -2444,12 +2450,24 @@ const SOON: Course[] = [
           {
             kind: "callout",
             tone: "note",
+            title: "The resistance step names what governs",
+            text: "V_Rd = min(345.60, 376.04) = 345.60 kN — the links govern, and the concrete strut has spare capacity. If the links were heavier than the web could carry, the same step would say web crushing governs instead, and the engine would flag the section as over-reinforced in shear.",
+          },
+          {
+            kind: "callout",
+            tone: "note",
             title: "Design concrete strength (EC2)",
             text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30, the same value as the flexure and column courses. (The engine defaults to the EC2 recommended α_cc = 1.0 — supply α_cc to change it.)",
           },
           { kind: "prose", text: "**ACI 318** (§22.5) fixes the strut at 45° and splits the resistance into a concrete contribution V_c and a stirrup contribution V_s, reducing the nominal total by φ = 0.75. The concrete carries V_c = 0.17·λ·√f′_c·b_w·d; the stirrups make up the balance V_s = V_u/φ − V_c, giving A_v/s = V_s/(f_yt·d). V_s is capped at 0.66√f′_c·b_w·d — ACI's equivalent of the web-crushing limit." },
           { kind: "math", latex: "V_c = 0.17\\,\\lambda\\sqrt{f'_c}\\,b_w\\,d, \\qquad V_s = \\dfrac{V_u}{\\phi} - V_c, \\qquad \\dfrac{A_v}{s} = \\dfrac{V_s}{f_{yt}\\,d}", caption: "ACI 318 §22.5: the concrete contribution, the required stirrup shear and the stirrup intensity." },
           { kind: "worked", example: RC_BEAM_SHEAR_ACI_EXAMPLE, note: "The same 300 × 500 section under V_u = 400 kN to ACI: V_c = 125.70 kN, V_s = 407.63 kN, A_v/s = 1.8117 mm²/mm — about 1.8 times the EC2 A_sw/s = 0.9921 on the identical section, because ACI's fixed 45° strut crosses fewer links than EC2's flat strut." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "The ACI steps state their conditions too",
+            text: "The minimum-stirrups step compares the two §9.6.3.4 terms — 0.2038 vs 0.2100 mm²/mm — and says the second governs, so (A_v/s)_min = 0.2100 mm²/mm; the required-stirrups step compares the designed 1.8117 mm²/mm with that minimum and says the designed stirrups govern. The V_s upper limit (0.66√f′_c·b_w·d = 488.02 kN) is not reached here — V_s = 407.63 kN — and the step says the limit does not bite.",
+          },
         ],
       },
     ],

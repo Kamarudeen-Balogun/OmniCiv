@@ -142,6 +142,12 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "callout",
+          tone: "note",
+          title: "Every shear check states its condition",
+          text: "The one-way step names the governing direction — the B-direction, at the highest utilisation — and states the Table 3.8 conditions it tested (the 100A_s/(b_v·d) cap of 3, the (400/d)^(1/4) floor, the f_cu enhancement). The punching step names which of the three ACI 318 expressions governs (for this square column, the 0.33√f′_c expression, v_c = 1.8075 MPa) and the face step states the outcome in words (v₀ = 1.364 MPa against a limit of 4.382 MPa — the face is adequate). When a condition does not bite, the step says so.",
+        },
+        {
+          kind: "callout",
           tone: "warn",
           title: "One load, two jobs — and the fine print",
           text: "This design uses one load N_Ed for both the plan sizing and the RC design. Strictly, BS 8110 sizes the plan on service loads (1.0G_k + 1.0Q_k) and designs the concrete on ultimate loads (1.4G_k + 1.6Q_k) — split them where the code requires it. The footing is concentric and axially loaded only: no moment, no eccentricity, no inclined load, and a uniform bearing pressure. Self-weight is not in N_Ed, and settlement is out of scope — add the weight if it is material, and check settlement separately.",
