@@ -38,6 +38,7 @@ import math
 
 from omniciv_compute.core import registry
 from omniciv_compute.modules.structural import seismic_base_shear  # noqa: F401  self-registers struct.seismic_base_shear
+from omniciv_compute.modules.structural.seismic_base_shear import _cu
 
 
 def _result(inputs, citation):
@@ -91,16 +92,82 @@ def test_asce_matches_hand_calc():
     assert r_param["value"] == "8" and r_param["role"] == "given"
 
 
-def test_asce_upper_bound_governs_for_long_period():
-    # Same site, but a flexible frame (T supplied = 2.0 s): the upper bound
-    # S_D1/(T·(R/I_e)) = 0.4267/(2.0·8) = 0.02667 caps C_s below 0.09167 —
-    # but the lower bound max(0.044·S_DS·I_e, 0.01) = 0.0323 is higher than
-    # the cap, so the floor governs: C_s = 0.0323, V = 161.5 kN.
+def test_asce_period_cap_governs_for_long_supplied_period():
+    # S16 (audit): ASCE 7 §12.8.2 caps the period used in design at
+    # C_u·T_a. Same site, but a flexible frame (T supplied = 2.0 s) with
+    # h_n given: S_D1 = 0.4267 g → C_u = 1.4 (Table 12.8-1, next higher
+    # tabulated row); T_a = 0.5285 s, so the cap is 1.4 × 0.5285 = 0.7399 s
+    # and T = 0.7399 s is used, not 2.0 s. C_s: base 0.09167, upper
+    # S_D1/(T·(R/I_e)) = 0.4267/(0.7399·8) = 0.07208 governs, floor
+    # 0.0323 does not — so C_s = 0.0721, V = 360.4 kN. Without the cap
+    # the floor would have governed at C_s = 0.0323, V = 161.3 kN.
     out = _result({**ASCE, "T": 2.0, "storeys": None}, "ASCE 7-10, §12.8")
     assert out["status"] == "ok"
     vals = _vals(out)
+    assert math.isclose(vals["T"], 0.74, abs_tol=0.001)
+    assert math.isclose(vals["Cs"], 0.0721, abs_tol=0.0005)
+    assert math.isclose(vals["V_base"], 360.4, abs_tol=0.5)
+    period_step = next(s for s in out["steps"] if s["label"] == "Fundamental period")
+    assert "C_u = 1.4" in period_step["substituted"]
+    assert "cap governs" in period_step["substituted"]
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["period_cap_ok"] is True
+    # The used period is a derived (capped) value, not the supplied one.
+    t_param = next(p for p in out["parameters"] if p["symbol"] == "T")
+    assert t_param["role"] == "derived"
+
+
+def test_asce_period_cap_does_not_bite_within_cap():
+    # T supplied = 0.5 s sits inside the C_u·T_a = 0.7400 s cap — the
+    # supplied period is used as given: base 0.09167 governs over the
+    # upper 0.4267/(0.5·8) = 0.1067, so C_s = 0.0917, V = 458.3 kN.
+    out = _result({**ASCE, "T": 0.5, "storeys": None}, "ASCE 7-10, §12.8")
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["T"], 0.5, abs_tol=0.001)
+    assert math.isclose(vals["Cs"], 0.0917, abs_tol=0.0005)
+    assert math.isclose(vals["V_base"], 458.3, abs_tol=0.5)
+    period_step = next(s for s in out["steps"] if s["label"] == "Fundamental period")
+    assert "does not bite" in period_step["substituted"]
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["period_cap_ok"] is True
+    t_param = next(p for p in out["parameters"] if p["symbol"] == "T")
+    assert t_param["role"] == "given"
+
+
+def test_asce_period_cap_uncheckable_without_hn():
+    # T supplied = 2.0 s with NO h_n: T_a cannot be computed, so the cap
+    # cannot be checked — the supplied T is used as given, the step says
+    # so, and the run carries a limitation telling the user to supply h_n.
+    # The floor then governs, as before the cap existed: C_s = 0.0323,
+    # V = 161.3 kN.
+    inputs = {k: v for k, v in ASCE.items() if k != "hn"}
+    out = _result({**inputs, "T": 2.0, "storeys": None}, "ASCE 7-10, §12.8")
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["T"], 2.0, abs_tol=0.001)
     assert math.isclose(vals["Cs"], 0.0323, abs_tol=0.0005)
-    assert math.isclose(vals["V_base"], 161.5, abs_tol=0.5)
+    assert math.isclose(vals["V_base"], 161.3, abs_tol=0.5)
+    period_step = next(s for s in out["steps"] if s["label"] == "Fundamental period")
+    assert "could NOT be checked" in period_step["note"]
+    assert any("cap was not checked" in lim for lim in out["limitations"])
+
+
+def test_cu_table_next_higher_row():
+    # ASCE 7 Table 12.8-1 gives no interpolation rule: the C_u of the
+    # next higher tabulated S_D1 row is used (the lower, conservative C_u).
+    # S_D1 = 0.25 → next row 0.3 → 1.4; 0.18 → next row 0.2 → 1.5;
+    # 0.12 → next row 0.15 → 1.6; ≤ 0.1 → 1.7; above 0.4 → 1.4.
+    assert _cu(0.05) == 1.7
+    assert _cu(0.1) == 1.7
+    assert _cu(0.12) == 1.6
+    assert _cu(0.15) == 1.6
+    assert _cu(0.18) == 1.5
+    assert _cu(0.2) == 1.5
+    assert _cu(0.25) == 1.4
+    assert _cu(0.3) == 1.4
+    assert _cu(0.4267) == 1.4
+    assert _cu(0.5) == 1.4
 
 
 def test_ec8_matches_hand_calc():

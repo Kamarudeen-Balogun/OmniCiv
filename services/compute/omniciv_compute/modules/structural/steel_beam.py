@@ -17,7 +17,9 @@ Code
 * **BS 5950-1:2000** — moment capacity §4.2.5 (M_c = p_y·S, capped at
   1.2·p_y·Z for a simply supported beam or cantilever, 1.5·p_y·Z
   otherwise; high-shear reduction §4.2.5.3), shear §4.2.3
-  (P_v = 0.6·p_y·A_v, A_v = t·D for a rolled I), lateral-torsional
+  (P_v = 0.6·p_y·A_v, A_v = t·D for a rolled I) with the §4.2.3/§4.4.5
+  shear-buckling gate d/t ≤ 70ε for a rolled section, 62ε for a welded
+  section (ε = √(275/p_y)), lateral-torsional
   buckling §4.3.6 (m_LT from Table 18, p_b from the Annex B.2.1
   Perry–Robertson formula, λ_LT = u·v·λ·√β_w from §4.3.6.7 with the
   conservative u = 0.9, x = D/T of §4.3.6.8), section classification
@@ -44,8 +46,8 @@ Code
 
 Out of scope (stated in the assumptions, never silently computed):
 connections, combined axial load + bending, torsion, web openings,
-cold-formed sections, fire design, shear buckling, and the effective
-section of a class 4 (BS 5950 / EC3) section. Column buckling is NOT
+cold-formed sections, fire design, shear buckling beyond the §4.2.3
+d/t gate, and the effective section of a class 4 (BS 5950 / EC3) section. Column buckling is NOT
 duplicated here — see ``struct.column_buckling``. The hogging region of
 a continuous beam needs its own lateral restraint check at the supports
 — the LTB check here uses the span moment diagram and the unrestrained
@@ -484,15 +486,21 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
                 "are outside this module; use a stockier section"
             )
             return _fail(model, steps, checks, limitations, cite)
-        if d_t > 70.0:
+        # Shear-buckling gate (BS 5950-1 §4.2.3/§4.4.5): d/t ≤ 70ε for a
+        # rolled section, 62ε for a welded section (ε = √(275/p_y)). A web
+        # past the gate needs the §4.4.5 shear-buckling check, which is
+        # outside this module — it fails honestly instead.
+        sb_mult = 70.0 if model.section_type == "rolled" else 62.0
+        sb_limit = sb_mult * eps
+        if d_t > sb_limit:
             limitations.append(
-                f"web d/t = {d_t:.1f} exceeds 70 — shear buckling to BS 5950-1 §4.4.5 "
-                "is outside this module; use a thicker web. (The 70 used here is the plain "
-                "value — the ε-adjusted 70ε (rolled) / 62ε (welded) threshold of §4.2.3/§4.4.5 "
-                "is not applied; see audit finding S14.)"
+                f"web d/t = {d_t:.1f} exceeds {sb_limit:.1f} = {sb_mult:g}ε for a {model.section_type} section "
+                "— shear buckling to BS 5950-1 §4.4.5 is outside this module; use a thicker web "
+                "(BS 5950-1 §4.2.3/§4.4.5: d/t > 70ε rolled, 62ε welded, ε = √(275/p_y))"
             )
-            checks.assert_true("shear_buckling_ok", False, f"web d/t = {d_t:.1f} must not exceed 70 (BS 5950-1 §4.4.5)")
+            checks.assert_true("shear_buckling_ok", False, f"web d/t = {d_t:.1f} must not exceed {sb_limit:.1f} ({sb_mult:g}ε, {model.section_type} section, BS 5950-1 §4.4.5)")
             return _fail(model, steps, checks, limitations, cite)
+        checks.assert_true("shear_buckling_ok", True, f"web d/t = {d_t:.1f} ≤ {sb_limit:.1f} ({sb_mult:g}ε, {model.section_type} section) — no shear-buckling check needed (BS 5950-1 §4.2.3/§4.4.5)")
 
         # Shear (§4.2.3): P_v = 0.6·p_y·A_v, A_v = t·D for a rolled I.
         a_v = tw * D

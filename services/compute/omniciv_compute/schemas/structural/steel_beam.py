@@ -40,8 +40,9 @@ Code
 Out of scope (stated in the assumptions, never silently computed):
 connections, combined axial load + bending, torsion, web openings,
 cold-formed sections, fire design, and shear buckling (BS 5950 §4.4.5,
-EC3 EN 1993-1-5, AISC Ch. G beyond §G2.1) — a section whose web is
-slender enough to need a shear-buckling check fails honestly instead.
+EC3 EN 1993-1-5, AISC Ch. G beyond §G2.1) — a section whose web exceeds
+the §4.2.3 threshold (d/t > 70ε rolled, 62ε welded, ε = √(275/p_y))
+fails honestly instead of being checked for shear buckling.
 Class 4 (BS 5950 / EC3) and noncompact/slender-web (AISC F4/F5) sections
 also fail honestly: their effective-section resistance is outside this
 module. Column buckling is NOT duplicated here — see
@@ -106,6 +107,10 @@ class SteelBeamInput(BaseModel):
 
     # ── Material ──────────────────────────────────────────────────────────────
     fy: float = Field(description="Steel yield/design strength: p_y (BS 5950 Table 9), f_y (EC3) or F_y (AISC) (MPa)", gt=0, le=1000)
+    section_type: Literal["rolled", "welded"] = Field(
+        default="rolled",
+        description="Section type for the BS 5950 shear-buckling threshold (BS 5950-1 §4.2.3/§4.4.5): rolled = hot-rolled section, d/t ≤ 70ε; welded = built-up/welded section, d/t ≤ 62ε (ε = √(275/p_y)). Only the BS 5950 path uses it.",
+    )
     E: Optional[float] = Field(default=None, description="Modulus of elasticity E (MPa); defaults per code — 205000 (BS 5950), 210000 (EC3), 200000 (AISC)", gt=0, le=1000000)
     gamma_M0: float = Field(default=1.0, description="Partial factor γ_M0 (EC3) — cross-section resistance", gt=0, le=3)
     gamma_M1: float = Field(default=1.0, description="Partial factor γ_M1 (EC3) — member buckling resistance", gt=0, le=3)

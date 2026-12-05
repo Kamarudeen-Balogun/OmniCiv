@@ -35,8 +35,8 @@ Code
   value; any other grade / thread position must type its own Table 30
   value); bearing per bolt P_bs = k_bs·d·t·p_bs ≤
   0.5·k_bs·e1·t·p_bs (§6.3.3.3, k_bs = 1.0 for standard clearance
-  holes) with p_bs from Table 32 (460 N/mm² for S275, 550 for S355 —
-  derived from ``plate_fy``). The group is n times the smaller.
+  holes) with p_bs from Table 32 (460 N/mm² for S275, 550 for S355,
+  670 for S460 — derived from ``plate_fy``). The group is n times the smaller.
 * ``AISC`` — AISC 360 Ch. J (LRFD only): shear per bolt per plane
   φR_n = 0.75·F_nv·A_b (J3.6, Table J3.2 — A325: 372 MPa threads in
   the plane, 469 MPa excluded; A490: 469 / 579 MPa; A_b = πd²/4, the
@@ -111,7 +111,7 @@ class SteelBoltedConnectionInput(BaseModel):
     fu: float = Field(description="Plate ultimate tensile strength f_u (MPa)", gt=0, le=2000)
     plate_fy: Optional[float] = Field(
         default=None,
-        description="Plate yield strength f_y (MPa) — required for BS5950 (Table 32 bearing strength p_bs: 460 N/mm² S275, 550 S355)",
+        description="Plate yield strength f_y (MPa) — required for BS5950 (Table 32 bearing strength p_bs: 460 N/mm² S275, 550 S355, 670 S460)",
         gt=0,
         le=1000,
     )
@@ -157,11 +157,11 @@ class SteelBoltedConnectionInput(BaseModel):
             )
         if self.code == "BS5950":
             if self.plate_fy is None:
-                raise ValueError("BS 5950 bearing needs the plate yield strength plate_fy — Table 32 gives p_bs by grade (460 N/mm² S275, 550 S355)")
-            if self.plate_fy > 355.0:
+                raise ValueError("BS 5950 bearing needs the plate yield strength plate_fy — Table 32 gives p_bs by grade (460 N/mm² S275, 550 S355, 670 S460)")
+            if self.plate_fy > 460.0:
                 raise ValueError(
                     "BS 5950-1 Table 32 tabulates the bearing strength p_bs "
-                    "only for S275 (460 N/mm²) and S355 (550 N/mm²) — plate_fy above 355 MPa is not covered"
+                    "only for S275 (460 N/mm²), S355 (550 N/mm²) and S460 (670 N/mm²) — plate_fy above 460 MPa is not covered"
                 )
             if self.p_s is None:
                 if self.bolt_grade == "8.8" and self.threads_in_plane:

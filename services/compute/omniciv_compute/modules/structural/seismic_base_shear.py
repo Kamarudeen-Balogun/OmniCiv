@@ -4,10 +4,14 @@
 * **ASCE7** — ASCE 7-10 Ch. 11–12 equivalent lateral force procedure:
   site coefficients ``F_a``/``F_v`` (Tables 11.4-1/11.4-2, the ASCE 7-10
   values — 7-16/22 revised them), design spectrum ``S_DS``/``S_D1``,
-  approximate period ``T_a = C_t·h_n^x`` (Table 12.8-2), response
-  coefficient ``C_s`` with all its upper and lower bounds
-  (Eqs. 12.8-2…12.8-6), ``V = C_s·W`` (§12.8.1), storey distribution
-  (§12.8.3).
+  approximate period ``T_a = C_t·h_n^x`` (Table 12.8-2), the §12.8.2
+  period cap ``T ≤ C_u·T_a`` (Table 12.8-1, C_u from the next higher
+  tabulated S_D1 row — no interpolation) applied to a supplied period
+  whenever h_n is given, response coefficient ``C_s`` with all its upper
+  and lower bounds (Eqs. 12.8-2…12.8-6), ``V = C_s·W`` (§12.8.1), storey
+  distribution (§12.8.3). A supplied period without h_n cannot be
+  checked against the cap — the step says so and the run carries a
+  limitation telling the user to supply h_n.
 * **EC8** — BS EN 1998-1:2004 lateral force method (§4.3.3.2, Type 1
   design spectrum §3.2.2.5, recommended values): ``S_d(T_1)`` from
   ``a_g`` and the ground-type parameters of Table 3.2, ``T_1`` estimated
@@ -65,6 +69,22 @@ _ASCE_CT: dict[str, tuple[float, float]] = {
     "steel_braced": (0.0731, 0.75),
     "other": (0.0488, 0.75),
 }
+
+# ASCE 7 Table 12.8-1: coefficient C_u capping the period (T ≤ C_u·T_a,
+# §12.8.2). The table gives no interpolation rule, so the C_u of the next
+# higher tabulated S_D1 row is used — the lower, conservative C_u.
+# Rows as (S_D1 threshold, C_u), ascending: S_D1 ≤ 0.1 → 1.7, 0.15 → 1.6,
+# 0.2 → 1.5, 0.3 → 1.4, ≥ 0.4 → 1.4.
+_CU_ROWS: tuple[tuple[float, float], ...] = ((0.1, 1.7), (0.15, 1.6), (0.2, 1.5), (0.3, 1.4), (0.4, 1.4))
+
+
+def _cu(sd1: float) -> float:
+    """C_u for a design S_D1 (g) — the C_u of the next higher tabulated
+    Table 12.8-1 row; S_D1 above the top row takes the top row's 1.4."""
+    for threshold, cu in _CU_ROWS:
+        if sd1 <= threshold:
+            return cu
+    return 1.4
 
 # EN 1998-1 Table 3.2, Type 1 spectrum (recommended values): S, T_B, T_C, T_D.
 _EC8_TYPE1: dict[str, tuple[float, float, float, float]] = {
@@ -225,20 +245,56 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             round(SDS, 4), "g", "asce_design_spectrum", cite,
         ))
 
+        # ── Fundamental period, with the §12.8.2 cap (S16) ─────────────────
+        # A supplied T is capped at C_u·T_a whenever h_n is given (T_a is
+        # then computable); without h_n the cap cannot be checked and the
+        # step + a limitation say so. An estimated T is T_a itself, so the
+        # cap is satisfied by construction (C_u ≥ 1.4).
+        t_capped = False
         if model.T is not None:
-            T, t_source = float(model.T), "supplied"
+            T_supplied = float(model.T)
+            if model.hn is not None:
+                Ct, x = _ASCE_CT[model.system]
+                T_a = Ct * float(model.hn) ** x
+                C_u = _cu(SD1)
+                T_cap = C_u * T_a
+                t_capped = T_supplied > T_cap
+                T = min(T_supplied, T_cap)
+                period_sub = (
+                    f"supplied T = {T_supplied:.4f} s; T_a = {Ct:g}·{float(model.hn):g}^{x:g} = {T_a:.4f} s; "
+                    f"C_u = {C_u:g} (Table 12.8-1, S_D1 = {SD1:.4f} g) → cap C_u·T_a = {T_cap:.4f} s; "
+                    f"T = {T_supplied:.4f} s {'>' if t_capped else '≤'} cap → "
+                    f"{'the cap governs: T = ' + f'{T:.4f}' + ' s is used' if t_capped else 'the cap does not bite: T = ' + f'{T:.4f}' + ' s is used'}"
+                )
+                period_note = (
+                    f"ASCE 7 §12.8.2 caps the period used in design at C_u·T_a — the supplied T = {T_supplied:.4f} s exceeds the cap {T_cap:.4f} s, so the capped value governs C_s and V"
+                    if t_capped else
+                    f"ASCE 7 §12.8.2 caps the period used in design at C_u·T_a = {T_cap:.4f} s — the supplied T = {T_supplied:.4f} s is within the cap, so it is used as given"
+                )
+                checks.assert_true("period_cap_ok", T <= T_cap, f"T = {T:.4f} s ≤ C_u·T_a = {T_cap:.4f} s (ASCE 7 §12.8.2)")
+            else:
+                T = T_supplied
+                period_sub = f"T = {T:.4f} s (supplied)"
+                period_note = (
+                    "the ASCE 7 §12.8.2 cap T ≤ C_u·T_a could NOT be checked — T_a = C_t·h_n^x needs the "
+                    "structural height h_n, which was not supplied; supply h_n to have the cap applied, "
+                    "or confirm T ≤ C_u·T_a by hand (Table 12.8-1) before relying on V"
+                )
+                limitations.append(
+                    "the §12.8.2 period cap was not checked — the period was supplied without h_n, "
+                    "so T_a (and the C_u·T_a cap) could not be computed; supply h_n to have the cap applied"
+                )
         else:
             Ct, x = _ASCE_CT[model.system]
             T = Ct * float(model.hn) ** x
-            t_source = f"estimated (Table 12.8-2, {model.system}: C_t = {Ct:g}, x = {x:g})"
+            period_sub = f"T = {T:.4f} s (estimated (Table 12.8-2, {model.system}: C_t = {Ct:g}, x = {x:g}))"
+            period_note = "estimated from Table 12.8-2 (T = T_a), so the §12.8.2 cap T ≤ C_u·T_a is satisfied by construction — C_u ≥ 1.4, so T_a never exceeds it"
         steps.append(_step(
             "Fundamental period",
             r"T_a = C_t\,h_n^x",
-            f"T = {T:.4f} s ({t_source})" if model.T is None else f"T = {T:.4f} s (supplied)",
+            period_sub,
             round(T, 4), "s", "asce_period", cite,
-            note=(f"estimated from Table 12.8-2 (T = T_a), so the §12.8.2 cap T ≤ C_u·T_a is satisfied by construction — C_u ≥ 1.4, so T_a never exceeds it"
-                  if model.T is None else
-                  "supplied T is used as given — the ASCE 7 §12.8.2 cap T ≤ C_u·T_a is NOT applied to a supplied period in this module; check T against C_u·T_a (Table 12.8-1) before relying on V (see audit finding S16)"),
+            note=period_note,
         ))
         checks.assert_true("period_positive", T > 0, "the period must be positive")
 
@@ -307,7 +363,7 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             {"symbol": "S_{D1}", "name": "Design spectral acceleration (1 s)", "value": f"{SD1:.4f}", "unit": "g", "role": "derived"},
             {"symbol": "R", "name": "Response modification factor", "value": f"{float(model.R):g}", "unit": "", "role": "given"},
             {"symbol": "I_e", "name": "Seismic importance factor", "value": f"{float(model.Ie):g}", "unit": "", "role": "given"},
-            {"symbol": "T", "name": "Fundamental period", "value": f"{T:.4f}", "unit": "s", "role": "given" if model.T is not None else "derived"},
+            {"symbol": "T", "name": "Fundamental period", "value": f"{T:.4f}", "unit": "s", "role": "given" if model.T is not None and not t_capped else "derived"},
             {"symbol": "C_s", "name": "Seismic response coefficient", "value": f"{Cs:.4f}", "unit": "", "role": "derived"},
             {"symbol": "W", "name": "Effective seismic weight", "value": f"{total:g}", "unit": _KN, "role": "given"},
             {"symbol": "V", "name": "Seismic base shear", "value": f"{V:.1f}", "unit": _KN, "role": "derived"},

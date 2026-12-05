@@ -15,9 +15,12 @@ Audit number-level findings (S14 BS 5950 shear-buckling 70ε, S15 AISC K
 — already stated in column_buckling, S16 ASCE 7 period cap C_u·T_a, S17
 bolt geometry minima, W3 BS 8110 SLS 0.8 factors, W6 EC3 tension
 net_below_gross false refusal, C4 BS 5950 LE-factor description, G3 EC8
-T_1 40 m scope) belong to a separate audit-fix batch and are NOT pinned
-here — no test below asserts a value those findings dispute. Where a step
-now states the finding in words (S14/S16/S17/W3/G3), the test asserts the
+T_1 40 m scope): S14/S16/S17 were fixed in the steel audit batch
+(2026-12-05) and their step wording IS pinned here — the cap-applied /
+cap-uncheckable period notes, the Table 3.3 geometry step and the maxima
+limitation. W3/W6/C4/G3 belong to a later audit-fix batch and are NOT
+pinned here — no test below asserts a value those findings dispute.
+Where a step states a finding in words (W3/G3), the test asserts the
 wording only.
 """
 
@@ -239,9 +242,20 @@ def test_seismic_asce_period_estimated_cap_satisfied():
     assert "estimated from Table 12.8-2 (T = T_a), so the §12.8.2 cap T ≤ C_u·T_a is satisfied by construction" in note
 
 
-def test_seismic_asce_period_supplied_cap_not_applied():
+def test_seismic_asce_period_supplied_cap_applied():
+    # S16 (audit): a supplied T is capped at C_u·T_a when h_n is given —
+    # T = 1.0 s exceeds the 0.7400 s cap, so the capped value governs.
     note = _note(_se(T=1.0), "Fundamental period")
-    assert "supplied T is used as given — the ASCE 7 §12.8.2 cap T ≤ C_u·T_a is NOT applied to a supplied period" in note
+    assert "the supplied T = 1.0000 s exceeds the cap 0.7400 s, so the capped value governs C_s and V" in note
+
+
+def test_seismic_asce_period_supplied_cap_uncheckable_without_hn():
+    # S16: a supplied T with no h_n cannot be checked against the cap —
+    # the step says so and the run carries a limitation.
+    out = _se(T=1.0, hn=None, storeys=None)
+    note = _note(out, "Fundamental period")
+    assert "could NOT be checked" in note
+    assert any("cap was not checked" in lim for lim in out["limitations"])
 
 
 def test_seismic_asce_cs_long_period_bound_applies():
@@ -355,8 +369,11 @@ def test_bolted_ec3_bearing_caps_govern():
 
 
 def test_bolted_ec3_bearing_edge_distance_governs_k1():
-    note = _note(_bolt("EC3", e2=22.0), "Bearing resistance per bolt")
-    assert "k₁: edge-distance term 2.8·e₂/d₀ − 1.7 = 1.1 governs" in note
+    # e2 = 30 mm passes the Table 3.3 minimum (1.2·22 = 26.4 mm) and the
+    # edge-distance term still governs k1: 2.8·30/22 − 1.7 = 2.118, below
+    # the gauge term (1.4·140/22 − 1.7 = 7.209) and the 2.5 cap.
+    note = _note(_bolt("EC3", e2=30.0), "Bearing resistance per bolt")
+    assert "k₁: edge-distance term 2.8·e₂/d₀ − 1.7 = 2.118 governs" in note
 
 
 def test_bolted_bs_bearing_term_governs():
@@ -382,9 +399,12 @@ def test_bolted_aisc_tearout_governs():
     assert "tearout governs: 1.2·L_c·t·F_u = 117.65 kN < 2.4·d·t·F_u = 247.68 kN" in note
 
 
-def test_bolted_ec3_minima_not_validated_limitation():
+def test_bolted_ec3_maxima_not_validated_limitation():
+    # S17: the Table 3.3 MINIMA are now validated (a joint below them is
+    # refused), but the MAXIMA still are not — the limitation says so.
     out = _bolt("EC3")
     assert any("Table 3.3" in lim and "NOT validated" in lim for lim in out["limitations"])
+    assert any("maxima" in lim for lim in out["limitations"])
 
 
 # ── steel_tension ────────────────────────────────────────────────────────────

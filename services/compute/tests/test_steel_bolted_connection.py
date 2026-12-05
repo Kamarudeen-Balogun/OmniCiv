@@ -90,6 +90,7 @@ def test_worked_joint_matches_hand_calc_ec3():
     # Results come back in output_keys order.
     assert [r["key"] for r in out["results"]] == registry.get("struct.steel_bolted_connection").output_keys
     checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["bolt_geometry_minima"] is True
     assert checks["shear_governs_bolt"] is True
     assert checks["connection_governs_joint"] is True
     assert out["status"] == "ok"
@@ -97,8 +98,9 @@ def test_worked_joint_matches_hand_calc_ec3():
 
 def test_worked_calculation_present_ec3():
     out = _result(BASE)
-    assert len(out["steps"]) == 4, "shear, bearing, group, member check"
+    assert len(out["steps"]) == 5, "geometry, shear, bearing, group, member check"
     assert [s["formula_id"] for s in out["steps"]] == [
+        "bolt-geometry",
         "bolt-shear",
         "bolt-bearing",
         "bolt-group",
@@ -108,11 +110,14 @@ def test_worked_calculation_present_ec3():
     assert out["provenance"]["input_hash"].startswith("sha256:")
     assert out["provenance"]["module_key"] == "struct.steel_bolted_connection"
     assert out["provenance"]["module_version"] == "0.1.0"
-    # k1 / α_b are derived from the distances inside the bearing step.
-    assert "2.5" in out["steps"][1]["substituted"]
-    assert "206.4" in out["steps"][1]["substituted"]
-    assert "376.3" in out["steps"][2]["substituted"]
-    assert "579.6" in out["steps"][3]["substituted"]
+    # The geometry step states all four Table 3.3 minima; k1 / α_b are
+    # derived from the distances inside the bearing step.
+    assert "26.4" in out["steps"][0]["substituted"]
+    assert "52.8" in out["steps"][0]["substituted"]
+    assert "2.5" in out["steps"][2]["substituted"]
+    assert "206.4" in out["steps"][2]["substituted"]
+    assert "376.3" in out["steps"][3]["substituted"]
+    assert "579.6" in out["steps"][4]["substituted"]
 
 
 def test_reproducible():
@@ -203,13 +208,54 @@ def test_aisc_threads_excluded():
 
 def test_no_member_check_without_member_resistance():
     """Without a member resistance there is no member step and no member
-    check — the joint alone is checked (3 steps, 1 check)."""
+    check — the joint alone is checked (4 steps, 2 checks: geometry +
+    shear-governs)."""
     out = _result({k: v for k, v in BASE.items() if k != "member_resistance_kn"})
     assert out["status"] == "ok"
-    assert len(out["steps"]) == 3
-    assert [s["formula_id"] for s in out["steps"]] == ["bolt-shear", "bolt-bearing", "bolt-group"]
-    assert len(out["checks"]) == 1
-    assert out["checks"][0]["name"] == "shear_governs_bolt"
+    assert len(out["steps"]) == 4
+    assert [s["formula_id"] for s in out["steps"]] == ["bolt-geometry", "bolt-shear", "bolt-bearing", "bolt-group"]
+    assert len(out["checks"]) == 2
+    assert out["checks"][0]["name"] == "bolt_geometry_minima"
+    assert out["checks"][1]["name"] == "shear_governs_bolt"
+
+
+def test_ec3_geometry_minima_refuse_below_table_3_3():
+    """S17 (audit): EN 1993-1-8 Table 3.3 minima (d0 = 22 mm): e1, e2 ≥
+    26.4 mm, p1 ≥ 48.4 mm, p2 = b − 2·e2 ≥ 52.8 mm. Each broken minimum
+    refuses the joint honestly — status anomaly, no results, one geometry
+    step, and the limitation names the broken minimum, the supplied value
+    and the clause. (The short-end-distance case e1 = 30 mm still passes:
+    30 ≥ 26.4 — see test_short_end_distance_bearing_governs.)"""
+    for label, over in [
+        ("e1", {"e1": 20.0}),
+        ("e2", {"e2": 20.0}),
+        ("p1", {"p1": 40.0}),
+        ("p2", {"e2": 80.0}),
+    ]:
+        out = _result({**BASE, **over})
+        assert out["status"] == "anomaly", label
+        assert out["results"] == []
+        assert len(out["steps"]) == 1
+        assert out["steps"][0]["formula_id"] == "bolt-geometry"
+        checks = {c["name"]: c["passed"] for c in out["checks"]}
+        assert checks["bolt_geometry_minima"] is False
+        assert "Table 3.3" in out["limitations"][0]
+        assert label in out["limitations"][0]
+
+
+def test_bs5950_s460_plate_bearing_670():
+    """BS 5950-1 Table 32: an S460 plate takes p_bs = 670 N/mm², not the
+    old 550 catch-all for every grade above S275. P_bs =
+    min(20 × 12 × 670, 0.5 × 70 × 12 × 670)/10³ = min(160.8, 281.4) =
+    160.8 kN (was 132.0 at 550). Shear still governs the group at
+    367.5 kN, so no status flips."""
+    out = _result({**BASE, "plate_fy": 460.0, "member_resistance_kn": 617.8}, code="BS5950")
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert vals["F_v_Rd"] == 91.9
+    assert vals["F_b_Rd"] == 160.8
+    assert vals["F_Rd"] == 367.5
+    assert "670" in out["steps"][1]["substituted"] and "S460" in out["steps"][1]["substituted"]
 
 
 def test_rejects_invalid_inputs():
@@ -239,9 +285,10 @@ def test_rejects_invalid_inputs():
     # BS 5950 bearing needs the plate grade.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "code": "BS5950", "plate_fy": None})
-    # BS 5950 Table 32 covers S275 and S355 only.
+    # BS 5950 Table 32 covers S275, S355 and S460 (670 N/mm²).
     with pytest.raises(ValidationError):
-        module.schema.model_validate({**BASE, "code": "BS5950", "plate_fy": 460.0})
+        module.schema.model_validate({**BASE, "code": "BS5950", "plate_fy": 500.0})
+    assert module.schema.model_validate({**BASE, "code": "BS5950", "plate_fy": 460.0}).plate_fy == 460.0
     # BS 5950 p_s is verified only for grade 8.8 threads-in-plane.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "code": "BS5950", "bolt_grade": "4.6"})

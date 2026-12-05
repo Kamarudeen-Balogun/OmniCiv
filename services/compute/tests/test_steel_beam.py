@@ -114,10 +114,43 @@ def test_bs5950_checks_pass():
     out = _result({**BASE, "code": "BS5950", "fy": 275.0})
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["section_class_ok"] is True
+    assert checks["shear_buckling_ok"] is True
     assert checks["flexure_adequate"] is True
     assert checks["ltb_adequate"] is True
     assert checks["shear_adequate"] is True
     assert checks["deflection_adequate"] is True
+
+
+def test_bs5950_shear_buckling_threshold_is_eps_adjusted():
+    """S14 (audit): BS 5950-1 §4.2.3/§4.4.5 gates the web on d/t ≤ 70ε
+    (rolled) / 62ε (welded), ε = √(275/p_y) — not a plain 70.0.
+    S355 (ε = √(275/355) = 0.88014): rolled limit 61.61, welded 54.57.
+    The UB web with t_w = 6.8 mm has d = 407.6 mm, d/t = 59.94 — between
+    the two limits, so the SAME section passes rolled and fails welded,
+    honestly (status anomaly, no results, the check names the threshold).
+    At S275 (ε = 1) the limits are 70 / 62: d/t = 65.0 (t_w = 6.27 mm)
+    passes rolled and fails welded too. section_type defaults to rolled."""
+    s355 = {**BASE, "code": "BS5950", "fy": 355.0, "tw": 6.8}
+    rolled = _result({**s355, "section_type": "rolled"})
+    assert rolled["status"] == "ok"
+    assert _vals(rolled)["M_Rd"] == 522.2
+    sb_check = next(c for c in rolled["checks"] if c["name"] == "shear_buckling_ok")
+    assert sb_check["passed"] is True
+    assert "61.6" in sb_check["detail"] and "70ε" in sb_check["detail"]
+
+    welded = _result({**s355, "section_type": "welded"})
+    assert welded["status"] == "anomaly"
+    assert welded["results"] == []
+    sb_check = next(c for c in welded["checks"] if c["name"] == "shear_buckling_ok")
+    assert sb_check["passed"] is False
+    assert "54.6" in sb_check["detail"] and "62ε" in sb_check["detail"]
+    assert any("54.6" in lim and "welded" in lim for lim in welded["limitations"])
+
+    s275 = {**BASE, "code": "BS5950", "fy": 275.0, "tw": 6.27}
+    assert _result({**s275, "section_type": "rolled"})["status"] == "ok"
+    assert _result({**s275, "section_type": "welded"})["status"] == "anomaly"
+    # section_type defaults to rolled: the S355 web passes with no input.
+    assert _result(s355)["status"] == "ok"
 
 
 # ── EC3 (BS EN 1993-1-1) §§6.2/6.3.2 ─────────────────────────────────────────

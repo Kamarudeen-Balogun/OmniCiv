@@ -26,7 +26,8 @@ Code
   p_s is a typed input defaulting to 375 N/mm² for grade 8.8 with the
   threads in the shear plane); bearing per bolt P_bs =
   k_bs·d·t·p_bs ≤ 0.5·k_bs·e1·t·p_bs (§6.3.3.3, k_bs = 1.0 for standard
-  clearance holes) with p_bs from Table 32 (460 N/mm² S275, 550 S355).
+  clearance holes) with p_bs from Table 32 (460 N/mm² S275, 550 S355,
+  670 S460).
 * **AISC 360** (Ch. J, LRFD only) — shear per bolt per plane
   φR_n = 0.75·F_nv·A_b (J3.6, Table J3.2; A_b = πd²/4 nominal area);
   bearing / tearout R_n = min(1.2·L_c·t·F_u, 2.4·d·t·F_u), φ = 0.75
@@ -136,6 +137,63 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
 
     # ══ EC3 (BS EN 1993-1-8 §3.6, Table 3.4) ════════════════════════════════
     if code == "EC3":
+        # ── Geometry minima (EN 1993-1-8 Table 3.3, §3.5; audit S17) ────
+        # e1, e2 ≥ 1.2d0; p1 ≥ 2.2d0; p2 = b − 2·e2 ≥ 2.4d0. A joint below
+        # a minimum is refused honestly — no capacity is computed, and the
+        # refusal names the broken minimum, the supplied value and the clause.
+        p2 = b - 2.0 * e2
+        geo = [
+            ("e1", e1, 1.2 * d0, "1.2d₀"),
+            ("e2", e2, 1.2 * d0, "1.2d₀"),
+            ("p1", p1, 2.2 * d0, "2.2d₀"),
+            ("p2", p2, 2.4 * d0, "2.4d₀"),
+        ]
+        geo_fail = [f"{name} = {val:g} mm < {req:g} mm ({rule})" for name, val, req, rule in geo if val < req]
+        geo_text = ";  ".join(
+            f"{name} = {val:g} mm {'≥' if val >= req else '<'} {req:g} mm ({rule})" for name, val, req, rule in geo
+        )
+        steps.append(_step(
+            "Bolt geometry — minimum distances (EN 1993-1-8 Table 3.3)",
+            r"e_1,\,e_2 \ge 1.2d_0,\quad p_1 \ge 2.2d_0,\quad p_2 \ge 2.4d_0",
+            geo_text + ("  →  all four minima met" if not geo_fail else f"  →  FAILS: {'; '.join(geo_fail)}"),
+            round(p2, 1), _MM, "bolt-geometry", cite,
+            note=("all four Table 3.3 minima are met, so the bearing formulae may be used — the maxima (e₁, e₂ ≤ 4t + 40 mm; p₁, p₂ limits) are not validated here"
+                  if not geo_fail else
+                  "a bolt below its Table 3.3 minimum tears out of the plate edge or crowds its neighbour — fix the joint geometry before any capacity can be trusted"),
+        ))
+        checks.assert_true(
+            "bolt_geometry_minima", not geo_fail,
+            ("all four Table 3.3 minima met: " + geo_text) if not geo_fail else
+            ("Table 3.3 minimum broken: " + "; ".join(geo_fail) + " — increase the distance and re-run"),
+        )
+        if geo_fail:
+            limitations.append(
+                "bolt geometry below the EN 1993-1-8 Table 3.3 minima ("
+                + "; ".join(geo_fail)
+                + ") — the joint is refused: increase the end/edge distance or the spacing and re-run; "
+                "no shear or bearing capacity is reported for a joint that cannot physically hold its bolts"
+            )
+            return {
+                "status": "anomaly",
+                "results": [],
+                "parameters": [],
+                "assumptions": [
+                    "one bolt group, load shared equally between the bolts — true only for a compact, well-fitted joint",
+                    "four bolts read as two lines of two (two across the plate width, two rows at pitch p1)",
+                    "BS EN 1993-1-8 §3.6: shear and bearing per bolt, group resistance n times the smaller per-bolt value",
+                ],
+                "limitations": limitations,
+                "steps": steps,
+                "plots": [],
+                "checks": checks.items,
+                "provenance": provenance.build(
+                    inputs=model.model_dump(),
+                    module_key="struct.steel_bolted_connection",
+                    module_version=VERSION,
+                    formula_id="bolt-geometry",
+                    standard_citation=standard_citation,
+                ),
+            }
         # Table 3.4: α_v follows the grade only with the threads in the
         # shear plane; through the unthreaded shank it is 0.6 for every grade.
         alpha_v = _ALPHA_V[model.bolt_grade] if threads else 0.6
@@ -150,7 +208,8 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
             round(f_v, 1), _KN, "bolt-shear", cite,
             note=("One shear plane, threads in it — α_v = 0.6. A bolt in double shear would resist twice this." if threads else "One shear plane through the unthreaded shank — α_v = 0.6 and the gross shank area. A bolt in double shear would resist twice this.") if planes == 1 else ("Two shear planes, threads in them — the shear resistance doubles." if threads else "Two shear planes through the unthreaded shank — the shear resistance doubles."),
         ))
-        p2 = b - 2.0 * e2
+        # p2 is the gauge, derived from the plate width and edge distance
+        # (computed at the top of the EC3 branch, for the geometry check).
         k1_end = min(2.8 * e2 / d0 - 1.7, 2.5)
         k1_inner = min(1.4 * p2 / d0 - 1.7, 2.5)
         k1 = min(k1_end, k1_inner)
@@ -186,7 +245,14 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
             round(f_v, 1), _KN, "bolt-shear-bs5950", cite,
             note="One shear plane. A bolt in double shear would resist twice this." if planes == 1 else "Two shear planes — the shear capacity doubles.",
         ))
-        p_bs = 460.0 if model.plate_fy <= 275.0 else 550.0
+        # BS 5950-1 Table 32 bearing strength by grade (S460 → 670, not the
+        # old 550 catch-all for every grade above S275).
+        if model.plate_fy <= 275.0:
+            p_bs, p_bs_grade = 460.0, "S275"
+        elif model.plate_fy <= 355.0:
+            p_bs, p_bs_grade = 550.0, "S355"
+        else:
+            p_bs, p_bs_grade = 670.0, "S460"
         k_bs = 1.0  # standard clearance holes
         p_bs_main = k_bs * d * t * p_bs / 1000.0
         p_bs_end = 0.5 * k_bs * e1 * t * p_bs / 1000.0
@@ -194,7 +260,7 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
         steps.append(_step(
             "Bearing capacity per bolt (BS 5950-1 §6.3.3.3)",
             r"P_{bs} = k_{bs}\,d\,t\,p_{bs} \le 0.5\,k_{bs}\,e\,t\,p_{bs}",
-            f"p_bs = {_num(p_bs)} N/mm² (Table 32, S{'275' if model.plate_fy <= 275.0 else '355'}); k_bs = 1.0 (standard holes): "
+            f"p_bs = {_num(p_bs)} N/mm² (Table 32, {p_bs_grade}); k_bs = 1.0 (standard holes): "
             f"P_bs = min({_num(d)} × {_num(t)} × {_num(p_bs)}, 0.5 × {_num(e1)} × {_num(t)} × {_num(p_bs)}) ÷ 10³ = min({_num(round(p_bs_main, 1))}, {_num(round(p_bs_end, 1))}) = {_num(round(f_b, 1))} {_KN}",
             round(f_b, 1), _KN, "bolt-bearing-bs5950", cite,
             note=(f"the end-distance (tear-out) term governs: 0.5·e·t·p_bs = {p_bs_end:.1f} kN < d·t·p_bs = {p_bs_main:.1f} kN — the end distance is short, so tear-out controls"
@@ -322,10 +388,11 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
         limitations.append("ASD (allowable-stress design) is not computed — LRFD design strengths (φR_n) only")
     if code == "EC3":
         limitations.append(
-            "minimum edge/end distances and pitches (EN 1993-1-8 Table 3.3: "
-            "e₁, e₂ ≥ 1.2d₀, p₁ ≥ 2.2d₀, p₂ ≥ 2.4d₀) are NOT validated — a joint "
-            "below them is still computed, so check the geometry against Table 3.3 "
-            "before relying on the capacity (see audit finding S17)"
+            "maximum edge/end distances and pitches (EN 1993-1-8 Table 3.3: "
+            "e₁, e₂ ≤ 4t + 40 mm, p₁/p₂ limits for compression and exposed "
+            "tension members) are NOT validated — the minima are checked on every "
+            "run and a joint below them is refused, but a joint above the maxima "
+            "still needs the local-buckling / corrosion check"
         )
     # ── Plot: the plate in plan, with its bolt group ─────────────────────────
     # The module reads the group as two lines of two (two across the plate
@@ -396,6 +463,7 @@ registry.register(
         fn=run,
         output_keys=["F_v_Rd", "F_b_Rd", "F_Rd"],
         formula_ids=[
+            "bolt-geometry",
             "bolt-shear",
             "bolt-bearing",
             "bolt-group",

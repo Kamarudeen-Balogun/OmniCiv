@@ -13,7 +13,10 @@ generalised along three orthogonal axes (each defaulting to the original path):
 
 Core relationships (all modes):
 
-    effective length:   L_e  = K·L                 (K: 1.0 / 0.5 / 0.7 / 2.0)
+    effective length:   L_e  = K·L                 (K: 1.0 / 0.5 / 0.7 / 2.0
+                                                    theoretical; AISC design
+                                                    uses 1.0 / 0.65 / 0.80 /
+                                                    2.10, Table C-A-7.1)
     radius of gyration: r    = √(I / A)
     slenderness:        λ    = L_e / r
     critical load:      P_cr = π²·E·I / L_e²
@@ -371,7 +374,12 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
 
     E_gpa = model.E
     E_mpa = E_gpa * 1000.0  # GPa → MPa (= N/mm²)
-    K = _K_FACTOR[model.end_condition]
+    # S15 (audit): the AISC path designs on the RECOMMENDED design K
+    # (Table C-A-7.1 — 0.65 / 0.80 / 2.10 for fixed ends), because no real
+    # joint is perfectly fixed. Euler and EC3 keep the theoretical K — the
+    # Euler load is the ideal value, and the EC3 buckling length is an
+    # analysis input, not a design-K table.
+    K = _K_DESIGN[model.end_condition] if model.method == "aisc" else _K_FACTOR[model.end_condition]
 
     # Resolve the section (A, I) — a derivation step for dimensioned shapes; none
     # for 'custom' (keeps the original Euler/custom path byte-identical).
@@ -391,9 +399,15 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
     # ---- Capacity core (steps 1–6: byte-identical for euler + custom) --------
     L_e = K * L
     k_design = _K_DESIGN[model.end_condition]
-    k_note = ("theoretical and design K agree for pinned ends" if k_design == K else
-              f"theoretical K — the design value is {k_design:g} (AISC Table C-A-7.1), "
-              "which would lengthen L_e and lower the capacity")
+    k_theoretical = _K_FACTOR[model.end_condition]
+    if model.method == "aisc":
+        k_note = ("theoretical and design K agree for pinned ends" if k_theoretical == k_design else
+                  f"AISC 360 Table C-A-7.1 recommended DESIGN value — theoretical K = {k_theoretical:g}; "
+                  "the design value is higher because no real joint is perfectly fixed")
+    else:
+        k_note = ("theoretical and design K agree for pinned ends" if k_theoretical == k_design else
+                  f"theoretical K — the design value is {k_design:g} (AISC Table C-A-7.1), "
+                  "which would lengthen L_e and lower the capacity")
     steps.append(
         {
             "label": "Effective length",
@@ -777,6 +791,8 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
         "assumptions": [
             "ideal Euler column: initially straight, prismatic, axially and concentrically loaded",
             "linear-elastic material up to buckling (the code methods add the imperfection/yield reduction on top)",
+            "effective length from the AISC recommended design K (Table C-A-7.1) for the stated end restraints"
+            if model.method == "aisc" else
             "effective length from the theoretical K for the stated end restraints",
             "buckling about the axis of the supplied second moment of area I",
         ],

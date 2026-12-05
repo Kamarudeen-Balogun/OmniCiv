@@ -168,6 +168,57 @@ def test_aisc_inelastic_column():
     assert any(s["formula_id"] == "aisc_fcr" and "inelastic" in s["substituted"] for s in out["steps"])
 
 
+def test_aisc_uses_design_k_not_theoretical():
+    """S15 (audit): AISC 360 designs on the RECOMMENDED design K
+    (Table C-A-7.1), not the theoretical K — 0.65 / 0.80 / 2.10 instead of
+    0.5 / 0.7 / 2.0, because no real joint is perfectly fixed. Same
+    100×100 column, L = 3000 mm, F_y = 275 MPa (r = 28.868 mm,
+    limit 4.71√(E/F_y) = 127.02):
+    fixed–fixed (K = 0.65): L_e = 1950, λ = 67.55, F_e = 432.59 MPa,
+      F_cr = 0.658^(275/432.59)·275 = 210.76 MPa, φ_c·P_n = 1896.8 kN
+      (was 2114.5 kN on the theoretical K = 0.5).
+    fixed–pinned (K = 0.80): L_e = 2400, λ = 83.14, F_e = 285.58 MPa,
+      F_cr = 183.78 MPa, φ_c·P_n = 1654.0 kN (was 1817.9 kN).
+    fixed–free (K = 2.10): L_e = 6300, λ = 218.24, F_e = 41.44 MPa —
+      elastic (λ > 127.02), F_cr = 0.877·41.44 = 36.35 MPa,
+      φ_c·P_n = 327.1 kN (was 360.7 kN).
+    The effective-length step states the design K and names the
+    theoretical value it replaced."""
+    cases = {
+        "fixed_fixed": (1950.0, 67.55, 210.76, 2107.55, 1896.8),
+        "fixed_pinned": (2400.0, 83.14, 183.78, 1837.77, 1654.0),
+        "fixed_free": (6300.0, 218.24, 36.35, 363.47, 327.12),
+    }
+    for ec, (le, lam, fcr, pn, phipn) in cases.items():
+        out = _result({**INPUTS, "method": "aisc", "end_condition": ec})
+        vals = {r["key"]: r["value"] for r in out["results"]}
+        assert math.isclose(vals["L_e"], le, abs_tol=0.01)
+        assert math.isclose(vals["lambda"], lam, abs_tol=0.01)
+        assert math.isclose(vals["F_cr"], fcr, abs_tol=0.05)
+        assert math.isclose(vals["P_n"], pn, abs_tol=0.5)
+        assert math.isclose(vals["phi_Pn"], phipn, abs_tol=0.5)
+        assert out["status"] == "ok"
+        step = out["steps"][0]
+        assert "DESIGN value" in step["substituted"]
+        assert "AISC 360 Table C-A-7.1" in step["substituted"]
+
+
+def test_euler_and_ec3_keep_theoretical_k():
+    """Euler is the ideal theory and the EC3 buckling length is an
+    analysis input — both keep the theoretical K. A fixed–fixed column
+    stays at L_e = 1500 mm (P_cr = 7310.82 kN) on either path, and the
+    step still states the AISC design value alongside it."""
+    out = _result({**INPUTS, "end_condition": "fixed_fixed"})
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["L_e"], 1500.0, abs_tol=0.01)
+    assert math.isclose(vals["P_cr"], 7310.82, abs_tol=0.5)
+    assert "theoretical K" in out["steps"][0]["substituted"]
+    ec3 = _result({**INPUTS, "method": "ec3", "buckling_curve": "c", "end_condition": "fixed_fixed"})
+    ec3_vals = {r["key"]: r["value"] for r in ec3["results"]}
+    assert math.isclose(ec3_vals["L_e"], 1500.0, abs_tol=0.01)
+    assert "theoretical K" in ec3["steps"][0]["substituted"]
+
+
 def test_utilisation_check_when_load_supplied():
     """A supplied applied load triggers a pass/fail utilisation step + check."""
     out = _result({**INPUTS, "method": "ec3", "axial_load": 900.0})  # 900 < 1158.46 → OK
