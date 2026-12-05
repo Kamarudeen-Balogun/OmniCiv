@@ -1222,7 +1222,7 @@ export type PermeabilityPlot = {
 /**
  * CBR load–penetration curve (geotech.cbr). The test line runs through
  * the two measured points (2.5 mm, 5.0 mm); the standard line is the
- * standard crushed-rock load (13.44 kN at 2.5 mm, 20.16 kN at 5.0 mm).
+ * standard crushed-rock load for the test standard (BS 1377-4: 13.2 kN at 2.5 mm, 20.0 kN at 5.0 mm; ASTM D1883: 13.34/20.02 kN).
  * A chart, not geometry — 2D-only by design.
  */
 export type CbrCurvePlot = {

@@ -734,7 +734,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardHeader: "Governing standard",
     standard: CBR_EXAMPLE.provenance.standard,
     standardBlurb:
-      "CBR at 2.5 mm against 13.44 kN and at 5.0 mm against 20.16 kN; the 2.5 mm value governs unless a higher 5.0 mm value is confirmed by a repeat. Resilient modulus Mr = 10 × CBR (Heukelom & Klomp, EMPIRICAL, CBR ≤ 10).",
+      "CBR at 2.5 mm against the BS 1377-4 standard load of 13.2 kN and at 5.0 mm against 20.0 kN (ASTM D1883: 13.34 kN and 20.02 kN); the 2.5 mm value governs unless a higher 5.0 mm value is confirmed by a repeat. Resilient modulus Mr = 10 × CBR (Heukelom & Klomp, EMPIRICAL, CBR ≤ 10).",
     example: CBR_EXAMPLE,
   },
   "wind-load": {
@@ -921,7 +921,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardHeader: "Governing standard",
     standard: RC_SLAB_DDM_EXAMPLE.provenance.standard,
     standardBlurb:
-      "ACI 318-19 §8.10 — Direct Design Method for a two-way flat-plate floor without beams, exterior edge without edge beam: the total factored static moment M_o = q_u·l_2·l_n²/8 (§8.10.3.2), distributed along the span (§8.10.4 — interior 0.65/0.35, end span without edge beam Table 8.10.4.2: exterior negative 0.26, positive 0.52, interior negative 0.70) and then across the strip (§8.10.5/§8.10.6 at αf = 0 — the column strip takes 1.00 of the exterior negative, 0.60 of the positive and 0.75 of the interior negative moments, the middle strip the remainder); the exact Whitney block sizes the steel per strip location (φ = 0.90, verified tension-controlled), §8.6.1.1 sets the minimum steel (0.0018·A_g), Table 22.5.5.1(c) checks beam shear, Table 22.6.5.2 checks punching shear at the interior column, and Table 8.3.1.1 sets the minimum thickness (exterior l_n/30, interior l_n/33 at f_y 420). ACI 318 only — EN 1992-1-1 has no coefficient method for two-way slabs, and the BS 8110 single-panel coefficient tables are the sibling RC slab — two-way method. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "ACI 318-19 §8.10 — Direct Design Method for a two-way flat-plate floor without beams, exterior edge without edge beam: the total factored static moment M_o = q_u·l_2·l_n²/8 (§8.10.3.2), distributed along the span (§8.10.4 — interior 0.65/0.35, end span without edge beam Table 8.10.4.2: exterior negative 0.26, positive 0.52, interior negative 0.70) and then across the strip (§8.10.5/§8.10.6 at αf = 0 — the column strip takes 1.00 of the exterior negative, 0.60 of the positive and 0.75 of the interior negative moments, the middle strip the remainder); the exact Whitney block sizes the steel per strip location (φ = 0.90, verified tension-controlled), §8.6.1.1 sets the minimum steel (0.0018·A_g at f_y 420 MPa — Table 24.4.3.2: max(0.0018·420/f_y, 0.0014) above 420), Table 22.5.5.1(c) checks beam shear, Table 22.6.5.2 checks punching shear at the interior column, and Table 8.3.1.1 sets the minimum thickness (exterior l_n/30, interior l_n/33 at f_y 420). ACI 318 only — EN 1992-1-1 has no coefficient method for two-way slabs, and the BS 8110 single-panel coefficient tables are the sibling RC slab — two-way method. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_SLAB_DDM_EXAMPLE,
   },
   "rc-slab-two-way": {
@@ -11529,7 +11529,7 @@ export function NewAnalysisWizard({
               <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
                 A 50 mm plunger is driven into a compacted specimen and the loads at 2.5 mm and 5.0 mm
                 penetration are read. Each is expressed as a percentage of the load a standard crushed rock takes
-                at the same penetration — 13.44 kN at 2.5 mm, 20.16 kN at 5.0 mm.
+                at the same penetration — 13.2 kN at 2.5 mm, 20.0 kN at 5.0 mm (BS 1377-4; ASTM D1883: 13.34/20.02 kN).
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">

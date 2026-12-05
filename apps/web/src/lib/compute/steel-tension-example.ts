@@ -126,9 +126,9 @@ export const STEEL_TENSION_EXAMPLE: WorkedExample = {
   },
   checks: [
     {
-      name: "net_below_gross",
+      name: "governing_limit_state",
       passed: true,
-      detail: "N_u,Rd = 579.6 kN must not exceed N_pl,Rd = 660.0 kN for a holed bar (a net resistance above the gross resistance would mean the holes add strength)",
+      detail: "design tension resistance 579.6 kN is the smaller of the plastic resistance of the gross section 660.0 kN and the ultimate resistance of the net section 579.6 kN — the net section governs (EN 1993-1-1 §6.2.3)",
     },
   ],
   provenance: {
@@ -255,9 +255,9 @@ export const STEEL_TENSION_BS5950_EXAMPLE: WorkedExample = {
   },
   checks: [
     {
-      name: "net_below_gross",
+      name: "governing_limit_state",
       passed: true,
-      detail: "P_t,net = 617.8 kN must not exceed P_t,gross = 660.0 kN for a holed bar",
+      detail: "design tension resistance 617.8 kN is the smaller of the gross-section capacity 660.0 kN and the net-section capacity 617.8 kN — the net section governs (BS 5950-1 §4.6.1)",
     },
   ],
   provenance: {

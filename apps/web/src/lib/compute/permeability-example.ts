@@ -10,7 +10,7 @@ import type { WorkedExample } from "./types";
  * Golden constant head (V = 250 cm³, t = 60 s, L = 100 mm,
  * A = 1000 mm², h = 500 mm):
  *   k = V·L/(A·h·t) = 250 000·100/(1000·500·60) = 0.8333 mm/s
- *     = 8.333e-04 m/s = 0.08333 cm/s — clean sand band
+ *     = 8.333e-04 m/s = 0.08333 cm/s — coarse sand band (Das 2010, Table 7.1)
  *
  */
 export const PERMEABILITY_CONSTANT_HEAD_EXAMPLE: WorkedExample = {
@@ -31,7 +31,7 @@ export const PERMEABILITY_CONSTANT_HEAD_EXAMPLE: WorkedExample = {
     { symbol: "A", name: "Specimen cross-sectional area", value: "1000", unit: "mm²", role: "given" },
     { symbol: "h", name: "Constant head difference", value: "500", unit: "mm", role: "given" },
     { symbol: "t", name: "Elapsed time", value: "60", unit: "s", role: "given" },
-    { symbol: "k", name: "Hydraulic conductivity — clean sand (typical of clean sands)", value: "8.333e-04", unit: "m/s", role: "derived" },
+    { symbol: "k", name: "Hydraulic conductivity — coarse sand (typical of coarse sands)", value: "8.333e-04", unit: "m/s", role: "derived" },
   ],
   results: [
     { key: "k", symbol: "k", label: "Hydraulic conductivity k", value: 0.0008333, unit: "m/s", classification: "result" },
@@ -55,7 +55,7 @@ export const PERMEABILITY_CONSTANT_HEAD_EXAMPLE: WorkedExample = {
     {
       label: "Typical-material band (indicative guidance)",
       expression: "k\\ \\text{band}",
-      substituted: "k = 8.333e-04 m/s (8.333e-02 cm/s) — clean sand (typical of clean sands)",
+      substituted: "k = 8.333e-04 m/s (8.333e-02 cm/s) — coarse sand (typical of coarse sands)",
       value: 0.0008333,
       unit: "m/s",
       formulaId: "perm_const_head",
@@ -78,7 +78,7 @@ export const PERMEABILITY_CONSTANT_HEAD_EXAMPLE: WorkedExample = {
     mode: "constant_head",
     kMs: 0.0008333333333333334,
     kCmS: 0.08333333333333334,
-    band: "clean sand (typical of clean sands)",
+    band: "coarse sand (typical of coarse sands)",
     lengthMm: 100.0,
     areaMm2: 1000.0,
     diameterMm: 35.7,
@@ -102,7 +102,7 @@ export const PERMEABILITY_CONSTANT_HEAD_EXAMPLE: WorkedExample = {
  * Golden falling head (a = 100 mm², A = 1000 mm², L = 100 mm,
  * t = 300 s, h1 = 800 mm, h2 = 400 mm):
  *   k = (a·L/(A·t))·ln(h1/h2) = (100·100/(1000·300))·ln 2
- *     = 0.023105 mm/s = 2.310e-05 m/s = 0.002310 cm/s — clean sand band
+ *     = 0.023105 mm/s = 2.310e-05 m/s = 0.002310 cm/s — fine sand band (Das 2010, Table 7.1)
  */
 export const PERMEABILITY_FALLING_HEAD_EXAMPLE: WorkedExample = {
   title: "Permeability — falling-head test (BS 1377-5)",
@@ -124,7 +124,7 @@ export const PERMEABILITY_FALLING_HEAD_EXAMPLE: WorkedExample = {
     { symbol: "t", name: "Elapsed time", value: "300", unit: "s", role: "given" },
     { symbol: "h_1", name: "Standpipe head at start", value: "800", unit: "mm", role: "given" },
     { symbol: "h_2", name: "Standpipe head at end", value: "400", unit: "mm", role: "given" },
-    { symbol: "k", name: "Hydraulic conductivity — clean sand (typical of clean sands)", value: "2.310e-05", unit: "m/s", role: "derived" },
+    { symbol: "k", name: "Hydraulic conductivity — fine sand (typical of fine sands)", value: "2.310e-05", unit: "m/s", role: "derived" },
   ],
   results: [
     { key: "k", symbol: "k", label: "Hydraulic conductivity k", value: 0.000023105, unit: "m/s", classification: "result" },
@@ -148,7 +148,7 @@ export const PERMEABILITY_FALLING_HEAD_EXAMPLE: WorkedExample = {
     {
       label: "Typical-material band (indicative guidance)",
       expression: "k\\ \\text{band}",
-      substituted: "k = 2.310e-05 m/s (2.310e-03 cm/s) — clean sand (typical of clean sands)",
+      substituted: "k = 2.310e-05 m/s (2.310e-03 cm/s) — fine sand (typical of fine sands)",
       value: 0.000023105,
       unit: "m/s",
       formulaId: "perm_falling_head",
@@ -171,7 +171,7 @@ export const PERMEABILITY_FALLING_HEAD_EXAMPLE: WorkedExample = {
     mode: "falling_head",
     kMs: 2.310490601866484e-05,
     kCmS: 0.0023104906018664843,
-    band: "clean sand (typical of clean sands)",
+    band: "fine sand (typical of fine sands)",
     lengthMm: 100.0,
     areaMm2: 1000.0,
     diameterMm: 35.7,
@@ -209,7 +209,7 @@ export const PERMEABILITY_HAZEN_EXAMPLE: WorkedExample = {
   parameters: [
     { symbol: "D_{10}", name: "Effective grain size", value: "0.2", unit: "mm", role: "given" },
     { symbol: "C", name: "Hazen coefficient", value: "100", unit: "", role: "given" },
-    { symbol: "k", name: "Hydraulic conductivity — clean sand (typical of clean sands)", value: "4.000e-04", unit: "m/s", role: "derived" },
+    { symbol: "k", name: "Hydraulic conductivity — coarse sand (typical of coarse sands)", value: "4.000e-04", unit: "m/s", role: "derived" },
   ],
   results: [
     { key: "k", symbol: "k", label: "Hydraulic conductivity k (Hazen estimate)", value: 0.0004, unit: "m/s", classification: "result" },
@@ -233,7 +233,7 @@ export const PERMEABILITY_HAZEN_EXAMPLE: WorkedExample = {
     {
       label: "Typical-material band (indicative guidance)",
       expression: "k\\ \\text{band}",
-      substituted: "k = 4.000e-04 m/s (4.000e-02 cm/s) — clean sand (typical of clean sands)",
+      substituted: "k = 4.000e-04 m/s (4.000e-02 cm/s) — coarse sand (typical of coarse sands)",
       value: 0.0004,
       unit: "m/s",
       formulaId: "perm_hazen",
@@ -257,7 +257,7 @@ export const PERMEABILITY_HAZEN_EXAMPLE: WorkedExample = {
     mode: "hazen",
     kMs: 0.0004,
     kCmS: 0.04,
-    band: "clean sand (typical of clean sands)",
+    band: "coarse sand (typical of coarse sands)",
     lengthMm: null,
     areaMm2: null,
     diameterMm: null,

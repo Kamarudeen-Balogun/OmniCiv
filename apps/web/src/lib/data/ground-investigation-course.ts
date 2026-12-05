@@ -308,7 +308,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "A pavement is only as good as the ground under it, and the **California Bearing Ratio** is the number that says how good that ground is. A 50 mm plunger is driven into a compacted specimen and the loads at 2.5 mm and 5.0 mm penetration are read. Each is expressed as a percentage of the load a standard crushed rock takes at the same penetration — 13.44 kN at 2.5 mm, 20.16 kN at 5.0 mm — so **CBR_2.5 = P_2.5/13.44 × 100** and **CBR_5.0 = P_5.0/20.16 × 100**.",
+          text: "A pavement is only as good as the ground under it, and the **California Bearing Ratio** is the number that says how good that ground is. A 50 mm plunger is driven into a compacted specimen and the loads at 2.5 mm and 5.0 mm penetration are read. Each is expressed as a percentage of the load a standard crushed rock takes at the same penetration — under BS 1377-4, 13.2 kN at 2.5 mm and 20.0 kN at 5.0 mm (ASTM D1883: 13.34 kN and 20.02 kN) — so **CBR_2.5 = P_2.5/13.2 × 100** and **CBR_5.0 = P_5.0/20.0 × 100**.",
         },
         {
           kind: "prose",

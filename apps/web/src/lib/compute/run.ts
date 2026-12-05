@@ -235,7 +235,7 @@ const FORMULA_LATEX: Record<string, string> = {
   slab_ddm_lateral: "M_{col} = f\\,M,\\quad M_{mid} = (1 - f)\\,M",
   slab_ddm_steel:
     "R_n = \\dfrac{M_u}{\\phi\\,b\\,d^{2}},\\quad \\rho = \\dfrac{0.85 f'_c}{f_y}\\left(1-\\sqrt{1-\\dfrac{2 R_n}{0.85 f'_c}}\\right),\\quad A_s = \\rho\\,b\\,d",
-  slab_ddm_min_steel: "A_{s,min} = 0.0018\\,A_g = 0.0018\\,b\\,h",
+  slab_ddm_min_steel: "A_{s,min} = \\rho_{min}\\,A_g,\\quad \\rho_{min} = \\max(0.0018\\cdot 420/f_y,\\,0.0014)\\ (f_y \\ge 420\\ \\mathrm{MPa}),\\quad 0.0020\\ (f_y < 420)",
   slab_ddm_beam_shear:
     "\\phi V_c = \\phi\\cdot 0.66\\,\\lambda_s\\,\\lambda\\,\\rho_w^{1/3}\\,\\sqrt{f'_c}\\,b_w\\,d \\le \\phi\\cdot 0.42\\,\\sqrt{f'_c}\\,b_w\\,d,\\quad \\phi = 0.75",
   slab_ddm_punching:

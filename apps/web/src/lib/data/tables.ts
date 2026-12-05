@@ -774,7 +774,7 @@ export const TABLES: TablePage[] = [
     ],
     notes: [
       "The §7.6.1.1 minimum flexural steel is the same 0.0018·A_g and governs in the platform's worked slab (378.0 mm²/m).",
-      "The engine applies the flat 0.0018 for f_y above 420 MPa — the audit noted the correct value is max(0.0018·420/f_y, 0.0014); that correction is queued in the audit batch.",
+      "The engine applies max(0.0018·420/f_y, 0.0014) for f_y above 420 MPa (audit W2, corrected 2026-12-05) — at f_y = 500 MPa, ρ_min = 0.001512, so the worked slab minimum is 317.5 mm²/m, not 378.0.",
     ],
     usedBy: [
       "struct.pad_footing",

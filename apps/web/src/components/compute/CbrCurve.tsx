@@ -2,9 +2,10 @@
  * CbrCurve — the CBR load–penetration curve (geotech.cbr), 2D-only by
  * design: a chart, not geometry, so there is no 3D view to fake. The
  * test line runs through the two measured plunger loads (2.5 mm,
- * 5.0 mm); the standard line is the standard crushed-rock load
- * (13.44 kN at 2.5 mm, 20.16 kN at 5.0 mm) — the two ratios the CBRs
- * are. Drawn from the plot payload only.
+ * 5.0 mm); the standard line is the standard crushed-rock load for the
+ * test standard (BS 1377-4: 13.2 kN at 2.5 mm, 20.0 kN at 5.0 mm;
+ * ASTM D1883: 13.34/20.02 kN) — the two ratios the CBRs are. Drawn
+ * from the plot payload only.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
 import { wrapSvgText, SvgWrappedText, svgTextWidth } from "./SvgWrappedText";
@@ -62,7 +63,7 @@ export function CbrCurve({
     pts.map((p) => `${xOf(p.penetrationMm).toFixed(1)},${yOf(p.loadKN).toFixed(1)}`).join(" ");
   const ariaLabel =
     `CBR load–penetration curve: test loads ${testPoints.map((p) => `${p.penetrationMm} mm: ${p.loadKN} kN`).join(", ")} ` +
-    `against the standard crushed-rock loads 13.44 kN at 2.5 mm and 20.16 kN at 5.0 mm. ` +
+    `against the standard crushed-rock loads ${(standardPoints[1]?.loadKN ?? 13.2)} kN at 2.5 mm and ${(standardPoints[2]?.loadKN ?? 20.0)} kN at 5.0 mm. ` +
     `CBR at 2.5 mm ${cbr25}%, at 5.0 mm ${cbr50}%; governing CBR ${governing}% (${governingAt}) — ${description}` +
     (mr != null ? `; resilient modulus ${mr} MPa.` : ". Resilient modulus withheld (CBR above 10).");
 

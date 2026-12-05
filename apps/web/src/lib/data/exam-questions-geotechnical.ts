@@ -346,7 +346,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explain the CBR test and its repeat rule: what is measured, what the standard loads are, which value governs and when, and what the resilient modulus is and where it stops applying.",
       guide: [
         "States a 50 mm plunger is driven into a compacted specimen and the loads at 2.5 mm and 5.0 mm are read",
-        "States the standard loads for a standard crushed rock: 13.44 kN at 2.5 mm and 20.16 kN at 5.0 mm",
+        "States the standard loads for a standard crushed rock under BS 1377-4: 13.2 kN at 2.5 mm and 20.0 kN at 5.0 mm (ASTM D1883: 13.34 kN and 20.02 kN)",
         "States the 2.5 mm value governs unless the 5.0 mm value is higher and a repeat confirms it — without a confirmed repeat the 2.5 mm value governs and the run is an anomaly",
         "States Mr = 10 × CBR (Heukelom & Klomp, empirical) applies only at CBR ≤ 10 and is withheld above that",
       ],
@@ -1072,8 +1072,8 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "ground-investigation-calc-6",
       prompt:
-        "A CBR test gives a plunger load of 1.0 kN at 2.5 mm penetration (standard load 13.44 kN) and 1.4 kN at 5.0 mm (standard load 20.16 kN). Calculate the governing CBR in percent.",
-      expected: 7.44,
+        "A CBR test to BS 1377-4 gives a plunger load of 1.0 kN at 2.5 mm penetration (standard load 13.2 kN) and 1.4 kN at 5.0 mm (standard load 20.0 kN). Calculate the governing CBR in percent.",
+      expected: 7.58,
       unit: "%",
       tolerance: 0.02,
       points: 1,
