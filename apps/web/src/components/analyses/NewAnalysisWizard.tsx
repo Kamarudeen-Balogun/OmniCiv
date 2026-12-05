@@ -2814,8 +2814,9 @@ export function NewAnalysisWizard({
   const [pcFS, setPcFS] = useState<number | null>(2.5); // global factor of safety (BS 8004 / ACI)
   const [pcGammaCu, setPcGammaCu] = useState<number | null>(1.4); // EC7 partial factor on c_u
   const [pcGammaPhi, setPcGammaPhi] = useState<number | null>(1.25); // EC7 partial factor on tanφ′
-  const [pcXi, setPcXi] = useState<number | null>(1.4); // EC7 correlation factor ξ
-  const [pcGammaT, setPcGammaT] = useState<number | null>(1.4); // EC7 total resistance factor γ_t
+  const [pcPileType, setPcPileType] = useState<"bored" | "driven" | "cfa">("bored"); // EC7 pile type — sets the γ_t default (UK NA Tables A.NA.6–8)
+  const [pcXi, setPcXi] = useState<number | null>(1.55); // EC7 correlation factor ξ (UK NA Table A.NA.10, one ground-test profile)
+  const [pcGammaT, setPcGammaT] = useState<number | null>(2.0); // EC7 total resistance factor γ_t (bored default; driven 1.7, CFA 2.0)
   // Pile-cap check (optional — all-or-nothing; 0 = not given).
   const [pcCapB, setPcCapB] = useState<number | null>(0); // cap width B (mm)
   const [pcCapL, setPcCapL] = useState<number | null>(0); // cap length L (mm; 0 = square)
@@ -4984,8 +4985,10 @@ export function NewAnalysisWizard({
       setPcFS(num(pick("FS", "pcFS"), 2.5));
       setPcGammaCu(num(pick("gamma_cu", "pcGammaCu"), 1.4));
       setPcGammaPhi(num(pick("gamma_phi", "pcGammaPhi"), 1.25));
-      setPcXi(num(pick("xi", "pcXi"), 1.4));
-      setPcGammaT(num(pick("gamma_t", "pcGammaT"), 1.4));
+      const pcPileTypePrefill = oneOf(pick("pile_type", "pcPileType"), ["bored", "driven", "cfa"] as const, "bored");
+      setPcPileType(pcPileTypePrefill);
+      setPcXi(num(pick("xi", "pcXi"), 1.55));
+      setPcGammaT(num(pick("gamma_t", "pcGammaT"), pcPileTypePrefill === "driven" ? 1.7 : 2.0));
       setPcCapB(num(pick("cap_B", "pcCapB"), 0));
       setPcCapL(num(pick("cap_L", "pcCapL"), 0));
       setPcCapBc(num(pick("cap_bc", "pcCapBc"), 0));
@@ -7610,6 +7613,7 @@ export function NewAnalysisWizard({
       }
       // Safety: EC7 uses partial factors; the others a global factor of safety.
       if (pcCode === "EC7") {
+        body.pcPileType = pcPileType;
         body.pcGammaCu = pcGammaCu;
         body.pcGammaPhi = pcGammaPhi;
         body.pcXi = pcXi;
@@ -17328,48 +17332,84 @@ export function NewAnalysisWizard({
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Safety</p>
               {pcCode === "EC7" ? (
-                <div className="grid gap-4 sm:grid-cols-4">
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">γ_cu on c_u</span>
-                    <NumberField
-                      step="0.05"
-                      value={pcGammaCu}
-                      min={1}
-                      onChange={setPcGammaCu}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">γ_φ on tanφ′</span>
-                    <NumberField
-                      step="0.05"
-                      value={pcGammaPhi}
-                      min={1}
-                      onChange={setPcGammaPhi}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Correlation factor ξ</span>
-                    <NumberField
-                      step="0.05"
-                      value={pcXi}
-                      min={1}
-                      onChange={setPcXi}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-faint">Total resistance factor γ_t</span>
-                    <NumberField
-                      step="0.05"
-                      value={pcGammaT}
-                      min={1}
-                      onChange={setPcGammaT}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                </div>
+                <>
+                  <div className="mb-3">
+                    <p className="mb-1 text-xs font-medium text-faint">Pile type — sets the γ_t default</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["bored", "Bored (γ_t 2.0)"],
+                          ["driven", "Driven (γ_t 1.7)"],
+                          ["cfa", "CFA (γ_t 2.0)"],
+                        ] as const
+                      ).map(([t, label]) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => {
+                            setPcPileType(t);
+                            setPcGammaT(t === "driven" ? 1.7 : 2.0);
+                          }}
+                          className={`h-7 rounded px-2.5 ${pcPileType === t ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                      DA1-C2 (UK National Annex), R4 without explicit SLS verification. Changing the type resets γ_t to the
+                      type default — edit γ_t below to override it.
+                    </p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-4">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">γ_cu on c_u</span>
+                      <NumberField
+                        step="0.05"
+                        value={pcGammaCu}
+                        min={1}
+                        onChange={setPcGammaCu}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">γ_φ on tanφ′</span>
+                      <NumberField
+                        step="0.05"
+                        value={pcGammaPhi}
+                        min={1}
+                        onChange={setPcGammaPhi}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Correlation factor ξ</span>
+                      <NumberField
+                        step="0.05"
+                        value={pcXi}
+                        min={1}
+                        onChange={setPcXi}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                        1.55 is the UK NA value for one ground-test profile (Table A.NA.10).
+                      </span>
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Total resistance factor γ_t</span>
+                      <NumberField
+                        step="0.05"
+                        value={pcGammaT}
+                        min={1}
+                        onChange={setPcGammaT}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                        Default follows the pile type above (UK NA Tables A.NA.6–8).
+                      </span>
+                    </label>
+                  </div>
+                </>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-3">
                   <label className="block">
@@ -25257,7 +25297,7 @@ export function NewAnalysisWizard({
                                         [
                                           "Safety",
                                           pcCode === "EC7"
-                                            ? `EC7 · γ_cu ${pcGammaCu ?? 0} · γ_φ ${pcGammaPhi ?? 0} · ξ ${pcXi ?? 0} · γ_t ${pcGammaT ?? 0}`
+                                            ? `EC7 · DA1-C2 · ${pcPileType} pile · γ_cu ${pcGammaCu ?? 0} · γ_φ ${pcGammaPhi ?? 0} · ξ ${pcXi ?? 0} · γ_t ${pcGammaT ?? 0}`
                                             : `FS ${pcFS ?? 0}`,
                                         ],
                                         ...(isPos(pcCapB)

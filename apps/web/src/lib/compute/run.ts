@@ -3138,8 +3138,9 @@ export type ComputeBody = {
   pcFS?: number | null; // global factor of safety (BS 8004 / ACI)
   pcGammaCu?: number | null; // EC7 partial factor on c_u
   pcGammaPhi?: number | null; // EC7 partial factor on tanφ′
-  pcXi?: number | null; // EC7 correlation factor ξ
-  pcGammaT?: number | null; // EC7 total resistance factor γ_t
+  pcPileType?: string; // EC7 pile type: "bored" | "driven" | "cfa" — sets the γ_t default (UK NA Tables A.NA.6–8: bored 2.0, driven 1.7, CFA 2.0)
+  pcXi?: number | null; // EC7 correlation factor ξ — defaults to 1.55 (UK NA Table A.NA.10, one ground-test profile)
+  pcGammaT?: number | null; // EC7 total resistance factor γ_t — defaults by pile type (see pcPileType)
   pcAlphaCc?: number | null; // EC2 cap α_cc
   pcGammaC?: number | null; // EC2 cap γ_c
   pcGammaS?: number | null; // EC2 cap γ_s
@@ -5964,6 +5965,7 @@ const MODULES: Record<string, ModuleSpec> = {
 
       // Safety / partial factors — only override defaults when supplied.
       if (code === "EC7") {
+        if (b.pcPileType != null && ["bored", "driven", "cfa"].includes(String(b.pcPileType))) inputs.pile_type = String(b.pcPileType);
         if (b.pcGammaCu != null && Number(b.pcGammaCu) >= 1) inputs.gamma_cu = Number(b.pcGammaCu);
         if (b.pcGammaPhi != null && Number(b.pcGammaPhi) >= 1) inputs.gamma_phi = Number(b.pcGammaPhi);
         if (b.pcXi != null && Number(b.pcXi) >= 1) inputs.xi = Number(b.pcXi);
@@ -6035,9 +6037,11 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Adhesion factor α", value: `${b.pcAlpha ?? 0.7}` });
       }
       if (b.pcCode === "EC7") {
+        const pcType = String(b.pcPileType ?? "bored");
+        const pcGammaTDefault = ({ bored: 2.0, driven: 1.7, cfa: 2.0 } as Record<string, number>)[pcType] ?? 2.0;
         rows.push({
-          label: "EC7 factors",
-          value: `γcu=${b.pcGammaCu ?? 1.4}, γφ=${b.pcGammaPhi ?? 1.25}, ξ=${b.pcXi ?? 1.4}, γt=${b.pcGammaT ?? 1.4}`,
+          label: "EC7 factors (DA1-C2)",
+          value: `${pcType} pile · γcu=${b.pcGammaCu ?? 1.4}, γφ=${b.pcGammaPhi ?? 1.25}, ξ=${b.pcXi ?? 1.55}, γt=${b.pcGammaT ?? pcGammaTDefault}`,
         });
       } else {
         rows.push({ label: "Factor of safety", value: `${b.pcFS ?? 2.5}` });
