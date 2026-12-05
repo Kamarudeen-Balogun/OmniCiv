@@ -26,7 +26,8 @@ Per code (all by hand):
 * ACI (f'_c = 30, f_y = 420): R_n = 15.188·10⁶/(0.9·1000·350²) =
   0.1378 MPa → ρ = 0.000329 → A_s,flex = 115.1 mm²/m; minimum
   §13.3.3.2: 0.0018·1000·450 = 810.0 mm²/m governs.
-  One-way: v_c = 0.17·1.0·1.0·√30 = 0.9311 MPa → φV_c = 244.4 kN.
+  One-way (Table 22.5.5.1 row (c)): ρ_w = 810/(1000·350) = 0.00231 →
+  v_c = 0.66·1.0·1.0·0.00231^(1/3)·√30 = 0.4782 MPa → φV_c = 125.5 kN.
 
 In every code the minimum steel governs the flexure steel, and bearing
 (1.000) governs the utilisation. There is no punching check: a continuous
@@ -169,7 +170,7 @@ def test_aci_design_matches_hand_calc():
     assert math.isclose(vals["M_face"], 15.188, abs_tol=0.01)
     assert math.isclose(vals["A_s_req"], 810.0, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 15.0, abs_tol=0.5)
-    assert math.isclose(vals["V_Rd"], 244.4, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 125.5, abs_tol=0.5)
     assert math.isclose(vals["utilisation"], 1.0, abs_tol=0.002)
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required bottom steel"))
     assert math.isclose(steel_step["value"], 115.1, abs_tol=0.5)

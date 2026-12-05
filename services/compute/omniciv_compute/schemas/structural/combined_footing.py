@@ -59,7 +59,7 @@ Code
   supplied under BS EN 1997-1 §6. ``fck`` is the concrete cylinder
   strength, ``fyk`` the steel characteristic yield.
 * ``ACI`` — ACI 318 Chapter 13 (footings): flexure (§13.2.7.1),
-  one-way shear at d from the face (§13.2.7.2, Table 22.5.5.1(a)),
+  one-way shear at d from the face (§13.2.7.2, Table 22.5.5.1(c)),
   two-way (punching) shear on the d/2 perimeter (§22.6.4.1,
   Table 22.6.5.2), minimum reinforcement §13.3.3.2 / Table 24.4.3.2,
   φ = 0.90 flexure / 0.75 shear. ``fck`` is read as ``f'_c`` and

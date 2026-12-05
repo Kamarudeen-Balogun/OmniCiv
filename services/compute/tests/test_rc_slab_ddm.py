@@ -76,10 +76,13 @@ def test_golden_a_sky_civ_longitudinal():
     # Governing steel: column strip, interior negative — exact Whitney
     # block (1629.2 mm²), NOT SkyCiv's lever-arm value 1740.8.
     assert v["A_s_req"] == pytest.approx(1629.2, abs=0.5)
-    # Beam shear: Vu 129.62 kN, φVc 433.50 kN; punching: Vu 295.79 kN,
-    # φVc 563.81 kN (SkyCiv).
+    # Beam shear (row (c), S5 fix): Vu 129.62 kN, φVc 254.42 kN — row (c) with
+    # ρ_w = 2349.2/(4000·170) = 0.003455, λ_s = 1.0 (d = 170), v_c = 0.66·1·
+    # 0.003455^(1/3)·√25 = 0.4989 MPa, φV_c = 0.75·0.4989·4000·170/10³
+    # (hand calc; the old row-(a) value was 433.50 kN). Punching: Vu 295.79 kN,
+    # φVc 563.81 kN (unchanged — β = 1, λ_s = 1.0, expression (a) governs).
     assert v["V_Ed"] == pytest.approx(129.62, abs=0.05)
-    assert v["V_Rd"] == pytest.approx(433.50, abs=0.5)
+    assert v["V_Rd"] == pytest.approx(254.42, abs=0.5)
     assert v["Vp_Ed"] == pytest.approx(295.79, abs=0.05)
     assert v["Vp_Rd"] == pytest.approx(563.81, abs=0.5)
     # Minimum thickness governs the utilisation: h_min 183.3 mm vs h 200.
@@ -130,8 +133,12 @@ def test_golden_b_sky_civ_transverse():
     # Governing steel is the MIDDLE-strip minimum: 0.0018·4000·200 = 1440.
     assert v["A_s_req"] == pytest.approx(1440.0, abs=0.5)
     # Shear is the same pair of checks as Golden A (same panel, same load).
+    # Beam shear (row (c), S5 fix): φVc 256.60 kN, now governing in the l_2
+    # direction — ρ_w = 2410.1/(4000·170) = 0.003544, v_c = 0.5031 MPa,
+    # φV_c = 0.75·0.5031·4000·170/10³ (hand calc; the old row-(a) value was
+    # 433.50 kN). Punching unchanged.
     assert v["V_Ed"] == pytest.approx(129.62, abs=0.05)
-    assert v["V_Rd"] == pytest.approx(433.50, abs=0.5)
+    assert v["V_Rd"] == pytest.approx(256.60, abs=0.5)
     assert v["Vp_Ed"] == pytest.approx(295.80, abs=0.05)
     assert v["Vp_Rd"] == pytest.approx(563.81, abs=0.5)
     assert v["h_min"] == pytest.approx(183.3, abs=0.1)
@@ -158,10 +165,13 @@ def test_golden_c_baghdad_example_2():
     assert float(params["M_{col,int_neg}"]) == pytest.approx(72.45, abs=0.05)
     # Governing steel: column strip, interior negative (end span).
     assert v["A_s_req"] == pytest.approx(1330.8, abs=0.5)
-    # Beam shear governs in the l_1 direction: Vu 128.70, φVc 420.75;
-    # punching: Vu 299.06, φVc 408.38.
+    # Beam shear governs in the l_2 direction: Vu 128.70, φVc 240.58 (row (c),
+    # S5 fix — ρ_w = 2108.4/(4400·150) = 0.003195, v_c = 0.4860 MPa,
+    # φV_c = 0.75·0.4860·4400·150/10³; hand calc; the old row-(a) value was
+    # 420.75 kN). Punching: Vu 299.06, φVc 408.38 (unchanged — β = 1,
+    # λ_s = 1.0, expression (a) governs).
     assert v["V_Ed"] == pytest.approx(128.70, abs=0.05)
-    assert v["V_Rd"] == pytest.approx(420.75, abs=0.5)
+    assert v["V_Rd"] == pytest.approx(240.58, abs=0.5)
     assert v["Vp_Ed"] == pytest.approx(299.06, abs=0.05)
     assert v["Vp_Rd"] == pytest.approx(408.38, abs=0.5)
     assert v["h_min"] == pytest.approx(140.0, abs=0.1)

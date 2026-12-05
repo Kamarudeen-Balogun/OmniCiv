@@ -37,7 +37,7 @@ Code
   β = 1.15 for an interior column, face limit v_Rd,max = 0.5·ν·f_cd);
   the design bearing resistance is supplied under BS EN 1997-1 §6.
 * **ACI 318 Ch. 13** — flexure at the column face (§13.2.7.1), one-way
-  shear at d from the face (§13.2.7.2, Table 22.5.5.1(a)), punching on
+  shear at d from the face (§13.2.7.2, Table 22.5.5.1(c)), punching on
   the d/2 perimeter (§22.6.4.1, Table 22.6.5.2), minimum steel §13.3.3.2 /
   Table 24.4.3.2, φ = 0.90 flexure / 0.75 shear; λ_s = 1.0 for footings
   (§13.2.6.2), λ = 1.0 (normalweight). fck is read as f'_c.
@@ -663,11 +663,25 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             return {"V": V, "V_Rd": V_Rd, "v": V * 1e3 / (1000.0 * d), "v_Rd": vc, "lv": lv_m,
                     "detail": _bs_vc_detail(as_per_m, 1000.0, d, fck, 0.67,
                                             "the raft has no shear reinforcement", vc)}
-        # ACI — Table 22.5.5.1(a), λ_s = 1.0 for footings (§13.2.6.2)
-        vc = 0.17 * 1.0 * 1.0 * math.sqrt(fck)
+        # ACI — Table 22.5.5.1 row (c), no shear reinforcement
+        # (A_v = 0 < A_v,min), so row (c) applies; λ_s = 1.0 for footings
+        # (§13.2.6.2). ρ_w uses the flexure steel for this direction
+        # (as_prov: provided in check mode, required in design mode).
+        rho_w_raw = as_per_m / (1000.0 * d)
+        rho_w = min(rho_w_raw, 0.02)
+        vc_calc = 0.66 * 1.0 * 1.0 * rho_w ** (1.0 / 3.0) * math.sqrt(fck)
+        vc_cap = 0.42 * 1.0 * math.sqrt(fck)  # §22.5.5.1.1 upper limit
+        vc = min(vc_calc, vc_cap)
         V_Rd = 0.75 * vc * d  # kN/m
+        rho_note = (f"ρ_w = {rho_w_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
+                    if rho_w_raw > 0.02 else
+                    f"ρ_w = {rho_w:.4f} — below the cap of 0.02, so the cap does not bite")
+        cap_note = (f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = 0.66·1.0·1.0·{rho_w:.4f}^(1/3)·√{fck:g} = {vc_calc:.4f} MPa — above the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap governs"
+                    if vc_calc > vc_cap else
+                    f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = 0.66·1.0·1.0·{rho_w:.4f}^(1/3)·√{fck:g} = {vc_calc:.4f} MPa — below the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap does not bite")
         return {"V": V, "V_Rd": V_Rd, "v": V * 1e3 / (1000.0 * d), "v_Rd": 0.75 * vc, "lv": lv_m,
-                "detail": f"v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√{fck:g} = {vc:.4f} MPa (λ_s = 1.0 for footings, ACI §13.2.6.2, so the size effect does not reduce v_c); φV_c with φ = 0.75"}
+                "detail": f"Table 22.5.5.1 row (c) — no shear reinforcement (A_v = 0 < A_v,min), so row (c) applies; {rho_note}; {cap_note} "
+                          f"(λ_s = 1.0 for footings, ACI §13.2.6.2, so the size effect does not reduce v_c); φV_c with φ = 0.75"}
 
     ow_B = oneway("B", edge_B_m, as_prov_B)
     ow_L = oneway("L", edge_L_m, as_prov_L)
@@ -684,7 +698,7 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         v_label = "V_{Rd}" if code in ("EC2", "BS8110") else r"\phi V_c"
         steps.append(_step(
             "One-way (beam) shear — critical section at d from the face",
-            (r"V_{Rd} = v_{Rd,c}\,b\,d\ \text{(per metre of strip)}" if code in ("EC2", "BS8110") else r"\phi V_c = \phi\cdot 0.17\lambda_s\lambda\sqrt{f'_c}\,b\,d\ \text{(per metre of strip)}"),
+            (r"V_{Rd} = v_{Rd,c}\,b\,d\ \text{(per metre of strip)}" if code in ("EC2", "BS8110") else r"\phi V_c = \phi\cdot 0.66\lambda_s\lambda\rho_w^{1/3}\sqrt{f'_c}\,b\,d\ \text{(per metre of strip)}"),
             f"B: V = {ow_B['V']:.1f} kN/m, {v_label} = {ow_B['V_Rd']:.1f} kN/m ({ow_B['detail']});  "
             f"L: V = {ow_L['V']:.1f} kN/m, {v_label} = {ow_L['V_Rd']:.1f} kN/m ({ow_L['detail']});  "
             f"governing: {gov_tag}-direction (highest utilisation)",

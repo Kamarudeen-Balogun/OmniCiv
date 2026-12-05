@@ -283,7 +283,7 @@ def test_cap_aci_golden():
     assert v["cap_M_face"] == pytest.approx(200.0, abs=0.05)
     assert v["cap_As_req"] == pytest.approx(1260.0, abs=0.5)  # §13.3.3.2 minimum governs
     assert v["cap_V_Ed"] == pytest.approx(600.0, abs=0.05)
-    assert v["cap_V_Rd"] == pytest.approx(1257.0, abs=0.5)
+    assert v["cap_V_Rd"] == pytest.approx(636.8, abs=0.5)
     assert v["cap_v_Ed"] == pytest.approx(0.5000, abs=0.0005)
     assert v["cap_v_Rd"] == pytest.approx(1.3556, abs=0.0005)
     assert v["cap_utilization"] == pytest.approx(0.945, abs=0.002)  # steel governs

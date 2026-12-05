@@ -795,10 +795,25 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                 V_Rd = vc * width_mm * d / 1e3
                 return {"V": V, "V_Rd": V_Rd, "lv": lv_m,
                         "detail": _bs_vc_detail(as_per_m, d, fck, vc)}
-            vc = 0.17 * 1.0 * 1.0 * math.sqrt(fck)
+            # ACI — Table 22.5.5.1 row (c), no shear reinforcement
+            # (A_v = 0 < A_v,min), so row (c) applies; λ_s = 1.0 for footings
+            # (§13.2.6.2). ρ_w uses the flexure steel for this direction
+            # (as_prov: provided cap steel per metre).
+            rho_w_raw = as_per_m / (1000.0 * d)
+            rho_w = min(rho_w_raw, 0.02)
+            vc_calc = 0.66 * 1.0 * 1.0 * rho_w ** (1.0 / 3.0) * math.sqrt(fck)
+            vc_cap = 0.42 * 1.0 * math.sqrt(fck)  # §22.5.5.1.1 upper limit
+            vc = min(vc_calc, vc_cap)
             V_Rd = 0.75 * vc * width_mm * d / 1e3
+            rho_note = (f"ρ_w = {rho_w_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
+                        if rho_w_raw > 0.02 else
+                        f"ρ_w = {rho_w:.4f} — below the cap of 0.02, so the cap does not bite")
+            cap_note = (f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = 0.66·1.0·1.0·{rho_w:.4f}^(1/3)·√{fck:g} = {vc_calc:.4f} MPa — above the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap governs"
+                        if vc_calc > vc_cap else
+                        f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = 0.66·1.0·1.0·{rho_w:.4f}^(1/3)·√{fck:g} = {vc_calc:.4f} MPa — below the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap does not bite")
             return {"V": V, "V_Rd": V_Rd, "lv": lv_m,
-                    "detail": f"v_c = 0.17λ_sλ√f'_c = {vc:.4f} MPa; φV_c with φ = 0.75"}
+                    "detail": f"Table 22.5.5.1 row (c) — no shear reinforcement (A_v = 0 < A_v,min), so row (c) applies; {rho_note}; {cap_note} "
+                              f"(λ_s = 1.0 for footings, ACI §13.2.6.2, so the size effect does not reduce v_c); φV_c with φ = 0.75"}
 
         lc_B = (B - bc) / 2.0
         lc_L = (Lcap - hc) / 2.0
@@ -818,7 +833,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             ow_ok = ow_B["V"] <= ow_B["V_Rd"] and ow_L["V"] <= ow_L["V_Rd"]
             steps.append(_step(
                 "One-way (beam) shear — critical section at d from the face",
-                (r"V_{Rd} = v_{Rd,c}\,B\,d" if code in ("EC7", "BS8004") else r"\phi V_c = \phi\cdot 0.17\lambda_s\lambda\sqrt{f'_c}\,B\,d"),
+                (r"V_{Rd} = v_{Rd,c}\,B\,d" if code in ("EC7", "BS8004") else r"\phi V_c = \phi\cdot 0.66\lambda_s\lambda\rho_w^{1/3}\sqrt{f'_c}\,B\,d"),
                 f"B: V = {ow_B['V']:.1f} kN, {v_label} = {ow_B['V_Rd']:.1f} kN ({ow_B['detail']});  "
                 f"L: V = {ow_L['V']:.1f} kN, {v_label} = {ow_L['V_Rd']:.1f} kN ({ow_L['detail']})"
                 + f"; governing: {gov_tag}-direction — the higher utilisation"

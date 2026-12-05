@@ -29,7 +29,7 @@ Code
   strength, ``fyk`` the steel characteristic yield.
 * ``ACI`` — ACI 318 Chapter 13 (footings): flexure at the wall face
   (§13.2.7.1), one-way shear at d from the face (§13.2.7.2,
-  Table 22.5.5.1(a)), minimum reinforcement §13.3.3.2 / Table 24.4.3.2,
+  Table 22.5.5.1(c)), minimum reinforcement §13.3.3.2 / Table 24.4.3.2,
   φ = 0.90 flexure / 0.75 shear. ``fck`` is read as ``f'_c`` and ``fyk``
   as ``f_y``; the size factor λ_s is 1.0 for footings (§13.2.6.2).
 

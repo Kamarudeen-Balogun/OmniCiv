@@ -33,7 +33,8 @@ Per code (all by hand):
 * ACI (f'_c = 30, f_y = 420): R_n = 22.5·10⁶/(0.9·1000·600²) =
   0.0694 MPa → ρ = 0.000165 → A_s,flex = 99.3 mm²/m; minimum
   §13.3.3.2: 0.0018·1000·700 = 1260.0 mm²/m governs.
-  One-way: v_c = 0.17·1.0·1.0·√30 = 0.9311 MPa → φV_c = 419.0 kN/m.
+  One-way (Table 22.5.5.1 row (c)): ρ_w = 1500/(1000·600) = 0.00250 →
+  v_c = 0.66·1.0·1.0·0.00250^(1/3)·√30 = 0.4906 MPa → φV_c = 220.8 kN/m.
   Punching at d/2: b_o = 4000 mm, V_u,net = 1200 − 20·1.0 = 1180.0 kN
   → v_u = 0.4917 MPa vs φv_c = 0.75·1.8075 = 1.3556 MPa.
   Steel governs: 1260/1500 = 0.840.
@@ -216,7 +217,7 @@ def test_aci_check_matches_hand_calc():
     assert math.isclose(vals["M_face"], 22.5, abs_tol=0.01)
     assert math.isclose(vals["A_s_req"], 1260.0, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 18.0, abs_tol=0.05)
-    assert math.isclose(vals["V_Rd"], 419.0, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 220.8, abs_tol=0.5)
     assert math.isclose(vals["v_Ed_punch"], 0.4917, abs_tol=0.001)
     assert math.isclose(vals["v_Rd_punch"], 1.3556, abs_tol=0.001)
     assert math.isclose(vals["utilisation"], 0.84, abs_tol=0.002)
@@ -281,7 +282,7 @@ def test_ec2_and_aci_design_match_hand_calc():
     vals = _vals(out)
     assert math.isclose(vals["B_prov"], 6350.0, abs_tol=0.5)
     assert math.isclose(vals["A_s_req"], 1260.0, abs_tol=0.5)
-    assert math.isclose(vals["V_Rd"], 419.0, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 208.3, abs_tol=0.5)
     assert math.isclose(vals["v_Ed_punch"], 0.438, abs_tol=0.001)
     assert math.isclose(vals["v_Rd_punch"], 1.3556, abs_tol=0.001)
     assert math.isclose(vals["utilisation"], 0.992, abs_tol=0.002)

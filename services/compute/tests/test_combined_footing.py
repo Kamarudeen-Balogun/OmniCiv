@@ -36,7 +36,8 @@ Per code (all by hand):
 * ACI (f'_c = 30, f_y = 420): hogging steel R_n = 0.5139 MPa →
   A_s,flex = 2312 mm²; minimum §13.3.3.2: 0.0018·3400·650 = 3978 mm²
   governs. Transverse flexure 815.3 mm²/m; minimum 1170.0 mm²/m governs.
-  One-way: v_c = 0.17√30 = 0.9311 MPa → φV_c = 1305.9 kN.
+  One-way (Table 22.5.5.1 row (c)): ρ_w = 1170/(1000·550) = 0.00213 →
+  v_c = 0.66·1.0·1.0·0.00213^(1/3)·√30 = 0.4649 MPa → φV_c = 652.1 kN.
   Punching at d/2: column 2 v_u = 0.5099 MPa vs φv_c = 1.3556 MPa.
 
 In every code the minimum steel governs the longitudinal steel, and
@@ -190,7 +191,7 @@ def test_aci_design_matches_hand_calc():
     assert math.isclose(vals["A_s_long_req"], 3978.0, abs_tol=0.5)
     assert math.isclose(vals["A_s_trans_req"], 1170.0, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 522.3, abs_tol=0.5)
-    assert math.isclose(vals["V_Rd"], 1305.9, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 652.1, abs_tol=0.5)
     assert math.isclose(vals["v_Ed_punch"], 0.5099, abs_tol=0.001)
     assert math.isclose(vals["v_Rd_punch"], 1.3556, abs_tol=0.001)
     assert math.isclose(vals["utilisation"], 0.992, abs_tol=0.002)

@@ -32,7 +32,8 @@ Per code (all by hand):
 * ACI (f'_c = 30, f_y = 420): R_n = 110.849·10⁶/(0.9·1000·550²) =
   0.4072 MPa → ρ = 0.000977 → A_s,flex = 537.5 mm²/m; minimum
   §13.3.3.2: 0.0018·1000·650 = 1170.0 mm²/m governs.
-  One-way: v_c = 0.17·1.0·1.0·√30 = 0.9311 MPa → φV_c = 1094.7 kN.
+  One-way (Table 22.5.5.1 row (c)): ρ_w = 1170/(1000·550) = 0.00213 →
+  v_c = 0.66·1.0·1.0·0.00213^(1/3)·√30 = 0.4649 MPa → φV_c = 546.6 kN.
   Punching at d/2: b_o = 3800 mm, V_u,net = 1066.7 kN → v_u = 0.5104 MPa
   vs φv_c = 0.75·1.8075 = 1.3556 MPa.
 
@@ -163,7 +164,7 @@ def test_aci_design_matches_hand_calc():
     assert math.isclose(vals["M_face"], 110.849, abs_tol=0.01)
     assert math.isclose(vals["A_s_req"], 1170.0, abs_tol=0.5)
     assert math.isclose(vals["V_Ed"], 284.2, abs_tol=0.5)
-    assert math.isclose(vals["V_Rd"], 1094.7, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd"], 546.6, abs_tol=0.5)
     assert math.isclose(vals["v_Ed_punch"], 0.5104, abs_tol=0.001)
     assert math.isclose(vals["v_Rd_punch"], 1.3556, abs_tol=0.001)
     assert math.isclose(vals["utilisation"], 0.985, abs_tol=0.002)
