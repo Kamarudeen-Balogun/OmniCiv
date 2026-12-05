@@ -21362,3 +21362,72 @@ A failed photo read retries with the same typed notes (fresh
 extraction). Reload with a staged-but-unsent photo → the
 staged photo is gone; sent photo + words survive in the
 thread.
+
+## 2026-12-05 — Knowledge cards: explicit single column on mobile so cards stop running off-screen (coordinator, pushed c6614209)
+
+Owner's report (2026-12-05 ~04:48 WAT, phone screenshot of
+`/knowledge/bs-8110-1`): the "Read these on OmniCiv" cards
+run off the right edge of the screen at phone width; he
+suspects similar pages have the same issue.
+
+### Root cause
+
+The grids use an implicit single column on mobile — `grid
+gap-3 md:grid-cols-2` with no base `grid-template-columns`.
+The browser creates one implicit `auto` column, and the
+track sizes to the cards' min-content contributions: the
+`GuideLinkCard` title row contributes its full nowrap width
+(measured `gridTemplateColumns: 695.984px` inside a 358px
+container). The `min-w-0` on the title's wrapper doesn't
+help — it only sets the flex item's automatic minimum, not
+the min-content the row contributes upward — and `min-width:
+0` on the card alone also fails (tested). Setting the track
+to `minmax(0, 1fr)` fixes it (tested: card 358, body 390).
+MethodCard/RelatedCard only fit by luck (short text); their
+grids carry the same vulnerability.
+
+### What changed (web only, 3 files, one class per grid)
+
+Added explicit base column `grid-cols-1` (`repeat(1,
+minmax(0, 1fr))`, minimum 0) to 5 grids:
+- `apps/web/src/app/(app)/knowledge/[slug]/page.tsx` —
+  guides, methods, and related grids
+- `apps/web/src/components/knowledge/GuidesShelf.tsx` —
+  "OmniCiv Guides" grid on `/knowledge`
+- `apps/web/src/components/knowledge/ReferenceLibrary.tsx` —
+  department grid on `/knowledge` (`GuideBrowseCard` +
+  `ReferenceCard`, both with `line-clamp-2` summaries)
+
+Not changed: `guides/[slug]/page.tsx` (article + TOC,
+article already has `min-w-0`). The same implicit-column
+pattern exists in many other grids app-wide; only grids
+carrying this card shape were changed.
+
+### Verification (this batch, all green)
+
+- **Reproduction (headless Chromium at 390px, real content
+  + real stylesheet):** BEFORE — `bodyScrollWidth=712`,
+  guide cards `left=16 right=712 width=696`, 322px past the
+  edge, titles and summaries cut mid-word. AFTER (same
+  repro, fixed classes) — `docScrollWidth=390`,
+  `bodyScrollWidth=390`; all four cards `left=16 right=374
+  width=358`. Titles truncate with "…", summaries wrap to
+  two lines, arrow visible, no sideways scroll. (Repro is
+  light-theme; the owner's phone is dark — layout
+  identical.)
+- **Desktop 1024px:** guide cards side by side, 490px each
+  (`md:grid-cols-2` intact), no overflow.
+- **Typecheck:** exit 0 (1m 20s real). **Build:** exit 0,
+  sequential after typecheck.
+- Parent verified the manifest (3 entries, NUL-separated,
+  single trailing NUL, all exist) and remote HEAD (c56f172e)
+  before pushing, and confirmed all five `grid-cols-1`
+  classes in the source.
+- Evidence: `~/workspace/omniciv-diagnosis/knowledge-cards-mobile-evidence.md`.
+
+### Live verification owed after deploy (owner's phone)
+
+Open `/knowledge/bs-8110-1` at phone width: every card
+inside the screen, titles ending "…", summaries two lines,
+no sideways scroll. Same on `/knowledge`. A dark-theme phone
+screenshot is the final proof.
