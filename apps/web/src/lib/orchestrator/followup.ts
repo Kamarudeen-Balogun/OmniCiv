@@ -10,6 +10,7 @@ import {
 import { toEngineResult } from "@/lib/orchestrator/narrate";
 import { attemptWithOneRetry } from "@/lib/orchestrator/followup-retry";
 import {
+  attachCitationHrefs,
   resolveCitationHrefs,
   type FollowUpCitation,
 } from "@/lib/orchestrator/citation-links";
@@ -346,6 +347,9 @@ async function postFollowUp(
           summarizeInputs({ ...inputPayload, [change.key]: change.newValue }),
         )
       : null;
+  // A what-if variant's step citations link the same way a solved
+  // result's do (same resolver, best effort, never blocking).
+  if (variant) await attachCitationHrefs(variant);
   return withCompactBeamDerivation(
     {
       kind,

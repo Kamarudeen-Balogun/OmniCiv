@@ -149,12 +149,13 @@ export const PAD_FOOTING_EXAMPLE: WorkedExample = {
     },
     {
       label: "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
-      expression: "v = \\dfrac{V}{u_1\\,d} \\le v_c\\ \\text{(Table 3.8)}",
+      expression: "v = \\dfrac{V}{u_1\\,d} \\le v_c",
       substituted: "u₁ = 2(400+400) + 12·550 = 8200 mm; V_net = 1200 − 147.74·4.20 = 579.1 kN; v = 579.1·10³/(8200·550) = 0.1284 MPa;  v_c = 0.3322 MPa (100A_s/(b_v d) = 0.154)",
       value: 0.1284,
       unit: "MPa",
       formulaId: "pad_bs8110_punching",
       citation: "BS 8110-1:1997, §3.11",
+      note: "v_c is BS 8110-1 Table 3.8",
     },
     {
       label: "Shear at the column face (BS 8110-1 §3.7.7.2)",

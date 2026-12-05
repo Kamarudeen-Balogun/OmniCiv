@@ -2,6 +2,10 @@ import "server-only";
 
 import { fetchReportDetail } from "@/lib/db/reports";
 import { toEngineResult } from "@/lib/orchestrator/narrate";
+import {
+  resolveCitationHrefs,
+  type FollowUpCitation,
+} from "./citation-links";
 
 /**
  * Report narration, via the orchestrator service.
@@ -25,7 +29,13 @@ export type ReportNarration = {
   provider: string;
   model: string | null;
   guarded: boolean;
-  citations: string[];
+  /**
+   * Resolved through the standards catalogue (resolveCitationHrefs):
+   * a citation naming a catalogued standard carries its Knowledge-page
+   * href, an uncatalogued one carries href null and renders as plain
+   * text — never a link to a guessed page.
+   */
+  citations: FollowUpCitation[];
   skipped: { label: string; reason: string }[];
 };
 
@@ -111,9 +121,11 @@ export async function narrateReport(
         ? body.narrated_by.model
         : null,
     guarded: body.guarded === true,
-    citations: Array.isArray(body.citations)
-      ? body.citations.filter((c): c is string => typeof c === "string")
-      : [],
+    citations: await resolveCitationHrefs(
+      Array.isArray(body.citations)
+        ? body.citations.filter((c): c is string => typeof c === "string")
+        : [],
+    ),
     skipped: [...skipped, ...orchestratorSkipped],
   };
 }

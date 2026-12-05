@@ -197,12 +197,13 @@ export const COMBINED_FOOTING_EXAMPLE: WorkedExample = {
     },
     {
       label: "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
-      expression: "v = \\dfrac{V}{u_1\\,d} \\le v_c\\ \\text{(Table 3.8)}",
+      expression: "v = \\dfrac{V}{u_1\\,d} \\le v_c",
       substituted: "column 1: u₁ = 6871 mm (clipped to the footing edge); V_net = 900 − 148.83·2.84 = 477.2 kN; v = 477.2·10³/(6871·550) = 0.1263 MPa;  v_c = 0.3322 MPa (100A_s/(b_v d) = 0.154);  column 2: u₁ = 7729 mm (clipped to the footing edge); V_net = 1200 − 148.83·3.72 = 646.5 kN; v = 646.5·10³/(7729·550) = 0.1521 MPa;  v_c = 0.3322 MPa (100A_s/(b_v d) = 0.154);  governing: column 2 (0.1521 / 0.3322 MPa)",
       value: 0.1521,
       unit: "MPa",
       formulaId: "comb_bs8110_punching",
       citation: "BS 8110-1:1997, §3.11",
+      note: "v_c is BS 8110-1 Table 3.8",
     },
     {
       label: "Shear at the column face (BS 8110-1 §3.7.7.2)",

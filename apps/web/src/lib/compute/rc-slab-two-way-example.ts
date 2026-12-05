@@ -100,11 +100,16 @@ export const RC_SLAB_TWO_WAY_EXAMPLE: WorkedExample = {
     "for continuous panels, the §3.5.3.5 conditions are assumed: loads on adjacent panels approximately the same, and adjacent spans approximately the same",
     "the long-span steel is sized at the same effective depth d as the short-span steel — in a real slab the inner-layer bars sit one bar diameter lower, so supply dy (the inner-layer depth) when the long direction governs",
   ],
-  // NOTE: the engine also returns limitations (EC2/ACI out of scope,
-  // §3.5.3.6 not applied, torsion amounts not computed, edge-strip steel
-  // beyond the minimum not computed, pattern loading/holes out of scope),
-  // but WorkedExample has no limitations field and mapEngine drops them —
-  // they live in the engine output only, as in struct.rc_slab.
+  // Limitations, copied verbatim from the engine output for this panel
+  // (the engine's golden test asserts them) — they render in the chat
+  // card and on the analysis page with their table mentions linked.
+  limitations: [
+    "EC2 two-way design is outside this module (EN 1992-1-1 has no coefficient table for two-way slabs); the ACI 318 Direct Design Method (§8.10) lives in the sibling struct.rc_slab_ddm",
+    "§3.5.3.6 adjustment of support moments where adjacent panels have unequal conditions is not applied",
+    "torsion reinforcement (§3.5.3.5 rules 5–7) is not computed — provide it at corners as the rules require (full at a corner simply supported on both meeting edges, half at a corner continuous over one edge only, none where continuous over both)",
+    "edge-strip steel beyond the Table 3.25 minimum is not computed",
+    "pattern loading, holes/openings, concentrated loads, prestressing and moment redistribution are outside this module",
+  ],
   steps: [
     {
       label: "Design concrete stress (BS 8110-1 §2.4.4.1, Fig 2.1)",

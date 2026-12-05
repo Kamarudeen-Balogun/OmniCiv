@@ -468,12 +468,13 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Flexure — Reinforcement ratio and minimum-steel check",
       expression:
-        "\\rho = \\dfrac{A_s}{b_t\\,d};\\quad A_{s,min}\\ \\text{(Table 3.25)},\\ A_{s,max} = 0.04\\,A_c\\ \\text{(§3.12.6.1)}",
+        "\\rho = \\dfrac{A_s}{b_t\\,d};\\quad A_{s,min},\\ A_{s,max} = 0.04\\,A_c",
       substituted: "ρ = 1470/(300·450) = 1.089 %;  A_s,min = 0.13%·A_c = 195.0 mm² (rectangular) → A_s = 1470 mm² ≥ A_s,min;  A_s,max = 4%·A_c = 6000.0 mm² → A_s = 1470 mm² ≤ A_s,max",
       value: 1.089,
       unit: "%",
       formulaId: "bs8110_min_steel",
       citation: "BS 8110-1",
+      note: "Minimum steel — BS 8110-1 Table 3.25; maximum steel — §3.12.6.1",
     },
     {
       label: "Shear — Design link strength and shear-stress limit",

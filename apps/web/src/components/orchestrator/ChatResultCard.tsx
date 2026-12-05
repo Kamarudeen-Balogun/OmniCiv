@@ -1,3 +1,5 @@
+import Link from "next/link";
+import type { Route } from "next";
 import type { CalcStep, WorkedExample } from "@/lib/compute/types";
 import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
@@ -5,7 +7,7 @@ import { FigureGroup } from "@/components/compute/FigureGroup";
 import { groupFigures, plotFigures } from "@/components/compute/plot-figures";
 import { Math as Tex } from "@/components/compute/Math";
 import { displayQuantity, type UnitPreferences } from "@/lib/units";
-import { ClauseText } from "@/components/orchestrator/ClauseText";
+import { ClauseText, MonoTableLinks } from "@/components/orchestrator/ClauseText";
 
 /**
  * ChatResultCard — a calculation result rendered the way the owner's mock
@@ -132,7 +134,12 @@ export function ChatResultCard({
 
         {step.substituted ? (
           <p className="mono mt-1.5 whitespace-normal break-words text-[0.82rem] text-muted">
-            {step.substituted}
+            {/* Mono by design, just linkified: ClauseText's formula
+                tokenizer mangles substituted lines ("0.5v_c" → "0.5v_"
+                + a "c = 0.3271" equation), so only the table/figure
+                mentions become links and every other character stays
+                exactly as the engine wrote it. */}
+            <MonoTableLinks text={step.substituted} standardCode={standardCode} />
           </p>
         ) : null}
 
@@ -151,7 +158,21 @@ export function ChatResultCard({
 
         {step.citation ? (
           <p className="mt-1.5 text-xs text-faint">
-            <ClauseText text={step.citation} standardCode={standardCode} />
+            {step.citationHref ? (
+              // The citation names a catalogued standard, resolved
+              // server-side at solve time — it links to its Knowledge
+              // page. Plain text inside the link (not ClauseText):
+              // ClauseText could render a table-mention link inside
+              // the citation, and a link inside a link is invalid.
+              <Link
+                href={step.citationHref as Route}
+                className="font-medium text-primary underline"
+              >
+                {step.citation}
+              </Link>
+            ) : (
+              <ClauseText text={step.citation} standardCode={standardCode} />
+            )}
           </p>
         ) : null}
       </li>
@@ -332,6 +353,24 @@ export function ChatResultCard({
           {assumptionsList}
         </div>
         {ex.checks.length > 0 ? checksNode : null}
+        {ex.limitations && ex.limitations.length > 0 ? (
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-faint">Limitations</p>
+            <ul className="space-y-1.5">
+              {ex.limitations.map((lim) => (
+                <li key={lim} className="flex items-start gap-2 text-xs text-muted">
+                  <span
+                    className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+                    aria-hidden
+                  />
+                  <span className="min-w-0 leading-relaxed">
+                    <ClauseText text={lim} standardCode={standardCode} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border bg-surface-2/40 px-4 py-3 text-xs text-muted sm:px-5">

@@ -157,7 +157,7 @@ export function splitTableMentions(
       ? standardCode
       : standardKeyFromProvenance(standardCode ?? undefined);
   const re = new RegExp(
-    String.raw`((?:BS\s*8110(?:-1)?(?::\d{4})?|BS\s*4449(?::\d{4})?|BS\s*5950(?:-1)?(?::\d{4})?|BS\s*EN\s*1992-1-1(?::\d{4})?|BS\s*EN\s*1993-1-1(?::\d{4})?|BS\s*EN\s*1993-1-8(?::\d{4})?|EN\s*1993-1-1|EN\s*1993-1-8|EC3|AISC(?:\s*360(?:-\d+)?)?|ASCE\s*7(?:-\d+)?|EN\s*1991-1-4(?::\d{4})?|EN\s*1998-1(?::\d{4})?|BS\s*EN\s*1990(?::\d{4})?|AASHTO|IStructE|EC2|ACI\s*318(?:-19)?)\s*,?\s+Tables?\s+${TABLE_NUM}|(?:BS\s*8110(?:-1)?(?::\d{4})?|BS\s*EN\s*1992-1-1(?::\d{4})?|EC2|ACI\s*318(?:-19)?)\s*,?\s+(?:Figure|Fig\.)\s+\d+(?:\.\d+)*|Tables?\s+${TABLE_NUM}|(?:Figure|Fig\.)\s+\d+(?:\.\d+)*)`,
+    String.raw`((?:BS\s*8110(?:-1)?(?::\d{4})?|BS\s*4449(?::\d{4})?|BS\s*5950(?:-1)?(?::\d{4})?|BS\s*EN\s*1992-1-1(?::\d{4})?|BS\s*EN\s*1993-1-1(?::\d{4})?|BS\s*EN\s*1993-1-8(?::\d{4})?|EN\s*1993-1-1|EN\s*1993-1-8|EC3|AISC(?:\s*360(?:-\d+)?)?|ASCE\s*7(?:-\d+)?|EN\s*1991-1-4(?::\d{4})?|EN\s*1998-1(?::\d{4})?|BS\s*EN\s*1990(?::\d{4})?|AASHTO|IStructE|EC2|ACI\s*318(?:-19)?)\s*,?\s+Tables?\s+${TABLE_NUM}|(?:BS\s*8110(?:-1)?(?::\d{4})?|BS\s*EN\s*1992-1-1(?::\d{4})?|EC2|ACI\s*318(?:-19)?)\s*,?\s+(?:Figure|Fig\.?)\s+\d+(?:\.\d+)*|Tables?\s+${TABLE_NUM}|(?:Figure|Fig\.?)\s+\d+(?:\.\d+)*)`,
     "g",
   );
   const out: TableMention[] = [];
@@ -168,7 +168,7 @@ export function splitTableMentions(
     if (at > last) out.push({ text: text.slice(last, at) });
     let slug: string | undefined;
     const tableNo = new RegExp(`Tables?\\s+(${TABLE_NUM})`).exec(mention)?.[1];
-    const figNo = /(?:Figure|Fig\.)\s+(\d+(?:\.\d+)*)/.exec(mention)?.[1];
+    const figNo = /(?:Figure|Fig\.?)\s+(\d+(?:\.\d+)*)/.exec(mention)?.[1];
     if (tableNo) {
       const key = standardKeyFromMention(mention) ?? contextKey;
       slug = resolveTable(key, tableNo);

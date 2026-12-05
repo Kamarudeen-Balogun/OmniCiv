@@ -12,6 +12,14 @@ export type CalcStep = {
   value?: number | null;
   unit?: string | null;
   citation?: string | null; // e.g. "BS 1377-8, cl. 4.2"
+  /**
+   * Knowledge-page href for the citation (e.g. "/knowledge/bs-8110-1"),
+   * resolved server-side at solve time through the standards catalogue
+   * (resolveCitationHrefs). Absent or null — old stored examples, the
+   * hand-written examples, an uncatalogued code — the citation renders
+   * as plain text, never a link to a guessed page.
+   */
+  citationHref?: string | null;
   formulaId?: string | null;
   note?: string | null; // rounding / assumption
 };
@@ -2100,5 +2108,15 @@ export type WorkedExample = {
   steps: CalcStep[];
   plot?: PlotSpec | null;
   checks: ComputeCheck[];
+  /**
+   * What the engine did NOT evaluate — scope limits, enhancements that
+   * need inputs the module does not take (the flexure minimum/maximum
+   * steel needs the overall depth h; shear enhancement needs a_v).
+   * Carried from the engine response by mapEngine and rendered with
+   * their table mentions linked, in the chat card and on the analysis
+   * page. Absent on old stored examples and the hand-written examples
+   * that predate the field — those simply show no Limitations section.
+   */
+  limitations?: string[];
   provenance: Provenance;
 };

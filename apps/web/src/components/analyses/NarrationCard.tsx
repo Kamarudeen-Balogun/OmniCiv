@@ -1,9 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
 import { dedupeCitations } from "@/lib/compute/narration";
+import {
+  isNarrationCitation,
+  normalizeNarrationCitations,
+  type NarrationCitation,
+} from "@/lib/orchestrator/standards-citations";
 
 /**
  * Narration card on the analysis detail page. "Explain this result" asks
@@ -30,7 +37,7 @@ type NarrationState =
       provider: string;
       model: string | null;
       guarded: boolean;
-      citations: string[];
+      citations: NarrationCitation[];
     }
   | {
       kind: "error";
@@ -86,7 +93,7 @@ export function NarrationCard({
         model: typeof body.model === "string" ? body.model : null,
         guarded: body.guarded === true,
         citations: Array.isArray(body.citations)
-          ? body.citations.filter((c): c is string => typeof c === "string")
+          ? body.citations.filter(isNarrationCitation)
           : [],
       });
     } catch {
@@ -165,7 +172,22 @@ export function NarrationCard({
           ) : null}
           {state.citations.length > 0 ? (
             <p className="text-xs text-faint">
-              Sources: {state.citations.join(" · ")}
+              Sources:{" "}
+              {normalizeNarrationCitations(state.citations).map((c, i) => (
+                <span key={i}>
+                  {i > 0 ? " · " : null}
+                  {c.href ? (
+                    <Link
+                      href={c.href as Route}
+                      className="font-medium text-primary underline"
+                    >
+                      {c.text}
+                    </Link>
+                  ) : (
+                    c.text
+                  )}
+                </span>
+              ))}
             </p>
           ) : null}
           <p className="text-xs text-faint">

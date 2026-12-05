@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useId } from "react";
 import {
   calculationSources,
+  calculationSourceHrefs,
   sourceNumber,
   sourcesText,
 } from "@/lib/compute/citations";
@@ -134,6 +135,7 @@ export function VerifiablePanel({
   const references = {
     prefix: referenceId,
     sources: calculationSources(ex.steps, ex.provenance.standard),
+    hrefs: calculationSourceHrefs(ex.steps, ex.provenance.standard),
   };
   // Each plot spec becomes one or more titled figures; the beam trio is "wide"
   // (full width above the derivation), the rest sit beside the worked steps.
@@ -372,6 +374,7 @@ export function VerifiablePanel({
               title={ex.title}
               progressive
               references={references}
+              limitations={ex.limitations}
             />
           </div>
         </LandingSection>
@@ -446,6 +449,7 @@ export function VerifiablePanel({
           title={ex.title}
           progressive={progressiveSteps}
           references={references}
+          limitations={ex.limitations}
         />
       </div>
 

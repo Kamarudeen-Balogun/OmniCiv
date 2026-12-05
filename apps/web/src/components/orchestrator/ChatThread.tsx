@@ -62,6 +62,11 @@ import type { Extraction } from "@/lib/orchestrator/extract";
 import type { PickResponse, PickChoice } from "@/lib/orchestrator/pick";
 import { suitabilitySuggestion, type SuitabilitySuggestion } from "@/lib/orchestrator/suitability";
 import type { FollowUpAnswer } from "@/lib/orchestrator/followup";
+import {
+  isNarrationCitation,
+  normalizeNarrationCitations,
+  type NarrationCitation,
+} from "@/lib/orchestrator/standards-citations";
 import { postFollowUpQuestion, type FollowUpReason } from "@/lib/orchestrator/followup-client";
 import {
   carryForNewCalculation,
@@ -190,7 +195,9 @@ type ReportNarration = {
   provider: string;
   model: string | null;
   guarded: boolean;
-  citations: string[];
+  /** Old persisted threads hold plain strings; new ones hold the
+   *  resolved {text, href} — the render path accepts both. */
+  citations: NarrationCitation[];
   skipped: { label: string; reason: string }[];
 };
 
@@ -203,7 +210,9 @@ type ResultNarration = {
   provider: string;
   model: string | null;
   guarded: boolean;
-  citations: string[];
+  /** Old persisted threads hold plain strings; new ones hold the
+   *  resolved {text, href} — the render path accepts both. */
+  citations: NarrationCitation[];
 };
 
 type Retry =
@@ -1993,7 +2002,7 @@ export function ChatThread({
           model: data.model ?? null,
           guarded: data.guarded === true,
           citations: Array.isArray(data.citations)
-            ? data.citations.filter((c): c is string => typeof c === "string")
+            ? data.citations.filter(isNarrationCitation)
             : [],
           skipped: Array.isArray(data.skipped)
             ? data.skipped.filter(
@@ -2062,7 +2071,7 @@ export function ChatThread({
           model: data.model ?? null,
           guarded: data.guarded === true,
           citations: Array.isArray(data.citations)
-            ? data.citations.filter((c): c is string => typeof c === "string")
+            ? data.citations.filter(isNarrationCitation)
             : [],
         },
       });
@@ -3819,7 +3828,22 @@ export function ThreadTurn({
           ) : null}
           {turn.narration.citations.length > 0 ? (
             <p className="mt-2 text-xs text-faint">
-              Sources: {turn.narration.citations.join(" · ")}
+              Sources:{" "}
+              {normalizeNarrationCitations(turn.narration.citations).map((c, i) => (
+                <span key={i}>
+                  {i > 0 ? " · " : null}
+                  {c.href ? (
+                    <Link
+                      href={c.href as Route}
+                      className="font-medium text-primary underline"
+                    >
+                      {c.text}
+                    </Link>
+                  ) : (
+                    c.text
+                  )}
+                </span>
+              ))}
             </p>
           ) : null}
           <p className="mt-2 text-xs text-faint">
@@ -3860,7 +3884,22 @@ export function ThreadTurn({
           ) : null}
           {turn.narration.citations.length > 0 ? (
             <p className="mt-2 text-xs text-faint">
-              Sources: {turn.narration.citations.join(" · ")}
+              Sources:{" "}
+              {normalizeNarrationCitations(turn.narration.citations).map((c, i) => (
+                <span key={i}>
+                  {i > 0 ? " · " : null}
+                  {c.href ? (
+                    <Link
+                      href={c.href as Route}
+                      className="font-medium text-primary underline"
+                    >
+                      {c.text}
+                    </Link>
+                  ) : (
+                    c.text
+                  )}
+                </span>
+              ))}
             </p>
           ) : null}
           <p className="mt-2 text-xs text-faint">

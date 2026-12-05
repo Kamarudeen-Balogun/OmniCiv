@@ -136,11 +136,15 @@ export const RC_SLAB_DDM_EXAMPLE: WorkedExample = {
     "the same effective depth d is used for the column and middle strips in the direction being designed; the other direction is a separate run with its own (usually smaller) d",
     "punching shear is checked at an interior column; beam shear is taken at d from the support face",
   ],
-  // NOTE: the engine also returns limitations (EC2 out of scope, slabs with
-  // beams / drop panels out of scope, moment transfer to columns not
-  // computed, Equivalent Frame Method out of scope), but WorkedExample has
-  // no limitations field and mapEngine drops them — they live in the engine
-  // output only, as in struct.rc_slab.
+  // Limitations, copied verbatim from the engine output for this run —
+  // they render in the chat card and on the analysis page with their
+  // table mentions linked.
+  limitations: [
+    "EC2 two-way design is outside this module — EN 1992-1-1 has no coefficient table for two-way slabs (Annex I requires a proven analysis: grillage, finite element, yield line or equivalent frame)",
+    "slabs with beams (αf, βt, the other Table 8.10.4.2 exterior-edge columns, beam shares §8.10.5.7) and flat slabs with drop panels are outside this module",
+    "moment transfer to columns (§8.4.2, γf), factored moments in columns (§8.10.7), the §8.6.1.2 additional minimum steel where two-way shear stress is high, and the §8.10.4.4 10% moment modification are not computed",
+    "Equivalent Frame Method (§8.11), pattern loading, openings, prestressing and lateral loads are outside this module",
+  ],
   steps: [
     {
       label: "Direct Design Method limits (ACI 318 §8.10.2)",

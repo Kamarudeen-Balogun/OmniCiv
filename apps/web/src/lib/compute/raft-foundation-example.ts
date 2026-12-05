@@ -167,12 +167,13 @@ export const RAFT_FOUNDATION_EXAMPLE: WorkedExample = {
     },
     {
       label: "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
-      expression: "v = \\dfrac{V}{u_1\\,d} \\le v_c\\ \\text{(Table 3.8)}",
+      expression: "v = \\dfrac{V}{u_1\\,d} \\le v_c",
       substituted: "u₁ = 2(400+400) + 12·600 = 8800 mm; V_net = 1200 − 20.00·4.84 = 1103.2 kN; v = 1103.2·10³/(8800·600) = 0.2089 MPa;  v_c = 0.3823 MPa (100A_s/(b_v d) = 0.250)",
       value: 0.2089,
       unit: "MPa",
       formulaId: "raft_bs8110_punching",
       citation: "BS 8110-1:1997, §3.11",
+      note: "v_c is BS 8110-1 Table 3.8",
     },
     {
       label: "Shear at the column face (BS 8110-1 §3.7.7.2)",

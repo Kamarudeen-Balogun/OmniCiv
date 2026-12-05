@@ -605,12 +605,13 @@ export const RC_BEAM_SHEAR_BS8110_EXAMPLE: WorkedExample = {
     },
     {
       label: "Required link intensity",
-      expression: "\\dfrac{A_{sw}}{s} = \\dfrac{b_v\\,(v - v_c)}{0.95\\,f_{yv}}\\ \\text{or the Table 3.7 minimum}",
+      expression: "\\dfrac{A_{sw}}{s} = \\dfrac{b_v\\,(v - v_c)}{0.95\\,f_{yv}}",
       substituted: "A_sw/s = 1.3727 mm²/mm  (designed links govern)",
       value: 1.3727,
       unit: "mm²/mm",
       formulaId: "bs8110_asw_req",
       citation: "BS 8110-1:1997, §3.4.5",
+      note: "A_sw/s is the larger of this formula and the BS 8110-1 Table 3.7 minimum",
     },
     {
       label: "Minimum shear reinforcement",

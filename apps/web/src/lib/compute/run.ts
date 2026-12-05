@@ -154,6 +154,7 @@ import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
 import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
 import { RESULT_META, RESULT_META_BY_MODULE } from "@/lib/compute/result-meta";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
+import { attachCitationHrefs } from "@/lib/orchestrator/citation-links";
 import type {
   AssumptionImpact,
   CalcStep,
@@ -396,9 +397,12 @@ const FORMULA_LATEX: Record<string, string> = {
   rc_col_capacity: "M_{Rd} = M(c)\\big|_{N(c) = N_{Ed}}",
   rc_col_utilization: "U = \\dfrac{M_{Ed}}{M_{Rd}\\;\\text{at}\\;N_{Ed}}",
   rc_col_interaction: "\\text{envelope } (N, M) \\text{ over neutral-axis depth } c",
-  // rc column biaxial bending (struct.rc_column, BS 8110-1 §3.8.4.5) — eq 40/41
+  // rc column biaxial bending (struct.rc_column, BS 8110-1 §3.8.4.5) — eq 40/41.
+  // The Table 3.22 lookup lives in the step label + substituted text
+  // (both linkified); it must not sit inside this KaTeX, where no link
+  // can reach it.
   rc_col_biaxial_beta:
-    "\\beta = \\beta\\left(\\dfrac{N}{b\\,h\\,f_{cu}}\\right)\\;\\text{(Table 3.22)}",
+    "\\beta = \\beta\\left(\\dfrac{N}{b\\,h\\,f_{cu}}\\right)",
   rc_col_biaxial_mry: "M_{Ry} = M(c_y)\\big|_{N(c_y) = N_{Ed}}",
   rc_col_biaxial_equiv:
     "M_x' = M_x + \\beta\\,\\dfrac{h'}{b'}\\,M_y \\;\\; \\text{or} \\;\\; M_y' = M_y + \\beta\\,\\dfrac{b'}{h'}\\,M_x",
@@ -612,6 +616,7 @@ type EngineResponse = {
   }[];
   plots?: EnginePlot[];
   checks: { name: string; passed: boolean; detail: string }[];
+  limitations?: string[];
   provenance: {
     input_hash: string;
     module_key: string;
@@ -2377,6 +2382,9 @@ function mapEngine(
     steps,
     plot: mapPlot(e),
     checks,
+    limitations: Array.isArray(e.limitations)
+      ? e.limitations.filter((l): l is string => typeof l === "string")
+      : [],
     provenance: {
       moduleKey: e.provenance.module_key,
       moduleVersion: e.provenance.module_version,
@@ -9415,6 +9423,11 @@ export async function runComputeInputs(params: {
               standard,
             );
             if (impacts) example.assumptionImpacts = impacts;
+            // Step citations that name a catalogued standard link to
+            // its Knowledge page (same resolver as the follow-up
+            // Sources). Best effort, never blocking: a catalogue
+            // failure leaves the citations as plain text.
+            await attachCitationHrefs(example);
             return {
               source: "engine",
               unavailable: null,

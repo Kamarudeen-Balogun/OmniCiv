@@ -19,6 +19,36 @@ export type StandardsCitationInput = {
   href: string | null;
 };
 
+/**
+ * A narration citation as stored in a thread: old threads (localStorage
+ * + the chat_threads cloud table) hold plain strings, new ones hold the
+ * resolved {text, href} from resolveCitationHrefs. The render path
+ * accepts both — a plain string degrades to plain text, never a link.
+ */
+export type NarrationCitation = string | FollowUpCitation;
+
+/** True for a stored narration citation in either the old or the new
+ *  shape — anything else (a malformed persisted row) is dropped. */
+export function isNarrationCitation(v: unknown): v is NarrationCitation {
+  if (typeof v === "string") return true;
+  if (typeof v !== "object" || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r.text === "string" &&
+    (r.href === null || typeof r.href === "string")
+  );
+}
+
+/** Old plain strings → {text, href: null}; resolved citations pass
+ *  through unchanged. */
+export function normalizeNarrationCitations(
+  citations: readonly NarrationCitation[],
+): FollowUpCitation[] {
+  return citations.map((c) =>
+    typeof c === "string" ? { text: c, href: null } : { text: c.text, href: c.href ?? null },
+  );
+}
+
 // A standard code as a person — or the engine — writes it: BS 8110-1,
 // BS EN 1992-1-1, ACI 318, ASTM C39, Eurocode 2. Mirrors rag.py's
 // _CODE_RE (case-sensitive on purpose: a case-insensitive "IS" would

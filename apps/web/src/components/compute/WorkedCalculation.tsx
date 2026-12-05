@@ -1,8 +1,9 @@
 import type { CalcStep } from "@/lib/compute/types";
 import { useId } from "react";
-import { ClauseText } from "@/components/orchestrator/ClauseText";
+import { ClauseText, MonoTableLinks } from "@/components/orchestrator/ClauseText";
 import {
   calculationSources,
+  calculationSourceHrefs,
   sourceNumber,
   sourcesText,
 } from "@/lib/compute/citations";
@@ -67,6 +68,7 @@ export function WorkedCalculation({
   progressive = false,
   references,
   standardCode,
+  limitations,
 }: {
   steps: CalcStep[];
   title?: string;
@@ -84,11 +86,19 @@ export function WorkedCalculation({
    * structured table page; without it only qualified mentions link.
    */
   standardCode?: string | null;
+  /**
+   * What the engine did NOT evaluate (scope limits, enhancements that
+   * need inputs the module does not take). Rendered with their table
+   * mentions linked, below the steps. Absent on old examples — those
+   * simply show no Limitations section.
+   */
+  limitations?: string[];
 }) {
   const id = useId();
   const index = references ?? {
     prefix: id,
     sources: calculationSources(steps),
+    hrefs: calculationSourceHrefs(steps),
   };
   const stepNodes = steps.map((step, i) => {
     const reference = sourceNumber(index.sources, step.citation);
@@ -147,7 +157,11 @@ export function WorkedCalculation({
             </div>
             {step.substituted ? (
               <div className="mono mt-1.5 whitespace-normal break-words text-[0.82rem] text-muted">
-                {step.substituted}
+                {/* Mono by design, just linkified — same rule as
+                    ChatResultCard: ClauseText's formula tokenizer
+                    mangles substituted lines, so only the table/figure
+                    mentions become links. */}
+                <MonoTableLinks text={step.substituted} standardCode={standardCode} />
               </div>
             ) : null}
           </div>
@@ -198,6 +212,25 @@ export function WorkedCalculation({
       ) : (
         <ol className="relative space-y-3">{stepNodes}</ol>
       )}
+
+      {limitations && limitations.length > 0 ? (
+        <div className="mt-4">
+          <p className="mb-1.5 text-xs font-medium text-faint">Limitations</p>
+          <ul className="space-y-1.5">
+            {limitations.map((lim) => (
+              <li key={lim} className="flex items-start gap-2 text-xs text-muted">
+                <span
+                  className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+                  aria-hidden
+                />
+                <span className="min-w-0 leading-relaxed">
+                  <ClauseText text={lim} standardCode={standardCode} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

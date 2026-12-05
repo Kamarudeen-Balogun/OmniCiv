@@ -2,6 +2,7 @@ import "server-only";
 
 import { getDbContext } from "@/lib/db/context";
 import { slugify } from "@/lib/knowledge-slug";
+import type { WorkedExample } from "@/lib/compute/types";
 import {
   citationCodeMatches,
   extractCitationCode,
@@ -13,9 +14,12 @@ import {
 export {
   citationCodeMatches,
   extractCitationCode,
+  isNarrationCitation,
   isRunAnalysisHref,
+  normalizeNarrationCitations,
   remapStandardsCitations,
   type FollowUpCitation,
+  type NarrationCitation,
   type StandardsCitationInput,
 } from "./standards-citations";
 
@@ -89,4 +93,32 @@ export async function resolveStandardsCitationHrefs(
     rows = [];
   }
   return remapStandardsCitations(citations, rows);
+}
+
+/**
+ * Attach Knowledge-page hrefs to a worked example's step citations,
+ * in place — so a step citing "BS 8110-1:1997, §3.5.3" links to
+ * /knowledge/bs-8110-1 in the chat card and in the analysis page's
+ * references list. Only distinct citations are resolved (one catalogue
+ * read); a citation naming no catalogued standard keeps citationHref
+ * null and renders as plain text — never a link to a guessed page.
+ * Never throws: a catalogue failure leaves every href null and the
+ * solve itself is unaffected.
+ */
+export async function attachCitationHrefs(example: WorkedExample): Promise<void> {
+  const distinct = [
+    ...new Set(
+      example.steps
+        .map((s) => s.citation?.trim())
+        .filter((c): c is string => !!c),
+    ),
+  ];
+  if (distinct.length === 0) return;
+  const resolved = await resolveCitationHrefs(distinct);
+  const byText = new Map(resolved.map((r) => [r.text, r.href]));
+  for (const step of example.steps) {
+    const key = step.citation?.trim();
+    if (!key) continue;
+    step.citationHref = byText.get(key) ?? null;
+  }
 }
