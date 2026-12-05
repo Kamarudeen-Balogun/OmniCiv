@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Math } from "@/components/compute/Math";
 import { Icon } from "@/components/ui/Icon";
+import { ClauseText } from "@/components/orchestrator/ClauseText";
 import {
   checkFillValue,
   displayUnit,
@@ -154,7 +155,12 @@ export function GuidedSolvePanel({
                   <Icon name="check" size={12} />
                 </span>
                 <div className="min-w-0">
-                  <p className="font-medium leading-snug">{step.label}</p>
+                  <p className="font-medium leading-snug">
+                    <ClauseText
+                      text={step.label}
+                      standardCode={example.provenance.standard}
+                    />
+                  </p>
                   {data.kind === "fill-value" ? (
                     <p className="text-muted">
                       <Math>{data.symbol}</Math> = {data.expected}
@@ -262,7 +268,9 @@ function GivensCard({
         ))}
         {earlierValues.map(({ step, index }) => (
           <p key={index} className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 flex-1 truncate text-muted">{step.label}</span>
+            <span className="min-w-0 flex-1 truncate text-muted">
+              <ClauseText text={step.label} standardCode={example.provenance.standard} />
+            </span>
             <span className="mono shrink-0 font-medium">
               {step.value}
               {step.unit ? ` ${displayUnit(step.unit)}` : ""}

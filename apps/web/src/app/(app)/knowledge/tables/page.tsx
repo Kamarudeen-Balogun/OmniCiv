@@ -21,6 +21,16 @@ const STANDARD_NAMES: Record<string, string> = {
   bs4449: "BS 4449 — Steel for the reinforcement of concrete",
   ec2: "BS EN 1992-1-1 — Eurocode 2",
   aci318: "ACI 318-19 — Building Code Requirements for Structural Concrete",
+  bs5950: "BS 5950-1:2000 — Structural use of steelwork in building",
+  ec3: "BS EN 1993 — Eurocode 3: Design of steel structures",
+  aisc: "AISC 360 — Specification for Structural Steel Buildings",
+  asce7: "ASCE 7-10 — Minimum Design Loads and Associated Criteria",
+  en1991: "BS EN 1991-1-4 — Eurocode 1: Wind actions",
+  en1998: "BS EN 1998-1 — Eurocode 8: Design of structures for earthquake resistance",
+  en1990: "BS EN 1990 — Eurocode: Basis of structural design",
+  aashto: "AASHTO Green Book — A Policy on Geometric Design of Highways and Streets",
+  istructe: "IStructE Manual — Manual for the design of reinforced concrete building structures",
+  charts: "Charts and non-code tables",
 };
 
 export default function TablesIndexPage() {

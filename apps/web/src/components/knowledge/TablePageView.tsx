@@ -3,6 +3,7 @@ import type { Route } from "next";
 import type { TableGrid, TablePage } from "@/lib/data/tables";
 import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
+import { TableBookmarkButton } from "@/components/knowledge/TableBookmarkButton";
 
 /**
  * TablePage — one structured reference table.
@@ -104,6 +105,9 @@ export function TablePageView({
         <p className="mt-3 max-w-2xl text-[0.95rem] leading-relaxed text-muted">
           {table.intro}
         </p>
+        <div className="mt-4 print:hidden">
+          <TableBookmarkButton slug={table.slug} />
+        </div>
       </header>
 
       {table.formula ? (

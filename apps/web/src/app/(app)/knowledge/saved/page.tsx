@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 export const metadata: Metadata = {
   title: "Saved",
   description:
-    "Everything you bookmarked on OmniCiv — guide chapters and reference pages, in one place.",
+    "Everything you bookmarked on OmniCiv — guide chapters, reference pages and tables, in one place.",
 };
 
 // The library is read live from the `standards` table so a bookmarked
@@ -35,7 +35,7 @@ export default async function SavedPage() {
       <PageHeader
         eyebrow="Your library"
         title="Saved"
-        subtitle="Everything you bookmarked — guide chapters and reference pages, most recent first."
+        subtitle="Everything you bookmarked — guide chapters, reference pages and tables, most recent first."
       />
       <SavedBookmarks entries={library.entries} />
     </>

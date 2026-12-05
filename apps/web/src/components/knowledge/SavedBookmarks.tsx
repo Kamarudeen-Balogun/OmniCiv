@@ -13,30 +13,41 @@ import {
   getKnowledgeBookmarks,
   toggleKnowledgeBookmark,
 } from "@/lib/knowledge/knowledge-bookmarks";
+import {
+  getTableBookmarks,
+  toggleTableBookmark,
+} from "@/lib/knowledge/table-bookmarks";
+import { getTable } from "@/lib/data/tables";
 import type { LibraryEntry } from "@/lib/db/knowledge";
 
 /**
- * SavedBookmarks — the full bookmark list on /knowledge/saved. Both kinds
- * live here: bookmarked guides and bookmarked reference pages. Bookmarks
- * live in the browser only, so this loads after mount and shows the empty
- * state only once the stored lists have actually been read (never a flash
- * of "No bookmarks yet" on a browser that has some).
+ * SavedBookmarks — the full bookmark list on /knowledge/saved. Three kinds
+ * live here: bookmarked guides, bookmarked reference pages, and bookmarked
+ * tables. Bookmarks live in the browser only, so this loads after mount and
+ * shows the empty state only once the stored lists have actually been read
+ * (never a flash of "No bookmarks yet" on a browser that has some).
  *
- * Unbookmarking here is the same toggle as on the guide/reference page —
- * one tap, reversible by bookmarking again. Lists are single-column, so
- * any number of rows scrolls vertically and never pushes the page wide.
+ * Table slugs resolve against the static table data, not the reference
+ * library — they live under their own localStorage key, so a table slug can
+ * never collide with a reference slug.
+ *
+ * Unbookmarking here is the same toggle as on the guide/reference/table
+ * page — one tap, reversible by bookmarking again. Lists are single-column,
+ * so any number of rows scrolls vertically and never pushes the page wide.
  */
 export function SavedBookmarks({ entries }: { entries: LibraryEntry[] }) {
   const [guideSlugs, setGuideSlugs] = useState<string[] | null>(null);
   const [knowledgeSlugs, setKnowledgeSlugs] = useState<string[] | null>(null);
+  const [tableSlugs, setTableSlugs] = useState<string[] | null>(null);
 
   useEffect(() => {
     setGuideSlugs(getGuideBookmarks());
     setKnowledgeSlugs(getKnowledgeBookmarks());
+    setTableSlugs(getTableBookmarks());
   }, []);
 
   // Not loaded yet — render nothing rather than a wrong empty state.
-  if (guideSlugs === null || knowledgeSlugs === null) return null;
+  if (guideSlugs === null || knowledgeSlugs === null || tableSlugs === null) return null;
 
   const guides = guideSlugs
     .map((s) => GUIDES.find((g) => g.slug === s))
@@ -44,6 +55,9 @@ export function SavedBookmarks({ entries }: { entries: LibraryEntry[] }) {
   const references = knowledgeSlugs
     .map((s) => entries.find((e) => e.slug === s))
     .filter((e): e is NonNullable<typeof e> => Boolean(e));
+  const tables = tableSlugs
+    .map((s) => getTable(s))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t));
 
   function removeGuide(slug: string) {
     toggleGuideBookmark(slug);
@@ -55,7 +69,12 @@ export function SavedBookmarks({ entries }: { entries: LibraryEntry[] }) {
     setKnowledgeSlugs((cur) => (cur ?? []).filter((s) => s !== slug));
   }
 
-  if (guides.length === 0 && references.length === 0) {
+  function removeTable(slug: string) {
+    toggleTableBookmark(slug);
+    setTableSlugs((cur) => (cur ?? []).filter((s) => s !== slug));
+  }
+
+  if (guides.length === 0 && references.length === 0 && tables.length === 0) {
     return (
       <div className="card flex items-start gap-3 p-5">
         <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-primary">
@@ -64,9 +83,9 @@ export function SavedBookmarks({ entries }: { entries: LibraryEntry[] }) {
         <div className="min-w-0">
           <p className="font-semibold">No bookmarks yet</p>
           <p className="mt-1 text-sm text-muted">
-            Bookmark a guide chapter or a reference page to find it here later
-            — the Bookmark button sits at the top of every guide and every
-            reference page.
+            Bookmark a guide chapter, a reference page or a table to find it
+            here later — the Bookmark button sits at the top of every guide,
+            every reference page and every table.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link href="/knowledge/guides" className="btn btn-soft h-9">
@@ -74,6 +93,9 @@ export function SavedBookmarks({ entries }: { entries: LibraryEntry[] }) {
             </Link>
             <Link href="/knowledge" className="btn btn-soft h-9">
               <Icon name="knowledge" size={15} /> Browse the library
+            </Link>
+            <Link href="/knowledge/tables" className="btn btn-soft h-9">
+              <Icon name="table" size={15} /> Browse tables
             </Link>
           </div>
         </div>
@@ -107,6 +129,20 @@ export function SavedBookmarks({ entries }: { entries: LibraryEntry[] }) {
               sub={e.title}
               onRemove={() => removeReference(e.slug)}
               removeLabel={`Remove ${e.code} from bookmarks`}
+            />
+          ))}
+        </SavedSection>
+      ) : null}
+      {tables.length > 0 ? (
+        <SavedSection title="Tables" count={tables.length}>
+          {tables.map((t) => (
+            <SavedRow
+              key={t.slug}
+              href={`/knowledge/tables/${t.slug}`}
+              title={`${t.standard} ${t.table}`}
+              sub={t.title}
+              onRemove={() => removeTable(t.slug)}
+              removeLabel={`Remove ${t.standard} ${t.table} from bookmarks`}
             />
           ))}
         </SavedSection>

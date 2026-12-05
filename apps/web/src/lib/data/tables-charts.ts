@@ -1,0 +1,494 @@
+/**
+ * Structured reference tables — Phase 2 clickable tables, pass 2:
+ * remaining concrete tables/figures and non-code geotechnical charts.
+ *
+ * Same rules as ./tables.ts: every page is our own structured data — the
+ * values the calculations actually use, with the clause citation and a link
+ * out to the official source for the full text. Copyrighted standard text
+ * is never reproduced wholesale. Unverifiable = left out (see the report
+ * that shipped with this file).
+ *
+ * Values come from two places:
+ *  - the engine modules named in each page's `usedBy` (read first)
+ *  - published sources, verified against three agreeing sources where the
+ *    table is a gap (BS 8110 Table 3.12, ACI Table 6.5.2, IStructE Table
+ *    5.3, Casagrande chart, Terzaghi Nγ, Robertson I_c, BS EN 206 slump).
+ */
+import type { TablePage } from "./tables";
+import { referenceSourceLinks } from "./references";
+
+function bs8110Source() {
+  return referenceSourceLinks({
+    code: "BS 8110-1:1997",
+    title: "Structural use of concrete — Part 1: Code of practice for design and construction",
+    kind: "standard",
+    publisher: "BSI",
+  });
+}
+
+function aciSource() {
+  return referenceSourceLinks({
+    code: "ACI 318-19",
+    title: "Building Code Requirements for Structural Concrete",
+    kind: "standard",
+    publisher: "American Concrete Institute",
+  });
+}
+
+function istructeSource() {
+  return referenceSourceLinks({
+    code: "IStructE Manual for the design of concrete building structures to Eurocode 2",
+    title: "Manual for the design of concrete building structures to Eurocode 2",
+    kind: "manual",
+    publisher: "Institution of Structural Engineers",
+  });
+}
+
+function bsEN206Source() {
+  return referenceSourceLinks({
+    code: "BS EN 206",
+    title: "Concrete — Specification, performance, production and conformity",
+    kind: "standard",
+    publisher: "BSI",
+  });
+}
+
+function dasSource() {
+  return referenceSourceLinks({
+    code: "Das — Geotechnical Engineering",
+    title: "Principles of Geotechnical Engineering — B. M. Das",
+    kind: "textbook",
+    publisher: "Cengage",
+  });
+}
+
+function terzaghiSource() {
+  return referenceSourceLinks({
+    code: "Terzaghi — Soil Mechanics",
+    title: "Soil Mechanics in Engineering Practice — Terzaghi, Peck & Mesri",
+    kind: "textbook",
+    publisher: "Wiley",
+  });
+}
+
+function usepaSource() {
+  return referenceSourceLinks({
+    code: "USEPA SWTR",
+    title: "Surface Water Treatment Rules — CT tables for Giardia and virus inactivation",
+    kind: "standard",
+    publisher: "U.S. Environmental Protection Agency",
+  });
+}
+
+const RC_FLEXURE_MODULES = [
+  "struct.rc_beam_flexure",
+  "struct.rc_slab",
+  "struct.rc_slab_two_way",
+  "struct.pad_footing",
+  "struct.combined_footing",
+  "struct.strip_footing",
+  "struct.raft_foundation",
+];
+
+const ISTRUCTE_RATIOS = ["1.00", "1.25", "1.50", "1.75", "2.00"];
+const ISTRUCTE_PANELS: {
+  label: string;
+  neg: number[];
+  pos: number[];
+  bsyNeg: number;
+  bsyPos: number;
+}[] = [
+  { label: "Interior panels", neg: [0.031, 0.044, 0.053, 0.059, 0.063], pos: [0.024, 0.034, 0.04, 0.044, 0.048], bsyNeg: 0.032, bsyPos: 0.024 },
+  { label: "One short edge discontinuous", neg: [0.039, 0.05, 0.058, 0.063, 0.067], pos: [0.029, 0.038, 0.043, 0.047, 0.05], bsyNeg: 0.037, bsyPos: 0.028 },
+  { label: "One long edge discontinuous", neg: [0.039, 0.059, 0.073, 0.082, 0.089], pos: [0.03, 0.045, 0.055, 0.062, 0.067], bsyNeg: 0.037, bsyPos: 0.028 },
+  { label: "Two adjacent edges discontinuous", neg: [0.047, 0.066, 0.078, 0.087, 0.093], pos: [0.036, 0.049, 0.059, 0.065, 0.07], bsyNeg: 0.045, bsyPos: 0.034 },
+];
+
+export const TABLES_CHARTS: TablePage[] = [
+  {
+    slug: "bs8110-table-3-12",
+    standard: "BS 8110-1",
+    standardKey: "bs8110",
+    table: "Table 3.12",
+    title: "Continuous one-way slab moments and shears",
+    clause: "BS 8110-1:1997, Table 3.12 (§3.5.2.4)",
+    intro:
+      "Ultimate bending moments and shear forces for continuous one-way spanning slabs under uniformly distributed load. Moment = coefficient × F × l and shear = coefficient × F, where F is the total design ultimate load on the span and l is the effective span.",
+    formula: "M = coeff · F · l;   V = coeff · F;   F = 1.4·G_k + 1.6·Q_k",
+    grids: [
+      {
+        caption: "Moment and shear coefficients",
+        columns: ["Location", "Moment", "Shear"],
+        rows: [
+          ["At outer support — simple end", "0", "0.4F"],
+          ["Near middle of end span — simple end", "0.086Fl", "—"],
+          ["At outer support — continuous end", "−0.04Fl", "0.46F"],
+          ["Near middle of end span — continuous end", "0.075Fl", "—"],
+          ["At first interior support", "−0.086Fl", "0.6F"],
+          ["Near middle of interior span", "0.063Fl", "—"],
+          ["At middle interior support", "−0.063Fl", "0.5F"],
+        ],
+      },
+    ],
+    notes: [
+      "F is the total design ultimate load (1.4G_k + 1.6Q_k); l is the effective span.",
+      "The coefficients apply only where the §3.5.2.3 conditions are met — one-way spanning slabs of approximately equal span under uniformly distributed load.",
+      "Allowance for the 20% redistribution of support moments is already made in these coefficients — do not redistribute again.",
+      "The engine does NOT apply this table: struct.rc_slab states that continuous multi-span moments from code coefficient tables (BS 8110 Table 3.12 §3.5.2.4, ACI 318 Table 6.5.2) are not applied, and its stated support conditions are single-span idealisations.",
+      "Curtailment of reinforcement designed to this table follows §3.12.10.",
+    ],
+    usedBy: ["struct.rc_slab"],
+    source: bs8110Source(),
+  },
+  {
+    slug: "bs8110-fig-2-1",
+    standard: "BS 8110-1",
+    standardKey: "bs8110",
+    table: "Figure 2.1",
+    title: "Design stress–strain curve for concrete",
+    clause: "BS 8110-1:1997, Figure 2.1 (§2.4.4.1)",
+    intro:
+      "The short-term design stress–strain curve for normal-weight concrete. It is the curve the section analysis of §2.5.3 works from: the peak design stress it encodes is what every flexure, slab, footing and column calculation on the platform uses. The figure itself is a curve, not a table — the grid below lists the parameters it encodes.",
+    formula: "σ = 0.67·f_cu / γ_m,  γ_m = 1.50  →  σ = 0.447·f_cu",
+    grids: [
+      {
+        caption: "Parameters the figure encodes",
+        columns: ["Parameter", "Value"],
+        rows: [
+          ["Peak design stress", "0.67·f_cu / γ_m"],
+          ["γ_m — concrete in flexure or axial load (Table 2.2)", 1.5],
+          ["0.67 factor", "Relation between cube strength and bending strength in a flexural member — a coefficient, not a partial safety factor (Fig 2.1, note 1)"],
+          ["Maximum concrete strain ε_cu", "0.0035"],
+          ["Design steel stress (Figure 2.2)", "f_y / γ_m, γ_m = 1.15 (final amended text)"],
+          ["Applies to", "Normal-weight concrete, short-term loading (§2.5.3)"],
+        ],
+      },
+    ],
+    notes: [
+      "The engine uses the exact 0.67/1.50 = 0.447, not the rounded 0.45 of Figure 3.3.",
+      "§2.4.4.1 takes the γ_m values from Table 2.2; §2.5.3 assesses a section's ULS strength from these short-term design curves.",
+      "The 1.05 steel γ_m printed in early copies of the code was superseded — 1.15 is the final amended text (Amendment 3, 2005), as on the Table 2.2 page.",
+    ],
+    usedBy: RC_FLEXURE_MODULES,
+    source: bs8110Source(),
+  },
+  {
+    slug: "bs8110-fig-3-3",
+    standard: "BS 8110-1",
+    standardKey: "bs8110",
+    table: "Figure 3.3",
+    title: "Simplified rectangular stress block",
+    clause: "BS 8110-1:1997, Figure 3.3 (§3.4.4.1)",
+    intro:
+      "The simplified stress block that replaces the Figure 2.1 curve in section design: a uniform design stress over a rectangular block at the top of the section. The figure itself is a diagram — the grid below lists the parameters it encodes, and §3.4.4.4 turns them into the design formulae.",
+    formula: "C = (0.67·f_cu / γ_m) · b · (0.9x);   M = C · z",
+    grids: [
+      {
+        caption: "Parameters the figure encodes",
+        columns: ["Parameter", "Value"],
+        rows: [
+          ["Uniform stress over the block", "0.67·f_cu / γ_m"],
+          ["Depth of the stress block", "0.9x (x = neutral-axis depth)"],
+          ["Maximum concrete strain ε_cu", "0.0035"],
+          ["Neutral-axis limit (K′ = 0.156)", "x ≤ d/2, where redistribution does not exceed 10% (§3.4.4.4)"],
+          ["Lever arm", "z ≤ 0.95d;  x = (d − z) / 0.45"],
+          ["Design steel stress", "0.87·f_y (f_y / γ_m, γ_m = 1.15)"],
+          ["Tensile strength of concrete", "Ignored (§3.4.4.1c)"],
+        ],
+      },
+    ],
+    notes: [
+      "§3.4.4.1 assumptions: plane sections remain plane; concrete stress from Figure 2.1 with γ_m = 1.5, or the simplified block of Figure 3.3; tensile strength of concrete ignored; steel stress from Figure 2.2; lever arm not more than 0.95d.",
+      "The engine uses the exact 0.67/1.50 = 0.447 — Figure 3.3 itself rounds the stress to 0.45f_cu.",
+      "If K = M/(b·d²·f_cu) exceeds K′ = 0.156, compression reinforcement is required (§3.4.4.4).",
+    ],
+    usedBy: ["struct.rc_beam_flexure", "struct.rc_column"],
+    source: bs8110Source(),
+  },
+  {
+    slug: "bs8110-fig-3-22",
+    standard: "BS 8110-1",
+    standardKey: "bs8110",
+    table: "Figure 3.22",
+    title: "Biaxial bending — effective depths",
+    clause: "BS 8110-1:1997, Figure 3.22 (§3.8.4.5)",
+    intro:
+      "The biaxially bent column: a column carrying moment about both axes is checked as an equivalent uniaxial case. The figure shows the column cross-section with the two effective depths h′ and b′ that the check is built on — the grid below lists what they are and how they are used.",
+    formula: "M_x′ = M_x + β·(h′/b′)·M_y   or   M_y′ = M_y + β·(b′/h′)·M_x — whichever of M_x/h′ and M_y/b′ is larger governs",
+    grids: [
+      {
+        caption: "Parameters the figure encodes",
+        columns: ["Parameter", "Value"],
+        rows: [
+          ["h′ — effective depth about the x-axis", "h − cover"],
+          ["b′ — effective depth about the y-axis", "b − cover"],
+          ["β — biaxial coefficient", "Table 3.22, from N / (b·h·f_cu)"],
+          ["Governing direction", "Larger of M_x / h′ and M_y / b′"],
+          ["Equivalent uniaxial moment", "M′ = M + β · (other depth ratio) · M_other (equations 40–41)"],
+        ],
+      },
+    ],
+    notes: [
+      "h′ and b′ are the section dimensions less the nominal cover, as the engine applies them.",
+      "β comes from Table 3.22: 1.00 at zero axial load, falling to 0.30 at N/(b·h·f_cu) = 0.6 and staying 0.30 above that.",
+      "The equivalent uniaxial moment M′ is then designed as a uniaxial case — the check is in §3.8.4.5, for symmetrically reinforced columns.",
+    ],
+    usedBy: ["struct.rc_column"],
+    source: bs8110Source(),
+  },
+  {
+    slug: "aci-table-6-5-2",
+    standard: "ACI 318",
+    standardKey: "aci318",
+    table: "Table 6.5.2",
+    title: "Approximate moments — continuous beams and one-way slabs",
+    clause: "ACI 318-19, Table 6.5.2 (§6.5.2)",
+    intro:
+      "Factored moments for nonprestressed continuous beams and one-way slabs, from the §6.5 simplified method. Each moment is the factored uniform load times the clear span squared, divided by the coefficient — M_u = w_u·l_n² / C. The shear coefficients of Table 6.5.4 are shown alongside, since the method gives moments and shears together.",
+    formula: "M_u = w_u · l_n² / C;   V_u = w_u · l_n / 2 (1.15·w_u·l_n / 2 at the first interior support)",
+    grids: [
+      {
+        caption: "Positive moments — M_u = w_u·l_n² / C",
+        columns: ["Location", "C (divisor)"],
+        rows: [
+          ["End span — discontinuous end unrestrained", "11"],
+          ["End span — discontinuous end integral with support", "14"],
+          ["Interior span", "16"],
+        ],
+      },
+      {
+        caption: "Negative moments — M_u = w_u·l_n² / C",
+        columns: ["Location", "C (divisor)"],
+        rows: [
+          ["Exterior face of first interior support — two spans", "9"],
+          ["Exterior face of first interior support — more than two spans", "10"],
+          ["Other faces of interior supports", "11"],
+          ["Face of all supports — slabs with spans ≤ 10 ft (3 m), or beams where Σ column stiffness / Σ beam stiffness > 8 at each end", "12"],
+          ["Interior face of exterior support, members built integrally — support is a spandrel beam", "24"],
+          ["Interior face of exterior support, members built integrally — support is a column", "16"],
+        ],
+      },
+      {
+        caption: "Shears (Table 6.5.4) — V_u",
+        columns: ["Location", "V_u"],
+        rows: [
+          ["End members at the face of the first interior support", "1.15·w_u·l_n / 2"],
+          ["At the face of all other supports", "w_u·l_n / 2"],
+        ],
+      },
+    ],
+    notes: [
+      "The simplified method applies only where §6.5.1 is met: prismatic members, uniformly distributed loads, unfactored live load not more than 3 times the unfactored dead load, at least two spans, and the longer of two adjacent spans not more than 1.2 times the shorter.",
+      "For negative moments, l_n is the average of the two adjacent clear spans.",
+      "Moments from this table shall not be redistributed (§6.5.3).",
+      "The engine does NOT apply this table: struct.rc_slab states that continuous multi-span moments from code coefficient tables (BS 8110 Table 3.12 §3.5.2.4, ACI 318 Table 6.5.2) are not applied, and its stated support conditions are single-span idealisations.",
+    ],
+    usedBy: ["struct.rc_slab"],
+    source: aciSource(),
+  },
+  {
+    slug: "istructe-table-5-3",
+    standard: "IStructE Manual",
+    standardKey: "istructe",
+    table: "Table 5.3",
+    title: "Bending moment coefficients — two-way spanning rectangular slabs",
+    clause: "IStructE Manual for the design of concrete building structures to Eurocode 2 (2006), Table 5.3 (§5.2.3.3)",
+    intro:
+      "Moment coefficients β_sx / β_sy for two-way spanning rectangular slabs on linear supports, corners prevented from lifting. Moment per unit width is m_sx = β_sx·n·l_x² and m_sy = β_sy·n·l_x², where n is the total design ultimate load per unit area and l_x the shorter span. The Manual prints four panel types at five span ratios — a coarser grid than BS 8110 Table 3.14, with the same values.",
+    grids: [
+      {
+        caption: "β_sx — negative moment at continuous edge (short span)",
+        columns: ["Type of panel", ...ISTRUCTE_RATIOS.map((r) => `l_y/l_x = ${r}`)],
+        rows: ISTRUCTE_PANELS.map((p) => [p.label, ...p.neg]),
+      },
+      {
+        caption: "β_sx — positive moment at midspan (short span)",
+        columns: ["Type of panel", ...ISTRUCTE_RATIOS.map((r) => `l_y/l_x = ${r}`)],
+        rows: ISTRUCTE_PANELS.map((p) => [p.label, ...p.pos]),
+      },
+      {
+        caption: "β_sy — long span (single value per panel, all ratios)",
+        columns: ["Type of panel", "Negative", "Positive"],
+        rows: ISTRUCTE_PANELS.map((p) => [p.label, p.bsyNeg, p.bsyPos]),
+      },
+    ],
+    notes: [
+      "These coefficients ARE the BS 8110 values, not an EN clause: at l_y/l_x = 1.00, 1.50 and 2.00 they match BS 8110-1 Table 3.14 cell-for-cell, and at 1.25 and 1.75 they match its linear interpolation. Eurocode 2 itself has no coefficient table — Annex I requires a proven analysis.",
+      "The Manual prints only four panel types and five ratios; BS 8110 Table 3.14 has nine panel types at eight ratios — see the Table 3.14 page for the full table.",
+      "n is the EC2 design load, 1.35·G_k + 1.5·Q_k — not the BS 8110 1.4G_k + 1.6Q_k.",
+      "Unlike BS 8110 Table 3.14, which applies the moments to the middle strips only, the Manual provides the reinforcement from these moments for the full width in both directions (§5.2.4.1).",
+      "The engine does not implement this table — struct.rc_slab_ddm cites it in its docstring only, to note that the coefficients are the BS 8110 values. The DDM module designs by ACI 318 §8.10 instead.",
+    ],
+    usedBy: ["struct.rc_slab_ddm"],
+    source: istructeSource(),
+  },
+  {
+    slug: "casagrande-plasticity-chart",
+    standard: "USCS — Casagrande chart",
+    standardKey: "charts",
+    table: "Casagrande chart",
+    title: "Plasticity chart — fine-grained soil classification",
+    clause: "USCS (ASTM D2487) — Casagrande plasticity chart",
+    intro:
+      "The plasticity chart plots the plasticity index I_P against the liquid limit w_L, and a fine-grained soil is one point on it. Two lines divide the chart: the A-line separates clays (above) from silts and organic soils (below), and the U-line is the empirical upper bound of natural soils. The chart itself is a plot, not a table — the grids below list the lines that draw it and the zone each point falls in.",
+    formula: "I_P = w_L − w_P;   A-line: I_P = 0.73·(w_L − 20);   U-line: I_P = 0.9·(w_L − 8)",
+    grids: [
+      {
+        caption: "Lines that draw the chart",
+        columns: ["Line", "Equation", "What it divides"],
+        rows: [
+          ["A-line", "I_P = 0.73·(w_L − 20)", "Clays above, silts and organic soils below"],
+          ["U-line", "I_P = 0.9·(w_L − 8)", "Empirical upper bound of natural soils — a point above it usually means a test error"],
+          ["Low / high plasticity split", "w_L = 50", "Low plasticity (L) below 50, high plasticity (H) at or above 50"],
+          ["CL-ML band", "4 ≤ I_P ≤ 7, above the A-line", "Borderline silty clay — dual symbol CL-ML"],
+        ],
+      },
+      {
+        caption: "Zones — group symbol by chart position",
+        columns: ["Symbol", "Name", "Position on the chart"],
+        rows: [
+          ["CL", "Lean clay", "w_L < 50, above the A-line, I_P > 7"],
+          ["CH", "Fat clay", "w_L ≥ 50, above the A-line"],
+          ["ML", "Silt (low plasticity)", "w_L < 50, below the A-line (or I_P < 4)"],
+          ["MH", "Elastic silt", "w_L ≥ 50, below the A-line"],
+          ["CL-ML", "Silty clay (transitional)", "Above the A-line, 4 ≤ I_P ≤ 7"],
+          ["OL", "Organic silt / organic clay (low plasticity)", "w_L < 50, below the A-line — organic, see note"],
+          ["OH", "Organic clay (high plasticity)", "w_L ≥ 50, below the A-line — organic, see note"],
+        ],
+      },
+    ],
+    notes: [
+      "OL and OH need an organic-content test, not just a chart position: a soil is organic when the oven-dried liquid limit divided by the non-dried liquid limit is less than 0.75. The engine takes no organic input, so it never returns OL or OH — below the A-line it returns ML or MH.",
+      "A point above the U-line is suspicious and usually means a bad test — check the Atterberg results before trusting the classification.",
+      "The chart classifies the fines only. The full USCS symbol also needs the coarse fraction (sieve analysis) — a soil that is mostly sand or gravel is not classified from this chart alone.",
+    ],
+    usedBy: ["geotech.atterberg"],
+    source: dasSource(),
+  },
+  {
+    slug: "bs-en-206-slump-classes",
+    standard: "BS EN 206",
+    standardKey: "charts",
+    table: "Slump classes",
+    title: "Consistence classes by slump",
+    clause: "BS EN 206 — slump classes S1–S5 (no table number cited — see note)",
+    intro:
+      "Consistence classes for fresh concrete, from the slump test (BS EN 12350-2). The slump is measured with the 300 mm cone and reported to the nearest 10 mm; the class is the band that reported slump falls in. The engine maps a measured slump to exactly these bands.",
+    grids: [
+      {
+        caption: "Slump classes",
+        columns: ["Class", "Slump (mm)", "Description"],
+        rows: [
+          ["S1", "10–40", "Stiff — low workability, placed by shovel or vibrating screed, not by pump"],
+          ["S2", "50–90", "Medium workability — holds its shape in a trench, needs poker vibration"],
+          ["S3", "100–150", "Soft — pumps well, the usual class for reinforced foundations, slabs and walls"],
+          ["S4", "160–210", "Very soft — flows readily, for deep sections and congested reinforcement"],
+          ["S5", "≥ 220", "Flowing — self-levelling with minimal vibration"],
+        ],
+      },
+    ],
+    notes: [
+      "The table number for these classes in BS EN 206 could not be verified from published sources — this page cites BS EN 206 with no table number rather than guessing one.",
+      "A slump below 10 mm (reported 0 mm) falls below the S1 range — BS EN 206 assigns it no class, and the engine says so rather than forcing it into S1.",
+      "A shear or collapse slump is not a true slump: the cone shears or collapses, the test is repeated on a fresh sample, and no class is assigned.",
+      "S5 has no upper bound. A specified class may also be supplied (the class the mix was ordered to); the engine then checks the measured slump against that class's range.",
+    ],
+    usedBy: ["mat.slump"],
+    source: bsEN206Source(),
+  },
+  {
+    slug: "terzaghi-ng",
+    standard: "Terzaghi",
+    standardKey: "charts",
+    table: "Terzaghi Nγ",
+    title: "Bearing-capacity factor N_γ against friction angle",
+    clause: "Terzaghi (1943) — bearing-capacity factors",
+    intro:
+      "Terzaghi's bearing-capacity factor N_γ, the factor on the ½·γ·B term of the ultimate bearing capacity. The engine does not look N_γ up from the published table — it uses the closed-form fit N_γ = (N_q − 1)·tan(1.4φ). The grid below shows the fit against the published tabulated values, so the deviation is visible instead of hidden.",
+    formula: "N_γ (fit) = (N_q − 1) · tan(1.4φ);   N_q = a² / (2·cos²(45 + φ/2)),  a = exp((3π/4 − φ/2)·tanφ);   q_ult = c·N_c + q·N_q + ½·γ·B·N_γ",
+    grids: [
+      {
+        caption: "N_γ — published table vs the engine's closed-form fit (general shear failure)",
+        columns: ["φ (°)", "N_q (Terzaghi)", "N_γ — published", "N_γ — fit", "Fit deviation"],
+        rows: [
+          [0, 1.0, 0, 0, "—"],
+          [5, 1.6, 0.5, 0.08, "−84%"],
+          [10, 2.7, 1.2, 0.42, "−65%"],
+          [15, 4.4, 2.5, 1.32, "−47%"],
+          [20, 7.4, 5.0, 3.42, "−32%"],
+          [25, 12.7, 9.7, 8.21, "−15%"],
+          [30, 22.5, 19.7, 19.32, "−2%"],
+          [35, 41.4, 42.4, 46.52, "+10%"],
+          [40, 81.3, 100.4, 119.01, "+19%"],
+          [45, 173.3, 297.5, 338.13, "+14%"],
+          [50, 415.1, 1153.2, 1137.86, "−1%"],
+        ],
+      },
+    ],
+    notes: [
+      "The fit is poor at low friction angles — it under-reads N_γ by 84% at φ = 5° and 65% at φ = 10° — and good near φ = 30° and φ = 50°. A bearing capacity computed with the fit at low φ is therefore conservative on the N_γ term, and unconservative by up to ~19% at φ = 40°.",
+      "The same fit formula is used for Meyerhof's method, but with Meyerhof's N_q (Prandtl–Reissner) — the comparison above is the Terzaghi N_q only. EC7 Annex D uses N_γ = 2(N_q − 1)·tanφ instead.",
+      "At φ = 0 (undrained): N_c = 5.7 (Terzaghi) / 5.14 (π + 2), N_q = 1, N_γ = 0.",
+      "The published values are the general-shear-failure table; local-shear values (N_c′, N_q′, N_γ′) are lower and are not shown here.",
+    ],
+    usedBy: ["geotech.bearing_capacity"],
+    source: terzaghiSource(),
+  },
+  {
+    slug: "usepa-ct",
+    standard: "USEPA",
+    standardKey: "charts",
+    table: "USEPA CT",
+    title: "Required CT for disinfection",
+    clause: "USEPA Surface Water Treatment Rules — CT tables",
+    intro:
+      "CT is concentration × time: the disinfectant concentration C (mg/L) multiplied by the contact time t (minutes) the water spends with it. The same kill comes from more disinfectant for less time, or less disinfectant for longer — which is why the contact tank, not just the dose, is part of the design. The required CT, CT_req, is read from the USEPA CT tables for the target organism, temperature and pH — and those tables are deliberately not reproduced here.",
+    formula: "CT = C · t  (mg·min/L);   adequate disinfection requires CT ≥ CT_req",
+    grids: [],
+    notes: [
+      "What determines CT_req: the target organism (Giardia, viruses), the log inactivation required (3-log Giardia is 99.9% removal/inactivation; 4-log virus is 99.99%), the disinfectant, the water temperature, and the pH. Colder water raises the required CT; higher pH raises it for free chlorine.",
+      "The engine requires CT_req as an input — it does not look it up, adjust it for temperature or pH, or reproduce any CT table. Supply CT_req from the applicable USEPA table for the target organism, temperature and pH.",
+      "The worked example's CT_req of 45 mg·min/L is the 3-log Giardia requirement at 10 °C, supplied as the example's given value — not a table lookup by the engine.",
+      "In this module C is the applied dose D (demand + residual). The regulated C is the residual at the contact-tank outlet, which differs — see the calculation's assumptions.",
+      "The Surface Water Treatment Rules require systems using surface water (or groundwater under its direct influence) to disinfect and to filter, or to meet the criteria for avoiding filtration.",
+    ],
+    usedBy: ["env.water_disinfection"],
+    source: usepaSource(),
+  },
+  {
+    slug: "robertson-ic-chart",
+    standard: "Robertson",
+    standardKey: "charts",
+    table: "Robertson Ic chart",
+    title: "Soil behaviour type from the I_c index",
+    clause: "Robertson (1990) — soil behaviour type chart (SBT)",
+    intro:
+      "Robertson's soil behaviour type chart plots a CPT sounding as a point in the log Q_t – log F_r plane, and the I_c index is the radius of the concentric circles that bound the chart's zones — the distance of the point from (log₁₀ Q_t, log₁₀ F_r) = (3.47, −1.22). One number, I_c, therefore carries the zone. The grid below is the zone table the index maps onto.",
+    formula: "I_c = √[(3.47 − log₁₀ Q_t)² + (log₁₀ F_r + 1.22)²];   Q_t = (q_t − σ_v) / σ′_v;   F_r = [f_s / (q_t − σ_v)] · 100",
+    grids: [
+      {
+        caption: "Soil behaviour type by I_c",
+        columns: ["Zone", "I_c range", "Soil behaviour type"],
+        rows: [
+          [1, "—", "Sensitive, fine grained"],
+          [2, "> 3.60", "Organic clay — organic soils"],
+          [3, "2.95–3.60", "Clay — clay to silty clay"],
+          [4, "2.60–2.95", "Silt mixture — clayey silt to silty clay"],
+          [5, "2.05–2.60", "Sand mixture — silty sand to sandy silt"],
+          [6, "1.31–2.05", "Sand — clean sand to silty sand"],
+          [7, "< 1.31", "Gravelly sand — gravelly sand to sand"],
+          [8, "—", "Very stiff sand to clayey sand"],
+          [9, "—", "Very stiff, fine grained"],
+        ],
+      },
+    ],
+    notes: [
+      "I_c does not apply to zones 1, 8 and 9 — those are the sensitive fine-grained soils and the heavily overconsolidated or cemented soils, which the index cannot separate. The engine never returns them.",
+      "I_c ≈ 2.60 is the approximate boundary between sand-like behaviour (below) and clay-like behaviour (above).",
+      "The chart identifies behaviour type, not grain size: a cone sounding identifies behaviour and estimates strength — it does not replace laboratory shear testing.",
+      "The engine's zone names for I_c bands 2–7 are the published ones above; its I_c uses the Robertson & Wride (1998) form of the index on the Robertson (1990) Q_t–F_r chart.",
+    ],
+    usedBy: ["geotech.spt_cpt_correlation"],
+    source: dasSource(),
+  },
+];

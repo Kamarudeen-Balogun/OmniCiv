@@ -33,6 +33,9 @@ import {
   TABLE_3_8_RHOS,
   TABLE_3_8_VC,
 } from "./tables-engine";
+import { TABLES_CHARTS } from "./tables-charts";
+import { TABLES_LOADS } from "./tables-loads";
+import { TABLES_STEEL } from "./tables-steel";
 
 export type TableCell = string | number | null; // null renders as "—"
 
@@ -46,8 +49,22 @@ export type TablePage = {
   slug: string;
   /** Code family as the engine cites it, e.g. "BS 8110-1", "ACI 318". */
   standard: string;
-  /** Short key used by the table-link matcher: "bs8110" | "bs4449" | "ec2" | "aci318". */
-  standardKey: "bs8110" | "bs4449" | "ec2" | "aci318";
+  /** Short key used by the table-link matcher: "bs8110" | "bs4449" | "ec2" | "aci318" | "bs5950" | "ec3" | "aisc" | "asce7" | "en1991" | "en1998" | "en1990" | "aashto" | "istructe" | "charts". */
+  standardKey:
+    | "bs8110"
+    | "bs4449"
+    | "ec2"
+    | "aci318"
+    | "bs5950"
+    | "ec3"
+    | "aisc"
+    | "asce7"
+    | "en1991"
+    | "en1998"
+    | "en1990"
+    | "aashto"
+    | "istructe"
+    | "charts";
   /** "Table 3.25" / "Table 3.4 + Figure 3.2" — shown in the heading. */
   table: string;
   title: string;
@@ -856,6 +873,15 @@ export const TABLES: TablePage[] = [
     usedBy: ["struct.rc_slab_ddm"],
     source: aciSource(),
   },
+  // Phase 2, pass 2: steel (BS 5950 / EC3 / AISC), loads/seismic/wind
+  // (ASCE 7 / EN 1991 / EN 1998 / EN 1990 / AASHTO), and geotech charts
+  // plus remaining concrete (BS 8110 Table 3.12 and Figures, ACI 6.5.2,
+  // IStructE 5.3). Each array lives in its own file; values verified
+  // against the engine's dicts or three agreeing published sources —
+  // see ~/workspace/omniciv-diagnosis/phase2-tables-pass2-evidence.md.
+  ...TABLES_STEEL,
+  ...TABLES_LOADS,
+  ...TABLES_CHARTS,
 ];
 
 export function getTable(slug: string): TablePage | undefined {
