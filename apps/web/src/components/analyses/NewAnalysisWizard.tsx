@@ -2617,15 +2617,16 @@ export function NewAnalysisWizard({
   // depth less 50 mm cover), V_Ed = 400 kN, f_ck = 30, f_ywk = 500,
   // A_sl = 1470, α_cc = 0.85 (UK National Annex) → θ = 23.59°,
   // A_sw/s = 0.9921 mm²/mm, V_Rd = 400 kN (design mode). The engine's own
-  // golden example instead uses d = 500 with the α_cc = 1.0 default
-  // (EC2 recommended) → θ = 21.8°, A_sw/s = 0.8178 mm²/mm; that golden is
-  // pinned by the engine tests and the ShearTruss defaults, not by this form.
+  // golden instead uses d = 500 with the same α_cc = 0.85 default
+  // (S7: one EC2 basis, 0.85, for flexure and shear) → θ = 21.8°,
+  // A_sw/s = 0.8178 mm²/mm, V_Rd,max = 417.85 kN; that golden is pinned by
+  // the engine tests and the ShearTruss defaults, not by this form.
   const [rsCode, setRsCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
   const [rsShape, setRsShape] = useState<"rectangular" | "T" | "L">("rectangular");
   const [rsSolveFor, setRsSolveFor] = useState<"links" | "capacity">("links");
   const [rsBw, setRsBw] = useState<number | null>(300);
   const [rsD, setRsD] = useState<number | null>(450);
-  const [rsAlphaCc, setRsAlphaCc] = useState<number | null>(0.85); // EC2 α_cc (UK NA); engine default is 1.0
+  const [rsAlphaCc, setRsAlphaCc] = useState<number | null>(0.85); // EC2 α_cc (UK NA); also the engine default (S7)
   // α_cc to exactly the value meant: α_cc is quoted to at most 2 dp, so
   // rounding to 4 dp is lossless — and it heals a binary32 round-trip
   // (0.85 stored as a float32 reads back as 0.8500000238418579) to exactly
@@ -7394,9 +7395,9 @@ export function NewAnalysisWizard({
         b: rsBw ?? 0,
         rsBw: rsBw ?? 0,
         rsD: rsD ?? 0,
-        // EC2 only: the worked example uses the UK National Annex α_cc = 0.85;
-        // without it the engine falls back to its 1.0 default and the run no
-        // longer reproduces the worked example. ACI ignores α_cc.
+        // EC2 only: the worked example uses the UK National Annex α_cc = 0.85,
+        // which is also the engine default (S7) — the explicit send pins the
+        // value rather than correcting a different default. ACI ignores α_cc.
         ...(rsCode === "EC2" ? { rsAlphaCc: rsAlphaCc ?? 0 } : {}),
         fck: rsFck ?? 0,
         fyk: rsFywk ?? 0,
@@ -15222,7 +15223,7 @@ export function NewAnalysisWizard({
                       onChange={(v) => setRsAlphaCc(v == null ? null : healAlphaCc(v))}
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
-                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">0.85 is the UK National Annex value (the worked example); EC2 recommends 1.0. Scales f_cd = α_cc·f_ck/γ_c.</span>
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">0.85 is the UK National Annex value (the worked example and the engine default); EC2 recommends 1.0. Scales f_cd = α_cc·f_ck/γ_c.</span>
                   </label>
                 )}
               </div>

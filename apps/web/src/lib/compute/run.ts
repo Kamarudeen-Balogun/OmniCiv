@@ -5534,10 +5534,10 @@ const MODULES: Record<string, ModuleSpec> = {
       }
       rows.push({ label: b.rsCode === "ACI" ? "Concrete strength f′_c" : b.rsCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.rsCode === "ACI" ? "Stirrup yield f_yt" : b.rsCode === "BS8110" ? "Link yield f_yv" : "Link yield f_ywk", value: `${b.fyk ?? "?"} MPa` });
-      // EC2 only: α_cc is a real input to the run (the engine defaults to 1.0
-      // when it is not sent), so the summary must show the value actually
-      // used — otherwise a d = 450 run reads as the worked example while
-      // computing with the EC2-recommended default.
+      // EC2 only: α_cc is a real input to the run (the engine default is 0.85,
+      // the UK NA conservative value), so the summary must show the value
+      // actually used — otherwise a run with an explicit α_cc reads as the
+      // worked example while computing with a different f_cd.
       if (code === "EC2" && b.rsAlphaCc != null && Number(b.rsAlphaCc) > 0) {
         rows.push({ label: "Long-term coefficient α_cc", value: `${normalizeAlphaCc(b.rsAlphaCc)}` });
       }
