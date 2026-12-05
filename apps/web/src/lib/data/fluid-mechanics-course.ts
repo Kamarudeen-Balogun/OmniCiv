@@ -250,6 +250,12 @@ export const FLUID_MECHANICS_COURSE: Course = {
           note: "Engine example — module hyd.manning, Chow (1959).",
         },
         {
+          kind: "callout",
+          tone: "define",
+          title: "The Froude number, stated every time",
+          text: "Every Manning run now says whether the flow is subcritical or supercritical and why: Fr = 0.410 < 1, so the trapezoid (b = 6 m, y = 2 m, S = 0.001) is subcritical; steepen the slope to 0.02 and Fr = 1.835 > 1, supercritical. A normal depth that cannot exist says so too — a 1.0 m pipe at S = 0.005 cannot carry 10 m³/s, so there is no normal depth to find.",
+        },
+        {
           kind: "checkpoint",
           key: "mann-q",
           type: "fill-value",
@@ -301,6 +307,12 @@ export const FLUID_MECHANICS_COURSE: Course = {
           kind: "worked",
           example: HYDRAULIC_JUMP_EXAMPLE,
           note: "Engine example — module hyd.hydraulic_jump, Bélanger momentum equation.",
+        },
+        {
+          kind: "callout",
+          tone: "define",
+          title: "The jump type is a band, not a guess",
+          text: "Fr₁ = 2.709 falls in 2.5 ≤ Fr₁ < 4.5, so an oscillating jump (USBR/Chow); Fr₁ = 1.122 is undular, Fr₁ = 10.709 is strong. And Fr₁ = 0.958 ≤ 1 means no jump forms at all — the run is an anomaly, not a jump.",
         },
         {
           kind: "checkpoint",

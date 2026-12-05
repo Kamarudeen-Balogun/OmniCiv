@@ -593,6 +593,18 @@ const MOHR_COULOMB: Course = {
           example: TRIAXIAL_EXAMPLE,
           note: "The triaxial result makes the effective-stress relationship concrete: follow the engine's inputs, transformations, and verified strength output.",
         },
+        {
+          kind: "callout",
+          tone: "warn",
+          title: "When the total envelope sits above the effective one",
+          text: "φ_cu (19.43°) normally sits below φ′ (24.27°) because positive pore pressure flattens the total envelope. If φ_cu comes out above φ′ with positive pore pressures (21.25° vs 18.75° in one probe), check the data; with negative pore pressures it is real dilatant behaviour.",
+        },
+        {
+          kind: "callout",
+          tone: "warn",
+          title: "A negative c is not a result",
+          text: "A fitted intercept of c = −10.000 kPa has no physical meaning — treat the soil as cohesionless and check the data. And R² = 0.6018 < 0.90 means the straight envelope itself fits poorly.",
+        },
         // Check yourself — the teaching above is what these check.
         {
           kind: "checkpoint",
@@ -1805,6 +1817,12 @@ const SOON: Course[] = [
           { kind: "math", latex: "\\tau_f = c' + (\\sigma_n - u)\\tan\\varphi', \\qquad FS = \\dfrac{\\sum \\text{resisting}}{\\sum \\text{driving}}", caption: "Mohr–Coulomb drained strength on the slip surface, and FS as resistance over demand." },
           { kind: "callout", tone: "warn", title: "Water is the usual culprit", text: "Pore pressure u cuts the effective normal stress σ_n − u, so it removes frictional strength without touching cohesion or the driving shear. Most slope failures follow rain or a rising water table — the numerator of FS shrinks while the demand stays put." },
           { kind: "worked", example: SLOPE_STABILITY_EXAMPLE, note: "The slope_stability result forms FS from first principles for a cohesionless slope at 18° with a pore-pressure ratio r_u = 0.3: σ_n = 72.36 kPa, u = 24 kPa, τ_f = 25.71 kPa against a driving τ = 23.51 kPa, giving FS = 1.094 — every value cross-checkable from its worked steps." },
+          {
+            kind: "callout",
+            tone: "warn",
+            title: "The critical height, stated either way",
+            text: "A cohesionless slope has no critical height at all — its FS (1.586 at β = 20°, φ′ = 30°) never changes with depth, so it is unconditionally stable or unsafe at that angle. A cohesive slope does: c′ = 10 kPa, β = 30° gives H_c = 6.00 m at FS = 1 — safer below it, less safe above it.",
+          },
         ],
       },
       {
@@ -2239,6 +2257,12 @@ const SOON: Course[] = [
           { kind: "math", latex: "f'_c \\approx 0.8–0.85\\,f_{cube}", caption: "Approximate conversion: cylinder strength is 80–85% of cube strength." },
           { kind: "callout", tone: "note", title: "Age of test", text: "Standard tests are performed at 28 days, unless otherwise specified. Early tests (7 days) can give clues but must not be used for acceptance." },
           { kind: "worked", example: CONCRETE_STRENGTH_EXAMPLE, note: "The cube-test result shows the crush load, calculated strength, and quality evaluation against the specified grade." },
+          {
+            kind: "callout",
+            tone: "define",
+            title: "The worst group governs, not the whole mean",
+            text: "EN 206 criterion 1 judges each consecutive group of 3 (initial, n < 15, Δ = 4 MPa) or 15 (continuous, Δ = 1.48·s); verified on 30/33/36 MPa cubes: f_cm 33.0, s 3.0, f_ck 28.08 MPa, conforms to specified 25 MPa.",
+          },
         ],
       },
       {

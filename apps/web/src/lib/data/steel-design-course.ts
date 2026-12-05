@@ -122,6 +122,12 @@ export const STEEL_DESIGN_COURSE: Course = {
           note: "Engine example — module struct.steel_tension v0.1.0, BS EN 1993-1-1 §6.2.3.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "When the holes don't govern",
+          text: "On the worked bar the holes govern (N_t,Rd = 579.6 kN < 660.0 kN gross); with one small hole the gross section governs instead — and the BS K_e cap (A_e = 2,246.4 mm²) does not bite until K_e·A_n passes the gross area.",
+        },
+        {
           kind: "prose",
           text: "The same bar to the other two codes keeps the same areas — the holes do not change — but the resistance moves. To **BS 5950-1**, the effective net area is A_e = K_e·A_net = 1.2 × 1,872 = 2,246.4 mm² (K_e = 1.2 for S275, cl 3.4.3), so the net-section capacity is P_t,net = 275 × 2,246.4/10³ = 617.8 kN against a gross capacity of 660.0 kN — the holes govern again, but at 617.8 kN rather than 579.6 kN, because BS 5950 credits the net section with the K_e allowance instead of EC3's 0.9. To **AISC 360**, the check splits into yielding on the gross section (0.90 × 275 × 2,400/10³ = 594.0 kN) and rupture on the effective net section (0.75 × 430 × 1,872/10³ = 603.7 kN, with U = 1.0 for a plate bolted through its full width) — and here the gross section governs, at 594.0 kN. Three codes, three answers — 579.6, 617.8, 594.0 kN — and in each the same question decides it: which section, gross or net, fails first.",
         },
@@ -252,6 +258,12 @@ export const STEEL_DESIGN_COURSE: Course = {
           note: "Engine example — module struct.steel_bolted_connection v0.1.0, BS EN 1993-1-8 §3.6.",
         },
         {
+          kind: "callout",
+          tone: "define",
+          title: "Which min() term governs",
+          text: "Bearing is a race between three k₁ terms and four α_b terms: on the worked joint the 2.5 cap and the 1.0 cap govern (k₁ = 2.5, α_b = 1.0, F_Rd = 376.3 kN); the step now names the winner every time, including tearout vs bearing on the AISC side.",
+        },
+        {
           kind: "prose",
           text: "The same joint to the other two codes keeps the same bolts and the same plate — only the safety format moves. To **BS 5950-1**, the shear capacity is P_s = p_s·A_s = 375 × 245/10³ = 91.9 kN (Table 30, grade 8.8 with the threads in the plane) and the bearing capacity is P_bs = min(20 × 12 × 460, 0.5 × 70 × 12 × 460)/10³ = 110.4 kN (Table 32, p_bs = 460 N/mm² for S275) — so the group gives 367.5 kN, and the connection governs against the bar's 617.8 kN. To **AISC 360**, the shear strength is φR_n = 0.75 × 372 × 314.16/10³ = 87.7 kN (A325, F_nv = 372 MPa, Table J3.2) and the bearing/tearout strength is 185.8 kN — the tearout term 1.2·L_c·t·F_u with L_c = 59 mm gives 365.33 kN, but the bearing cap 2.4·d·t·F_u = 247.68 kN binds first — so the group gives 350.6 kN, and the connection governs against the bar's 594.0 kN. Three codes, three group resistances — 376.3, 367.5, 350.6 kN — and shear governs the bolts in each, because the plate is thick enough that bearing never gets a chance.",
         },
@@ -333,6 +345,12 @@ export const STEEL_DESIGN_COURSE: Course = {
           kind: "worked",
           example: STEEL_BEAM_EXAMPLE,
           note: "Engine example — module struct.steel_beam v0.1.0, BS 5950-1:2000 §4.2/§4.3.6.",
+        },
+        {
+          kind: "callout",
+          tone: "define",
+          title: "Every cap and floor, stated",
+          text: "The beam check now says, every time, which cap bites: M_c 404.5 kN·m stands because the 1.2·p_y·Z cap of 427.7 does not bite; χ_LT,mod is governed by 1/λ_LT² (0.48079) over χ_LT/f (0.48756); AISC LTB governs at 262.9 kN·m over FLB at 507.5, with C_b = 1.136 below its 3.0 cap.",
         },
         {
           kind: "prose",

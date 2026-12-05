@@ -136,6 +136,12 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
           note: "Engine example — module geotech.spt_cpt_correlation, mode spt. Both correlations are labelled EMPIRICAL in the steps, with their named source and stated range.",
         },
         {
+          kind: "callout",
+          tone: "define",
+          title: "The cap, and the refusal",
+          text: "C_n = √(100/σ′v) is capped at 2.0 — at σ′v = 10 kPa the raw 3.16 is cut to 2.00 and (N1)60 = 40.00. And at (N1)60 = 70 the φ′ and D_r correlations are withheld, not extrapolated.",
+        },
+        {
           kind: "checkpoint",
           key: "gi-phi",
           type: "fill-value",
@@ -273,6 +279,12 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
           note: "Engine example — module geotech.permeability, mode hazen. An ESTIMATE from the grading curve, not a measured permeability.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "Hazen refuses, it does not extrapolate",
+          text: "Hazen's k ≈ 100·D10² is stated for D10 = 0.1–3.0 mm only (D10 = 0.2 mm gives k = 4.000e-4 m/s). At D10 = 5 mm the estimate is withheld entirely.",
+        },
+        {
           kind: "checkpoint",
           key: "gi-perm-hazen",
           type: "fill-value",
@@ -310,6 +322,12 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
           kind: "worked",
           example: CBR_EXAMPLE,
           note: "Engine example — module geotech.cbr, BS 1377-4. The 2.5 mm value governs; the resilient modulus is EMPIRICAL (Heukelom & Klomp, CBR ≤ 10).",
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          title: "Which band, and when M_r stops",
+          text: "The governing CBR always names its band (7.44% is fair subgrade, 5–8%). Above CBR 10 the Heukelom & Klomp M_r = 10·CBR correlation is withheld — a CBR of 14.88% reports no resilient modulus.",
         },
         {
           kind: "checkpoint",

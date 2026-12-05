@@ -147,6 +147,12 @@ export const MATERIALS_LAB_COURSE: Course = {
           note: "Engine example — module mat.steel_tensile, BS EN ISO 6892-1.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "A ratio of 1.0 means no reserve",
+          text: "f_u/f_y = 1.236 on the 12 mm bar golden (f_y 486.31, f_u 601.25 MPa, E ≈ 199,925 MPa, elongation 15.00%); a ratio of 1.000 means the bar breaks as soon as it yields.",
+        },
+        {
           kind: "checkpoint",
           key: "steel-fy",
           type: "fill-value",

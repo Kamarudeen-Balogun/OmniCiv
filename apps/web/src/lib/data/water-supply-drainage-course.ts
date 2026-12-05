@@ -136,6 +136,12 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
           note: "Engine example — module hyd.pump_sizing, Darcy–Weisbach / Colebrook–White. The worked 0.05 m³/s duty.",
         },
         {
+          kind: "callout",
+          tone: "warn",
+          title: "Three NPSH answers, never one",
+          text: "The margin step now says which of the three happened: ΔNPSH = 2.59 m ≥ 0.5 m, comfortable; ΔNPSH = 0.29 m, marginal (under the usual 0.5 m allowance); ΔNPSH = −1.41 m, the pump cavitates and the duty is refused outright. The velocity step also states the 3 m/s guide: 2.83 m/s is inside it, 3.40 m/s is above it.",
+        },
+        {
           kind: "checkpoint",
           key: "pump-tdh",
           type: "fill-value",
@@ -199,6 +205,12 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
           kind: "worked",
           example: SEWER_DESIGN_EXAMPLE,
           note: "Engine example — module hyd.sewer_design, Manning. The worked 0.05 m³/s design flow.",
+        },
+        {
+          kind: "callout",
+          tone: "define",
+          title: "Both velocity limits, every run",
+          text: "Every sewer velocity now states both comparisons: V = 0.967 m/s ≥ 0.75 m/s, so self-cleansing, and ≤ 3 m/s, so no scour risk; V = 0.306 m/s is too slow to self-cleanse and V = 3.059 m/s would scour — both refused. The diameter step also names the governing size: 0.3 m is the first standard size carrying 0.05 m³/s because 0.225 m carries only 0.0318 m³/s.",
         },
         {
           kind: "checkpoint",

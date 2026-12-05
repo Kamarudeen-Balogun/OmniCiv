@@ -74,6 +74,12 @@ export const HYDROLOGY_COURSE: Course = {
           note: "Engine example — the rational method on the worked catchment (module hyd.rational_runoff).",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "The 5 km² condition, stated",
+          text: "A = 2.5 km² ≤ 5 km², so the rational method's small-catchment condition holds (Qp = 25.0 m³/s); at A = 8 km² the method is stretched past its range and a hydrograph method is needed.",
+        },
+        {
           kind: "checkpoint",
           key: "rat-q",
           type: "fill-value",
@@ -217,6 +223,12 @@ export const HYDROLOGY_COURSE: Course = {
           kind: "worked",
           example: HYDRO_FLOOD_EXAMPLE,
           note: "Engine example — the Gumbel 100-year flood on the worked record (module hyd.flood_frequency).",
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          title: "Short record? Say so on the answer",
+          text: "Q₁₀₀ = 82.6 m³/s from a 20-year record is an extrapolation with large uncertainty; the same estimate from a 40-year record carries no short-record warning. The record length is now stated on the flood step itself, not just in the limitations.",
         },
         {
           kind: "checkpoint",

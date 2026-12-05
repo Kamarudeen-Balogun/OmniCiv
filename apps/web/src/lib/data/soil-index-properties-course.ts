@@ -142,6 +142,12 @@ export const SOIL_INDEX_PROPERTIES_COURSE: Course = {
           note: "Engine example — module soil.atterberg, BS 1377-2:1990 cl. 4 & 5.",
         },
         {
+          kind: "callout",
+          tone: "define",
+          title: "The 4–7% band decides CL-ML",
+          text: "Above the A-line is not enough: I_P = 4.95% sits in the 4–7% band, so the soil is CL-ML, transitional. Below 4% it is ML whatever the A-line says (I_P = 2.35%, above the A-line, still ML).",
+        },
+        {
           kind: "checkpoint",
           key: "att-pi",
           type: "fill-value",
@@ -195,6 +201,12 @@ export const SOIL_INDEX_PROPERTIES_COURSE: Course = {
           note: "Engine example — module soil.particle_size, BS 1377-2 cl. 9.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "Fines over 12% need the Atterberg limits",
+          text: "A sand-dominant soil with 13% fines and C_u = 62.96, C_c = 3.59 grades SM / SC — the symbol cannot be settled from the sieves alone.",
+        },
+        {
           kind: "checkpoint",
           key: "psd-cu",
           type: "fill-value",
@@ -246,6 +258,12 @@ export const SOIL_INDEX_PROPERTIES_COURSE: Course = {
           kind: "worked",
           example: COMPACTION_EXAMPLE,
           note: "Engine example — module soil.compaction, BS 1377-4:1990 cl. 3.",
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          title: "The peak must sit below the zero-air-voids line",
+          text: "OMC = 12.00%, MDD = 1.92 Mg/m³, and the fitted peak (1.9198) lies below ρ_d,zav = 2.0107 Mg/m³ — some air always remains, so a peak on or above that line is impossible.",
         },
         {
           kind: "checkpoint",

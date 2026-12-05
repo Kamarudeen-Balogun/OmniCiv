@@ -79,6 +79,12 @@ export const FRAME_COURSE: Course = {
           text: "The count says equilibrium alone cannot finish the job; it says nothing about collapse. Whether the frame is a mechanism is a separate stability check — a count of zero would still leave a frame that sways freely if its supports or geometry allowed it.",
         },
         {
+          kind: "callout",
+          tone: "define",
+          title: "Determinate or not — stated, not gated",
+          text: "The frame step now says it outright: the simply-supported beam is statically determinate (3m + r − 3j = 0) while the portal is indeterminate to the 3rd degree — indeterminacy is reported, never a gate; only a mechanism is refused. The truss likewise now says when a load case has no zero-force members at all.",
+        },
+        {
           kind: "prose",
           text: "The missing conditions come from compatibility: joints displace and rotate, members bend and stretch, and the deformed shape must fit together. Classical hand methods — slope-deflection and moment distribution — solve the same problem by writing the joint rotations as unknowns. The engine uses the direct stiffness method, the same compatibility idea assembled as matrices so any frame can be solved the same way. References: Hibbeler — Structural Analysis, slope-deflection and the stiffness method; the frame module's worked example.",
         },

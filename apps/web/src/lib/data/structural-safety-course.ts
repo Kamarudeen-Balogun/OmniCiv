@@ -85,6 +85,12 @@ export const STRUCTURAL_SAFETY_COURSE: Course = {
           note: "Engine example — module struct.wind_load, ASCE 7-16 Ch. 27. The worked face for this lesson.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "Floors and clamps, stated",
+          text: "K_z floors at z_min (4.57 m, exposure C) and c_pe clamps outside h/d 0.25–5.0 — the steps now say when the floor or clamp bites and when it doesn't (ASCE F = 244.5 kN, EC F = 330.79 kN on the worked faces).",
+        },
+        {
           kind: "checkpoint",
           key: "safety-wind-qh",
           type: "fill-value",
@@ -185,6 +191,12 @@ export const STRUCTURAL_SAFETY_COURSE: Course = {
           kind: "worked",
           example: SEISMIC_BASE_SHEAR_EXAMPLE,
           note: "Engine example — module struct.seismic_base_shear, ASCE 7-10 Ch. 12. The worked building for this lesson.",
+        },
+        {
+          kind: "callout",
+          tone: "warn",
+          title: "The caps the codes put on the period",
+          text: "ASCE 7 §12.8.2 caps a supplied period at C_u·T_a, and the EC8 T_1 formula is scoped to buildings up to 40 m — neither is enforced by the engine yet (audit S16/G3), and the period step now says so on every run. EC8 worked case: F_b = 599.3 kN, S_d floor 0.04 g does not bite.",
         },
         {
           kind: "checkpoint",

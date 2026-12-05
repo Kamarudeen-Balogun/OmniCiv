@@ -128,6 +128,12 @@ export const WATER_TREATMENT_COURSE: Course = {
           note: "Engine example — the same calculation as the sedimentation-settling course, on the same particle and basin.",
         },
         {
+          kind: "callout",
+          tone: "define",
+          title: "Re_p decides the drag law",
+          text: "Re_p ≤ 1 → Stokes closed form; 1 < Re_p < 1000 → transitional, iterated; Re_p ≥ 1000 → Newton. Verified: 0.02 mm silt Re_p ≈ 0.007 (Stokes), 1 mm sand Re_p ≈ 175 (transitional, v_s ≈ 175 mm/s), 5 mm grain Re_p ≈ 2560 (Newton).",
+        },
+        {
           kind: "checkpoint",
           key: "sed-removal",
           type: "fill-value",
@@ -178,6 +184,18 @@ export const WATER_TREATMENT_COURSE: Course = {
           kind: "worked",
           example: WATER_DISINFECTION_EXAMPLE,
           note: "Engine example — chlorination on the worked plant (module env.water_disinfection).",
+        },
+        {
+          kind: "callout",
+          tone: "define",
+          title: "CT is concentration × time — and which concentration?",
+          text: "The module multiplies the applied dose D (demand + residual, 1.5 mg/L here) by the contact time; the regulated C is the residual at the tank outlet, which gives a lower CT. Do not read the computed 45 mg·min/L as the requirement itself until the dose question is settled (audit S12/S13).",
+        },
+        {
+          kind: "callout",
+          tone: "warn",
+          title: "One bed out is a second design check",
+          text: "With one bed out the rate rises to 6.61 m/h against the 5 m/h design rate on the 10,000 m³/day plant (4 × 21 m² beds); the plant still filters, but faster than designed.",
         },
         {
           kind: "checkpoint",
