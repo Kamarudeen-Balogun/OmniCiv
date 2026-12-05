@@ -139,6 +139,82 @@ def _bs8110_vc(as_per_m: float, d: float, fcu: float) -> tuple[float, float, flo
     return vc, rho100, depth, enh
 
 
+def _bs_vc_detail(as_mm2: float, bv_mm: float, d: float, fcu: float, floor: float, floor_note: str, vc: float) -> str:
+    """Phase 1: state every BS 8110-1 Table 3.8 condition — the 100A_s/(b_v d)
+    cap of 3, the (400/d)^(1/4) floor, and the f_cu enhancement/cap — with
+    the numbers compared and the branch taken, whether it bites or not.
+    Text only; the values come from _bs8110_vc, unchanged."""
+    rho_raw = 100.0 * as_mm2 / (bv_mm * d)
+    rho_bit = (
+        f"100A_s/(b_v d) = {rho_raw:.3f} — above the Table 3.8 cap of 3, so 3.000 is used"
+        if rho_raw > 3.0
+        else f"100A_s/(b_v d) = {rho_raw:.3f} — below the cap of 3, so the cap does not bite"
+    )
+    depth_raw = (400.0 / d) ** 0.25
+    depth_bit = (
+        f"(400/d)^(1/4) = {depth_raw:.3f} — below the floor of {floor:g} ({floor_note}), so {floor:g} is used"
+        if depth_raw < floor
+        else f"(400/d)^(1/4) = {depth_raw:.3f} — above the floor of {floor:g}, so the floor does not bite"
+    )
+    if fcu > 40.0:
+        enh = (40.0 / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"f_cu = {fcu:g} — above 40, so 40 is used for Table 3.8; (f_cu/25)^(1/3) = {enh:.3f}"
+    elif fcu > 25.0:
+        enh = (fcu / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"(f_cu/25)^(1/3) = {enh:.3f} — f_cu above 25, so the enhancement applies"
+    else:
+        fcu_bit = f"f_cu = {fcu:g} ≤ 25, so no enhancement — the factor is 1.0"
+    return f"{rho_bit}; {depth_bit}; {fcu_bit}; v_c = {vc:.4f} MPa"
+
+
+def _ec2_k_note(d: float) -> tuple[float, str]:
+    """EC2 §6.2.2 size factor k = 1 + √(200/d), capped at 2.0. Returns
+    (k, phrase stating whether the cap bites)."""
+    k_raw = 1.0 + math.sqrt(200.0 / d)
+    k = min(k_raw, 2.0)
+    note = (
+        f"k = 1+√(200/{d:g}) = {k_raw:.3f} — above the cap of 2.0, so 2.000 is used"
+        if k_raw > 2.0
+        else f"k = {k:.3f} — below the cap of 2.0, so the cap does not bite"
+    )
+    return k, note
+
+
+def _ec2_rho_note(rho_raw: float, rho: float) -> str:
+    """EC2 §6.2.2 longitudinal steel ratio, capped at 0.02."""
+    return (
+        f"ρ_l = {rho_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
+        if rho_raw > 0.02
+        else f"ρ_l = {rho:.4f} — below the cap of 0.02, so the cap does not bite"
+    )
+
+
+def _ec2_vmin_note(calc: float, v_min: float) -> str:
+    """EC2 §6.2.2: whether the calculated stress or the v_min floor governs."""
+    return (
+        f"calculated v_Rd,c = {calc:.4f} MPa ≥ v_min = {v_min:.4f} MPa, so the calculated value stands — the minimum does not govern"
+        if calc >= v_min
+        else f"calculated v_Rd,c = {calc:.4f} MPa < v_min = {v_min:.4f} MPa, so the minimum governs"
+    )
+
+
+def _aci_punch_gov(vc1: float, vc2: float, vc3: float) -> str:
+    """ACI 318 Table 22.6.5.2: which of the three expressions governs v_c."""
+    terms = [("0.33√f'_c", vc1), ("0.17(1+2/β)", vc2), ("0.083(2+α_s d/b_o)", vc3)]
+    label = min(terms, key=lambda t: t[1])[0]
+    return f"the {label} expression governs"
+
+
+def _aci_lambda_s_note(d_mm: float, lam_s: float) -> str:
+    """ACI 318 §22.5.5.1.3 size-effect factor λ_s, capped at 1.0."""
+    raw = math.sqrt(2.0 / (1.0 + (d_mm / 25.4) / 10.0))
+    return (
+        f"λ_s = {lam_s:.3f} — at its 1.0 cap, so the size effect does not reduce v_c"
+        if raw > 1.0
+        else f"λ_s = {lam_s:.3f} — below 1.0, so the size effect reduces v_c"
+    )
+
+
 def _fctm(fck: float) -> float:
     return 0.30 * fck ** (2.0 / 3.0) if fck <= 50.0 else 2.12 * math.log(1.0 + (fck + 8.0) / 10.0)
 
@@ -682,32 +758,38 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
     # ── One-way (beam) shear on the 1 m strip ─────────────────────────────────
     v_rd = None
     if code == "EC2":
-        k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+        k, k_note = _ec2_k_note(d)
         rho_l = min(as_prov / (1000.0 * d), 0.02)
         c_rdc = 0.18 / gc
         v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
-        v_rdc = max(c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0), v_min)
+        v_rdc_calc = c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0)
+        v_rdc = max(v_rdc_calc, v_min)
         v_rd = v_rdc * 1000.0 * d / 1e3
-        shear_detail = f"k = {k:.3f}, ρ_l = {rho_l:.4f}, v_Rd,c = {v_rdc:.4f} MPa (v_min = {v_min:.4f} MPa)"
+        shear_detail = (f"{k_note}; {_ec2_rho_note(as_prov / (1000.0 * d), rho_l)}; "
+                        f"{_ec2_vmin_note(v_rdc_calc, v_min)}")
         shear_expr = r"V_{Rd} = v_{Rd,c}\,b\,d"
     elif code == "BS8110":
         vc, rho100, depth_f, enh = _bs8110_vc(as_prov, d, fck)
         v_rd = vc * 1000.0 * d / 1e3
-        shear_detail = (f"100A_s/(b_v d) = {rho100:.3f} (≤ 3); (400/d)^(1/4) = {depth_f:.3f}"
-                        + (f"; (f_cu/25)^(1/3) = {enh:.3f}" if enh > 1.0 else "")
-                        + f"; v_c = {vc:.4f} MPa")
+        shear_detail = _bs_vc_detail(as_prov, 1000.0, d, fck, 0.67,
+                                     "the slab has no shear reinforcement", vc)
         shear_expr = r"V_{Rd} = v_c\,b\,d"
     else:  # ACI — Table 22.5.5.1 Eq (c), no shear reinforcement
-        rho_w = min(as_prov / (1000.0 * d), 0.02)
+        rho_w_raw = as_prov / (1000.0 * d)
+        rho_w = min(rho_w_raw, 0.02)
         lam_s = _aci_lambda_s(d)
         vc = 0.66 * lam_s * 1.0 * rho_w ** (1.0 / 3.0) * math.sqrt(fck)
         vc_cap = 0.42 * 1.0 * math.sqrt(fck)  # §22.5.5.1.1 upper limit
         vc_used = min(vc, vc_cap)
         v_rd = 0.75 * vc_used * 1000.0 * d / 1e3
-        shear_detail = (f"ρ_w = {rho_w:.4f}, λ_s = {lam_s:.3f} (§22.5.5.1.3), "
-                        f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = {vc:.4f} MPa"
-                        + (f" (capped at 0.42√f'_c = {vc_cap:.4f} MPa)" if vc > vc_cap else "")
-                        + f"; φV_c with φ = 0.75")
+        rho_note = (f"ρ_w = {rho_w_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
+                    if rho_w_raw > 0.02 else
+                    f"ρ_w = {rho_w:.4f} — below the cap of 0.02, so the cap does not bite")
+        cap_note = (f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = {vc:.4f} MPa — above the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap governs"
+                    if vc > vc_cap else
+                    f"v_c = 0.66λ_sλρ_w^(1/3)√f'_c = {vc:.4f} MPa — below the 0.42√f'_c cap of {vc_cap:.4f} MPa, so the cap does not bite")
+        shear_detail = (f"{rho_note}; {_aci_lambda_s_note(d, lam_s)} (§22.5.5.1.3); "
+                        f"{cap_note}; φV_c with φ = 0.75")
         shear_expr = r"\phi V_c = \phi\cdot 0.66\lambda_s\lambda\rho_w^{1/3}\sqrt{f'_c}\,b\,d"
     steps.append(_step(
         "One-way (beam) shear — critical section at the support",
@@ -925,9 +1007,21 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
             v_net = max(N - w * a_in_m2, 0.0)
             beta_p = 1.15  # interior column, EC2 §6.4.3(6) recommended value
             v_ed_punch = beta_p * v_net * 1e3 / (u1 * d) if v_net > 0 else 0.0
-            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            k, k_note = _ec2_k_note(d)
             v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
-            v_rd_punch = max(0.18 / gc * k * (100.0 * rho_p * fck) ** (1.0 / 3.0), v_min)
+            v_punch_calc = 0.18 / gc * k * (100.0 * rho_p * fck) ** (1.0 / 3.0)
+            v_rd_punch = max(v_punch_calc, v_min)
+            rho_main_raw = as_prov / (1000.0 * d)
+            rho_trans_raw = as_trans / (1000.0 * d) if as_trans > 0 else 0.0
+            if as_trans > 0:
+                rho_p_note = f"ρ_l = √(ρ_main·ρ_trans) = {rho_p:.4f}" + (
+                    " — the 0.02 cap bites in one or both directions"
+                    if rho_main_raw > 0.02 or rho_trans_raw > 0.02
+                    else " — below the 0.02 cap in both directions, so the cap does not bite")
+            else:
+                rho_p_note = f"ρ_l = {rho_p:.4f} — transverse steel not supplied, so the main-steel ratio alone is used" + (
+                    " (above the 0.02 cap, so 0.0200 is used)" if rho_main_raw > 0.02
+                    else " (below the 0.02 cap, so the cap does not bite)")
             u0 = 2.0 * (bc + hc)
             nu = 0.6 * (1.0 - fck / 250.0)
             v_rd_max = 0.5 * nu * fcd
@@ -936,13 +1030,17 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
                 "Punching shear (EC2 §6.4, control perimeter at 2d)",
                 r"v_{Ed} = \dfrac{\beta\,V_{Ed}}{u_1\,d},\quad v_{Rd,c} = C_{Rd,c}\,k\,(100\rho_l f_{ck})^{1/3} \ge v_{min}",
                 f"u₁ = 2({bc:g}+{hc:g}) + 4π·{d:g} = {u1:.0f} mm; V_Ed,net = {N:g} − {w:g}·{a_in_m2:.2f} = {v_net:.1f} kN; "
-                f"v_Ed = 1.15·{v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed_punch:.4f} MPa;  ρ_l = {rho_p:.4f}, v_Rd,c = {v_rd_punch:.4f} MPa",
+                f"v_Ed = 1.15·{v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed_punch:.4f} MPa;  {k_note}; {rho_p_note}; "
+                f"{_ec2_vmin_note(v_punch_calc, v_min)}",
                 round(v_ed_punch, 4), _MPA, "slab_ec2_punching", cite,
             ))
             steps.append(_step(
                 "Shear at the column face (EC2 §6.4.5(3))",
                 r"v_{Ed,0} = \dfrac{\beta\,V_{Ed}}{u_0\,d} \le v_{Rd,max} = 0.5\,\nu\,f_{cd}",
-                f"u₀ = {u0:.0f} mm; v_Ed,0 = 1.15·{N:g}·10³/({u0:.0f}·{d:g}) = {v_ed0:.3f} MPa ≤ v_Rd,max = 0.5·{nu:.3f}·{fcd:.2f} = {v_rd_max:.3f} MPa",
+                f"u₀ = {u0:.0f} mm; v_Ed,0 = 1.15·{N:g}·10³/({u0:.0f}·{d:g}) = {v_ed0:.3f} MPa vs "
+                f"v_Rd,max = 0.5·{nu:.3f}·{fcd:.2f} = {v_rd_max:.3f} MPa — "
+                + ("v_Ed,0 ≤ v_Rd,max, so the column face is adequate"
+                   if v_ed0 <= v_rd_max else "v_Ed,0 exceeds v_Rd,max, so the face check fails"),
                 round(v_ed0, 3), _MPA, "slab_ec2_face", cite,
             ))
             checks.assert_true("face_shear_adequate", v_ed0 <= v_rd_max,
@@ -957,17 +1055,28 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
             v_ed0 = N * 1e3 / (u0 * d)
             v_rd_max = min(0.8 * math.sqrt(min(fck, 40.0)), 5.0)
             v_rd_punch = vc
+            v0_t1 = 0.8 * math.sqrt(min(fck, 40.0))
+            v0_term = (f"0.8√f_cu = {v0_t1:.3f} ≤ 5, so the concrete term governs"
+                       if v0_t1 <= 5.0 else
+                       f"0.8√f_cu = {v0_t1:.3f} > 5, so the 5 N/mm² ceiling governs")
+            if fck > 40.0:
+                v0_term = f"f_cu = {fck:g} above 40, so 40 is used; " + v0_term
             steps.append(_step(
                 "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
                 r"v = \dfrac{V}{u_1\,d} \le v_c\ \text{(Table 3.8)}",
                 f"u₁ = 2({bc:g}+{hc:g}) + 12·{d:g} = {u1:.0f} mm; V_net = {N:g} − {w:g}·{a_in_m2:.2f} = {v_net:.1f} kN; "
-                f"v = {v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed_punch:.4f} MPa;  v_c = {vc:.4f} MPa (100A_s/(b_v d) = {rho100:.3f})",
+                f"v = {v_net:.1f}·10³/({u1:.0f}·{d:g}) = {v_ed_punch:.4f} MPa;  "
+                + _bs_vc_detail(rho_p * 1000.0 * d, 1000.0, d, fck, 0.67,
+                                "the slab has no shear reinforcement", vc),
                 round(v_ed_punch, 4), _MPA, "slab_bs8110_punching", cite,
             ))
             steps.append(_step(
                 "Shear at the column face (BS 8110-1 §3.7.7.2)",
                 r"v_0 = \dfrac{N}{u_0\,d} \le \min(0.8\sqrt{f_{cu}},\, 5)",
-                f"u₀ = {u0:.0f} mm; v₀ = {N:g}·10³/({u0:.0f}·{d:g}) = {v_ed0:.3f} MPa ≤ min(0.8√{min(fck, 40.0):g}, 5) = {v_rd_max:.3f} MPa",
+                f"u₀ = {u0:.0f} mm; v₀ = {N:g}·10³/({u0:.0f}·{d:g}) = {v_ed0:.3f} MPa vs "
+                f"min(0.8√{min(fck, 40.0):g}, 5) = {v_rd_max:.3f} MPa — {v0_term}"
+                + ("; v₀ ≤ the limit, so the column face is adequate"
+                   if v_ed0 <= v_rd_max else "; v₀ exceeds the limit, so the face check fails"),
                 round(v_ed0, 3), _MPA, "slab_bs8110_face", cite,
             ))
             checks.assert_true("face_shear_adequate", v_ed0 <= v_rd_max,
@@ -989,7 +1098,9 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
                 "Punching shear (ACI 318 §22.6, critical perimeter at d/2)",
                 r"v_u = \dfrac{V_u}{b_o\,d},\quad v_c = \lambda_s\min\!\left(0.33,\ 0.17(1+\tfrac{2}{\beta}),\ 0.083(2+\tfrac{\alpha_s d}{b_o})\right)\lambda\sqrt{f'_c}",
                 f"b_o = 2({bc:g}+{hc:g}) + 4·{d:g} = {bo:.0f} mm; V_u,net = {N:g} − {w:g}·{a_in_m2:.2f} = {v_net:.1f} kN; "
-                f"v_u = {v_ed_punch:.4f} MPa;  λ_s = {lam_s:.3f} (§22.5.5.1.3); v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f})·{lam_s:.3f} = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {v_rd_punch:.4f} MPa",
+                f"v_u = {v_ed_punch:.4f} MPa;  {_aci_lambda_s_note(d, lam_s)} (§22.5.5.1.3); "
+                f"v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f})·{lam_s:.3f} = {vc:.4f} MPa ({_aci_punch_gov(vc1, vc2, vc3)}) → "
+                f"φv_c = 0.75·{vc:.4f} = {v_rd_punch:.4f} MPa",
                 round(v_ed_punch, 4), _MPA, "slab_aci_punching", cite,
             ))
         checks.assert_true("punching_adequate", v_ed_punch <= v_rd_punch,

@@ -125,6 +125,65 @@ def _bs8110_vc(asl: float, bv: float, d: float, fcu: float, links_min_04: bool) 
     return vc, rho100, depth, enh
 
 
+def _bs_vc_detail(as_mm2: float, bv_mm: float, d: float, fcu: float, floor: float, floor_note: str, vc: float) -> str:
+    """Phase 1: state every BS 8110-1 Table 3.8 condition — the 100A_s/(b_v d)
+    cap of 3, the (400/d)^(1/4) floor, and the f_cu enhancement/cap — with
+    the numbers compared and the branch taken, whether it bites or not.
+    Text only; the values come from _bs8110_vc, unchanged."""
+    rho_raw = 100.0 * as_mm2 / (bv_mm * d)
+    rho_bit = (
+        f"100A_s/(b_v d) = {rho_raw:.3f} — above the Table 3.8 cap of 3, so 3.000 is used"
+        if rho_raw > 3.0
+        else f"100A_s/(b_v d) = {rho_raw:.3f} — below the cap of 3, so the cap does not bite"
+    )
+    depth_raw = (400.0 / d) ** 0.25
+    depth_bit = (
+        f"(400/d)^(1/4) = {depth_raw:.3f} — below the floor of {floor:g} ({floor_note}), so {floor:g} is used"
+        if depth_raw < floor
+        else f"(400/d)^(1/4) = {depth_raw:.3f} — above the floor of {floor:g}, so the floor does not bite"
+    )
+    if fcu > 40.0:
+        enh = (40.0 / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"f_cu = {fcu:g} — above 40, so 40 is used for Table 3.8; (f_cu/25)^(1/3) = {enh:.3f}"
+    elif fcu > 25.0:
+        enh = (fcu / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"(f_cu/25)^(1/3) = {enh:.3f} — f_cu above 25, so the enhancement applies"
+    else:
+        fcu_bit = f"f_cu = {fcu:g} ≤ 25, so no enhancement — the factor is 1.0"
+    return f"{rho_bit}; {depth_bit}; {fcu_bit}; v_c = {vc:.4f} MPa"
+
+
+def _ec2_k_note(d: float) -> tuple[float, str]:
+    """EC2 §6.2.2 size factor k = 1 + √(200/d), capped at 2.0. Returns
+    (k, phrase stating whether the cap bites)."""
+    k_raw = 1.0 + math.sqrt(200.0 / d)
+    k = min(k_raw, 2.0)
+    note = (
+        f"k = 1+√(200/{d:g}) = {k_raw:.3f} — above the cap of 2.0, so 2.000 is used"
+        if k_raw > 2.0
+        else f"k = {k:.3f} — below the cap of 2.0, so the cap does not bite"
+    )
+    return k, note
+
+
+def _ec2_rho_note(rho_raw: float, rho: float) -> str:
+    """EC2 §6.2.2 longitudinal steel ratio, capped at 0.02."""
+    return (
+        f"ρ_l = {rho_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
+        if rho_raw > 0.02
+        else f"ρ_l = {rho:.4f} — below the cap of 0.02, so the cap does not bite"
+    )
+
+
+def _ec2_vmin_note(calc: float, floor: float, floor_label: str = "v_min") -> str:
+    """EC2 §6.2.2: whether the calculated stress or the minimum floor governs."""
+    return (
+        f"calculated v_Rd,c = {calc:.4f} MPa ≥ {floor_label} = {floor:.4f} MPa, so the calculated value stands — the minimum does not govern"
+        if calc >= floor
+        else f"calculated v_Rd,c = {calc:.4f} MPa < {floor_label} = {floor:.4f} MPa, so the minimum governs"
+    )
+
+
 def _shear_truss_plot(code, shape, bw, d, z, theta_deg, v_rd, v_ed, asw_s, mode):
     """A strut-and-tie truss diagram: inclined concrete struts at θ, vertical link
     ties, tension & compression chords over the lever arm z."""
@@ -262,19 +321,38 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         # links are needed). Requires the longitudinal steel ratio; skipped if A_sl
         # is not supplied.
         if model.Asl is not None and model.Asl > 0:
-            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            k, k_note = _ec2_k_note(d)
             rho_l = min(model.Asl / (bw * d), 0.02)
             c_rdc = 0.18 / gc
-            sigma_cp = min(model.N_Ed * 1e3 / (bw * d), 0.2 * fcd) if model.N_Ed else 0.0
+            if model.N_Ed:
+                sigma_raw = model.N_Ed * 1e3 / (bw * d)
+                sigma_cp = min(sigma_raw, 0.2 * fcd)
+                sigma_note = (
+                    f"σ_cp = {sigma_raw:.3f} MPa — above the 0.2f_cd cap of {0.2 * fcd:.3f} MPa, so the cap bites"
+                    if sigma_raw > 0.2 * fcd
+                    else f"σ_cp = {sigma_cp:.3f} MPa — below the 0.2f_cd cap of {0.2 * fcd:.3f} MPa, so the cap does not bite"
+                )
+            else:
+                sigma_cp = 0.0
+                sigma_note = "no axial load, so σ_cp = 0"
             v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
-            v_rdc_stress = c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0) + 0.15 * sigma_cp
-            v_rdc_stress = max(v_rdc_stress, v_min + 0.15 * sigma_cp)
+            v_rdc_calc = c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0) + 0.15 * sigma_cp
+            v_rdc_stress = max(v_rdc_calc, v_min + 0.15 * sigma_cp)
             v_rd_c = v_rdc_stress * bw * d / 1e3
             steps.append(_step(
                 "Concrete-alone shear resistance",
                 r"V_{Rd,c} = \left[C_{Rd,c}\,k\,(100\rho_l f_{ck})^{1/3} + 0.15\sigma_{cp}\right] b_w d",
-                f"k = {k:.3f}, ρ_l = {rho_l:.4f} → V_Rd,c = {v_rd_c:.2f} {_KN}",
+                f"{k_note}; {_ec2_rho_note(model.Asl / (bw * d), rho_l)}; {sigma_note}; "
+                f"{_ec2_vmin_note(v_rdc_calc, v_min + 0.15 * sigma_cp, 'v_min + 0.15σ_cp')} → V_Rd,c = {v_rd_c:.2f} {_KN}",
                 round(v_rd_c, 2), _KN, "rcs_vrd_c", cite,
+            ))
+        else:
+            steps.append(_step(
+                "Concrete-alone shear resistance — not evaluated",
+                r"V_{Rd,c} = \left[C_{Rd,c}\,k\,(100\rho_l f_{ck})^{1/3} + 0.15\sigma_{cp}\right] b_w d",
+                "the longitudinal steel A_sl was not supplied, so V_Rd,c (EC2 §6.2.2) cannot be computed — "
+                "supply A_sl to see whether the concrete alone could carry the shear",
+                0.0, _KN, "rcs_vrd_c", cite,
             ))
 
         # ── EC2 minimum links (ρ_w,min, §9.2.2) ────────────────────────────────
@@ -298,7 +376,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 f"θ = {theta_deg:.1f}° (cot θ = {cot:.3f}); A_sw/s = {asw:g}/{s:g} = {asw_s:.4f} mm²/mm → "
                 f"V_Rd,s = {v_rd_s:.2f} {_KN}"
                 + ("  (θ = 21.8° assumed default — the flattest strut, cot θ = 2.5; supply θ to override)"
-                   if model.theta_deg is None else ""),
+                   if model.theta_deg is None else
+                   "  (θ supplied — the check is run at the supplied strut angle)"),
                 round(v_rd_s, 2), _KN, "rcs_vrd_s", cite,
             ))
             steps.append(_step(
@@ -311,7 +390,10 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Shear resistance",
                 r"V_{Rd} = \min(V_{Rd,s},\ V_{Rd,max})",
-                f"V_Rd = min({v_rd_s:.2f}, {v_rd_max:.2f}) = {v_rd:.2f} kN  ({governs} governs)",
+                f"V_Rd = min({v_rd_s:.2f}, {v_rd_max:.2f}) = {v_rd:.2f} kN  ({governs} governs)"
+                + (" — so the links govern, and the concrete strut has spare capacity"
+                   if v_rd_s <= v_rd_max else
+                   " — so web crushing governs: the links could carry more, but the concrete strut cannot"),
                 round(v_rd, 2), _KN, "rcs_vrd_s", cite,
             ))
             checks.assert_true("web_not_crushed", v_rd_s <= v_rd_max + 1e-6 or v_rd_max >= v_rd_s,
@@ -346,7 +428,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 steps.append(_step(
                     "Strut angle",
                     r"V_{Ed} \le V_{Rd,max}(\cot\theta{=}2.5) \Rightarrow \cot\theta = 2.5",
-                    f"V_Ed = {v_ed_kn:g} ≤ {v_rd_max_25:.1f} kN → use the flattest strut θ = 21.8° (cot θ = 2.5)",
+                    f"V_Ed = {v_ed_kn:g} ≤ {v_rd_max_25:.1f} kN → use the flattest strut θ = 21.8° (cot θ = 2.5) — "
+                    "the flattest strut carries the demand, so no steepening is needed",
                     21.8, _DEG, "rcs_strut_angle", cite,
                 ))
             else:
@@ -359,6 +442,7 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 steps.append(_step(
                     "Strut angle (steepened so the strut just resists V_Ed)",
                     r"\cot\theta + \tan\theta = \dfrac{\alpha_{cw} b_w z \nu_1 f_{cd}}{V_{Ed}}",
+                    f"V_Ed = {v_ed_kn:g} kN > V_Rd,max = {v_rd_max_25:.1f} kN at the flattest strut, so θ steepens: "
                     f"cot θ + tan θ = {m:.3f} → θ = {theta_deg:.2f}° (cot θ = {cot:.3f})",
                     round(theta_deg, 2), _DEG, "rcs_strut_angle", cite,
                 ))
@@ -370,7 +454,9 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 "Required link intensity",
                 r"\dfrac{A_{sw}}{s} = \dfrac{V_{Ed}}{z\,f_{ywd}\,\cot\theta}",
                 f"A_sw/s = {v_ed_kn:g}·10³/({z:.1f}·{fywd:.2f}·{cot:.3f}) = {asw_s_req:.4f} mm²/mm"
-                + (f" → {asw_s:.4f} (minimum ρ_w,min governs)" if governed_by_min else ""),
+                + (f" → {asw_s:.4f} (minimum ρ_w,min governs)"
+                   if governed_by_min else
+                   f" — {asw_s_req:.4f} > (A_sw/s)_min = {asw_s_min:.4f} mm²/mm, so the designed links govern and the minimum does not bite"),
                 round(asw_s, 4), _MM2MM, "rcs_asw_req", cite,
             ))
             steps.append(_step(
@@ -402,8 +488,13 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             "Design link strength and shear-stress limit",
             r"f_{yv} = \min(f_y, 460),\quad v \le \min(0.8 f_{cu}, 5)",
             f"f_yv = {fyv:g} MPa"
-            + (f"  (capped from f_y = {fyk:g} MPa — §3.4.5.1)" if fyk > 460.0 else "")
-            + f";  v_max = min(0.8·{fck:g}, 5) = {v_max:.2f} N/mm² → V_Rd,max = {v_rd_max:.2f} {_KN}",
+            + (f"  (capped from f_y = {fyk:g} MPa — §3.4.5.1)" if fyk > 460.0
+               else f"  (f_y = {fyk:g} MPa ≤ 460, so the cap does not bite — f_yv = f_y stands)")
+            + f";  v_max = min(0.8·{fck:g}, 5) = {v_max:.2f} N/mm²"
+            + (f" — 0.8·f_cu = {0.8 * fck:.2f} ≤ 5, so the concrete term governs"
+               if 0.8 * fck <= 5.0 else
+               f" — 0.8·f_cu = {0.8 * fck:.2f} > 5, so the 5 N/mm² ceiling governs")
+            + f" → V_Rd,max = {v_rd_max:.2f} {_KN}",
             round(v_max, 3), _MPA, "bs8110_vrd_max", cite,
         ))
         # Minimum links (Table 3.7): provide 0.4 N/mm².
@@ -421,10 +512,11 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Design concrete shear stress (BS 8110-1 Table 3.8)",
                 r"v_c = \dfrac{0.79}{1.25}\left(\dfrac{100 A_s}{b_v d}\right)^{1/3}\left(\dfrac{400}{d}\right)^{1/4}\left(\dfrac{f_{cu}}{25}\right)^{1/3}",
-                f"100A_s/(b_v d) = {rho100:.3f} (≤ 3);  (400/d)^(1/4) = {depth_f:.3f}"
-                + ("  (floored at 1.0 — the links provide ≥ 0.4 N/mm²)" if v_s >= 0.4 else "  (floored at 0.67 — the links provide < 0.4 N/mm²)")
-                + (f";  (f_cu/25)^(1/3) = {enh:.3f}" if enh > 1.0 else "")
-                + f"  → v_c = {vc:.4f} N/mm² → V_c = {v_c:.2f} {_KN}",
+                _bs_vc_detail(model.Asl, bw, d, fck,
+                              1.0 if v_s >= 0.4 else 0.67,
+                              "the links provide ≥ 0.4 N/mm²" if v_s >= 0.4 else "the links provide < 0.4 N/mm²",
+                              vc)
+                + f"  → V_c = {v_c:.2f} {_KN}",
                 round(vc, 4), _MPA, "bs8110_vc", cite,
             ))
             steps.append(_step(
@@ -437,7 +529,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 "Shear resistance",
                 r"V_{Rd} = \min(V_c + V_s,\ V_{Rd,max})",
                 f"V_Rd = min({v_c:.2f} + {v_s_kn:.2f}, {v_rd_max:.2f}) = {v_rd:.2f} kN"
-                + ("  (web-crushing limit governs)" if v_c + v_s_kn > v_rd_max else ""),
+                + ("  (web-crushing limit governs)" if v_c + v_s_kn > v_rd_max
+                   else "  (the concrete + links govern — the web-crushing limit does not bite)"),
                 round(v_rd, 2), _KN, "bs8110_vrd", cite,
             ))
             v_s = v_s_kn
@@ -452,7 +545,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Design shear stress",
                 r"v = \dfrac{V_{Ed}}{b_v\,d}",
-                f"v = {v_ed_kn:g}·10³/({bw:g}·{d:g}) = {v:.4f} N/mm²  (limit {v_max:.2f} N/mm²)",
+                f"v = {v_ed_kn:g}·10³/({bw:g}·{d:g}) = {v:.4f} N/mm²  (limit {v_max:.2f} N/mm²) — "
+                f"v = {v:.4f} ≤ {v_max:.2f} N/mm², so the web does not crush and the limit does not bite",
                 round(v, 4), _MPA, "bs8110_vrd", cite,
             ))
             if v > v_max:
@@ -471,9 +565,9 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Design concrete shear stress (BS 8110-1 Table 3.8)",
                 r"v_c = \dfrac{0.79}{1.25}\left(\dfrac{100 A_s}{b_v d}\right)^{1/3}\left(\dfrac{400}{d}\right)^{1/4}\left(\dfrac{f_{cu}}{25}\right)^{1/3}",
-                f"100A_s/(b_v d) = {rho100:.3f} (≤ 3);  (400/d)^(1/4) = {depth_f:.3f} (floored at 1.0 — links provide ≥ 0.4 N/mm²)"
-                + (f";  (f_cu/25)^(1/3) = {enh:.3f}" if enh > 1.0 else "")
-                + f"  → v_c = {vc:.4f} N/mm² → V_c = {v_c:.2f} {_KN}",
+                _bs_vc_detail(model.Asl, bw, d, fck, 1.0,
+                              "designed links provide ≥ 0.4 N/mm²", vc)
+                + f"  → V_c = {v_c:.2f} {_KN}",
                 round(vc, 4), _MPA, "bs8110_vc", cite,
             ))
             if v <= 0.5 * vc:
@@ -534,8 +628,10 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             f"V_c = 0.17·λ·√{fck:g}·{bw:g}·{d:g} = 0.17·{lam:g}·√{fck:g}·{bw:g}·{d:g} = {v_c:.2f} {_KN}  (λ = 1.0, normalweight concrete)",
             round(v_c, 2), _KN, "aci_vc", cite,
         ))
-        # ACI minimum stirrups (§9.6.3)
-        asw_s_min = max(0.062 * sqfc * bw / fyk, 0.35 * bw / fyk)
+        # ACI minimum stirrups (§9.6.3): the two terms, so the step can state which governs.
+        av_min_t1 = 0.062 * sqfc * bw / fyk
+        av_min_t2 = 0.35 * bw / fyk
+        asw_s_min = max(av_min_t1, av_min_t2)
 
         if solve_for == "capacity":
             asw = model.Asw
@@ -549,7 +645,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 "Stirrup shear contribution",
                 r"V_s = \dfrac{A_v\,f_{yt}\,d}{s}",
                 f"V_s = ({asw:g}·{fyk:g}·{d:g})/{s:g} = {v_s:.2f} kN"
-                + (f" → capped at {v_s_max:.2f} kN" if v_s > v_s_max else ""),
+                + (f" → capped at {v_s_max:.2f} kN" if v_s > v_s_max
+                   else f" — V_s = {v_s:.2f} ≤ 0.66√f'_c·b_w·d = {v_s_max:.2f} kN, so the cap does not bite"),
                 round(v_s_capped, 2), _KN, "aci_vs", cite,
             ))
             steps.append(_step(
@@ -570,7 +667,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             steps.append(_step(
                 "Required nominal and stirrup shear",
                 r"V_n = \dfrac{V_u}{\phi},\quad V_s = V_n - V_c",
-                f"V_n = {v_u:g}/0.75 = {v_n_req:.2f} kN;  V_s = {v_n_req:.2f} − {v_c:.2f} = {v_s_req:.2f} {_KN}",
+                f"V_n = {v_u:g}/0.75 = {v_n_req:.2f} kN;  V_s = {v_n_req:.2f} − {v_c:.2f} = {v_s_req:.2f} {_KN};  "
+                f"V_s = {v_s_req:.2f} ≤ 0.66√f'_c·b_w·d = {v_s_max:.2f} kN, so the upper limit does not bite",
                 round(v_s_req, 2), _KN, "aci_vs_required", cite,
             ))
             if v_s_req > v_s_max:
@@ -592,13 +690,15 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 "Required stirrup intensity",
                 r"\dfrac{A_v}{s} = \dfrac{V_s}{f_{yt}\,d}",
                 f"A_v/s = {v_s_req:.1f}·10³/({fyk:g}·{d:g}) = {asw_s_req:.4f} mm²/mm"
-                + (f" → {asw_s:.4f} (minimum governs)" if governed_by_min else ""),
+                + (f" → {asw_s:.4f} (minimum governs)" if governed_by_min
+                   else f" — {asw_s_req:.4f} > (A_v/s)_min = {asw_s_min:.4f} mm²/mm, so the designed stirrups govern and the minimum does not bite"),
                 round(asw_s, 4), _MM2MM, "aci_av_required", cite, note=note,
             ))
             steps.append(_step(
                 "Minimum stirrups",
                 r"\left(\dfrac{A_v}{s}\right)_{min} = \max\!\left(\dfrac{0.062\sqrt{f'_c}}{f_{yt}},\dfrac{0.35}{f_{yt}}\right) b_w",
-                f"(A_v/s)_min = {asw_s_min:.4f} {_MM2MM}",
+                f"0.062√f'_c/f_yt·b_w = {av_min_t1:.4f} vs 0.35/f_yt·b_w = {av_min_t2:.4f} mm²/mm — "
+                f"the {'first' if av_min_t1 >= av_min_t2 else 'second'} term governs → (A_v/s)_min = {asw_s_min:.4f} {_MM2MM}",
                 round(asw_s_min, 4), _MM2MM, "aci_min_stirrups", cite,
             ))
             v_s = asw_s * fyk * d / 1e3

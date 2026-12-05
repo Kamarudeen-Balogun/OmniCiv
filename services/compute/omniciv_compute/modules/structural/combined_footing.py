@@ -198,6 +198,72 @@ def _bs8110_vc(as_per_m: float, d: float, fcu: float) -> tuple[float, float, flo
     return vc, rho100, depth, enh
 
 
+def _bs_vc_detail(as_mm2: float, bv_mm: float, d: float, fcu: float, floor: float, floor_note: str, vc: float) -> str:
+    """Phase 1: state every BS 8110-1 Table 3.8 condition — the 100A_s/(b_v d)
+    cap of 3, the (400/d)^(1/4) floor, and the f_cu enhancement/cap — with
+    the numbers compared and the branch taken, whether it bites or not.
+    Text only; the values come from _bs8110_vc, unchanged."""
+    rho_raw = 100.0 * as_mm2 / (bv_mm * d)
+    rho_bit = (
+        f"100A_s/(b_v d) = {rho_raw:.3f} — above the Table 3.8 cap of 3, so 3.000 is used"
+        if rho_raw > 3.0
+        else f"100A_s/(b_v d) = {rho_raw:.3f} — below the cap of 3, so the cap does not bite"
+    )
+    depth_raw = (400.0 / d) ** 0.25
+    depth_bit = (
+        f"(400/d)^(1/4) = {depth_raw:.3f} — below the floor of {floor:g} ({floor_note}), so {floor:g} is used"
+        if depth_raw < floor
+        else f"(400/d)^(1/4) = {depth_raw:.3f} — above the floor of {floor:g}, so the floor does not bite"
+    )
+    if fcu > 40.0:
+        enh = (40.0 / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"f_cu = {fcu:g} — above 40, so 40 is used for Table 3.8; (f_cu/25)^(1/3) = {enh:.3f}"
+    elif fcu > 25.0:
+        enh = (fcu / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"(f_cu/25)^(1/3) = {enh:.3f} — f_cu above 25, so the enhancement applies"
+    else:
+        fcu_bit = f"f_cu = {fcu:g} ≤ 25, so no enhancement — the factor is 1.0"
+    return f"{rho_bit}; {depth_bit}; {fcu_bit}; v_c = {vc:.4f} MPa"
+
+
+def _ec2_k_note(d: float) -> tuple[float, str]:
+    """EC2 §6.2.2 size factor k = 1 + √(200/d), capped at 2.0. Returns
+    (k, phrase stating whether the cap bites)."""
+    k_raw = 1.0 + math.sqrt(200.0 / d)
+    k = min(k_raw, 2.0)
+    note = (
+        f"k = 1+√(200/{d:g}) = {k_raw:.3f} — above the cap of 2.0, so 2.000 is used"
+        if k_raw > 2.0
+        else f"k = {k:.3f} — below the cap of 2.0, so the cap does not bite"
+    )
+    return k, note
+
+
+def _ec2_rho_note(rho_raw: float, rho: float) -> str:
+    """EC2 §6.2.2 longitudinal steel ratio, capped at 0.02."""
+    return (
+        f"ρ_l = {rho_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
+        if rho_raw > 0.02
+        else f"ρ_l = {rho:.4f} — below the cap of 0.02, so the cap does not bite"
+    )
+
+
+def _ec2_vmin_note(calc: float, v_min: float) -> str:
+    """EC2 §6.2.2: whether the calculated stress or the v_min floor governs."""
+    return (
+        f"calculated v_Rd,c = {calc:.4f} MPa ≥ v_min = {v_min:.4f} MPa, so the calculated value stands — the minimum does not govern"
+        if calc >= v_min
+        else f"calculated v_Rd,c = {calc:.4f} MPa < v_min = {v_min:.4f} MPa, so the minimum governs"
+    )
+
+
+def _aci_punch_gov(vc1: float, vc2: float, vc3: float) -> str:
+    """ACI 318 Table 22.6.5.2: which of the three expressions governs v_c."""
+    terms = [("0.33√f'_c", vc1), ("0.17(1+2/β)", vc2), ("0.083(2+α_s d/b_o)", vc3)]
+    label = min(terms, key=lambda t: t[1])[0]
+    return f"the {label} expression governs"
+
+
 def _fctm(fck: float) -> float:
     """EC2 mean tensile strength f_ctm (MPa). Copied from struct.pad_footing."""
     return 0.30 * fck ** (2.0 / 3.0) if fck <= 50.0 else 2.12 * math.log(1.0 + (fck + 8.0) / 10.0)
@@ -904,24 +970,23 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         bw_mm = width_at(xs_mm)
         as_pm = as_long_per_m / (bw_mm / 1000.0)  # mm² per metre of strip
         if code == "EC2":
-            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            k, k_note = _ec2_k_note(d)
             rho_l = min(as_pm / (1000.0 * d), 0.02)
             c_rdc = 0.18 / gc
             v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
-            v_rdc = max(c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0), v_min)
+            v_rdc_calc = c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0)
+            v_rdc = max(v_rdc_calc, v_min)
             v_rd = v_rdc * bw_mm * d / 1e3
-            detail = f"k = {k:.3f}, ρ_l = {rho_l:.4f}, v_Rd,c = {v_rdc:.4f} MPa (v_min = {v_min:.4f} MPa)"
+            detail = f"{k_note}; {_ec2_rho_note(as_pm / (1000.0 * d), rho_l)}; {_ec2_vmin_note(v_rdc_calc, v_min)}"
         elif code == "BS8110":
             vc, rho100, depth_f, enh = _bs8110_vc(as_pm, d, fck)
             v_rd = vc * bw_mm * d / 1e3
-            detail = f"100A_s/(b_v d) = {rho100:.3f} (≤ 3); (400/d)^(1/4) = {depth_f:.3f}"
-            if enh > 1.0:
-                detail += f"; (f_cu/25)^(1/3) = {enh:.3f}"
-            detail += f"; v_c = {vc:.4f} MPa"
+            detail = _bs_vc_detail(as_pm, 1000.0, d, fck, 0.67,
+                                   "the footing has no shear reinforcement", vc)
         else:  # ACI — Table 22.5.5.1(a), λ_s = 1.0 for footings (§13.2.6.2)
             vc = 0.17 * 1.0 * 1.0 * math.sqrt(fck)
             v_rd = 0.75 * vc * bw_mm * d / 1e3
-            detail = f"v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√{fck:g} = {vc:.4f} MPa; φV_c with φ = 0.75"
+            detail = f"v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√{fck:g} = {vc:.4f} MPa (λ_s = 1.0 for footings, ACI §13.2.6.2, so the size effect does not reduce v_c); φV_c with φ = 0.75"
         ow_sections.append({"x_mm": xs_mm, "V": v_kN, "V_Rd": v_rd, "bw": bw_mm, "detail": detail})
     if not ow_sections:
         ow_gov = {"V": 0.0, "V_Rd": None, "x_mm": None, "detail": "no critical section falls inside the footing"}
@@ -940,7 +1005,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             ";  ".join(
                 f"x = {o['x_mm']:.0f} mm: V = {o['V']:.1f} kN, {v_label} = {o['V_Rd']:.1f} kN ({o['detail']})"
                 for o in ow_sections
-            ),
+            ) + f"; governing: x = {ow_gov['x_mm']:.0f} mm (highest utilisation)",
             round(ow_gov["V_Rd"], 1), _KN, "comb_oneway_shear" if code != "BS8110" else "bs8110_vc", cite,
         ))
         checks.assert_true("oneway_shear_adequate",
@@ -980,16 +1045,23 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             u = 2.0 * (wp + lp) - n_round * (2.0 * r - math.pi * r / 2.0)
             beta_p = 1.15
             v_ed = beta_p * v_net * 1e3 / (u * d) if v_net > 0 else 0.0
-            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            k, k_note = _ec2_k_note(d)
             v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
-            v_rd = max(0.18 / gc * k * (100.0 * rho_p * fck) ** (1.0 / 3.0), v_min)
+            v_punch_calc = 0.18 / gc * k * (100.0 * rho_p * fck) ** (1.0 / 3.0)
+            v_rd = max(v_punch_calc, v_min)
             u0 = 2.0 * (bc + hc)
             nu = 0.6 * (1.0 - fck / 250.0)
             v_rd_max = 0.5 * nu * fcd
             v_ed0 = beta_p * n_col * 1e3 / (u0 * d)
+            rho_long_raw = (as_long_used / (b_loc / 1000.0)) / (1000.0 * d)
+            rho_trans_raw = as_trans_used / (1000.0 * d)
+            rho_p_note = f"ρ_l = √(ρ_long·ρ_trans) = {rho_p:.4f}" + (
+                " — the 0.02 cap bites in one or both directions"
+                if rho_long_raw > 0.02 or rho_trans_raw > 0.02
+                else " — below the 0.02 cap in both directions, so the cap does not bite")
             detail = (f"u₁ = {u:.0f} mm ({'clipped to the footing edge' if clipped else 'control perimeter at 2d'}); "
                       f"V_Ed,net = {n_col:g} − {q_app:.2f}·{a_in:.2f} = {v_net:.1f} kN; "
-                      f"v_Ed = 1.15·{v_net:.1f}·10³/({u:.0f}·{d:g}) = {v_ed:.4f} MPa;  ρ_l = {rho_p:.4f}, v_Rd,c = {v_rd:.4f} MPa")
+                      f"v_Ed = 1.15·{v_net:.1f}·10³/({u:.0f}·{d:g}) = {v_ed:.4f} MPa;  {k_note}; {rho_p_note}; {_ec2_vmin_note(v_punch_calc, v_min)}")
             face = {"v_ed0": v_ed0, "v_rd_max": v_rd_max, "u0": u0}
             return {"tag": col_tag, "u": u, "a_in": a_in, "v_net": v_net, "v_ed": v_ed,
                     "v_rd": v_rd, "off": off, "clipped": clipped, "detail": detail, "face": face,
@@ -1003,7 +1075,9 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             v0_lim = min(0.8 * math.sqrt(min(fck, 40.0)), 5.0)
             detail = (f"u₁ = {u:.0f} mm ({'clipped to the footing edge' if clipped else 'first perimeter at 1.5d'}); "
                       f"V_net = {n_col:g} − {q_app:.2f}·{a_in:.2f} = {v_net:.1f} kN; "
-                      f"v = {v_net:.1f}·10³/({u:.0f}·{d:g}) = {v_ed:.4f} MPa;  v_c = {vc:.4f} MPa (100A_s/(b_v d) = {rho100:.3f})")
+                      f"v = {v_net:.1f}·10³/({u:.0f}·{d:g}) = {v_ed:.4f} MPa;  "
+                      + _bs_vc_detail(rho_p * 1000.0 * d, 1000.0, d, fck, 0.67,
+                                      "the footing has no shear reinforcement", vc))
             face = {"v_ed0": v0, "v_rd_max": v0_lim, "u0": u0}
             return {"tag": col_tag, "u": u, "a_in": a_in, "v_net": v_net, "v_ed": v_ed,
                     "v_rd": vc, "off": off, "clipped": clipped, "detail": detail, "face": face,
@@ -1020,7 +1094,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         phi_vc = 0.75 * vc
         detail = (f"b_o = {bo:.0f} mm ({'clipped to the footing edge' if clipped else 'critical perimeter at d/2'}); "
                   f"V_u,net = {n_col:g} − {q_app:.2f}·{a_in:.2f} = {v_net:.1f} kN; "
-                  f"v_u = {v_u:.4f} MPa;  v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa")
+                  f"v_u = {v_u:.4f} MPa;  v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa ({_aci_punch_gov(vc1, vc2, vc3)}) → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa")
         return {"tag": col_tag, "u": bo, "a_in": a_in, "v_net": v_net, "v_ed": v_u,
                 "v_rd": phi_vc, "off": off, "clipped": clipped, "detail": detail, "face": None,
                 "width": wp, "length": lp, "x0": x0, "x1": x1}
@@ -1070,7 +1144,10 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             r"v_{Ed,0} = \dfrac{\beta\,V_{Ed}}{u_0\,d} \le v_{Rd,max} = 0.5\,\nu\,f_{cd}",
             f"{punch1['tag']}: u₀ = {punch1['face']['u0']:.0f} mm, v_Ed,0 = {punch1['face']['v_ed0']:.3f} MPa;  "
             f"{punch2['tag']}: u₀ = {punch2['face']['u0']:.0f} mm, v_Ed,0 = {punch2['face']['v_ed0']:.3f} MPa;  "
-            f"v_Rd,max = {f['v_rd_max']:.3f} MPa;  governing: {face_gov['tag']}",
+            f"v_Rd,max = {f['v_rd_max']:.3f} MPa;  governing: {face_gov['tag']} — "
+            + (f"v_Ed,0 = {f['v_ed0']:.3f} ≤ v_Rd,max, so the column face is adequate"
+               if f["v_ed0"] <= f["v_rd_max"] else
+               f"v_Ed,0 = {f['v_ed0']:.3f} exceeds v_Rd,max, so the face check fails"),
             round(f["v_ed0"], 3), _MPA, "comb_ec2_face", cite,
         ))
         checks.assert_true("face_shear_adequate",
@@ -1079,12 +1156,21 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
     elif code == "BS8110":
         face_gov = max((punch1, punch2), key=lambda p: p["face"]["v_ed0"] / p["face"]["v_rd_max"])
         f = face_gov["face"]
+        v0_t1 = 0.8 * math.sqrt(min(fck, 40.0))
+        v0_term = (f"0.8√f_cu = {v0_t1:.3f} ≤ 5, so the concrete term governs"
+                   if v0_t1 <= 5.0 else
+                   f"0.8√f_cu = {v0_t1:.3f} > 5, so the 5 N/mm² ceiling governs")
+        if fck > 40.0:
+            v0_term = f"f_cu = {fck:g} above 40, so 40 is used; " + v0_term
         steps.append(_step(
             "Shear at the column face (BS 8110-1 §3.7.7.2)",
             r"v_0 = \dfrac{N}{u_0\,d} \le \min(0.8\sqrt{f_{cu}},\, 5)",
             f"{punch1['tag']}: u₀ = {punch1['face']['u0']:.0f} mm, v₀ = {punch1['face']['v_ed0']:.3f} MPa;  "
             f"{punch2['tag']}: u₀ = {punch2['face']['u0']:.0f} mm, v₀ = {punch2['face']['v_ed0']:.3f} MPa;  "
-            f"limit min(0.8√{min(fck, 40.0):g}, 5) = {f['v_rd_max']:.3f} MPa;  governing: {face_gov['tag']}",
+            f"limit min(0.8√{min(fck, 40.0):g}, 5) = {f['v_rd_max']:.3f} MPa — {v0_term};  governing: {face_gov['tag']} — "
+            + (f"v₀ = {f['v_ed0']:.3f} ≤ the limit, so the column face is adequate"
+               if f["v_ed0"] <= f["v_rd_max"] else
+               f"v₀ = {f['v_ed0']:.3f} exceeds the limit, so the face check fails"),
             round(f["v_ed0"], 3), _MPA, "comb_bs8110_face", cite,
         ))
         checks.assert_true("face_shear_adequate",

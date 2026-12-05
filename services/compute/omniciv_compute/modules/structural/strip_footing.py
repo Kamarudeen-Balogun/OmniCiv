@@ -141,6 +141,65 @@ def _bs8110_vc(as_per_m: float, d: float, fcu: float) -> tuple[float, float, flo
     return vc, rho100, depth, enh
 
 
+def _bs_vc_detail(as_mm2: float, bv_mm: float, d: float, fcu: float, floor: float, floor_note: str, vc: float) -> str:
+    """Phase 1: state every BS 8110-1 Table 3.8 condition — the 100A_s/(b_v d)
+    cap of 3, the (400/d)^(1/4) floor, and the f_cu enhancement/cap — with
+    the numbers compared and the branch taken, whether it bites or not.
+    Text only; the values come from _bs8110_vc, unchanged."""
+    rho_raw = 100.0 * as_mm2 / (bv_mm * d)
+    rho_bit = (
+        f"100A_s/(b_v d) = {rho_raw:.3f} — above the Table 3.8 cap of 3, so 3.000 is used"
+        if rho_raw > 3.0
+        else f"100A_s/(b_v d) = {rho_raw:.3f} — below the cap of 3, so the cap does not bite"
+    )
+    depth_raw = (400.0 / d) ** 0.25
+    depth_bit = (
+        f"(400/d)^(1/4) = {depth_raw:.3f} — below the floor of {floor:g} ({floor_note}), so {floor:g} is used"
+        if depth_raw < floor
+        else f"(400/d)^(1/4) = {depth_raw:.3f} — above the floor of {floor:g}, so the floor does not bite"
+    )
+    if fcu > 40.0:
+        enh = (40.0 / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"f_cu = {fcu:g} — above 40, so 40 is used for Table 3.8; (f_cu/25)^(1/3) = {enh:.3f}"
+    elif fcu > 25.0:
+        enh = (fcu / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"(f_cu/25)^(1/3) = {enh:.3f} — f_cu above 25, so the enhancement applies"
+    else:
+        fcu_bit = f"f_cu = {fcu:g} ≤ 25, so no enhancement — the factor is 1.0"
+    return f"{rho_bit}; {depth_bit}; {fcu_bit}; v_c = {vc:.4f} MPa"
+
+
+def _ec2_k_note(d: float) -> tuple[float, str]:
+    """EC2 §6.2.2 size factor k = 1 + √(200/d), capped at 2.0. Returns
+    (k, phrase stating whether the cap bites)."""
+    k_raw = 1.0 + math.sqrt(200.0 / d)
+    k = min(k_raw, 2.0)
+    note = (
+        f"k = 1+√(200/{d:g}) = {k_raw:.3f} — above the cap of 2.0, so 2.000 is used"
+        if k_raw > 2.0
+        else f"k = {k:.3f} — below the cap of 2.0, so the cap does not bite"
+    )
+    return k, note
+
+
+def _ec2_rho_note(rho_raw: float, rho: float) -> str:
+    """EC2 §6.2.2 longitudinal steel ratio, capped at 0.02."""
+    return (
+        f"ρ_l = {rho_raw:.4f} — above the cap of 0.02, so 0.0200 is used"
+        if rho_raw > 0.02
+        else f"ρ_l = {rho:.4f} — below the cap of 0.02, so the cap does not bite"
+    )
+
+
+def _ec2_vmin_note(calc: float, v_min: float) -> str:
+    """EC2 §6.2.2: whether the calculated stress or the v_min floor governs."""
+    return (
+        f"calculated v_Rd,c = {calc:.4f} MPa ≥ v_min = {v_min:.4f} MPa, so the calculated value stands — the minimum does not govern"
+        if calc >= v_min
+        else f"calculated v_Rd,c = {calc:.4f} MPa < v_min = {v_min:.4f} MPa, so the minimum governs"
+    )
+
+
 def _fctm(fck: float) -> float:
     """EC2 mean axial tensile strength f_ctm — copied from struct.pad_footing."""
     return 0.30 * fck ** (2.0 / 3.0) if fck <= 50.0 else 2.12 * math.log(1.0 + (fck + 8.0) / 10.0)
@@ -502,25 +561,26 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
     else:
         V_ed = q_app * lv_m  # kN per m run
         if code == "EC2":
-            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            k, k_note = _ec2_k_note(d)
             rho_l = min(as_prov / (1000.0 * d), 0.02)
             c_rdc = 0.18 / gc
             v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
-            v_rdc = max(c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0), v_min)
+            v_rdc_calc = c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0)
+            v_rdc = max(v_rdc_calc, v_min)
             V_rd = v_rdc * 1000.0 * d / 1e3
-            detail = f"k = {k:.3f}, ρ_l = {rho_l:.4f}, v_Rd,c = {v_rdc:.4f} MPa (v_min = {v_min:.4f} MPa)"
+            detail = (f"{k_note}; {_ec2_rho_note(as_prov / (1000.0 * d), rho_l)}; "
+                      f"{_ec2_vmin_note(v_rdc_calc, v_min)}")
         elif code == "BS8110":
             vc, rho100, depth_f, enh = _bs8110_vc(as_prov, d, fck)
             V_rd = vc * 1000.0 * d / 1e3
             v_rdc = vc
-            detail = (f"100A_s/(b_v d) = {rho100:.3f} (≤ 3); (400/d)^(1/4) = {depth_f:.3f}"
-                      + (f"; (f_cu/25)^(1/3) = {enh:.3f}" if enh > 1.0 else "")
-                      + f"; v_c = {vc:.4f} MPa")
+            detail = _bs_vc_detail(as_prov, 1000.0, d, fck, 0.67,
+                                   "the footing has no shear reinforcement", vc)
         else:  # ACI — Table 22.5.5.1(a), λ_s = 1.0 for footings (§13.2.6.2)
             vc = 0.17 * 1.0 * 1.0 * math.sqrt(fck)
             V_rd = 0.75 * vc * 1000.0 * d / 1e3
             v_rdc = 0.75 * vc
-            detail = f"v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√{fck:g} = {vc:.4f} MPa; φV_c with φ = 0.75"
+            detail = f"v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√{fck:g} = {vc:.4f} MPa (λ_s = 1.0 for footings, ACI §13.2.6.2, so the size effect does not reduce v_c); φV_c with φ = 0.75"
         v_label = "V_{Rd}" if code in ("EC2", "BS8110") else r"\phi V_c"
         steps.append(_step(
             "One-way (beam) shear — critical section at d from the face",

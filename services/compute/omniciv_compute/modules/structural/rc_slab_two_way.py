@@ -260,6 +260,34 @@ def _bs8110_vc(as_per_m: float, d: float, fcu: float) -> tuple[float, float, flo
     return vc, rho100, depth, enh
 
 
+def _bs_vc_detail(as_mm2: float, bv_mm: float, d: float, fcu: float, floor: float, floor_note: str, vc: float) -> str:
+    """Phase 1: state every BS 8110-1 Table 3.8 condition — the 100A_s/(b_v d)
+    cap of 3, the (400/d)^(1/4) floor, and the f_cu enhancement/cap — with
+    the numbers compared and the branch taken, whether it bites or not.
+    Text only; the values come from _bs8110_vc, unchanged."""
+    rho_raw = 100.0 * as_mm2 / (bv_mm * d)
+    rho_bit = (
+        f"100A_s/(b_v d) = {rho_raw:.3f} — above the Table 3.8 cap of 3, so 3.000 is used"
+        if rho_raw > 3.0
+        else f"100A_s/(b_v d) = {rho_raw:.3f} — below the cap of 3, so the cap does not bite"
+    )
+    depth_raw = (400.0 / d) ** 0.25
+    depth_bit = (
+        f"(400/d)^(1/4) = {depth_raw:.3f} — below the floor of {floor:g} ({floor_note}), so {floor:g} is used"
+        if depth_raw < floor
+        else f"(400/d)^(1/4) = {depth_raw:.3f} — above the floor of {floor:g}, so the floor does not bite"
+    )
+    if fcu > 40.0:
+        enh = (40.0 / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"f_cu = {fcu:g} — above 40, so 40 is used for Table 3.8; (f_cu/25)^(1/3) = {enh:.3f}"
+    elif fcu > 25.0:
+        enh = (fcu / 25.0) ** (1.0 / 3.0)
+        fcu_bit = f"(f_cu/25)^(1/3) = {enh:.3f} — f_cu above 25, so the enhancement applies"
+    else:
+        fcu_bit = f"f_cu = {fcu:g} ≤ 25, so no enhancement — the factor is 1.0"
+    return f"{rho_bit}; {depth_bit}; {fcu_bit}; v_c = {vc:.4f} MPa"
+
+
 def _fail(model, steps, checks, limitations, standard_citation):
     """Honest failure: no fabricated number. The reason is shown in the steps
     and stated as a limitation, with the checks accumulated so far preserved."""
@@ -510,16 +538,16 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
         vx_cont, vx_disc, vy_cont, vy_disc = _TABLE_315[edge]
         vx_vals = []
         if vx_cont is not None:
-            vx_vals.append(_interp(vx_cont, ratio))
+            vx_vals.append(("continuous edge", _interp(vx_cont, ratio)))
         if vx_disc is not None:
-            vx_vals.append(_interp(vx_disc, ratio))
-        bvx = max(vx_vals)
+            vx_vals.append(("discontinuous edge", _interp(vx_disc, ratio)))
+        bvx_src, bvx = max(vx_vals, key=lambda t: t[1])
         vy_vals = []
         if vy_cont is not None:
-            vy_vals.append(vy_cont)
+            vy_vals.append(("continuous edge", vy_cont))
         if vy_disc is not None:
-            vy_vals.append(vy_disc)
-        bvy = max(vy_vals)
+            vy_vals.append(("discontinuous edge", vy_disc))
+        bvy_src, bvy = max(vy_vals, key=lambda t: t[1])
         v_sx = bvx * w * lx_m
         v_sy = bvy * w * lx_m
         vc_x, rho100_x, depth_x, enh_x = _bs8110_vc(as_x_req, d, fcu)
@@ -536,9 +564,10 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Shear (BS 8110-1 Table 3.15, §3.5.3.7)",
             r"V_{sx} = \beta_{vx}\,n\,l_x,\quad V_{sy} = \beta_{vy}\,n\,l_x,\quad V_{Rd} = v_c\,b\,d",
-            f"β_vx = {bvx:.2f}, β_vy = {bvy:.2f} → V_sx = {v_sx:.1f} kN/m, V_sy = {v_sy:.1f} kN/m;  "
-            f"v_c,x = {vc_x:.4f} MPa (100A_s/(b_v d) = {rho100_x:.3f}) → V_Rd,x = {v_rd_x:.1f} kN/m;  "
-            f"v_c,y = {vc_y:.4f} MPa (100A_s/(b_v d) = {rho100_y:.3f}) → V_Rd,y = {v_rd_y:.1f} kN/m;  "
+            f"β_vx = {bvx:.2f} (the {bvx_src} value governs), β_vy = {bvy:.2f} (the {bvy_src} value governs) → "
+            f"V_sx = {v_sx:.1f} kN/m, V_sy = {v_sy:.1f} kN/m;  "
+            f"x-direction: {_bs_vc_detail(as_x_req, 1000.0, d, fcu, 0.67, 'the slab has no shear reinforcement', vc_x)} → V_Rd,x = {v_rd_x:.1f} kN/m;  "
+            f"y-direction: {_bs_vc_detail(as_y_req, 1000.0, dy, fcu, 0.67, 'the slab has no shear reinforcement', vc_y)} → V_Rd,y = {v_rd_y:.1f} kN/m;  "
             f"governing: {gov_dir} (shear taken at the support — conservative, no deduction for the load within d of the support)",
             round(v_ed, 1), _KN_M, "slab_twoway_shear", cite,
         ))
