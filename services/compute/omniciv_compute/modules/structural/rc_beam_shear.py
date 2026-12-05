@@ -304,11 +304,36 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             f"z = 0.9·{d:g} = {z:.3f} {_MM}",
             round(z, 3), _MM, "rcs_lever_arm", cite,
         ))
+        # S7: one EC2 basis for the whole platform. The UK NA (§3.1.6(1)P)
+        # sets α_cc = 0.85 for compression in flexure and axial loading and
+        # 1.0 for other phenomena (including shear), but allows 0.85 to be
+        # taken conservatively for all phenomena — the platform takes the
+        # conservative 0.85 throughout, so flexure and shear share one f_cd.
+        # An explicit override (e.g. 1.0 for the NA shear value) is still
+        # honoured, and the step says which basis this run used.
+        if acc == 0.85:
+            acc_note = (
+                "α_cc = 0.85 — UK NA §3.1.6(1)P allows 0.85 conservatively for all "
+                "phenomena (0.85 flexure/axial, 1.0 shear); the platform uses "
+                "0.85 throughout so flexure and shear share one f_cd"
+            )
+        elif acc == 1.0:
+            acc_note = (
+                "α_cc = 1.0 — the UK NA value for shear and the EC2 §3.1.6 "
+                "recommended value; flexure defaults to 0.85, so the two "
+                "differ on f_cd"
+            )
+        else:
+            acc_note = (
+                f"α_cc = {acc:g} supplied explicitly (UK NA §3.1.6(1)P: 0.85 "
+                "flexure/axial, 1.0 shear, 0.85 allowed conservatively for all)"
+            )
         steps.append(_step(
             "Design concrete strength and strength-reduction factor",
             r"f_{cd} = \dfrac{\alpha_{cc} f_{ck}}{\gamma_c},\quad \nu_1 = 0.6\left(1-\dfrac{f_{ck}}{250}\right)",
             f"f_cd = {acc:g}·{fck:g}/{gc:g} = {fcd:.3f} MPa;  ν₁ = 0.6(1−{fck:g}/250) = {nu1:.4f}",
             round(fcd, 3), _MPA, "rcs_nu1", cite,
+            note=acc_note,
         ))
         steps.append(_step(
             "Design yield strength of the links",
@@ -760,11 +785,10 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": ("f_{ywk}" if code == "EC2" else "f_y" if code == "BS8110" else "f_{yt}"), "name": "Link yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
     if code == "EC2":
-        # α_cc is a real input to the run (the engine defaults to 1.0 when it
+        # α_cc is a real input to the run (the engine defaults to 0.85 when it
         # is not sent) and it moves f_cd, so the Given table must state the
         # value actually used — a run that reads as the worked example while
-        # computing with the EC2-recommended default is exactly the FAIL 1
-        # trap. ACI has no α_cc, so nothing is emitted there.
+        # computing with a different α_cc is exactly the FAIL 1 trap. ACI has no α_cc, so nothing is emitted there.
         parameters.append({"symbol": r"\alpha_{cc}", "name": "Long-term coefficient", "value": f"{acc:g}", "unit": "", "role": "given"})
         parameters.append({"symbol": "z", "name": "Lever arm for shear", "value": f"{0.9 * d:.3f}", "unit": _MM, "role": "derived"})
         if theta_deg is not None:

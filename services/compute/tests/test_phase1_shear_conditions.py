@@ -60,7 +60,7 @@ def test_ec2_capacity_crushing_governs_says_so():
     out = _run("struct.rc_beam_shear",
                {**BEAM_EC2, "solve_for": "capacity", "Asw": 314.0, "s": 200.0, "Asl": 1470.0})
     assert out["status"] == "anomaly"
-    assert _vals(out)["V_Rd"] == 442.40
+    assert _vals(out)["V_Rd"] == 376.04
     s = _step(out, "Shear resistance")
     assert "web crushing (V_Rd,max) governs" in s["substituted"]
     assert "the links could carry more, but the concrete strut cannot" in s["substituted"]
@@ -108,15 +108,15 @@ def test_ec2_vrdc_not_evaluated_without_asl_says_so():
 def test_ec2_design_flattest_strut_says_so():
     out = _run("struct.rc_beam_shear", {**BEAM_EC2, "solve_for": "links", "V_Ed": 100.0})
     s = _step(out, "Strut angle")
-    assert "V_Ed = 100 ≤ 442.4 kN → use the flattest strut θ = 21.8°" in s["substituted"]
+    assert "V_Ed = 100 ≤ 376.1 kN → use the flattest strut θ = 21.8°" in s["substituted"]
     assert "no steepening is needed" in s["substituted"]
 
 
 def test_ec2_design_steepened_strut_says_so():
     out = _run("struct.rc_beam_shear", {**BEAM_EC2, "solve_for": "links", "V_Ed": 500.0})
-    assert _vals(out)["theta"] == 25.6
+    assert _vals(out)["theta"] == 33.24
     s = _step(out, "Strut angle (steepened")
-    assert "V_Ed = 500 kN > V_Rd,max = 442.4 kN at the flattest strut, so θ steepens" in s["substituted"]
+    assert "V_Ed = 500 kN > V_Rd,max = 376.1 kN at the flattest strut, so θ steepens" in s["substituted"]
 
 
 def test_ec2_design_minimum_governs_says_so():
@@ -128,7 +128,7 @@ def test_ec2_design_minimum_governs_says_so():
 def test_ec2_design_designed_governs_says_so():
     out = _run("struct.rc_beam_shear", {**BEAM_EC2, "solve_for": "links", "V_Ed": 500.0})
     s = _step(out, "Required link intensity")
-    assert "1.3606 > (A_sw/s)_min = 0.2629 mm²/mm, so the designed links govern" in s["substituted"]
+    assert "1.8611 > (A_sw/s)_min = 0.2629 mm²/mm, so the designed links govern" in s["substituted"]
     assert "the minimum does not bite" in s["substituted"]
 
 

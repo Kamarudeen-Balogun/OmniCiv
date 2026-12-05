@@ -83,10 +83,10 @@ class RcBeamShearInput(BaseModel):
     fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
     fyk: float = Field(description="Shear-reinforcement yield: f_ywk (EC2), f_yt (ACI) or f_yv (BS 8110, ≤ 460) (MPa)", gt=0, le=1000)
 
-    # ── EC2 partial / combination factors — defaults are the recommended values ─
+    # ── EC2 partial / combination factors — UK National Annex basis ──────────
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
     gamma_s: float = Field(default=1.15, description="Partial factor for reinforcing steel γ_s (EC2)", gt=0, le=3)
-    alpha_cc: float = Field(default=1.0, description="Long-term/loading coefficient α_cc for shear (EC2 recommends 1.0)", gt=0, le=1)
+    alpha_cc: float = Field(default=0.85, description="Long-term/loading coefficient α_cc (EC2 §3.1.6; UK NA 0.85 taken conservatively for all phenomena — the NA value for shear is 1.0)", gt=0, le=1)
     alpha_cw: float = Field(default=1.0, description="Coefficient α_cw for the state of stress in the compression chord (EC2)", gt=0, le=1.25)
 
     @model_validator(mode="after")
