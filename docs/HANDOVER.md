@@ -20919,3 +20919,79 @@ still stamps.
 - Send a message in it → it moves to the top reading "just
   now".
 - Same list in both browsers after the cloud merge.
+
+## 2026-12-05 — Formula display: chat bubbles and method cards render real equations (coordinator, pushed c0256553)
+
+Owner's report (2026-12-04 ~18:25–18:26 WAT): "the way the
+formulas are displayed inside a sentence, the formulas needs
+to be displayed well like real equations" — and his screenshot
+showed method blurbs/cards also render formulas as plain text
+(M_Rd, V_Ed, A_sw/s, m = β·n·l_x²). Worked steps already use
+KaTeX cards; this fix covers the other surfaces.
+
+### What changed (web only, 6 files)
+
+New pure tokenizer
+`apps/web/src/lib/orchestrator/formula-text.ts` converts
+plain-notation formulas to LaTeX with the engine's own
+conventions (φ → `\varphi`, ε → `\varepsilon`):
+subscripted symbols (`M_Rd`, `A_sw/s`, `f_y`, `V_Rd,max`),
+Greek letters, Unicode sub/superscripts (`N₀`, `l_x²`),
+primes (`K′`, `f′_c`), equations (`M_Rd = 0.87·f_y·A_s·z`,
+`m = β·n·l_x²`, `x/d ≤ 0.5`, chained equals, √, units as
+`\mathrm{...}`), plus `$...$`/`$$...$$`. Conservative by
+design: bare single letters are never symbols outside
+equations, long subscripts must be whitelisted (`f_yield`
+stays plain), equations stop at the first prose word, and a
+bare `N` after `(` is the axial force, not the unit newton.
+
+`ClauseText.tsx` renders formula segments through the
+existing KaTeX component (`Math as Tex`): symbols/short
+equations inline; a key equation — a whole line, or longer
+than 40 chars — on its own line in the scrollable box with
+fade mask copied from `ChatResultCard`, so it never overflows
+a phone bubble. Bold and § rendering unchanged.
+
+Surfaces proved (all via `ClauseText`, no data changed so no
+Publish needed): chat answer bubbles (follow-up, standards,
+narrations, assumptions), the choice list's `o.fits` line,
+MethodPicker's `spec.blurb`, MethodCard's summary +
+"Returns" chips, and the wizard's method summary + standard
+blurb. Deliberately not changed: native `<select>` options
+(can't hold rich content) and worked-step `substituted` lines
+(mono by design).
+
+### Verification (this batch, all green)
+
+- Smoke `formula-display-smoke.mts`: **66 passed, 0 failed**
+  — 12 symbol conversions, 15 equations, prose non-matches,
+  `$...$`, plus real rendering via `renderToStaticMarkup`: a
+  realistic answer and a method blurb render KaTeX with no
+  plain `M_Rd`/`f_y`/`x/d`/`A_s`/`V_Ed`/`A_sw/s` left in
+  visible markup, no `<div>` inside the bubble span, bold + §
+  intact, whole-line and long mid-sentence equations get the
+  scrollable line. It caught 3 real bugs before reporting
+  (²/³ outside the `⁰-⁹` range; `/denominator` swallowing
+  `N/mm²`; `\beta`+letter fusing into unknown commands) — all
+  fixed and covered.
+- Regression `chat-followup-render-smoke.mts`: **13/13**.
+- Typecheck: exit 0 (77 s real). Build: exit 0 (2 m 39 s),
+  sequential after typecheck.
+- Parent re-ran the smoke (**66/66**, with the CSS stub
+  loader — `formula-css-stub-register.mjs`, since KaTeX
+  imports its `.css`), verified the manifest (6 entries,
+  NUL-separated, single trailing NUL, all exist) and remote
+  HEAD (64e5cb6d) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/formula-display-evidence.md`.
+
+### Live verification owed after deploy (owner's phone)
+
+- "Why is M_Rd what it is?" shows the formula as a real
+  equation without overflowing the bubble.
+- Bare "beam" choice-list blurbs and /methods cards show
+  `M_Rd`/`V_Ed`/`A_sw/s` typeset.
+- A long chained substitution scrolls inside its box, not
+  cut off.
+- True pixel proof at 390 px is owed on the owner's phone
+  (the smoke's phone-width guard is structural: inline
+  capped at 40 chars, display in `overflow-x-auto`).
