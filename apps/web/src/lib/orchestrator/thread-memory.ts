@@ -298,7 +298,9 @@ export function recordMemoryDecision(
  * record carries no display name, and the orchestrator falls back to
  * the same key when no methodName is set, so the two briefs agree.
  * The code name may contain digits (BS 8110) — that is fine; it is a
- * name, not a value.
+ * name, not a value. The variation trail joins it by label only —
+ * which inputs were varied, in order — so the brief never loses what
+ * the thread tried; the values live in the record, never in the brief.
  */
 export function briefFromMemory(memory: ThreadMemory | null | undefined): string {
   if (!memory) return "Nothing decided yet in this thread.";
@@ -311,6 +313,10 @@ export function briefFromMemory(memory: ThreadMemory | null | undefined): string
     .map((d) => (d && typeof d.text === "string" ? d.text.trim() : ""))
     .filter((t) => t);
   if (texts.length > 0) parts.push(`Decided: ${texts.slice(-3).join("; ")}`);
+  const labels = (memory.variations ?? [])
+    .map((v) => (typeof v.label === "string" && v.label.trim() ? v.label.trim() : v.changedKey))
+    .filter((t): t is string => typeof t === "string" && t.trim().length > 0);
+  if (labels.length > 0) parts.push(`Varied: ${labels.join(", then ")}`);
   if (parts.length === 0) return "Nothing decided yet in this thread.";
   const out = parts.map((p) => p.replace(/\.+$/, "")).join(". ");
   return out ? `${out}.` : "Nothing decided yet in this thread.";
