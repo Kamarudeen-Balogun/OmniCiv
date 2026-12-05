@@ -531,6 +531,140 @@ class FollowUpFailed(Exception):
     """No provider could answer, or the reply was unusable."""
 
 
+# A question asking about the thread's own variation history — "what was
+# the first variation I asked about?", "what did I change?", "list the
+# variations" — recognised in code before the classifier is consulted.
+# The answer is built deterministically from the structured record, so
+# it can never invent a value and never depends on a model's wording:
+# the record is the only source, and the first variation is the first
+# entry in it. A what-if ("what if the steel were 1600?") never matches
+# — it proposes a change, it does not ask about one already tried.
+_RECALL_FIRST_RE = re.compile(
+    r"\bfirst\s+(variation|change)\b"
+    r"|\bwhat\s+did\s+i\s+change\s+first\b"
+    r"|\bfirst\s+(thing|input)\s+(i|you|we)\s+changed\b",
+    re.IGNORECASE,
+)
+_RECALL_LAST_RE = re.compile(
+    r"\b(last|latest|most\s+recent)\s+(variation|change)\b",
+    re.IGNORECASE,
+)
+_RECALL_ORDINAL_RE = re.compile(
+    r"\b(second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth"
+    r"|\d+(?:st|nd|rd|th))\s+(variation|change)\b",
+    re.IGNORECASE,
+)
+_RECALL_LIST_RE = re.compile(
+    r"\b(list|show|tell\s+me)\b.{0,30}\b(variations|changes)\b"
+    r"|\bwhat\s+(variations|changes)\s+did\s+(i|you|we)\b"
+    r"|\bwhat\s+did\s+i\s+change\b"
+    r"|\bwhat\s+(have\s+i|did\s+i)\s+(changed|varied)\b"
+    r"|\bwhat\s+changes\s+did\s+i\s+(make|try)\b",
+    re.IGNORECASE,
+)
+_ORDINALS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+    "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
+}
+
+
+def _variation_sentence(
+    variation: dict, index: int, total: int, prefix: bool = True, word: str | None = None
+) -> str:
+    """One recorded variation as a plain sentence, quoting the record
+    only: what changed, old → new, and the headline numbers after the
+    change when the record has them. `prefix` names the variation's
+    place in the trail ("The first variation …"); a numbered list
+    passes False, since the number already says it. `word` overrides
+    the place name — the "latest variation" question is answered as
+    the latest, even when it is also the third."""
+    label = variation.get("label") or variation.get("changedKey") or "an input"
+    old = variation.get("oldValue")
+    new = variation.get("newValue")
+    if word is None:
+        if index == 1:
+            word = "first"
+        elif index == 2:
+            word = "second"
+        elif index == 3:
+            word = "third"
+        elif index == total:
+            word = "latest"
+        else:
+            word = f"{index}th"
+    sentence = (
+        (f"The {word} variation in this thread was " if prefix else "")
+        + f"{label}, from {old:g} to {new:g}."
+    )
+    after: list[str] = []
+    for h in variation.get("headline") or []:
+        if not isinstance(h, dict):
+            continue
+        value = h.get("value")
+        if not isinstance(value, (int, float)):
+            continue
+        key = h.get("key") or ""
+        unit = h.get("unit") or ""
+        after.append(f"{key} {value:g}{(' ' + unit) if unit else ''}".strip())
+    if after:
+        sentence += f" After that change, {', '.join(after)}."
+    return sentence
+
+
+def recall_variations(question: str, thread_memory: dict | None) -> str | None:
+    """Answer a question about the thread's variation history from the
+    structured record — no model call. Returns the answer, or None when
+    the question is not a recall question (or there is no record to
+    answer from, so the normal follow-up path decides instead).
+
+    "First / last / second … variation" names one entry; "what did I
+    change" and "list the variations" name the whole trail in order.
+    When the record holds no variation, the answer says so plainly —
+    a failed what-if attempt is not recorded, so it cannot be recalled
+    from the record; only a variation the engine actually ran is."""
+    if not isinstance(thread_memory, dict):
+        return None
+    q = question or ""
+    variations = [v for v in thread_memory.get("variations") or [] if isinstance(v, dict)]
+    if _RECALL_FIRST_RE.search(q) or _RECALL_LIST_RE.search(q) or _RECALL_LAST_RE.search(q) \
+            or _RECALL_ORDINAL_RE.search(q):
+        if not variations:
+            return (
+                "No variation has been recorded in this thread yet — the "
+                "result on screen is the original run."
+            )
+        if _RECALL_LIST_RE.search(q) and not _RECALL_FIRST_RE.search(q) \
+                and not _RECALL_LAST_RE.search(q) and not _RECALL_ORDINAL_RE.search(q):
+            lines = [
+                f"{i + 1}. {_variation_sentence(v, i + 1, len(variations), prefix=False)}"
+                for i, v in enumerate(variations)
+            ]
+            word = "variation" if len(variations) == 1 else "variations"
+            return (
+                f"{len(variations)} {word} were tried in this thread, in order:\n"
+                + "\n".join(lines)
+            )
+        if _RECALL_LAST_RE.search(q):
+            return _variation_sentence(
+                variations[-1], len(variations), len(variations), word="latest"
+            )
+        ordinal_match = _RECALL_ORDINAL_RE.search(q)
+        if ordinal_match:
+            token = ordinal_match.group(1).lower()
+            number = _ORDINALS.get(token)
+            if number is None:
+                number = int(re.sub(r"(st|nd|rd|th)$", "", token))
+            if number > len(variations):
+                word = "variation" if len(variations) == 1 else "variations"
+                return (
+                    f"Only {len(variations)} {word} have been tried in this "
+                    f"thread, so there is no {token} one."
+                )
+            return _variation_sentence(variations[number - 1], number, len(variations))
+        return _variation_sentence(variations[0], 1, len(variations))
+    return None
+
+
 class FollowUpClassifyOutput(BaseModel):
     """The follow-up classifier's JSON, validated before anything trusts
     it — same mechanism as pick.py (see structured.py): a reply that is

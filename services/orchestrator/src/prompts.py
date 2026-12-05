@@ -38,7 +38,12 @@ def load_system_prompt() -> str:
         return _FALLBACK_SYSTEM
 
 
-def build_user_message(result: dict, goal: str, explain: bool = False) -> str:
+def build_user_message(
+    result: dict,
+    goal: str,
+    explain: bool = False,
+    memory_block: str | None = None,
+) -> str:
     """Engine data as the LLM's only source of numbers.
 
     explain=True is the follow-up "why/how" path: the goal is a question
@@ -46,6 +51,15 @@ def build_user_message(result: dict, goal: str, explain: bool = False) -> str:
     (which input drives the result, how it scales) instead of restating
     the headline numbers — the shallow answer a plain narration prompt
     produced for "why is the moment so high?" (live failure 2026-12-01).
+
+    `memory_block` is the thread's decided-facts block
+    (structured.format_thread_memory): it reaches the model only on the
+    explain path, and only so a question about the thread itself — "what
+    was the first variation?" — can be answered from the record instead
+    of from the stored result alone, which holds no variation at all
+    (live failure 2026-12-04). Its numbers are engine numbers from the
+    thread's own record; the caller adds them to the guard's allowed
+    set, so a draft quoting them is not rejected as invented.
     """
     provenance = result.get("provenance") or {}
     lines = [
@@ -94,6 +108,13 @@ def build_user_message(result: dict, goal: str, explain: bool = False) -> str:
     if assumptions:
         lines.append("")
         lines.append("Assumptions: " + "; ".join(assumptions))
+    if explain and memory_block and memory_block.strip():
+        lines.append("")
+        lines.append(
+            "Decided in this thread (the thread's own record — engine "
+            "numbers, safe to quote when the goal asks about them):"
+        )
+        lines.append(memory_block.strip())
     lines.append("")
     if explain:
         lines.append(

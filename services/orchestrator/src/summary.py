@@ -15,6 +15,14 @@ engine, so the summary can never drift one (the failure an LLM summary
 of engine numbers would risk). A summary is generated lazily, when a
 thread crosses the compaction threshold and its stored summary is stale;
 it is best-effort — the thread works fine without one.
+
+The summary also carries the variation trail — by NAME, never a number:
+which inputs were varied, in order ("the steel area, then the effective
+depth"). The numbers live in the structured record; the trail's shape
+lives in the summary, so a reloaded thread still knows what was tried
+even before the record is read (live failure 2026-12-04: "What was the
+first variation I asked about?" — the summary had never been told any
+variation existed).
 """
 from __future__ import annotations
 
@@ -35,12 +43,30 @@ SUMMARIZE_PROMPT = (
 _DIGIT_RE = re.compile(r"\d")
 
 
+def _variation_labels(memory: dict | None) -> list[str]:
+    """The varied inputs, in order, by label only — names, never
+    numbers. The summary may name what was varied; the record carries
+    the values."""
+    if not isinstance(memory, dict):
+        return []
+    labels: list[str] = []
+    for v in memory.get("variations") or []:
+        if not isinstance(v, dict):
+            continue
+        label = v.get("label") or v.get("changedKey")
+        if isinstance(label, str) and label.strip():
+            labels.append(label.strip())
+    return labels
+
+
 def brief_from_memory(memory: dict | None) -> str:
     """Deterministic brief from the structured record — no LLM, no drift.
 
     Used when the model is unavailable, or when its summary contains a
     digit and is rejected. Built only from decisions, the method name and
-    the code: the facts the record already states, in plain words."""
+    the code: the facts the record already states, in plain words. The
+    variation trail joins it by name only — which inputs were varied, in
+    order — so the brief never loses what the thread tried."""
     if not isinstance(memory, dict):
         return "Nothing decided yet in this thread."
     parts: list[str] = []
@@ -57,6 +83,9 @@ def brief_from_memory(memory: dict | None) -> str:
     ]
     if texts:
         parts.append("Decided: " + "; ".join(texts[-3:]))
+    labels = _variation_labels(memory)
+    if labels:
+        parts.append("Varied: " + ", then ".join(labels))
     if not parts:
         return "Nothing decided yet in this thread."
     out = ". ".join(p.strip().rstrip(".") for p in parts if p.strip())
@@ -89,11 +118,19 @@ def summarise_thread(memory: dict | None, recent_questions: list[str]) -> tuple[
     question_lines = "\n".join(
         f"- {q}" for q in (recent_questions or [])[-5:] if isinstance(q, str) and q.strip()
     )
+    variation_lines = "\n".join(
+        f"- {label}" for label in _variation_labels(memory)
+    )
     user_text = (
         f"Method: {memory.get('methodName') or memory.get('methodKey') or '(none yet)'}\n"
         f"Design code: {memory.get('code') or '(none yet)'}\n"
         f"Region: {memory.get('region') or '(none yet)'}\n"
         + (f"Decisions:\n{decision_lines}\n" if decision_lines else "")
+        + (
+            "Variations tried, in order (names only — the values live in "
+            f"the structured record, never in this summary):\n{variation_lines}\n"
+            if variation_lines else ""
+        )
         + (f"Recent questions:\n{question_lines}\n" if question_lines else "")
     )
     try:

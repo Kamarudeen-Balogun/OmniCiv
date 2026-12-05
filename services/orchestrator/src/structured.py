@@ -40,10 +40,20 @@ def format_thread_memory(memory: dict | None) -> str:
     not raw history.
 
     Only facts the structured record already states (method, code, region,
-    decisions, latest variation). Numbers in it are engine numbers from
-    the record, stated as facts for classification — the classifier
-    decides the KIND of question, it never narrates, so no number here
-    can reach an answer. Returns "" when the thread decided nothing yet.
+    decisions, the whole variation trail). Numbers in it are engine
+    numbers from the record, stated as facts for classification — the
+    classifier decides the KIND of question, it never narrates, so no
+    number here can reach an answer. Returns "" when the thread decided
+    nothing yet.
+
+    The variation trail is the FULL trail, in order — not just the latest
+    change. A thread that tried steel, then depth, then steel again
+    must be recallable by its first change: "What was the first
+    variation I asked about?" failed live (2026-12-04) precisely because
+    only the latest variation reached the model. Long trails are
+    bounded: past 12 variations the block keeps the first 6 and the
+    last 6 with a count in the middle, so the first variation is always
+    visible and the block stays short.
     """
     if not isinstance(memory, dict):
         return ""
@@ -64,21 +74,90 @@ def format_thread_memory(memory: dict | None) -> str:
     summary = memory.get("summary")
     if isinstance(summary, str) and summary.strip():
         lines.append(f"- Thread so far: {summary.strip()}")
-    variations = memory.get("variations") or []
-    if variations:
-        last = variations[-1]
-        if isinstance(last, dict) and last.get("changedKey"):
-            label = last.get("label") or last.get("changedKey")
-            lines.append(
-                f"- Latest change: {label} is now {last.get('newValue')} "
-                f"(was {last.get('oldValue')})"
-            )
+    lines.extend(_variation_lines(memory.get("variations") or []))
     if not lines:
         return ""
     return (
         "\nDecided in this thread (facts, not history — trust these over "
         "any reading of the conversation):\n" + "\n".join(lines) + "\n"
     )
+
+
+def _variation_line(variation: dict, index: int) -> str | None:
+    """One variation as a single line: what changed, old → new, and the
+    headline numbers after the change (engine numbers from the record).
+    Returns None when the entry has no usable change."""
+    if not isinstance(variation, dict):
+        return None
+    changed_key = variation.get("changedKey")
+    if not isinstance(changed_key, str) or not changed_key.strip():
+        return None
+    old = variation.get("oldValue")
+    new = variation.get("newValue")
+    if not isinstance(old, (int, float)) or not isinstance(new, (int, float)):
+        return None
+    label = variation.get("label") or changed_key
+    line = f"  {index}. {label}: {old:g} → {new:g}"
+    headline = variation.get("headline") or []
+    after: list[str] = []
+    for h in headline:
+        if not isinstance(h, dict):
+            continue
+        value = h.get("value")
+        if not isinstance(value, (int, float)):
+            continue
+        key = h.get("key") or ""
+        unit = h.get("unit") or ""
+        after.append(f"{key} {value:g}{(' ' + unit) if unit else ''}".strip())
+    if after:
+        line += " — " + ", ".join(after)
+    return line
+
+
+def _variation_lines(variations: list) -> list[str]:
+    """The variation trail as prompt lines, in order. Past 12 entries
+    the first 6 and the last 6 are kept with a count in the middle."""
+    entries = [v for v in variations if isinstance(v, dict)]
+    if not entries:
+        return []
+    lines = ["- Changes tried in this thread, in order:"]
+    if len(entries) <= 12:
+        shown = [(i + 1, v) for i, v in enumerate(entries)]
+    else:
+        shown = [(i + 1, v) for i, v in enumerate(entries[:6])]
+        shown.append((0, None))  # the "… N more changes …" middle line
+        shown.extend(
+            (len(entries) - 5 + i, v) for i, v in enumerate(entries[-6:])
+        )
+    for index, variation in shown:
+        if variation is None:
+            lines.append(f"  … and {len(entries) - 12} more changes …")
+            continue
+        line = _variation_line(variation, index)
+        if line is not None:
+            lines.append(line)
+    return lines
+
+
+def variation_numbers(memory: dict | None) -> list[float]:
+    """Every number a variation states (old/new values and headline
+    values after each change). The explain narration quotes the trail,
+    so the number guard must allow exactly these — engine numbers from
+    the thread's own record — alongside the stored result's own numbers."""
+    if not isinstance(memory, dict):
+        return []
+    out: list[float] = []
+    for v in memory.get("variations") or []:
+        if not isinstance(v, dict):
+            continue
+        for key in ("oldValue", "newValue"):
+            value = v.get(key)
+            if isinstance(value, (int, float)):
+                out.append(float(value))
+        for h in v.get("headline") or []:
+            if isinstance(h, dict) and isinstance(h.get("value"), (int, float)):
+                out.append(float(h["value"]))
+    return out
 
 
 def _parse_json(text: str) -> dict:

@@ -54,7 +54,7 @@ import os
 from fastapi import FastAPI, File, UploadFile
 from pydantic import BaseModel, Field
 
-from . import compute_client, extract, followup, guard, judge, llm, pick, rag, report, router, summary, transcribe
+from . import compute_client, extract, followup, guard, judge, llm, pick, rag, report, router, structured, summary, transcribe
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -217,7 +217,13 @@ class FollowUpRequest(BaseModel):
     thread_memory: dict | None = None
 
 
-def _narrate(result: dict, goal: str, explain: bool = False) -> tuple[str, dict, bool, list[float]]:
+def _narrate(
+    result: dict,
+    goal: str,
+    explain: bool = False,
+    memory_block: str | None = None,
+    extra_numbers: list[float] | None = None,
+) -> tuple[str, dict, bool, list[float]]:
     """Draft the narrative. Returns (narrative, narrated_by, guarded, rejected).
 
     guarded=True means the LLM draft failed the number guard and was
@@ -227,16 +233,28 @@ def _narrate(result: dict, goal: str, explain: bool = False) -> tuple[str, dict,
     diagnosable instead of a black box (the draft text itself is never
     returned). explain=True is the follow-up why/how path (see
     build_user_message): teach the relationship, don't restate numbers.
+    `memory_block` carries the thread's decided facts into an explain
+    narration, and `extra_numbers` the variation numbers in it — the
+    guard must allow exactly those (engine numbers from the thread's
+    own record) alongside the stored result's numbers, or a draft
+    quoting the trail would be rejected as invented.
     """
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": build_user_message(result, goal, explain=explain)},
+        {
+            "role": "user",
+            "content": build_user_message(result, goal, explain=explain, memory_block=memory_block),
+        },
     ]
     try:
         provider, model, text = llm.complete_with_fallback(messages)
     except llm.AllProvidersFailed:
         return guard.template_narrative(result), {"provider": "template", "model": None}, False, []
-    bad = guard.check_narrative(text, result)
+    bad = (
+        guard.check_narrative_multi(text, [result], extra=extra_numbers)
+        if extra_numbers
+        else guard.check_narrative(text, result)
+    )
     if bad:
         return (
             guard.template_narrative(result),
@@ -701,6 +719,21 @@ def follow_up(req: FollowUpRequest) -> dict:
         for r in baseline.get("results", []) or []
         if r.get("classification") == "result" and isinstance(r.get("value"), (int, float))
     ]
+    # A question about the thread's own variation history is answered in
+    # code, from the structured record — before the classifier is even
+    # consulted, like the simplify rule. The stored result alone holds
+    # no variation, so a model asked "what was the first variation?"
+    # could only say it is not present (live failure 2026-12-04); the
+    # record holds the whole trail, and quoting it needs no model.
+    recalled = followup.recall_variations(question, req.thread_memory)
+    if recalled is not None:
+        return {
+            **empty,
+            "kind": "explain",
+            "answer": recalled,
+            "answered_by": {"provider": "code", "model": None},
+            "citations": _citations(baseline),
+        }
     try:
         # The quoted message text, when the question was sent with a
         # quote on a plain message or a follow-up answer (a result
@@ -823,7 +856,20 @@ def follow_up(req: FollowUpRequest) -> dict:
                 "guarded": False,
                 "citations": _citations(baseline),
             }
-        narrative, narrated_by, guarded, rejected = _narrate(baseline, question_for_model, explain=True)
+        # The narration also carries the thread's decided facts, so a
+        # why/how question that touches the variation trail ("why did the
+        # moment go up after I changed the steel?") can be answered from
+        # the record — and the guard allows the trail's own numbers, so
+        # a draft quoting them is not rejected as invented.
+        memory_block = structured.format_thread_memory(req.thread_memory)
+        variation_numbers = structured.variation_numbers(req.thread_memory)
+        narrative, narrated_by, guarded, rejected = _narrate(
+            baseline,
+            question_for_model,
+            explain=True,
+            memory_block=memory_block or None,
+            extra_numbers=variation_numbers or None,
+        )
         return {
             **empty,
             "kind": "explain",
