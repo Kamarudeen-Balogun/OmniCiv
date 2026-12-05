@@ -22629,3 +22629,84 @@ Three unconservative geotechnical calculations, all fixed from the standards.
   Nγ 19.7), Schmertmann square (S_i 10.57 mm, I_z profile starting at
   0.1 in the figure), planar with r_u = 0.3 (FS 0.778, pore-pressure step
   shown).
+
+## 2026-12-05 — Fallback coverage for the S9+S10+S11 paths (coordinator, pushed as ONE bulk push per the bulk-push rule)
+
+Closes the gap flagged by the S9+S10+S11 batch: the 88 stored fallback
+examples covered Meyerhof bearing, elastic settlement and infinite slope
+only — none of the three fixed paths (Terzaghi, Schmertmann,
+planar-with-r_u) was among them, so regen `--check` passed with the file
+untouched.
+
+### What was added (web only — no engine changes)
+
+Three scenario specs following the levelling/traverse pattern exactly
+(authored inputs in JSON, a thin `*CaseBody` wrapper, wired into
+`getTestingExamples()` / `computeTestingExample`):
+
+- `apps/web/src/lib/compute/geotech-case-inputs.json` (new) — three
+  scenarios with `id`, `title`, `context`, `toleranceNote`,
+  `expectedFailures: []`, `inputs` (the web ComputeBody).
+- `apps/web/src/lib/compute/geotech-cases.ts` (new) — `GEOTECH_CASES` +
+  `geotechCaseBody(id)`.
+- `apps/web/src/lib/db/testing-seed.ts` — cases appended to
+  `getTestingExamples()` (module resolved through the already-imported
+  `resolveModuleKey`) and to the scenario lookup in
+  `computeTestingExample`, in the same nested-ternary shape as the
+  levelling/traverse branches.
+- `apps/web/src/lib/compute/verified-testing-examples.json`
+  (regenerated) — 88 → 91 entries, all computed by the ENGINE via
+  regen, never hand-written.
+
+### The three new entries (engine vs hand calc — all exact)
+
+- `geotech.bearing_capacity:terzaghi-strip` — "Terzaghi strip footing —
+  Bowles table Nγ": q_ult **1130.43** kPa, Nγ **19.70**, Nc 37.16,
+  Nq 22.46, q_allow 376.81, status ok, all 3 checks pass.
+- `geotech.settlement:schmertmann-square-layered` — "Schmertmann layered
+  sand — square footing": S_i **10.57** mm, Σ **0.000116** m/kPa, util
+  **0.423**, I_zp 0.6667, C1 0.91, C2 1.0, status ok, both checks pass.
+- `geotech.slope_stability:planar-wet-ru` — "Culmann planar wedge with
+  pore pressure": FS **0.778**, θ_crit **39.4°**, T 490.43, R 381.5 kN/m,
+  status ok, fs_positive passes.
+
+Steps spot-checked: the planar entry carries the new "Pore pressure on
+the trial plane (r_u)" step; the Schmertmann entry carries one integral
+step per layer; the Terzaghi entry carries the factors step and
+three-term sum.
+
+### Verification (all green)
+
+- Engine suite: **1,623 passed** (baseline held, 0 failed, 1 warning).
+  Parent re-ran the suite: **1,623 passed**.
+- Regen: **91 fallback examples generated (831,792 bytes), `--check`
+  91/91 verified** against a local engine.
+- Typecheck: 0 errors (real binary, run alone); `next build`: exit 0
+  (~2m 45s; service worker written, 167 files precached, 0 warnings);
+  course smoke: **2,031 checks, 0 failures**.
+- Parent verified the web manifest (4 entries, NUL-separated, single
+  trailing NUL, all exist), the regenerated JSON (91 entries, all three
+  new ids present) and HEAD (7cb381a9, the S9+S10+S11 push) before
+  pushing. Pushed as ONE bulk push (web + this handover) with
+  `[skip ci] [skip render]` — the hosting move is under way and the new
+  services have auto-deploy OFF, so no deploy could run from this push.
+- Evidence: `~/workspace/omniciv-diagnosis/fallback-gap-s9s10s11-evidence.md`.
+
+### Note, not a discrepancy
+
+FS 0.778 is below 1 yet the planar entry's status is `ok` with
+`expectedFailures: []`. That is the engine's design — the slope module's
+only check is `fs_positive`; it reports FS and leaves pass/fail to the
+engineer, unlike the disinfection module whose CT check fails and drives
+status `anomaly`. The failure is in the number itself, and the
+scenario's `toleranceNote` says so in plain words. The harness rule
+(status must match expected failures exactly) is satisfied.
+
+### Improvement put to the owner (not built)
+
+A slope with FS 0.778 shows status "ok" because the slope module has no
+FS ≥ 1 check — a student reading the result could take "ok" to mean the
+slope passed. Improvement for yes/no: add a stability check to the
+slope module (FS ≥ 1, or a named "slope stable" check) so a failing
+slope honestly reports `anomaly`, the way the disinfection plant does.
+One check, engine + test + regenerated fallbacks.
