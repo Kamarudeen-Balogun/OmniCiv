@@ -370,6 +370,16 @@ export const STRENGTH_OF_MATERIALS_COURSE: Course = {
       explanation: "Z = bd²/6 grows four-fold when d doubles, so σ = M/Z quarters.",
     },
     {
+      id: "som-rect-I",
+      topic: "bending-stress",
+      prompt: "A rectangular section is 200 mm wide and 400 mm deep. What is its second moment of area I about the bending axis?",
+      choices: ["1.067×10⁹ mm⁴", "1.067×10⁸ mm⁴", "2.133×10⁹ mm⁴", "5.333×10⁸ mm⁴"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "I = bh³/12 = 200×400³/12 = 200×64,000,000/12 = 1,066,666,667 ≈ 1.067×10⁹ mm⁴. The depth is cubed — doubling h multiplies I by eight.",
+    },
+    {
       id: "som-mz-vs-myi",
       topic: "bending-stress",
       prompt: "σ = M/Z and σ = My/I give:",

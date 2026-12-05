@@ -336,6 +336,33 @@ export const DESIGN_PROJECT_COURSE: Course = {
       explanation: "Slab to beam to column to foundation — every member's design starts from the one above it.",
     },
     {
+      id: "dp-tributary-load",
+      topic: "beam-column-design",
+      prompt:
+        "An internal column carries one floor with a tributary area of 24 m², g_k = 6.0 kN/m² and q_k = 3.0 kN/m² (BS 8110). What is its design axial load N_Ed?",
+      choices: ["316.8 kN", "216.0 kN", "144.0 kN", "432.0 kN"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Per storey G_k = 6.0×24 = 144 kN and Q_k = 3.0×24 = 72 kN; BS 8110 gives N_Ed = 1.4×144 + 1.6×72 = 201.6 + 115.2 = 316.8 kN. 216 kN is the unfactored total (144 + 72).",
+    },
+    {
+      id: "dp-chain-snapshot",
+      topic: "beam-column-design",
+      prompt:
+        "A beam run gives a support reaction R_A = 36 kN (w = 12 kN/m, L = 6 m). That reaction is carried into a footing design. The beam span is then corrected to 8 m, but the footing is NOT re-run. What load does the footing design still use?",
+      choices: [
+        "36 kN — the carried value is a snapshot of the old run; the footing must be re-run for the new 48 kN",
+        "48 kN — the footing updates itself when the beam changes",
+        "36 kN — the span change does not affect reactions",
+        "24 kN — the reaction halves when the span grows",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "R_A = wL/2 = 12×6/2 = 36 kN was copied as a number, not a live link. At 8 m the true reaction is 12×8/2 = 48 kN — but the footing still holds the 36 kN snapshot until it is re-run, so it is under-designed by 12 kN.",
+    },
+    {
       id: "dp-footing-area",
       topic: "foundations-drainage",
       core: true,

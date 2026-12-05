@@ -394,6 +394,16 @@ export const HIGHWAY_OPERATIONS_COURSE: Course = {
       explanation: "f_HV = 1 / (1 + 0.10 × (1.5 − 1)) = 1 / 1.05 = 0.9524.",
     },
     {
+      id: "cap-flw",
+      topic: "highway-capacity-los",
+      prompt: "A freeway lane is 11 ft wide. What is the HCM lane-width adjustment f_LW?",
+      choices: ["1.9 mph", "6.6 mph", "0.0 mph", "4.5 mph"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "HCM Exhibit 12-20: a 12 ft lane needs no adjustment (0.0 mph), 11 ft costs 1.9 mph and 10 ft costs 6.6 mph. The adjustment is subtracted from the base free-flow speed, so narrower lanes mean a lower FFS.",
+    },
+    {
       id: "cap-speed-assumption",
       topic: "highway-capacity-los",
       prompt: "Density here is computed at the free-flow speed. What does that mean near capacity?",

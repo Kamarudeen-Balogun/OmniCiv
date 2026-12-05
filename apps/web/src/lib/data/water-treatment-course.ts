@@ -426,6 +426,16 @@ export const WATER_TREATMENT_COURSE: Course = {
       explanation: "The sag bottoms at the critical point — 1.96 days and 67.7 km downstream in the worked river — then the river recovers.",
     },
     {
+      id: "wt-do-sat",
+      topic: "distribution-wastewater",
+      prompt: "A stream is at 20 °C. What is its saturation dissolved oxygen DO_sat (fresh water, 1 atm)?",
+      choices: ["9.09 mg/L", "7.56 mg/L", "8.26 mg/L", "14.62 mg/L"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "The Benson–Krause equation (APHA 4500-O) gives 9.09 mg/L at 20 °C. Warmer water holds less oxygen: 8.26 at 25 °C and 7.56 at 30 °C; 14.62 is the 0 °C value.",
+    },
+    {
       id: "wt-do-min",
       topic: "distribution-wastewater",
       prompt: "The worked river's minimum DO is 3.44 mg/L. Most fish need 4–5 mg/L, so:",

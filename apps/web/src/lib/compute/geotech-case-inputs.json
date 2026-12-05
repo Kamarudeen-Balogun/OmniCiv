@@ -88,5 +88,34 @@
    "design_resistance_ok"
   ],
   "toleranceNote": "ξ = 1.55, γ_t = 2.0 and γ_Rd = 1.4 are the UK National Annex defaults for one ground-test profile, a bored pile and design by calculation (Tables A.NA.10 and A.NA.7, A.3.3.2, R4 without explicit SLS verification). A driven pile takes γ_t = 1.7 (R_c;d = 269.4 kN) and more ground-test profiles lower ξ; γ_Rd = 1.2 only with a maintained load test. This example is an intentional failure: status anomaly, expected failure design_resistance_ok, utilisation 2.184."
+ },
+ {
+  "context": "Primary consolidation where the exam gives soil layers, not σ′₀: 2 m at γ = 18 kN/m³ over 4 m at γ = 19 / γ_sat = 20 kN/m³, water table at 2 m, depth of interest 4 m. The overburden is derived layer by layer (σ_v 76 kPa, u 19.62 kPa, σ′₀ 56.38 kPa) and the settlement follows. H0 = 4 m, e0 = 0.9, Cc = 0.3, Δσ = 50 kPa.",
+  "expectedFailures": [],
+  "id": "consolidation-overburden",
+  "inputs": {
+   "consCc": 0.3,
+   "consDeltaSigma": 50,
+   "consE0": 0.9,
+   "consH0": 4,
+   "consMethod": "index",
+   "consSolveFor": "settlement",
+   "module": "consolidation",
+   "obDepthM": 4,
+   "obLayers": [
+    {
+     "gamma_kn_m3": 18,
+     "thickness_m": 2
+    },
+    {
+     "gamma_kn_m3": 19,
+     "gamma_sat_kn_m3": 20,
+     "thickness_m": 4
+    }
+   ],
+   "obWaterTableM": 2
+  },
+  "title": "Consolidation — σ′₀ derived from the soil layers",
+  "toleranceNote": "σ′₀ = 56.38 kPa; S_c = 4/1.9 × 0.3 × log10(106.38/56.38) = 0.1741 m — identical to the direct-σ′₀ run."
  }
 ]

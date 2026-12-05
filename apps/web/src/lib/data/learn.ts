@@ -831,6 +831,28 @@ const MOHR_COULOMB: Course = {
         "u rises, so σ′ = σ − u falls; strength τ_f = c′ + σ′·tan φ′ drops with σ′. Most stability failures are effective-stress failures.",
     },
     {
+      id: "es-overburden-sigmav",
+      topic: "effective-stress",
+      prompt:
+        "A dry soil profile has 2 m of soil at γ = 18 kN/m³ over 3 m at γ = 19 kN/m³. What is the total vertical stress σ_v at 5 m depth?",
+      choices: ["93 kPa", "90 kPa", "95 kPa", "57 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "σ_v = Σγ·Δz = 18×2 + 19×3 = 36 + 57 = 93 kPa. Each layer contributes its own unit weight over its own thickness — a single average weight over the full depth gets it wrong.",
+    },
+    {
+      id: "es-overburden-effective",
+      topic: "effective-stress",
+      prompt:
+        "A profile has 2 m of soil at γ = 17 kN/m³ above the water table (at 2 m depth), then 3 m of saturated soil at γ_sat = 20 kN/m³. What is the effective vertical stress σ′_v at 5 m depth?",
+      choices: ["64.6 kPa", "94.0 kPa", "29.4 kPa", "123.4 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "σ_v = 17×2 + 20×3 = 94 kPa; u = 9.81×3 = 29.43 kPa below the water table; σ′_v = 94 − 29.43 = 64.57 ≈ 64.6 kPa. The saturated weight counts in σ_v, but the pore pressure carries part of it.",
+    },
+    {
       id: "es-criterion",
       topic: "effective-stress",
       core: true,
@@ -2376,6 +2398,10 @@ const SOON: Course[] = [
       { id: "rc-slab-twoway-coeff", topic: "rc-slab-design", prompt: "An interior two-way panel, 5000 × 5000 mm, carries a total design load of 20 kN/m². Its Table 3.14 coefficient for the long-span support moment is β_sy,neg = 0.032. The long-span support moment is:", choices: ["12.0 kN·m/m", "16.0 kN·m/m", "20.0 kN·m/m", "32.0 kN·m/m"], answer: 1, points: 20, explanation: "m_sy,sup = β_sy,neg·n·l_x² = 0.032 × 20 × 5² = 16.000 kN·m/m — the moment uses the SHORTER span l_x in both directions." },
       { id: "rc-slab-twoway-scope", topic: "rc-slab-design", prompt: "The BS 8110 two-way coefficient tables (Tables 3.13/3.14) apply to:", choices: ["Rectangular panels on four sides under a uniformly distributed load, with ly/lx ≤ 2.0", "Any panel shape, including panels with holes or openings", "Pattern loading with different loads on adjacent panels", "Any code — EC2 and ACI 318 use the same tables"], answer: 0, points: 20, explanation: "The tables are for rectangular panels under UDL with ly/lx ≤ 2.0 (above 2.0 the panel is one-way); holes, pattern loading and unequal adjacent panels are outside them, and EC2/ACI do not codify two-way moments the same way — the BS tables are BS 8110 only, while ACI 318 uses the Direct Design Method (§8.10) and EC2 analyses the plate." },
       { id: "rc-slab-ddm-mo", topic: "rc-slab-design", prompt: "A flat-plate floor, 6000 × 4000 mm, 500 mm square columns, carries a total factored load q_u = 12.56 kN/m². By the ACI 318 Direct Design Method, the total factored static moment M_o in the long direction is:", choices: ["189.97 kN·m", "132.98 kN·m", "99.73 kN·m", "66.49 kN·m"], answer: 0, points: 20, explanation: "M_o = q_u·l_2·l_n²/8 with l_n = 6000 − 500 = 5500 mm: 12.56 × 4 × 5.5²/8 = 189.97 kN·m. The other values are the interior-negative total (132.98), the column-strip interior negative (99.73) and the interior-span positive total (66.49) — distributions of M_o, not M_o itself." },
+      { id: "rc-span-moment", topic: "flexural-reinforcement", core: true, prompt: "A simply supported beam carries a uniform load w = 12 kN/m over a span L = 6 m. What is the maximum (midspan) bending moment?", choices: ["54 kN·m", "72 kN·m", "36 kN·m", "108 kN·m"], answer: 0, points: 20, explanation: "M_max = wL²/8 = 12×6²/8 = 12×36/8 = 54 kN·m at midspan. 36 kN is the support shear, not the moment; 72 kN is the total load wL." },
+      { id: "rc-span-shear", topic: "shear-reinforcement", core: true, prompt: "The same beam (w = 12 kN/m, L = 6 m, simply supported) — what is the maximum shear force?", choices: ["36 kN", "72 kN", "18 kN", "54 kN"], answer: 0, points: 20, explanation: "V_max = wL/2 = 12×6/2 = 36 kN at each support; the shear is zero at midspan. 72 kN is the total load wL, and 54 kN·m is the midspan moment." },
+      { id: "rc-span-mm-m", topic: "flexural-reinforcement", prompt: "A beam question gives the span as 8000 mm. The moment formula M = wL²/8 needs the span in metres. What is L in metres?", choices: ["8 m", "800 m", "0.8 m", "80 m"], answer: 0, points: 20, explanation: "8000 mm ÷ 1000 mm/m = 8 m. Forgetting the conversion and squaring 8000 instead of 8 inflates the moment a million-fold." },
+      { id: "rc-ddm-direct-qu", topic: "rc-slab-design", prompt: "An ACI Direct Design Method question gives the total factored load q_u = 12.0 kN/m² directly, with no separate dead and live loads D and L. What happens?", choices: ["It runs — q_u alone is enough, and the L/D ≤ 2 limit is simply not checked", "It is refused — D and L are always required", "q_u is divided by 1.2 to recover D", "The DDM needs D and L to factor q_u first"], answer: 0, points: 20, explanation: "A direct q_u is a complete demand: the total static moment M_o = q_u·l_2·l_n²/8 needs nothing else. D and L only feed the §8.10.2.6 L/D ≤ 2 limit, so without them that limit is stated as not checked rather than blocking the run." },
       {
         id: "order-rc-slab",
         kind: "order-steps",

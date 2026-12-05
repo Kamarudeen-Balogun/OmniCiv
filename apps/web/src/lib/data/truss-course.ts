@@ -170,6 +170,17 @@ export const TRUSS_COURSE: Course = {
         "Joint loads preserve the two-force-member assumption; loads along a member introduce bending.",
     },
     {
+      id: "truss-lump-udl",
+      topic: "model-and-stability",
+      prompt:
+        "A truss top chord has joints A–B–C–D at 2 m panel spacing, carrying a uniform load w = 10 kN/m along the whole chord. What load is lumped to interior joint B?",
+      choices: ["20 kN", "10 kN", "40 kN", "60 kN"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "Each interior joint takes the load over its full tributary panel: P = w×L_trib = 10×2 = 20 kN. The end joints take half a panel each (10 kN); the four joint loads sum to w×6 = 60 kN, the whole UDL.",
+    },
+    {
       id: "truss-roller",
       topic: "model-and-stability",
       prompt: "An ideal roller supplies:",

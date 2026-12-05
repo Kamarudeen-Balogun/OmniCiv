@@ -454,6 +454,17 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         "3,750 m³/day ÷ 86,400 s/day = 0.0434 m³/s = 43.4 L/s — the flow the distribution pipes are sized on.",
     },
     {
+      id: "ws-lps-to-m3s",
+      topic: "how-much-water",
+      prompt:
+        "A pipe-flow question gives the discharge as 500 L/s. The pipe-flow module takes Q in m³/s. What is Q?",
+      choices: ["0.5 m³/s", "5 m³/s", "50 m³/s", "0.05 m³/s"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "1 m³ = 1000 L, so 500 L/s ÷ 1000 = 0.5 m³/s. Entering 500 as m³/s would overstate the flow a thousand-fold.",
+    },
+    {
       id: "ws-sewer-slope",
       topic: "sewers-that-clean-themselves",
       prompt:
