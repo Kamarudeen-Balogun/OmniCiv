@@ -21525,3 +21525,91 @@ whether it bites or not:
   per scope. The beam solver verification + fix (audit:
   beam.py solver walkthrough partial coverage/unverified)
   is authorized by the user and queued next.
+
+## 2026-12-05 — Beam solver verification + fix (coordinator, pushed engine f2aafa6f)
+
+The engine audit flagged the beam solver's walkthrough as
+partial coverage / unverified. The user authorized fixing it
+(2026-12-05 ~05:03 WAT), queued next after the Phase 1
+flexure pass. This is the prerequisite for the beam-diagram
+feature (shapes-only BMD/SFD/deflection from a photo), which
+stays queued behind it.
+
+### Verification method
+
+A fresh harness
+(`~/workspace/omniciv-diagnosis/beam-solver-verify.py`)
+derives every expected value from first principles —
+determinate reactions from closed-form equilibrium,
+indeterminate cases from a from-scratch slope-deflection
+solver (a different method from the engine's
+direct-stiffness solve), V/M by Simpson quadrature,
+deflection by double integration on a 2000-point grid, and
+`beam_deflection` closed forms recomputed with fresh
+numbers. Sources: webstructural.com, stiffstruct.com,
+steelsolver.com, GATE fixed-beam notes. **169 checks, 0
+failed** (parent re-ran the harness: 169 passed, 0 failed).
+
+### Three real defects found and fixed (all in `beam.py`)
+
+1. **M_fix sign on fixed–fixed beams** — a fixed-fixed UDL
+   (L=6, w=8) reported `M_fix = −24`, contradicting its
+   own output (reactions step "M_fix = 24", plot moments
+   +24 at A, and the cantilever/propped branches which all
+   report the CCW+ couple). Root cause: `max(fixing,
+   key=abs)` picked the right wall because the stiffness
+   solve returns the left couple as 23.999999999999996 vs
+   exactly −24.0 on the right. Fix: compare magnitudes at
+   reported precision (3 dp) with ties going to the
+   leftmost fixed end. Now **+24**. The existing test had
+   masked it with `abs()`; the new regression test asserts
+   the signed +24.
+2. **Contraflexure missed when M = 0 exactly on a sample**
+   — fixed-fixed central point load: M = 0 at x = 1.5 and
+   4.5, both landing exactly on the 160-point grid, and the
+   sign-change scan rejected both (empty list). Fix mirrors
+   `_beam_plot.py`'s handling: an interior exact-zero
+   sample with opposite signs either side counts. Now
+   **[1.5, 4.5]**.
+3. **Max-moment tie location decided by float noise** — the
+   symmetric fixed-fixed UDL reported `max_moment` at x =
+   6.0 (right wall) because the two "equal" −24 moments
+   differ by 3e-14 (−23.999999999999996 vs
+   −24.000000000000025). Sorting candidates left-to-right
+   did not help. Fix: max/min are taken over moments
+   rounded to the reported 3-decimal precision, so the tie
+   is exact and the leftmost location wins
+   deterministically. Now **x = 0.0**.
+
+### Golden movement
+
+Only the three items above moved: M_fix −24 → +24 on
+symmetric fixed-fixed cases; contraflexure `[]` → `[1.5,
+4.5]` for fixed-fixed central point; `max_moment` /
+`max_hogging` x 6.0 → 0.0 on exact ties. **Every reaction,
+shear, moment and deflection value was already correct** —
+17 of the 20 harness cases needed no change at all, and
+`beam_deflection.py` needed no code change.
+
+### Verification (this batch, all green)
+
+- Independent harness: **169/169 PASS** (parent re-ran).
+- Full engine suite: **1,172 passed** (baseline 1,163 + 9
+  new regression tests), 1 warning. Parent re-ran the
+  suite: **1,172 passed**. Beam-adjacent files re-run
+  separately: 88 passed.
+- Fallback regen `--check` against a local engine: **88
+  examples verified**, no fallback changes (the stored beam
+  example is the unaffected simply-supported case).
+- Learn / guides / references / routing checked: no
+  lesson, guide or reference states a fixed-fixed M_fix
+  value or a tie location — the guides' beam numbers
+  (wL²/8, wL²/12, wL²/24, wL²/2, 9wL²/128) are standard
+  formulas this verification confirmed. **No web change, no
+  migration, no version bump** (beam.py stays 0.3.1, same
+  precedent as the steel fix).
+- Evidence: `~/workspace/omniciv-diagnosis/beam-solver-verification-evidence.md`.
+- Side notes from the evidence (not fixed, out of scope):
+  the propped-UDL deflection constant 1/185 is 0.2% low vs
+  the exact 0.005416; two web sources disagree on
+  fixed-fixed triangular FEMs wL²/20 vs wL²/30 — untested.
