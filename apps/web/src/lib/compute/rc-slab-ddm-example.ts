@@ -23,7 +23,8 @@ import type { WorkedExample } from "./types";
  *   moments; middle strip (2000 mm) the remainder
  *   governing steel: column strip, interior negative — exact Whitney
  *   block: R_n = 1.917 MPa → A_s = 1629.2 mm² (ε_t = 0.024)
- *   beam shear: V_u = 129.62 kN, φV_c = 433.50 kN; punching shear:
+ *   beam shear: V_u = 129.62 kN, φV_c = 254.42 kN (l_1 direction governs;
+ *   l_2 direction: V_u = 119.07 kN, φV_c = 333.39 kN); punching shear:
  *   V_u = 295.80 kN, φV_c = 563.80 kN
  *   minimum thickness (Table 8.3.1.1): h_min = 5500/30 = 183.3 mm vs
  *   h = 200 mm — utilisation 0.917, governing
@@ -37,7 +38,10 @@ import type { WorkedExample } from "./types";
  * uses As = Mu/(φ·0.9·d·fy) (its governing steel 1740.8 mm² vs the
  * module's 1629.2); (3) the module takes the §8.6.1.1 minimum on the
  * gross area (0.0018·b·h = 720 mm²), while SkyCiv uses 0.0018·b·d.
- * The totals, M_o and both shear checks agree with SkyCiv exactly.
+ * The totals, M_o and the punching check agree with SkyCiv exactly. The
+ * beam check does not: SkyCiv's printed 433.50 kN is the Table 22.5.5.1
+ * row-(a) value (0.17·0.75·√25·4000·170/1000), while row (c) — which
+ * applies with no shear reinforcement — gives 254.42 kN.
  *
  * Two published cross-checks are in the engine tests, not in this file:
  * the same floor run transverse (M_o = 115.40 kN·m, middle-strip minimum
@@ -117,7 +121,7 @@ export const RC_SLAB_DDM_EXAMPLE: WorkedExample = {
     { key: "M_pos_int", symbol: "M_{pos,int}", label: "Design-strip moment, positive (interior span)", value: 66.49, unit: "kN·m", classification: "result" },
     { key: "A_s_req", symbol: "A_s", label: "Required tension steel", value: 1629.2, unit: "mm²", classification: "result" },
     { key: "V_Ed", symbol: "V_u", label: "Design shear", value: 129.62, unit: "kN", classification: "result" },
-    { key: "V_Rd", symbol: "\\phi V_c", label: "Shear resistance", value: 433.5, unit: "kN", classification: "result" },
+    { key: "V_Rd", symbol: "\\phi V_c", label: "Shear resistance", value: 254.42, unit: "kN", classification: "result" },
     { key: "Vp_Ed", symbol: "V_{u,p}", label: "Punching shear demand (interior column)", value: 295.8, unit: "kN", classification: "result" },
     { key: "Vp_Rd", symbol: "\\phi V_{c,p}", label: "Punching shear resistance", value: 563.8, unit: "kN", classification: "result" },
     { key: "h_min", symbol: "h_{min}", label: "Minimum thickness (Table 8.3.1.1)", value: 183.3, unit: "mm", classification: "result" },
@@ -209,9 +213,9 @@ export const RC_SLAB_DDM_EXAMPLE: WorkedExample = {
     },
     {
       label: "Beam (one-way) shear (ACI 318 Table 22.5.5.1(c))",
-      expression: "\\phi V_c = 0.17\\,\\phi\\,\\lambda\\,\\sqrt{f'_c}\\,b_w\\,d,\\quad \\phi = 0.75",
+      expression: "\\phi V_c = \\phi\\cdot\\min(0.66\\,\\lambda_s\\,\\lambda\\,\\rho_w^{1/3},\\, 0.42)\\,\\sqrt{f'_c}\\,b_w\\,d,\\quad \\phi = 0.75",
       substituted:
-        "l_1 direction: tributary 10.32 m² → V_u = 129.62 kN, φV_c = 433.50 kN (b_w = l_2 = 4000 mm); l_2 direction: tributary 9.48 m² → V_u = 119.07 kN, φV_c = 650.25 kN (b_w = l_1 = 6000 mm); governing: l_1 direction (shear taken at d from the support face — the tributary area stops d short of the column face)",
+        "l_1 direction: tributary 10.32 m² → V_u = 129.62 kN, φV_c = 254.42 kN (b_w = l_2 = 4000 mm, ρ_w = 0.0035, v_c = 0.4989 MPa); l_2 direction: tributary 9.48 m² → V_u = 119.07 kN, φV_c = 333.39 kN (b_w = l_1 = 6000 mm, ρ_w = 0.0023); governing: l_1 direction (shear taken at d from the support face — the tributary area stops d short of the column face; ρ_w from this run's flexural steel — 2349.2 mm² total at the interior negative (end span) location, column + middle strips — used for both directions, as this run designs one direction only; Table 22.5.5.1 row (c), λ_s = 1.0)",
       value: 129.62,
       unit: "kN",
       formulaId: "slab_ddm_beam_shear",
@@ -219,9 +223,9 @@ export const RC_SLAB_DDM_EXAMPLE: WorkedExample = {
     },
     {
       label: "Punching shear at the interior column (ACI 318 Table 22.6.5.2)",
-      expression: "\\phi V_c = 0.33\\,\\phi\\,\\lambda\\,\\sqrt{f'_c}\\,b_0\\,d,\\quad \\phi = 0.75",
+      expression: "\\phi V_c = \\phi\\cdot\\min\\!\\left(0.33,\\ 0.17(1+\\tfrac{2}{\\beta}),\\ 0.083(2+\\tfrac{\\alpha_s d}{b_0})\\right)\\lambda_s\\,\\lambda\\,\\sqrt{f'_c}\\,b_0\\,d,\\quad \\phi = 0.75",
       substituted:
-        "tributary 23.55 m² (panel less (c_1+d)(c_2+d)) → V_u = 295.80 kN; b_0 = 2((c_1+d) + (c_2+d)) = 2680 mm → φV_c = 563.80 kN (interior-column expression, the most conservative of Table 22.6.5.2)",
+        "tributary 23.55 m² (panel less (c_1+d)(c_2+d)) → V_u = 295.80 kN; b_0 = 2((c_1+d) + (c_2+d)) = 2680 mm → φV_c = 563.80 kN (smallest of Table 22.6.5.2 (a)/(b)/(c) with λ_s·λ — (a) governs, β = 1, λ_s = 1.0)",
       value: 295.8,
       unit: "kN",
       formulaId: "slab_ddm_punching",
@@ -241,7 +245,7 @@ export const RC_SLAB_DDM_EXAMPLE: WorkedExample = {
       label: "Governing utilisation",
       expression:
         "U = \\max\\!\\left(\\dfrac{V_u}{\\phi V_c},\\ \\dfrac{V_{u,p}}{\\phi V_{c,p}},\\ \\dfrac{h_{min}}{h}\\right)",
-      substituted: "beam shear 0.299;  punching shear 0.525;  minimum thickness 0.917  → governing: minimum thickness (0.917)",
+      substituted: "beam shear 0.509;  punching shear 0.525;  minimum thickness 0.917  → governing: minimum thickness (0.917)",
       value: 0.917,
       unit: null,
       formulaId: "slab_ddm_utilisation",
@@ -274,7 +278,7 @@ export const RC_SLAB_DDM_EXAMPLE: WorkedExample = {
     { name: "ddm_limits", passed: true, detail: "≥ 3 continuous spans each direction: 3 × 3 (§8.10.2.1); rectangular panel, longer/shorter = 1.500 ≤ 2.0 (§8.10.2.3); unfactored L/D = 2/7.8 = 0.256 ≤ 2.0 (§8.10.2.6); gravity loads only, uniformly distributed (§8.10.2.5); no beams between supports — the §8.10.2.7 beam rule does not apply" },
     { name: "tension_controlled", passed: true, detail: "ε_t ≥ 0.005 at every strip location (lowest 0.0239) — tension-controlled, φ = 0.90" },
     { name: "minimum_reinforcement", passed: true, detail: "A_s,req = 1629.2 mm² meets the §8.6.1.1 minimum at every strip location" },
-    { name: "beam_shear_adequate", passed: true, detail: "beam shear V_u = 129.62 kN must not exceed φV_c = 433.50 kN" },
+    { name: "beam_shear_adequate", passed: true, detail: "beam shear V_u = 129.62 kN must not exceed φV_c = 254.42 kN" },
     { name: "punching_shear_adequate", passed: true, detail: "punching shear V_u = 295.80 kN must not exceed φV_c = 563.80 kN" },
     { name: "min_thickness_adequate", passed: true, detail: "overall thickness h = 200 mm must reach h_min = 183.3 mm" },
   ],

@@ -443,7 +443,7 @@ export const PAD_FOOTING_EC2_EXAMPLE: WorkedExample = {
  * Verifiable example: the same footing designed to ACI 318 Chapter 13
  * (module struct.pad_footing, code = "ACI"). The Whitney block sizes the
  * flexure steel (537.5 mm²/m), the §13.3.3.2 minimum (0.0018·b·h =
- * 1170.0 mm²/m for Grade 60) governs, one-way shear uses Table 22.5.5.1(a)
+ * 1170.0 mm²/m for Grade 60) governs, one-way shear uses Table 22.5.5.1(c)
  * with λ_s = 1.0 for footings (§13.2.6.2), and punching is checked on the
  * d/2 perimeter (Table 22.6.5.2). Every value is copied from the engine's
  * golden output, so the three codes can be compared side by side.
@@ -489,7 +489,7 @@ export const PAD_FOOTING_ACI_EXAMPLE: WorkedExample = {
     { key: "M_face", symbol: "M", label: "Moment at the column face", value: 110.849, unit: "kN·m/m", classification: "result" },
     { key: "A_s_req", symbol: "A_s", label: "Required bottom steel", value: 1170.0, unit: "mm²/m", classification: "result" },
     { key: "V_Ed", symbol: "V_{Ed}", label: "One-way shear demand", value: 284.2, unit: "kN", classification: "result" },
-    { key: "V_Rd", symbol: "\\phi V_c", label: "One-way shear resistance", value: 1094.7, unit: "kN", classification: "result" },
+    { key: "V_Rd", symbol: "\\phi V_c", label: "One-way shear resistance", value: 546.6, unit: "kN", classification: "result" },
     { key: "v_Ed_punch", symbol: "v_u", label: "Punching shear stress", value: 0.5104, unit: "MPa", classification: "result" },
     { key: "v_Rd_punch", symbol: "\\phi v_c", label: "Punching shear resistance", value: 1.3556, unit: "MPa", classification: "result" },
     { key: "utilisation", symbol: "U", label: "Governing utilisation", value: 0.985, unit: "", classification: "result" },
@@ -560,9 +560,9 @@ export const PAD_FOOTING_ACI_EXAMPLE: WorkedExample = {
     },
     {
       label: "One-way (beam) shear — critical section at d from the face",
-      expression: "\\phi V_c = \\phi\\cdot 0.17\\lambda_s\\lambda\\sqrt{f'_c}\\,B\\,d",
-      substituted: "B: V = 284.2 kN, φV_c = 1094.7 kN (v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√30 = 0.9311 MPa; φV_c with φ = 0.75);  L: V = 284.2 kN, φV_c = 1094.7 kN (v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√30 = 0.9311 MPa; φV_c with φ = 0.75)",
-      value: 1094.7,
+      expression: "\\phi V_c = \\phi\\cdot 0.66\\lambda_s\\lambda\\rho_w^{1/3}\\sqrt{f'_c}\\,B\\,d",
+      substituted: "B: V = 284.2 kN, φV_c = 546.6 kN (Table 22.5.5.1 row (c); ρ_w = 1170/(1000·550) = 0.0021; v_c = 0.66·1.0·1.0·0.0021^(1/3)·√30 = 0.4649 MPa, below the 0.42√f'_c cap of 2.3004 MPa; φV_c with φ = 0.75; λ_s = 1.0 for footings, ACI §13.2.6.2);  L: V = 284.2 kN, φV_c = 546.6 kN (Table 22.5.5.1 row (c); ρ_w = 1170/(1000·550) = 0.0021; v_c = 0.66·1.0·1.0·0.0021^(1/3)·√30 = 0.4649 MPa, below the 0.42√f'_c cap of 2.3004 MPa; φV_c with φ = 0.75; λ_s = 1.0 for footings, ACI §13.2.6.2)",
+      value: 546.6,
       unit: "kN",
       formulaId: "pad_oneway_shear",
       citation: "ACI 318-19, Ch. 13",
@@ -579,7 +579,7 @@ export const PAD_FOOTING_ACI_EXAMPLE: WorkedExample = {
     {
       label: "Governing utilisation",
       expression: "U = \\max\\!\\left(\\dfrac{q}{q_{allow}},\\ \\dfrac{V}{V_{Rd}},\\ \\dfrac{v_{Ed}}{v_{Rd}},\\ \\dfrac{A_{s,req}}{A_{s,prov}}\\right)",
-      substituted: "bearing 0.985;  one-way shear 0.260;  punching 0.376  → governing: bearing (0.985)",
+      substituted: "bearing 0.985;  one-way shear 0.520;  punching 0.376  → governing: bearing (0.985)",
       value: 0.985,
       unit: null,
       formulaId: "pad_bearing_pressure",
@@ -616,7 +616,7 @@ export const PAD_FOOTING_ACI_EXAMPLE: WorkedExample = {
     { name: "bearing_adequate", passed: true, detail: "applied pressure q = 147.74 kPa must not exceed q_allow = 150 kPa" },
     { name: "tension_controlled", passed: true, detail: "ε_t = 0.1528 ≥ 0.005 (tension-controlled, φ = 0.90)" },
     { name: "minimum_reinforcement", passed: true, detail: "A_s,req = 1170.0 mm²/m meets A_s,min = 1170.0 mm²/m" },
-    { name: "oneway_shear_adequate", passed: true, detail: "one-way shear V = 284.2 kN must not exceed V_Rd = 1094.7 kN" },
+    { name: "oneway_shear_adequate", passed: true, detail: "one-way shear V = 284.2 kN must not exceed V_Rd = 546.6 kN" },
     { name: "punching_adequate", passed: true, detail: "punching stress v_Ed = 0.5104 MPa must not exceed v_Rd = 1.3556 MPa" },
   ],
   provenance: {

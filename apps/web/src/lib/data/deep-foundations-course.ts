@@ -159,7 +159,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The same footing to the other two codes keeps the same plan and the same moment — the soil and the load do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 487.9 mm²/m and the §9.2.1.1 minimum is 828.4 mm²/m, which governs; one-way shear resistance is 609.9 kN (set by v_min), and punching on the control perimeter at 2d is only 0.0494 MPa against 0.3891 MPa, because the perimeter sits further out and catches more slab. To **ACI 318**, the Whitney block needs 537.5 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 1,170.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 1,094.7 kN, and punching on the d/2 perimeter is 0.5104 MPa against 1.3556 MPa. The lesson is in the comparison: the plan and the moment are code-independent, while the minima and the punching perimeters are where the codes differ.",
+          text: "The same footing to the other two codes keeps the same plan and the same moment — the soil and the load do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 487.9 mm²/m and the §9.2.1.1 minimum is 828.4 mm²/m, which governs; one-way shear resistance is 609.9 kN (set by v_min), and punching on the control perimeter at 2d is only 0.0494 MPa against 0.3891 MPa, because the perimeter sits further out and catches more slab. To **ACI 318**, the Whitney block needs 537.5 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 1,170.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 546.6 kN, and punching on the d/2 perimeter is 0.5104 MPa against 1.3556 MPa. The lesson is in the comparison: the plan and the moment are code-independent, while the minima and the punching perimeters are where the codes differ.",
         },
         {
           kind: "callout",
@@ -265,7 +265,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The same strip to the other two codes keeps the same width and the same moment — the soil and the wall do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 105.1 mm²/m and the §9.2.1.1 minimum is 527.2 mm²/m, which governs; one-way shear resistance is 156.1 kN. To **ACI 318**, the Whitney block needs 115.1 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 810.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 244.4 kN. As with the pad, the plan and the moment are code-independent, while the minima are where the codes differ.",
+          text: "The same strip to the other two codes keeps the same width and the same moment — the soil and the wall do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 105.1 mm²/m and the §9.2.1.1 minimum is 527.2 mm²/m, which governs; one-way shear resistance is 156.1 kN. To **ACI 318**, the Whitney block needs 115.1 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 810.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 125.5 kN. As with the pad, the plan and the moment are code-independent, while the minima are where the codes differ.",
         },
         {
           kind: "worked",
@@ -357,7 +357,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The same footing to the other two codes keeps the same plan and the same moments — the soil and the loads do not change — but the steel and the shear numbers move. To **EC2**, the longitudinal steel is 2,816.5 mm² and the transverse steel 828.4 mm²/m (both minima governing); one-way shear resistance is 727.6 kN, and punching is 0.0971 MPa against 0.3891 MPa. To **ACI 318**, the longitudinal steel is 3,978.0 mm² and the transverse steel 1,170.0 mm²/m (both minima governing); one-way shear resistance is 1,305.9 kN, and punching is 0.5099 MPa against 1.3556 MPa. A **trapezoidal** footing is the same design with a wide end under the heavier column and a narrow end under the lighter one — the centroid of the trapezoid must sit under the resultant, and the engine refuses a trapezoid whose centroid does not match the resultant.",
+          text: "The same footing to the other two codes keeps the same plan and the same moments — the soil and the loads do not change — but the steel and the shear numbers move. To **EC2**, the longitudinal steel is 2,816.5 mm² and the transverse steel 828.4 mm²/m (both minima governing); one-way shear resistance is 727.6 kN, and punching is 0.0971 MPa against 0.3891 MPa. To **ACI 318**, the longitudinal steel is 3,978.0 mm² and the transverse steel 1,170.0 mm²/m (both minima governing); one-way shear resistance is 652.1 kN, and punching is 0.5099 MPa against 1.3556 MPa. A **trapezoidal** footing is the same design with a wide end under the heavier column and a narrow end under the lighter one — the centroid of the trapezoid must sit under the resultant, and the engine refuses a trapezoid whose centroid does not match the resultant.",
         },
         {
           kind: "worked",
@@ -603,7 +603,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The same raft to the other two codes keeps the same plan and the same pressures — the soil and the load do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 90.8 mm²/m and the §9.2.1.1 minimum is 903.7 mm²/m, which governs; one-way shear resistance is 227.9 kN/m, and punching is 0.2188 MPa against 0.3798 MPa. To **ACI 318**, the Whitney block needs 99.3 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 1,260.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 419.0 kN/m, and punching is 0.4917 MPa against 1.3556 MPa. The interior spans between the columns are not checked here: a raft's interior bending needs the column grid and a flexible analysis, which this module does not do.",
+          text: "The same raft to the other two codes keeps the same plan and the same pressures — the soil and the load do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 90.8 mm²/m and the §9.2.1.1 minimum is 903.7 mm²/m, which governs; one-way shear resistance is 227.9 kN/m, and punching is 0.2188 MPa against 0.3798 MPa. To **ACI 318**, the Whitney block needs 99.3 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 1,260.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 220.8 kN/m, and punching is 0.4917 MPa against 1.3556 MPa. The interior spans between the columns are not checked here: a raft's interior bending needs the column grid and a flexible analysis, which this module does not do.",
         },
         {
           kind: "worked",

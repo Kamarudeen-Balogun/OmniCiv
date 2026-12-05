@@ -601,7 +601,7 @@ export const COMBINED_FOOTING_EC2_EXAMPLE: WorkedExample = {
  *   M_max,pos = 157.6 kN·m, M_max,neg = −475.7 kN·m
  *   hogging steel 2312 mm²;  minimum (§13.3.3.2): 0.0018·3400·650 = 3978 mm² governs
  *   transverse: minimum 1170.0 mm²/m governs over the 815.3 mm²/m the moment needs
- *   one-way shear: V = 522.3 kN vs φV_c = 1305.9 kN
+ *   one-way shear: V = 522.3 kN vs φV_c = 652.1 kN
  *   punching at d/2 (clipped): v_u = 0.5099 MPa vs φv_c = 1.3556 MPa (column 2 governs)
  *   governing utilisation: bearing 0.992
  */
@@ -657,7 +657,7 @@ export const COMBINED_FOOTING_ACI_EXAMPLE: WorkedExample = {
     { key: "A_s_long_req", symbol: "A_{s,long}", label: "Required total longitudinal steel", value: 3978.0, unit: "mm²", classification: "result" },
     { key: "A_s_trans_req", symbol: "A_{s,trans}", label: "Required transverse steel per metre", value: 1170.0, unit: "mm²/m", classification: "result" },
     { key: "V_Ed", symbol: "V_{Ed}", label: "One-way shear demand", value: 522.3, unit: "kN", classification: "result" },
-    { key: "V_Rd", symbol: "\\phi V_c", label: "One-way shear resistance", value: 1305.9, unit: "kN", classification: "result" },
+    { key: "V_Rd", symbol: "\\phi V_c", label: "One-way shear resistance", value: 652.1, unit: "kN", classification: "result" },
     { key: "v_Ed_punch", symbol: "v_{Ed}", label: "Punching shear stress", value: 0.5099, unit: "MPa", classification: "result" },
     { key: "v_Rd_punch", symbol: "v_{Rd}", label: "Punching shear resistance", value: 1.3556, unit: "MPa", classification: "result" },
     { key: "utilisation", symbol: "U", label: "Governing utilisation", value: 0.992, unit: "", classification: "result" },
@@ -764,9 +764,9 @@ export const COMBINED_FOOTING_ACI_EXAMPLE: WorkedExample = {
     },
     {
       label: "One-way (beam) shear — critical section at d from the face",
-      expression: "\\phi V_c = \\phi\\cdot 0.17\\lambda_s\\lambda\\sqrt{f'_c}\\,B\\,d",
-      substituted: "x = 911 mm: V = -439.2 kN, \\phi V_c = 1305.9 kN (v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√30 = 0.9311 MPa; φV_c with φ = 0.75);  x = 2811 mm: V = 522.3 kN, \\phi V_c = 1305.9 kN (v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√30 = 0.9311 MPa; φV_c with φ = 0.75);  x = 3911 mm: V = -121.1 kN, \\phi V_c = 1305.9 kN (v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√30 = 0.9311 MPa; φV_c with φ = 0.75)",
-      value: 1305.9,
+      expression: "\\phi V_c = \\phi\\cdot 0.66\\lambda_s\\lambda\\rho_w^{1/3}\\sqrt{f'_c}\\,B\\,d",
+      substituted: "x = 911 mm: V = -439.2 kN, \\phi V_c = 652.1 kN (Table 22.5.5.1 row (c); ρ_w = 1170/(1000·550) = 0.0021 from the transverse steel; v_c = 0.66·1.0·1.0·0.0021^(1/3)·√30 = 0.4649 MPa, below the 0.42√f'_c cap of 2.3004 MPa; φV_c with φ = 0.75; λ_s = 1.0 for footings, ACI §13.2.6.2);  x = 2811 mm: V = 522.3 kN, \\phi V_c = 652.1 kN (Table 22.5.5.1 row (c); ρ_w = 1170/(1000·550) = 0.0021 from the transverse steel; v_c = 0.66·1.0·1.0·0.0021^(1/3)·√30 = 0.4649 MPa, below the 0.42√f'_c cap of 2.3004 MPa; φV_c with φ = 0.75; λ_s = 1.0 for footings, ACI §13.2.6.2);  x = 3911 mm: V = -121.1 kN, \\phi V_c = 652.1 kN (Table 22.5.5.1 row (c); ρ_w = 1170/(1000·550) = 0.0021 from the transverse steel; v_c = 0.66·1.0·1.0·0.0021^(1/3)·√30 = 0.4649 MPa, below the 0.42√f'_c cap of 2.3004 MPa; φV_c with φ = 0.75; λ_s = 1.0 for footings, ACI §13.2.6.2)",
+      value: 652.1,
       unit: "kN",
       formulaId: "comb_oneway_shear",
       citation: "ACI 318-19, Ch. 13",
@@ -783,7 +783,7 @@ export const COMBINED_FOOTING_ACI_EXAMPLE: WorkedExample = {
     {
       label: "Governing utilisation",
       expression: "U = \\max\\!\\left(\\dfrac{q}{q_{allow}},\\ \\dfrac{V}{V_{Rd}},\\ \\dfrac{v_{Ed}}{v_{Rd}},\\ \\dfrac{A_{s,req}}{A_{s,prov}}\\right)",
-      substituted: "bearing 0.992;  one-way shear 0.400;  punching 0.376  → governing: bearing (0.992)",
+      substituted: "bearing 0.992;  one-way shear 0.801;  punching 0.376  → governing: bearing (0.992)",
       value: 0.992,
       unit: null,
       formulaId: "comb_bearing_pressure",
@@ -850,7 +850,7 @@ export const COMBINED_FOOTING_ACI_EXAMPLE: WorkedExample = {
     { name: "bearing_adequate", passed: true, detail: "applied pressure q = 148.83 kPa must not exceed q_allow = 150 kPa" },
     { name: "tension_controlled", passed: true, detail: "ε_t = 0.1201 ≥ 0.005 (tension-controlled, φ = 0.90)" },
     { name: "minimum_reinforcement", passed: true, detail: "A_s,long,req = 3978 mm² meets A_s,min = 3978 mm²" },
-    { name: "oneway_shear_adequate", passed: true, detail: "one-way shear V = 522.3 kN must not exceed V_Rd = 1305.9 kN" },
+    { name: "oneway_shear_adequate", passed: true, detail: "one-way shear V = 522.3 kN must not exceed V_Rd = 652.1 kN" },
     { name: "punching_adequate", passed: true, detail: "punching stress v_Ed = 0.5099 MPa must not exceed v_Rd = 1.3556 MPa" },
   ],
   provenance: {

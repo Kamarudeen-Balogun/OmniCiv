@@ -704,7 +704,7 @@ export const TABLES: TablePage[] = [
     ],
     notes: [
       "ρ_w = A_s/(b·d). λ is 1.0 for normalweight concrete; λ_s is the §22.5.5.1.3 size-effect factor, capped at 1.0 (λ_s = 1.0 for footings, §13.2.6.2).",
-      "The engine's audit flagged that the footing modules use expression (a) of this table where (c) applies — that fix is queued in the audit batch, and the table above shows the (c) values the calculations should use.",
+      "The engine now uses expression (c) of this table in every footing and DDM calculation — the detailed expression with the reinforcement ratio, capped at the §22.5.5.1.1 upper limit — and the table above shows the (c) values the calculations use.",
       "For members with shear reinforcement, V_s is added and φ·(V_c + V_s) is capped — see the calculation steps.",
     ],
     usedBy: [
@@ -731,16 +731,16 @@ export const TABLES: TablePage[] = [
         caption: "v_c — smallest of the three governs",
         columns: ["Expression", "v_c"],
         rows: [
-          ["(a)", "0.33·√f'_c"],
-          ["(b)", "0.17·(1 + 2/β)·√f'_c"],
-          ["(c)", "0.083·(2 + α_s·d/b_o)·√f'_c"],
+          ["(a)", "0.33·λ_s·λ·√f'_c"],
+          ["(b)", "0.17·(1 + 2/β)·λ_s·λ·√f'_c"],
+          ["(c)", "0.083·(2 + α_s·d/b_o)·λ_s·λ·√f'_c"],
         ],
       },
     ],
     notes: [
       "β is the ratio of the long to the short side of the column (or loaded area); α_s is 40 for interior columns, 30 for edge columns, 20 for corner columns; b_o is the critical-section perimeter.",
       "The critical section is at d/2 from the column face (§22.6.4.1).",
-      "The engine's audit flagged that the DDM module uses only expression (a) — the (b) and (c) terms are queued in the audit batch.",
+      "The engine now uses the smallest of all three expressions in every punching calculation, with the λ_s·λ factor in each one, and states which one governs.",
     ],
     usedBy: [
       "struct.rc_slab",

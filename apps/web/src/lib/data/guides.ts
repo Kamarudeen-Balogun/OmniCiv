@@ -898,12 +898,12 @@ const PAD_FOOTING = defineGuide({
     { kind: "heading", text: "The same footing to ACI 318" },
     {
       kind: "prose",
-      text: "ACI 318 Chapter 13 uses the Whitney block for flexure, the §13.3.3.2 minimum (0.0018·b·h for Grade 60 steel), one-way shear from Table 22.5.5.1(a) with λ_s = 1.0 for footings (§13.2.6.2), and punching on the d/2 perimeter with φ = 0.75. The plan and the face moment are identical — only the resistances and the minimum steel change.",
+      text: "ACI 318 Chapter 13 uses the Whitney block for flexure, the §13.3.3.2 minimum (0.0018·b·h for Grade 60 steel), one-way shear from Table 22.5.5.1(c) with λ_s = 1.0 for footings (§13.2.6.2), and punching on the d/2 perimeter with φ = 0.75. The plan and the face moment are identical — only the resistances and the minimum steel change.",
     },
     {
       kind: "worked",
       example: PAD_FOOTING_ACI_EXAMPLE,
-      note: "The identical footing to ACI 318: flexure needs 537.5 mm²/m but the §13.3.3.2 minimum of 1170.0 mm²/m governs — the heaviest minimum of the three codes. One-way φV_c = 1094.7 kN and punching φv_c = 1.3556 MPa against v_u = 0.5104 MPa are both comfortable; bearing still governs at U = 0.985.",
+      note: "The identical footing to ACI 318: flexure needs 537.5 mm²/m but the §13.3.3.2 minimum of 1170.0 mm²/m governs — the heaviest minimum of the three codes. One-way φV_c = 546.6 kN and punching φv_c = 1.3556 MPa against v_u = 0.5104 MPa are both comfortable; bearing still governs at U = 0.985.",
     },
   ],
 });
@@ -1013,7 +1013,7 @@ const RC_SLAB = defineGuide({
     {
       kind: "worked",
       example: RC_SLAB_DDM_EXAMPLE,
-      note: "SkyCiv's ACI 318-19 example: a flat plate 6000 × 4000 mm, 500 mm square columns, no beams, q_u = 12.56 kN/m² (D = 7.8, L = 2.0 kN/m²), 3 × 3 spans, h = 200 mm, d = 170 mm, f′c = 25 MPa, f_y = 420 MPa. l_n = 5500 mm, so M_o = 189.97 kN·m; the end-span totals are 49.39 / 98.78 / 132.98 kN·m and the interior-span totals 123.48 / 66.49 kN·m. The column strip (2000 mm) takes 0.75 of the interior negative, 99.73 kN·m, and its steel governs at 1629.2 mm². Beam shear 129.62 kN < φV_c = 433.50 kN; punching shear 295.80 kN < φV_c = 563.80 kN; the minimum thickness (5500/30 = 183.3 mm against h = 200 mm) governs the utilisation at 0.917.",
+      note: "SkyCiv's ACI 318-19 example: a flat plate 6000 × 4000 mm, 500 mm square columns, no beams, q_u = 12.56 kN/m² (D = 7.8, L = 2.0 kN/m²), 3 × 3 spans, h = 200 mm, d = 170 mm, f′c = 25 MPa, f_y = 420 MPa. l_n = 5500 mm, so M_o = 189.97 kN·m; the end-span totals are 49.39 / 98.78 / 132.98 kN·m and the interior-span totals 123.48 / 66.49 kN·m. The column strip (2000 mm) takes 0.75 of the interior negative, 99.73 kN·m, and its steel governs at 1629.2 mm². Beam shear 129.62 kN < φV_c = 254.42 kN (Table 22.5.5.1 row (c) — SkyCiv prints 433.50 kN, the row-(a) value); punching shear 295.80 kN < φV_c = 563.80 kN; the minimum thickness (5500/30 = 183.3 mm against h = 200 mm) governs the utilisation at 0.917.",
     },
     {
       kind: "callout",

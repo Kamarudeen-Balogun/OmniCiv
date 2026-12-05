@@ -370,7 +370,7 @@ export const STRIP_FOOTING_EC2_EXAMPLE: WorkedExample = {
  * (module struct.strip_footing, code = "ACI"). The Whitney block sizes the
  * flexure steel (115.1 mm²/m), the §13.3.3.2 minimum (0.0018·b·h =
  * 810.0 mm²/m for Grade 60) governs, and one-way shear uses Table
- * 22.5.5.1(a) with λ_s = 1.0 for footings (§13.2.6.2). Every value is
+ * 22.5.5.1(c) with λ_s = 1.0 for footings (§13.2.6.2). Every value is
  * copied from the engine's golden output, so the three codes can be
  * compared side by side.
  */
@@ -410,7 +410,7 @@ export const STRIP_FOOTING_ACI_EXAMPLE: WorkedExample = {
     { key: "M_face", symbol: "M", label: "Moment at the wall face", value: 15.188, unit: "kN·m/m", classification: "result" },
     { key: "A_s_req", symbol: "A_s", label: "Required bottom steel", value: 810.0, unit: "mm²/m", classification: "result" },
     { key: "V_Ed", symbol: "V_{Ed}", label: "One-way shear demand", value: 15.0, unit: "kN", classification: "result" },
-    { key: "V_Rd", symbol: "\\phi V_c", label: "One-way shear resistance", value: 244.4, unit: "kN", classification: "result" },
+    { key: "V_Rd", symbol: "\\phi V_c", label: "One-way shear resistance", value: 125.5, unit: "kN", classification: "result" },
     { key: "utilisation", symbol: "U", label: "Governing utilisation", value: 1.0, unit: "", classification: "result" },
   ],
   assumptions: [
@@ -481,9 +481,9 @@ export const STRIP_FOOTING_ACI_EXAMPLE: WorkedExample = {
     },
     {
       label: "One-way (beam) shear — critical section at d from the face",
-      expression: "\\phi V_c = \\phi\\cdot 0.17\\lambda_s\\lambda\\sqrt{f'_c}\\,b\\,d",
-      substituted: "l_v = l_c − d = 450 − 350 = 100 mm → V = 150.00·0.100 = 15.0 kN, φ V_c = 244.4 kN (v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√30 = 0.9311 MPa; φV_c with φ = 0.75)",
-      value: 244.4,
+      expression: "\\phi V_c = \\phi\\cdot 0.66\\lambda_s\\lambda\\rho_w^{1/3}\\sqrt{f'_c}\\,b\\,d",
+      substituted: "l_v = l_c − d = 450 − 350 = 100 mm → V = 150.00·0.100 = 15.0 kN, φ V_c = 125.5 kN (Table 22.5.5.1 row (c); ρ_w = 810/(1000·350) = 0.0023; v_c = 0.66·1.0·1.0·0.0023^(1/3)·√30 = 0.4782 MPa, below the 0.42√f'_c cap of 2.3004 MPa; φV_c with φ = 0.75; λ_s = 1.0 for footings, ACI §13.2.6.2)",
+      value: 125.5,
       unit: "kN",
       formulaId: "strip_oneway_shear",
       citation: "ACI 318-19, Ch. 13",
@@ -491,7 +491,7 @@ export const STRIP_FOOTING_ACI_EXAMPLE: WorkedExample = {
     {
       label: "Governing utilisation",
       expression: "U = \\max\\!\\left(\\dfrac{q}{q_{allow}},\\ \\dfrac{V}{V_{Rd}},\\ \\dfrac{A_{s,req}}{A_{s,prov}}\\right)",
-      substituted: "bearing 1.000;  one-way shear 0.061  → governing: bearing (1.000)",
+      substituted: "bearing 1.000;  one-way shear 0.120  → governing: bearing (1.000)",
       value: 1.0,
       unit: null,
       formulaId: "strip_bearing_pressure",
@@ -514,14 +514,14 @@ export const STRIP_FOOTING_ACI_EXAMPLE: WorkedExample = {
     mFace: 15.188,
     asReq: 810.0,
     vEd: 15.0,
-    vRd: 244.4,
+    vRd: 125.5,
     utilisation: 1.0,
   },
   checks: [
     { name: "bearing_adequate", passed: true, detail: "applied pressure q = 150.00 kPa must not exceed q_allow = 150 kPa" },
     { name: "tension_controlled", passed: true, detail: "ε_t = 0.4598 ≥ 0.005 (tension-controlled, φ = 0.90)" },
     { name: "minimum_reinforcement", passed: true, detail: "A_s,req = 810.0 mm²/m meets A_s,min = 810.0 mm²/m" },
-    { name: "oneway_shear_adequate", passed: true, detail: "one-way shear V = 15.0 kN must not exceed V_Rd = 244.4 kN" },
+    { name: "oneway_shear_adequate", passed: true, detail: "one-way shear V = 15.0 kN must not exceed V_Rd = 125.5 kN" },
   ],
   provenance: {
     moduleKey: "struct.strip_footing",
