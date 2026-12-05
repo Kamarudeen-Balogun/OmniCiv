@@ -2032,6 +2032,12 @@ const SOON: Course[] = [
           {
             kind: "callout",
             tone: "note",
+            title: "The lever-arm cap, stated every time",
+            text: "The lever arm is capped at 0.95d — BS 8110-1 §3.4.4.4, and the EC2 calculation applies the same cap. Every worked calculation states the check in words: when the uncapped lever arm is above 0.95d the cap governs and 0.95d is used; when it is below, the calculated lever arm stands and the step says the cap does not bite. ACI 318 applies no 0.95d cap, and its steps say so instead of staying silent.",
+          },
+          {
+            kind: "callout",
+            tone: "note",
             title: "Design concrete strength (EC2)",
             text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30.",
           },
@@ -2081,6 +2087,12 @@ const SOON: Course[] = [
         ],
         blocks: [
           { kind: "prose", text: "The same internal couple answers two opposite questions. **Analysis** takes the steel and returns the capacity M_Rd. **Design** takes the demand moment M_Ed and returns the steel you must provide. The bridge is the dimensionless demand ratio K = M_Ed/(b·d²·f_ck): compare it with the balanced limit K′, and if K ≤ K′ the section is singly-reinforced and A_s = M_Ed/(f_yd·z)." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Every condition, stated every time",
+            text: "A calculation never leaves a condition unstated. The K step compares K with K′ and says singly or doubly reinforced; the ductility step compares x/d with its limit; the minimum-steel step says whether flexure or the minimum governs; the ACI step says whether the section is tension-controlled and which φ follows. Each one states the numbers compared and the branch taken — whether the condition bites or not.",
+          },
           { kind: "math", latex: "K = \\dfrac{M_{Ed}}{b\\,d^{2}\\,f_{ck}}, \\qquad A_s = \\dfrac{M_{Ed}}{f_{yd}\\,z}\\;\\;(K \\le K')", caption: "The K-method: if the demand ratio is within the balanced limit, size the tension steel directly." },
           { kind: "worked", example: RC_BEAM_FLEXURE_DESIGN_EXAMPLE, note: "Design on the same 300 × 450 C30/500 section: given M_Ed = 247.56 kN·m, K = 0.136 < K′ = 0.167, so it is singly-reinforced and A_s = 1470 mm² — the exact inverse of the capacity example in lesson 1." },
           { kind: "callout", tone: "note", title: "Flanged & doubly-reinforced", text: "A T/L section behaves like a wide rectangle of width b_f while the stress block stays in the flange; once it reaches the web the compression is split flange-plus-web. When K > K′, compression steel A′_s at depth d′ is added so the section can carry more moment while staying ductile." },
@@ -2125,6 +2137,12 @@ const SOON: Course[] = [
           ] },
           { kind: "callout", tone: "warn", title: "The design load already includes self-weight", text: "w_Ed is the total design load per square metre including the slab self-weight — the module does not add it, because in design mode the depth is part of the answer and the self-weight depends on it. Add the slab's own weight (24 kN/m³ times the depth) to the factored imposed and dead loads before entering w_Ed." },
           { kind: "prose", text: "The worked slab is simply supported, L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm, f_cu = 30 MPa, f_y = 460 MPa, to BS 8110-1 §3.5. The span moment is M_Ed = 12 × 4²/8 = 24.000 kN·m/m and the shear is V_Ed = 12 × 4/2 = 24.0 kN/m. With K = 0.0234 < K′ = 0.1558 the lever arm is capped at z = 0.95d = 175.75 mm, and flexure needs A_s = 341.4 mm²/m. The Table 3.25 minimum is 0.13% × 1000 × 210 = 273.0 mm²/m, so flexure governs — but only just. The distribution steel across the strip is the same Table 3.25 minimum, 273.0 mm²/m: steel that spreads concentrated loads and controls cracking across the strip, not steel that carries the span moment." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Flexure conditions, stated every time",
+            text: "The slab's worked calculation states each flexure condition as it is tested: K against K′ (singly reinforced here, in all three codes), the 0.95d lever-arm cap (it governs on this slab to BS 8110 and EC2 — z = 175.75 mm; ACI 318 applies no cap), and which steel governs (flexure to BS 8110 and EC2, the minimum to ACI 318). When a condition does not bite, the step says so; nothing is left for you to guess.",
+          },
           { kind: "worked", example: RC_SLAB_EXAMPLE, note: "Engine example — module struct.rc_slab, BS 8110-1:1997 §3.5. One-way shear 24.0 kN/m against V_Rd = 85.8 kN/m; deflection allows L/d = 30.72 against an actual 21.62 (utilisation 0.704, governing); the required depth is 148.7 mm." },
           { kind: "prose", text: "One-way shear is checked at the support against the concrete-alone resistance — there is no shear reinforcement in a slab — and the check is conservative: no deduction is made for the load within d of the support. Here v_c = 0.4637 MPa gives V_Rd = 85.8 kN/m, more than three times the demand. **Deflection** is what governs this slab: BS 8110 checks the span/effective-depth ratio, basic ratio 20 for a simply supported span modified by the Table 3.10 factor (which depends on the steel stress and the moment) to 30.72, against an actual L/d of 21.62 — utilisation 0.704. The required depth d_req = 148.7 mm is the larger of the flexure depth (71.7 mm) and the deflection depth (148.7 mm), found by bisection — the slab is deflection-controlled, not strength-controlled, so deepening it buys more than adding steel." },
           { kind: "prose", text: "The same slab to the other two codes keeps the same moment — the load and the span do not change — but the steel and the deflection check move. To **EC2**, flexure needs 314.1 mm²/m against a §9.2.1.1 minimum of 278.6 mm²/m, so flexure governs; the transverse steel is 20% of the main steel (§9.3.1.1(2)), 62.8 mm²/m — far less than the BS 8110 distribution minimum, because EC2 sizes it from the main steel, not the gross section. One-way resistance is 100.3 kN/m, set by v_min, and the §7.4.2 deflection ratio is capped at 40K, giving an allowable l/d of 40.00 against an actual 21.62 (utilisation 0.541); the required depth is 128.6 mm. To **ACI 318**, the Whitney block needs 348.6 mm²/m, but the §7.6.1.1 minimum (0.0018·b·h for Grade 60 steel) is 378.0 mm²/m and it governs — and is also the §24.4.3.2 shrinkage-and-temperature steel. One-way φV_c = 63.6 kN/m, the lowest of the three, and deflection is the Table 7.3.1.1 minimum thickness, h_min = 200 mm against h = 210 mm (utilisation 0.952, governing); the required depth is 175.0 mm. The lesson is in the comparison: the moment is code-independent, while the minima and the deflection rules are where the codes differ — and ACI's minimum makes this slab the heaviest of the three." },

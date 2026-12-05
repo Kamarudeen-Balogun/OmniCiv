@@ -156,6 +156,12 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
           text: "The same footing to the other two codes keeps the same plan and the same moment — the soil and the load do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 487.9 mm²/m and the §9.2.1.1 minimum is 828.4 mm²/m, which governs; one-way shear resistance is 609.9 kN (set by v_min), and punching on the control perimeter at 2d is only 0.0494 MPa against 0.3891 MPa, because the perimeter sits further out and catches more slab. To **ACI 318**, the Whitney block needs 537.5 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 1,170.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 1,094.7 kN, and punching on the d/2 perimeter is 0.5104 MPa against 1.3556 MPa. The lesson is in the comparison: the plan and the moment are code-independent, while the minima and the punching perimeters are where the codes differ.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "Footing flexure conditions, stated every time",
+          text: "The footing's worked calculation states each flexure condition as it is tested: K against K′ and the 0.95d lever-arm cap on the bending steel, and whether flexure or the code minimum governs the steel — here the minimum governs in all three codes (845.0 mm²/m to BS 8110, 828.4 to EC2, 1,170.0 to ACI 318). ACI 318 applies no 0.95d cap, and its steps say so. When a condition does not bite, the step says so.",
+        },
+        {
           kind: "worked",
           example: PAD_EC2_EXAMPLE,
           note: "Engine example — module struct.pad_footing, EC2 (BS EN 1992-1-1 + BS EN 1997-1). Same footing as the BS 8110 example.",
