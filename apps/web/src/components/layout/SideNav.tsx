@@ -44,6 +44,7 @@ const GROUPS: Group[] = [
     label: "Reference",
     items: [
       { href: "/knowledge", label: "Knowledge base", icon: "knowledge" },
+      { href: "/knowledge/saved", label: "Saved", icon: "bookmark" },
       { href: "/learn", label: "Learn", icon: "learn" },
     ],
   },

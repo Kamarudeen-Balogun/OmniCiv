@@ -39,6 +39,7 @@ const GROUPS: { label: string; links: MoreLink[] }[] = [
     label: "Reference",
     links: [
       { href: "/knowledge", label: "Knowledge base", icon: "knowledge", desc: "Grounded, cited answers" },
+      { href: "/knowledge/saved", label: "Saved", icon: "bookmark", desc: "Guides and reference pages you bookmarked" },
       { href: "/docs" as Route, label: "Documentation", icon: "file-text", desc: "How OmniCiv works & guides" },
       { href: "/docs/faq" as Route, label: "FAQ", icon: "chat", desc: "Answers to the questions people ask most" },
     ],

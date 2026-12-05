@@ -8,6 +8,7 @@ import { Math } from "@/components/compute/Math";
 import { fetchStandardDetail, type DetailMethod, type DetailRelated } from "@/lib/db/knowledge";
 import { referenceSourceLinks, type SourceLink } from "@/lib/data/references";
 import { guidesCitingStandard, type Guide } from "@/lib/data/guides";
+import { KnowledgeBookmarkButton } from "@/components/knowledge/KnowledgeBookmarkButton";
 
 // Live read of one reference document, assembled entirely from real rows.
 export const dynamic = "force-dynamic";
@@ -41,6 +42,11 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
         <Icon name="arrow-left" size={14} /> All references
       </Link>
       <PageHeader eyebrow={`${entry.kindLabel} · ${entry.family}`} title={entry.code} subtitle={entry.title} />
+
+      {/* ── Bookmark (personal, browser-only) ───────────────────────────── */}
+      <div className="mb-5 print:hidden">
+        <KnowledgeBookmarkButton slug={entry.slug} />
+      </div>
 
       {/* ── Citation + where to find it ─────────────────────────────────── */}
       <section className="card fade-in mb-5 p-5">
