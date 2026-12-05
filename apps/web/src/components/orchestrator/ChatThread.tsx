@@ -86,6 +86,10 @@ import {
   resolveQuoteBase,
   type QuotedTurn,
 } from "@/lib/orchestrator/quote";
+import {
+  jumpToTurnInDocument,
+  turnAnchorId,
+} from "@/lib/orchestrator/jump-to-turn";
 import { answerFromOnScreenResult } from "@/lib/orchestrator/on-screen-answer";
 import {
   clearLocalDeletes,
@@ -693,6 +697,26 @@ export function ChatThread({
    *  the quote survives reload; the composer never keeps one across
    *  sends. */
   const [quote, setQuote] = useState<QuotedTurn | null>(null);
+  /** Quote click (user, 2026-12-04): tapping a threaded quote jumps
+   *  to the quoted turn. The jumped-to turn gets a brief ring +
+   *  tint so it is findable in a long thread, then the highlight
+   *  clears itself — the turn is never left looking selected. */
+  const [jumpedTurnId, setJumpedTurnId] = useState<string | null>(null);
+  const jumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const jumpToTurn = useCallback((turnId: string) => {
+    // A quote from another thread has no anchor here — the helper
+    // returns false and nothing happens (no jump, no error).
+    if (!jumpToTurnInDocument(document, turnId)) return;
+    setJumpedTurnId(turnId);
+    if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current);
+    jumpTimerRef.current = setTimeout(() => setJumpedTurnId(null), 2500);
+  }, []);
+  useEffect(
+    () => () => {
+      if (jumpTimerRef.current) clearTimeout(jumpTimerRef.current);
+    },
+    [],
+  );
   const [busy, setBusy] = useState<{ label: string } | null>(null);
   const [standardsMode, setStandardsMode] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -2593,7 +2617,20 @@ export function ChatThread({
       {/* The thread — pb clears the fixed composer + TabBar below. */}
       <div className="space-y-5 pb-40 lg:pb-36">
         {turns.map((turn) => (
-          <div key={turn.id}>
+          <div
+            key={turn.id}
+            id={turnAnchorId(turn.id)}
+            className={
+              // Quote click (user, 2026-12-04): the anchor the jump
+              // scrolls to — scroll-mt-32 clears the sticky top bar
+              // (56px header + ~57px title bar) so the jumped-to
+              // turn lands below it on a phone. The ring + tint mark
+              // the jumped-to turn briefly; neither shifts layout.
+              jumpedTurnId === turn.id
+                ? "scroll-mt-32 rounded-lg bg-primary/5 ring-2 ring-primary/70"
+                : "scroll-mt-32"
+            }
+          >
             <ThreadTurn
               turn={turn}
               turns={turns}
@@ -2621,6 +2658,7 @@ export function ChatThread({
               onSwitchMethod={switchToMethod}
               onRetry={runRetry}
               onFocusInput={() => composerRef.current?.focus()}
+              onJumpToTurn={jumpToTurn}
             />
             {turn.ts ? (
               <p
@@ -2723,12 +2761,22 @@ export function ChatThread({
           {quote ? (
             <div className="mb-1.5 flex items-center gap-2 rounded-lg border border-border bg-surface-2 py-1 pl-3 pr-1">
               <Icon name="reply" size={14} className="shrink-0 text-faint" />
-              <p className="min-w-0 flex-1 truncate text-xs text-muted">
+              {/* Quote click (user, 2026-12-04): tapping the quoted
+                  text jumps to the quoted turn; the X beside it still
+                  removes the quote. A quote from another thread has
+                  no anchor here — the tap then does nothing. */}
+              <button
+                type="button"
+                onClick={() => jumpToTurn(quote.turnId)}
+                aria-label="Jump to quoted message"
+                title="Tap to jump to the quoted message"
+                className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs text-muted"
+              >
                 <span className="font-medium text-text">
                   {quote.author === "you" ? "You" : "Assistant"}:{" "}
                 </span>
                 {quote.displayText}
-              </p>
+              </button>
               <button
                 type="button"
                 onClick={() => setQuote(null)}
@@ -2905,7 +2953,7 @@ function AssumptionAdder({ onAdd }: { onAdd: (text: string) => void }) {
   );
 }
 
-function ThreadTurn({
+export function ThreadTurn({
   turn,
   turns,
   busy,
@@ -2932,6 +2980,7 @@ function ThreadTurn({
   onSwitchMethod,
   onRetry,
   onFocusInput,
+  onJumpToTurn,
 }: {
   turn: Turn;
   turns: Turn[];
@@ -2965,21 +3014,36 @@ function ThreadTurn({
   onSwitchMethod: (turnId: string, target: string, carry: Record<string, number | string>) => void;
   onRetry: (retry: Retry) => void;
   onFocusInput: () => void;
+  /** Quote click (user, 2026-12-04): tapping the quote threaded
+   *  above a bubble jumps to the quoted turn. */
+  onJumpToTurn: (turnId: string) => void;
 }) {
   if (turn.kind === "user-text") {
+    const quote = turn.quote;
     return (
       <div className="flex justify-end">
         <div className="max-w-[85%]">
           {/* The quote this message was sent with, threaded above the
               bubble like a reply — the record on the turn, so it
-              survives reload. */}
-          {turn.quote ? (
-            <div className="mb-1 rounded-lg border-l-2 border-primary/60 bg-surface-2 px-3 py-1.5 text-left">
-              <p className="text-[11px] font-medium text-primary">
-                {turn.quote.author === "you" ? "You" : "Assistant"}
-              </p>
-              <p className="line-clamp-2 text-xs text-muted">{turn.quote.displayText}</p>
-            </div>
+              survives reload. Tapping it jumps to the quoted turn
+              (user, 2026-12-04): a real button, same display as
+              before (left border + author + 2-line quote) with a
+              hover state as the only new affordance. */}
+          {quote ? (
+            <button
+              type="button"
+              onClick={() => onJumpToTurn(quote.turnId)}
+              aria-label="Jump to quoted message"
+              title="Tap to jump to the quoted message"
+              className="mb-1 block w-full cursor-pointer rounded-lg border-l-2 border-primary/60 bg-surface-2 px-3 py-1.5 text-left transition-colors hover:border-primary"
+            >
+              <span className="block text-[11px] font-medium text-primary">
+                {quote.author === "you" ? "You" : "Assistant"}
+              </span>
+              <span className="block line-clamp-2 text-xs text-muted">
+                {quote.displayText}
+              </span>
+            </button>
           ) : null}
           <div className="rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-fg">
             {turn.text}
