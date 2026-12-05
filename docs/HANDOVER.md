@@ -21883,3 +21883,95 @@ golden moves.
   1.0 case).
 - Next Phase 1 pass (footings' remaining steps, then
   every remaining module/code) follows the same pattern.
+
+## 2026-12-05 — Phase 1 stated-conditions, FOURTH PASS foundations (coordinator, pushed engine 73f22318 + web f1f9b122)
+
+Same rule as flexure, shear and columns, now for
+foundations: every conditional step states its check, the
+numbers compared, the branch taken and the clause, phrased
+for the exact condition happening. Step text only; **no
+number moved**.
+
+### What changed
+
+**Engine — 9 modules edited:** footings
+(`pad_footing`, `strip_footing`, `raft_foundation`,
+`combined_footing`): new EC2 stress-block step in all
+four; plan-size governing (required area vs column
+minimum; combined L column-1 side vs column-2, B bearing
+vs minimum); bearing adequate/fails wording (raft also
+covers q_min ≥ 0 no-uplift vs q_min < 0 lift-off);
+face/transverse-moment governing direction named;
+bar-concentration threshold derived in the text.
+**`bearing_capacity`:** drained branch note added;
+correction-factors step now states shape (strip = 1.0,
+Meyerhof φ<10 → s_q=s_γ=1.0, EC7 undrained rule), depth
+(Terzaghi/EC7 none, Meyerhof D_f=0 → 1.0) and inclination
+(α=0 → all i=1.0; α≥φ → i_γ=0) branches; sizing step now
+reads "least width". **`settlement`:** C1 floor
+non-biting branch and C2 t>0.1 log-formula branch now
+stated. **`pile_capacity`:** the pile-cap kernel was *not*
+covered by the flexure/shear passes (the columns evidence
+note's claim otherwise was wrong — recorded in the
+evidence). Fixed: EC7 ξ/γ_t default-to-confirm notes, cap
+moment/flexure (K vs K′, 0.95d cap, x/d, ACI ε_t) notes,
+new governing-steel step, one-way/punching/face shear with
+BS Table 3.8 detail, EC2 v_min-governs, ACI
+which-of-three-governs, adequate/fails wording,
+bar-concentration threshold. **`lateral_earth_pressure`:**
+FS_ot/FS_sl outcome wording incl. unbounded branches;
+eccentricity now states the reduced contact width 3·x̄ —
+and the overturned case (x̄ ≤ 0, no contact width left),
+which makes the wild q_toe = 80,000,000 kPa traceable;
+new z_c = H whole-wall-tension step; dry-branch (u = 0)
+and P ≈ 0 (ȳ defaults to H/3) branches stated; thrust
+step now exists for ψ = 0°. **`consolidation`:** U–Tv
+branch phrases both modes, remaining-settlement note on
+the time-mode step, and the `strain_reasonable` check
+detail fixed — a passing check used to display "vertical
+strain 0.0% is very large".
+
+**Web:** 5 Learn callouts (bearing, lateral,
+consolidation in `learn.ts`; EC7 defaults in
+`deep-foundations-course.ts`; C1/C2 in
+`settlement-course.ts`). No safety-course callout — it has
+no foundation lesson.
+
+### Verification (this batch, all green)
+
+- **Suite: 1,303 passed** (1,239 baseline + 64 new tests
+  in `test_phase1_foundations_conditions.py`), 0 failed.
+  Parent re-ran the suite: **1,303 passed**.
+- **No golden moved**: goldens pinned in the new tests
+  (pad B 2850 / A_s,req 845.0 / utilisation 0.985; pile BS
+  clay Q_ult 1391.1; raft uplift q_min −36.67). Probe
+  extended 56 → 75 cases, all run, 0 errors. Two
+  probe-caught text-edit slips fixed before the suite ran
+  (`ow_gov_tag` NameError, dropped `u0` assignments in EC2
+  punching). Note: the /tmp baseline dump was wiped between
+  turns, so the pre/post numeric diff couldn't be re-run —
+  the suite's golden pins are the number guard and
+  they're green.
+- **Regen**: `--check` first stale (expected), regenerated
+  **88 examples, `--check` passes**.
+- **Web**: typecheck exit 0, course smoke 2,031/2,031,
+  `next build` exit 0.
+- Evidence: `~/workspace/omniciv-diagnosis/phase1-foundations-evidence.md`.
+
+### Flagged findings (audit batch, numbers untouched)
+
+S6 (EC7 ξ/γ_t defaults — steps now say confirm against
+the National Annex), S8 (pile-cap punching square test),
+S9 (Terzaghi Nγ), S10 (Schmertmann I_z), S11 (Culmann
+r_u), G1 (retaining wall has no bearing check — the
+thin-base case shows q_toe = 80,000,000 kPa). Full list in
+the evidence note.
+
+### Open / owed after deploy
+
+- Testing-account refresh + Publish, then the live phone
+  check (foundation steps with matching numbers).
+- Next: the Phase 1 final sweep (every remaining
+  module/code), then Phase 2 clickable tables, then the
+  beam-diagram feature (shapes only; solver prerequisite
+  met).
