@@ -15,6 +15,8 @@
  * clause number, optional range).
  */
 
+import { splitTableMentions } from "./table-links";
+
 const BOLD_RE = /(\*\*[^*\n]+\*\*)/g;
 const CLAUSE_RE =
   /(§{1,2}\s*\d+(?:\.\d+)*(?:\s*(?:–|—|-)\s*\d+(?:\.\d+)*)?)/g;
@@ -25,16 +27,34 @@ export type RichSegment = {
   text: string;
   bold: boolean;
   clause: boolean;
+  /** Structured-table page slug, when this segment is a table mention with a page. */
+  table?: string;
 };
 
-/** Split answer text into bold / clause / plain segments, in order. */
-export function splitRichText(text: string): RichSegment[] {
+/**
+ * Split answer text into bold / clause / plain / table-link segments, in
+ * order. `standardCode` is the calculation's provenance.standard string
+ * (or a table standard key): it resolves bare "Table N" mentions to the
+ * right code's page. Without it only qualified mentions ("BS 8110-1
+ * Table 3.25") link; anything with no page stays plain text.
+ */
+export function splitRichText(
+  text: string,
+  standardCode?: string | null,
+): RichSegment[] {
   const out: RichSegment[] = [];
   const push = (t: string, bold: boolean) => {
     if (!t) return;
     for (const part of t.split(CLAUSE_RE)) {
       if (!part) continue;
-      out.push({ text: part, bold, clause: CLAUSE_TEST.test(part) });
+      if (CLAUSE_TEST.test(part)) {
+        out.push({ text: part, bold, clause: true });
+        continue;
+      }
+      // A table mention never contains §, so it is safe to split here.
+      for (const m of splitTableMentions(part, standardCode)) {
+        out.push({ text: m.text, bold, clause: false, table: m.table });
+      }
     }
   };
   for (const part of text.split(BOLD_RE)) {

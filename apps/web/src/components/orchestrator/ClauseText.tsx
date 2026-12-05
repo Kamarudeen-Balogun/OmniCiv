@@ -1,3 +1,5 @@
+import Link from "next/link";
+import type { Route } from "next";
 import { splitRichText } from "@/lib/orchestrator/rich-text";
 import { tokenizeFormulas } from "@/lib/orchestrator/formula-text";
 import { Math as Tex } from "@/components/compute/Math";
@@ -59,9 +61,18 @@ type Entry = {
 export function ClauseText({
   text,
   className,
+  standardCode,
 }: {
   text: string;
   className?: string;
+  /**
+   * The calculation's provenance.standard string (e.g. "BS 8110-1:1997,
+   * §3.11") or a table standard key. It resolves bare "Table N" mentions
+   * to the right code's structured table page. Without it, only qualified
+   * mentions ("BS 8110-1 Table 3.25") link; anything with no page stays
+   * plain text — never a wrong link.
+   */
+  standardCode?: string | null;
 }) {
   const entries: Entry[] = [];
   let key = 0;
@@ -71,7 +82,23 @@ export function ClauseText({
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
     const lineEntries: Entry[] = [];
-    for (const seg of splitRichText(line)) {
+    for (const seg of splitRichText(line, standardCode)) {
+      if (seg.table) {
+        // Table mentions are never formulas — link them whole.
+        lineEntries.push({
+          kind: "inline",
+          node: (
+            <Link
+              key={key++}
+              href={`/knowledge/tables/${seg.table}` as Route}
+              className="font-medium text-accent underline decoration-accent/50 underline-offset-2 hover:decoration-accent"
+            >
+              {seg.bold ? <strong>{seg.text}</strong> : seg.text}
+            </Link>
+          ),
+        });
+        continue;
+      }
       if (seg.clause) {
         // Clause refs stay text — a formula never contains §.
         if (seg.bold) {

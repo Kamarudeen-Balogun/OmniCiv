@@ -1,5 +1,6 @@
 import type { CalcStep } from "@/lib/compute/types";
 import { useId } from "react";
+import { ClauseText } from "@/components/orchestrator/ClauseText";
 import {
   calculationSources,
   sourceNumber,
@@ -65,6 +66,7 @@ export function WorkedCalculation({
   copyable = true,
   progressive = false,
   references,
+  standardCode,
 }: {
   steps: CalcStep[];
   title?: string;
@@ -76,6 +78,12 @@ export function WorkedCalculation({
    */
   progressive?: boolean;
   references?: CalculationReferenceIndex;
+  /**
+   * The calculation's provenance.standard string. It resolves bare
+   * "Table N" mentions in step labels/notes to the right code's
+   * structured table page; without it only qualified mentions link.
+   */
+  standardCode?: string | null;
 }) {
   const id = useId();
   const index = references ?? {
@@ -100,7 +108,9 @@ export function WorkedCalculation({
 
         <div className="min-w-0 flex-1 pb-1">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <span className="text-sm font-medium">{step.label}</span>
+            <span className="text-sm font-medium">
+              <ClauseText text={step.label} standardCode={standardCode} />
+            </span>
             {reference ? (
               <a
                 href={`#${index.prefix}-ref-${reference}`}
@@ -150,7 +160,9 @@ export function WorkedCalculation({
           ) : null}
 
           {step.note ? (
-            <p className="mt-1 text-xs text-warning">{step.note}</p>
+            <p className="mt-1 text-xs text-warning">
+              <ClauseText text={step.note} standardCode={standardCode} />
+            </p>
           ) : null}
         </div>
       </li>

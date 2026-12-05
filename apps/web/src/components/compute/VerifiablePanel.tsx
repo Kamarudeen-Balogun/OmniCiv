@@ -5,6 +5,7 @@ import {
   sourceNumber,
   sourcesText,
 } from "@/lib/compute/citations";
+import { standardKeyFromProvenance } from "@/lib/orchestrator/table-links";
 import type { WorkedExample } from "@/lib/compute/types";
 import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
@@ -367,6 +368,7 @@ export function VerifiablePanel({
           <div className="p-4 sm:p-5">
             <WorkedCalculation
               steps={ex.steps}
+              standardCode={standardKeyFromProvenance(ex.provenance.standard)}
               title={ex.title}
               progressive
               references={references}
@@ -440,6 +442,7 @@ export function VerifiablePanel({
       >
         <WorkedCalculation
           steps={ex.steps}
+          standardCode={standardKeyFromProvenance(ex.provenance.standard)}
           title={ex.title}
           progressive={progressiveSteps}
           references={references}

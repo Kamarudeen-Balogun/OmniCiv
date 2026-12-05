@@ -8,6 +8,8 @@ import { Math } from "@/components/compute/Math";
 import { fetchStandardDetail, type DetailMethod, type DetailRelated } from "@/lib/db/knowledge";
 import { referenceSourceLinks, type SourceLink } from "@/lib/data/references";
 import { guidesCitingStandard, type Guide } from "@/lib/data/guides";
+import { tablesByStandard } from "@/lib/data/tables";
+import { standardKeyFromProvenance } from "@/lib/orchestrator/table-links";
 import { KnowledgeBookmarkButton } from "@/components/knowledge/KnowledgeBookmarkButton";
 
 // Live read of one reference document, assembled entirely from real rows.
@@ -19,6 +21,10 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
 
   const { entry, methods, liveMethodCount, lessons, formulas, related } = detail;
   const guides = guidesCitingStandard(entry.code);
+  // Structured tables from this standard (Phase 2) — resolved from the
+  // entry's own code, so a standard with no table pages shows nothing.
+  const standardTablesKey = standardKeyFromProvenance(entry.code);
+  const standardTables = standardTablesKey ? tablesByStandard(standardTablesKey) : [];
   // Method names shown once above ("Applied in these methods") — a formula
   // card repeats its method chip only when that method is NOT in the list.
   const methodNames = new Set(methods.map((m) => m.name));
@@ -87,6 +93,35 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {guides.map((g) => (
               <GuideLinkCard key={g.slug} guide={g} />
+            ))}
+          </div>
+        </Section>
+      ) : null}
+
+      {/* ── Tables in this standard (structured, Phase 2) ───────────────── */}
+      {standardTables.length > 0 ? (
+        <Section
+          icon="table"
+          title="Tables in this standard"
+          hint="Structured pages — the values the calculations actually use"
+        >
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {standardTables.map((t) => (
+              <Link
+                key={t.slug}
+                href={`/knowledge/tables/${t.slug}` as Route}
+                className="card p-4 hover:border-primary/50"
+              >
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  <Icon name="table" size={15} className="shrink-0 text-primary" />
+                  <span className="min-w-0 truncate">
+                    {t.table} — {t.title}
+                  </span>
+                </span>
+                <span className="mt-1.5 line-clamp-2 block text-sm leading-relaxed text-muted">
+                  {t.intro}
+                </span>
+              </Link>
             ))}
           </div>
         </Section>

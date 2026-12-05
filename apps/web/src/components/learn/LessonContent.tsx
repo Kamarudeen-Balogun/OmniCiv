@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import type { Route } from "next";
 import type { LessonBlock } from "@/lib/data/learn";
 import type { PlotSpec } from "@/lib/compute/types";
 import { Math } from "@/components/compute/Math";
@@ -28,6 +30,7 @@ import { LessonFigure } from "@/components/learn/LessonFigure";
 import { CheckpointBlock } from "@/components/learn/CheckpointBlock";
 import { resolveCheckpoint, type CheckpointState } from "@/lib/learn/checkpoints";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { splitTableMentions } from "@/lib/orchestrator/table-links";
 
 /**
  * LessonContent — renders a lesson's structured blocks. Concepts are taught the
@@ -38,17 +41,40 @@ import { Icon, type IconName } from "@/components/ui/Icon";
  * server), so lessons ship almost no client JS.
  */
 
-/** Minimal inline emphasis: **bold** segments become <strong>. */
+/** Minimal inline emphasis: **bold** segments become <strong>. Table
+ * mentions with a standard in them ("BS 8110-1 Table 3.25") also become
+ * links to the structured table page — qualified mentions only, because a
+ * lesson block carries no code context for bare "Table N" mentions.
+ * Anything with no page stays plain text, never a wrong link. */
 function richText(text: string): ReactNode[] {
-  return text.split("**").map((seg, i) =>
-    i % 2 === 1 ? (
-      <strong key={i} className="font-semibold text-text">
-        {seg}
-      </strong>
-    ) : (
-      <span key={i}>{seg}</span>
-    ),
-  );
+  const out: ReactNode[] = [];
+  let key = 0;
+  for (const [i, seg] of text.split("**").entries()) {
+    if (!seg) continue;
+    const bold = i % 2 === 1;
+    for (const m of splitTableMentions(seg)) {
+      if (m.table) {
+        out.push(
+          <Link
+            key={key++}
+            href={`/knowledge/tables/${m.table}` as Route}
+            className="font-medium text-accent underline decoration-accent/50 underline-offset-2 hover:decoration-accent"
+          >
+            {bold ? <strong>{m.text}</strong> : m.text}
+          </Link>,
+        );
+      } else if (bold) {
+        out.push(
+          <strong key={key++} className="font-semibold text-text">
+            {m.text}
+          </strong>,
+        );
+      } else {
+        out.push(<span key={key++}>{m.text}</span>);
+      }
+    }
+  }
+  return out;
 }
 
 const CALLOUT: Record<
@@ -516,7 +542,7 @@ function Block({
           <Icon name={c.icon} size={17} className="mt-0.5 shrink-0" />
           <div className="min-w-0">
             <p className="text-sm font-semibold">{block.title ?? c.label}</p>
-            <p className="mt-0.5 text-sm leading-relaxed text-text/90">{block.text}</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-text/90">{richText(block.text)}</p>
           </div>
         </div>
       );

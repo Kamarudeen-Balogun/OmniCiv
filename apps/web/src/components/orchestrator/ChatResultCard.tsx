@@ -58,6 +58,10 @@ export function ChatResultCard({
   unitPreferences?: UnitPreferences | null;
 }) {
   const ok = ex.status === "ok";
+  // Code context for bare "Table N" mentions in step text — the
+  // calculation's own standard, so a bare mention links to the right
+  // code's table page (never a wrong link).
+  const standardCode = ex.provenance.standard ?? null;
   // Headline results only (classification "result") — intermediates stay in
   // the steps, where they are derived. Fall back to all results if a method
   // marks none as headline, so a result never renders with empty tiles.
@@ -104,7 +108,9 @@ export function ChatResultCard({
           >
             {i + 1}
           </span>
-          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{step.label}</h3>
+          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">
+            <ClauseText text={step.label} standardCode={standardCode} />
+          </h3>
         </div>
 
         {/* The formula is the only thing that scrolls, so it gets its own
@@ -139,13 +145,13 @@ export function ChatResultCard({
 
         {step.note ? (
           <p className="mt-1 text-xs text-warning">
-            <ClauseText text={step.note} />
+            <ClauseText text={step.note} standardCode={standardCode} />
           </p>
         ) : null}
 
         {step.citation ? (
           <p className="mt-1.5 text-xs text-faint">
-            <ClauseText text={step.citation} />
+            <ClauseText text={step.citation} standardCode={standardCode} />
           </p>
         ) : null}
       </li>
@@ -169,7 +175,7 @@ export function ChatResultCard({
                 aria-hidden
               />
               <span className="min-w-0 leading-relaxed">
-                <ClauseText text={a} />
+                <ClauseText text={a} standardCode={standardCode} />
               </span>
             </li>
           );
@@ -188,7 +194,7 @@ export function ChatResultCard({
             />
             <span className="min-w-0 leading-relaxed">
               <span className="text-foreground">
-                <ClauseText text={impact.impact_line} />
+                <ClauseText text={impact.impact_line} standardCode={standardCode} />
               </span>
               {impact.headroom.length > 0 ? (
                 <details className="mt-1">
@@ -198,7 +204,7 @@ export function ChatResultCard({
                   <ul className="mt-1 space-y-1">
                     {impact.headroom.map((h) => (
                       <li key={h.param} className="text-xs text-muted">
-                        <ClauseText text={h.label} />: {h.boundary} {h.unit} (
+                        <ClauseText text={h.label} standardCode={standardCode} />: {h.boundary} {h.unit} (
                         {h.pct_change > 0 ? "+" : ""}
                         {h.pct_change.toFixed(1)}%)
                         {h.headline
@@ -228,7 +234,7 @@ export function ChatResultCard({
               aria-hidden
             />
             <span className="min-w-0 leading-relaxed text-foreground">
-              <ClauseText text={imp.impact_line} />
+              <ClauseText text={imp.impact_line} standardCode={standardCode} />
             </span>
           </li>
         ))}
@@ -249,7 +255,7 @@ export function ChatResultCard({
               <Icon name="check" size={11} />
             </span>
             <span className="text-muted">
-              <ClauseText text={c.detail} />
+              <ClauseText text={c.detail} standardCode={standardCode} />
             </span>
           </li>
         ))}
