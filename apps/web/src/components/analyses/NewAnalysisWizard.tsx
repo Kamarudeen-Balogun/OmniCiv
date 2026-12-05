@@ -2541,6 +2541,7 @@ export function NewAnalysisWizard({
   // The steel grade follows the code (275 BS 5950/EC3, 345 AISC); the
   // section properties are the published UB values typed in.
   const [sbCode, setSbCode] = useState<"BS5950" | "EC3" | "AISC">("BS5950");
+  const [sbSectionType, setSbSectionType] = useState<"rolled" | "welded">("rolled");
   const [sbSolveFor, setSbSolveFor] = useState<"design" | "check">("check");
   const [sbSupport, setSbSupport] = useState<"simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever">("simply_supported");
   const [sbL, setSbL] = useState<number | null>(6000);
@@ -4768,6 +4769,7 @@ export function NewAnalysisWizard({
       setSbJ(num(pick("J", "sbJ"), 371000));
       setSbCw(num(pick("Cw", "sbCw"), 705000000000));
       setSbFy(num(pick("fy", "sbFy"), sbCodePrefill === "AISC" ? 345 : 275));
+      setSbSectionType(oneOf(pick("section_type", "sbSectionType"), ["rolled", "welded"] as const, "rolled"));
       setSbE(num(pick("E", "sbE"), 0));
       setSbGammaM0(num(pick("gamma_M0", "sbGammaM0"), 1.0));
       setSbGammaM1(num(pick("gamma_M1", "sbGammaM1"), 1.0));
@@ -7293,6 +7295,7 @@ export function NewAnalysisWizard({
       const body: ComputeBody = {
         module: "steel-beam",
         sbCode: sbCode,
+        sbSectionType: sbSectionType,
         sbSolveFor: sbSolveFor,
         sbSupport: sbSupport,
         sbL: sbL ?? 0,
@@ -14468,6 +14471,31 @@ export function NewAnalysisWizard({
                     Leave 0 for the per-code default: 205000 (BS 5950), 210000 (EC3), 200000 (AISC).
                   </span>
                 </label>
+                {sbCode === "BS5950" && (
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-faint">Section type</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["rolled", "Rolled"],
+                          ["welded", "Welded"],
+                        ] as const
+                      ).map(([c, label]) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setSbSectionType(c)}
+                          className={`h-7 rounded px-2.5 ${sbSectionType === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                      Sets the shear-buckling gate (BS 5950-1 §4.2.3): d/t ≤ 70ε rolled, 62ε welded.
+                    </span>
+                  </div>
+                )}
                 {sbCode === "EC3" && (
                   <>
                     <label className="block">

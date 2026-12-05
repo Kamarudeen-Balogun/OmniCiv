@@ -466,14 +466,14 @@ export const COLUMN_BUCKLING_AISC_EXAMPLE: WorkedExample = {
   assumptions: [
     "ideal Euler column: initially straight, prismatic, axially and concentrically loaded",
     "linear-elastic material up to buckling (the code methods add the imperfection/yield reduction on top)",
-    "effective length from the theoretical K for the stated end restraints",
+    "effective length from the AISC recommended design K (Table C-A-7.1) for the stated end restraints",
     "buckling about the axis of the supplied second moment of area I",
   ],
   steps: [
     {
       label: "Effective length",
       expression: "L_e = K\\,L",
-      substituted: "L_e = 1·3000 = 3000.0 mm  (pinned–pinned, K = 1)",
+      substituted: "L_e = 1·3000 = 3000.0 mm  (pinned–pinned, K = 1; theoretical and design K agree for pinned ends)",
       value: 3000.0,
       unit: "mm",
       formulaId: "effective_length",

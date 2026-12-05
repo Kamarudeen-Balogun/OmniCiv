@@ -196,7 +196,7 @@ export const STRUCTURAL_SAFETY_COURSE: Course = {
           kind: "callout",
           tone: "warn",
           title: "The caps the codes put on the period",
-          text: "ASCE 7 §12.8.2 caps a supplied period at C_u·T_a, and the EC8 T_1 formula is scoped to buildings up to 40 m — neither is enforced by the engine yet (audit S16/G3), and the period step now says so on every run. EC8 worked case: F_b = 599.3 kN, S_d floor 0.04 g does not bite.",
+          text: "ASCE 7 §12.8.2 caps a supplied period at C_u·T_a — the engine applies the cap whenever the height h_n is given (C_u from Table 12.8-1, the next higher tabulated S_D1 row), and says so when h_n is missing and the cap cannot be checked. The EC8 T_1 formula is scoped to buildings up to 40 m and that scope is still not enforced by the engine (audit G3) — the period step says so on every run. EC8 worked case: F_b = 599.3 kN, S_d floor 0.04 g does not bite.",
         },
         {
           kind: "checkpoint",

@@ -2867,6 +2867,7 @@ export type ComputeBody = {
   sbJ?: number; // torsion constant J (mm⁴) — check mode; estimated when omitted
   sbCw?: number; // warping constant C_w (mm⁶) — check mode; estimated when omitted
   sbFy?: number; // steel strength p_y / f_y / F_y (MPa)
+  sbSectionType?: string; // "rolled" | "welded" (BS 5950 shear-buckling gate, §4.2.3)
   sbE?: number; // modulus of elasticity E (MPa) — per-code default when omitted
   sbGammaM0?: number; // EC3 partial factor γ_M0
   sbGammaM1?: number; // EC3 partial factor γ_M1
@@ -5244,6 +5245,9 @@ const MODULES: Record<string, ModuleSpec> = {
       if (b.sbDeflLimit != null && Number(b.sbDeflLimit) > 0) inputs.defl_limit = Number(b.sbDeflLimit);
       if (b.sbRestrained === true) inputs.restrained = true;
       if (b.sbLEFactor != null && Number(b.sbLEFactor) > 0) inputs.LE_factor = Number(b.sbLEFactor);
+      // BS 5950 shear-buckling gate (§4.2.3): 70ε rolled, 62ε welded.
+      // The engine defaults to rolled; only send when the user chose.
+      if (code === "BS5950" && b.sbSectionType) inputs.section_type = b.sbSectionType;
       return inputs;
     },
     inputsSummary: (b) => {
@@ -5272,6 +5276,12 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Second moment I_x", value: `${b.sbIx ?? "?"} mm⁴` });
       }
       rows.push({ label: code === "AISC 360" ? "Steel strength F_y" : code === "EC3" ? "Steel strength f_y" : "Steel strength p_y", value: `${b.sbFy ?? "?"} MPa` });
+      if (code === "BS 5950-1" && b.sbSectionType) {
+        rows.push({
+          label: "Section type",
+          value: b.sbSectionType === "welded" ? "welded (shear-buckling gate 62ε)" : "rolled (shear-buckling gate 70ε)",
+        });
+      }
       if (b.sbDeflLimit != null && Number(b.sbDeflLimit) > 0) rows.push({ label: "Deflection limit", value: `L/${b.sbDeflLimit}` });
       if (b.sbRestrained === true) rows.push({ label: "Lateral restraint", value: "compression flange fully restrained (LTB skipped)" });
       return rows;

@@ -522,6 +522,7 @@ export const STEEL_BEAM_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "section_class_ok", passed: true, detail: "section class 1 must be 1–3 (class 4 needs effective properties, BS 5950 §3.6)" },
+    { name: "shear_buckling_ok", passed: true, detail: "web d/t = 48.0 ≤ 70.0 (70ε, rolled section) — no shear-buckling check needed (BS 5950-1 §4.2.3/§4.4.5)" },
     { name: "deflection_adequate", passed: true, detail: "deflection δ = 5.604 mm must not exceed L/360 = 16.67 mm" },
     { name: "flexure_adequate", passed: true, detail: "demand M_Ed = 135.000 kN·m must not exceed M_Rd = 404.5 kN·m" },
     { name: "ltb_adequate", passed: true, detail: "demand M_Ed = 135.000 kN·m must not exceed M_b,Rd = 167.3 kN·m" },

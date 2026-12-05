@@ -556,7 +556,7 @@ export const TABLES_STEEL: TablePage[] = [
     title: "Minimum and maximum spacing, end and edge distances",
     clause: "BS EN 1993-1-8:2005, Table 3.3 (§3.5)",
     intro:
-      "How close bolts may sit to each other and to the plate edge — and how far apart they may be. The engine states only the minima in a limitation and does NOT validate the geometry, so a joint below these distances is still computed.",
+      "How close bolts may sit to each other and to the plate edge — and how far apart they may be. The engine checks the minima on every EC3 run and refuses a joint below them; the maxima are not validated.",
     grids: [
       {
         caption: "Minimum distances (d₀ = hole diameter)",
@@ -583,7 +583,7 @@ export const TABLES_STEEL: TablePage[] = [
       },
     ],
     notes: [
-      "The engine does NOT validate these distances — a joint below the minima is still computed, so check the geometry against this table before relying on the capacity (audit finding S17).",
+      "The engine validates the minima on every EC3 run: a joint below e₁, e₂ ≥ 1.2d₀, p₁ ≥ 2.2d₀ or p₂ ≥ 2.4d₀ is refused honestly with the broken minimum named (audit finding S17, fixed) — the maxima above are still not validated, so check a joint above them against this table before relying on the capacity.",
       "For staggered rows a minimum line spacing p₂ = 1.2·d₀ may be used, provided the minimum distance between any two fasteners in the staggered row, L, is at least 2.4·d₀.",
       "The maxima apply to compression members (to avoid local buckling) and to exposed tension members (to prevent corrosion); otherwise the maxima are unlimited. Local buckling between fasteners need not be checked if p₁/t is smaller than 9ε.",
       "For unprotected weathering steels (EN 10025-5) the maxima differ: e₁ and e₂ take the larger of 8t and 125 mm, and p₁ and p₂ the smaller of 14·t_min and 175 mm.",
@@ -703,7 +703,7 @@ export const TABLES_STEEL: TablePage[] = [
     title: "Approximate values of effective length factor K",
     clause: "AISC 360, Table C-A-7.1 (Appendix C commentary)",
     intro:
-      "Theoretical and recommended design K values for a column's end restraints. The engine uses the theoretical K for the effective length and states the design K alongside it — the design values are higher because no real joint is perfectly fixed.",
+      "Theoretical and recommended design K values for a column's end restraints. The engine uses the recommended DESIGN K for an AISC run (0.65 / 0.80 / 2.10 for fixed ends) and the theoretical K for Euler and EC3 — the design values are higher because no real joint is perfectly fixed.",
     formula: "L_e = K·L",
     grids: [
       {

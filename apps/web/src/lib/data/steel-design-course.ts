@@ -282,7 +282,7 @@ export const STEEL_DESIGN_COURSE: Course = {
           key: "conn-fv",
           type: "fill-value",
           exampleRef: "steel-connection",
-          stepIndex: 0,
+          stepIndex: 1,
           prompt: "What is the shear resistance of one M20 grade 8.8 bolt, in kN?",
         },
         {
@@ -290,7 +290,7 @@ export const STEEL_DESIGN_COURSE: Course = {
           key: "conn-fv-formula",
           type: "pick-formula",
           exampleRef: "steel-connection",
-          stepIndex: 0,
+          stepIndex: 1,
           prompt: "Which formula gives a bolt's shear resistance?",
         },
         {

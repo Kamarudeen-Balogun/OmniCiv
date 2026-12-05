@@ -1134,7 +1134,7 @@ const STEEL_BEAM = defineGuide({
       kind: "callout",
       tone: "warn",
       title: "What this module does not do",
-      text: "Connections, combined axial load and bending, torsion, web openings, cold-formed sections and fire design are all out of scope — a beam that needs any of those needs a fuller design, not this check. So is shear buckling (BS 5950 §4.4.5, EN 1993-1-5, AISC Chapter G beyond §G2.1): a web slender enough to need it fails honestly instead of being given a resistance it does not have.",
+      text: "Connections, combined axial load and bending, torsion, web openings, cold-formed sections and fire design are all out of scope — a beam that needs any of those needs a fuller design, not this check. So is shear buckling (BS 5950 §4.4.5, EN 1993-1-5, AISC Chapter G beyond §G2.1): a web slender enough to need it fails honestly instead of being given a resistance it does not have — the gate is d/t ≤ 70ε for a rolled section and 62ε for a welded one (BS 5950-1 §4.2.3, ε = √(275/p_y)).",
     },
   ],
 });

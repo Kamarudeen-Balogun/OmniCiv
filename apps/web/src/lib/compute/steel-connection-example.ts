@@ -74,6 +74,16 @@ export const STEEL_CONNECTION_EXAMPLE: WorkedExample = {
   ],
   steps: [
     {
+      label: "Bolt geometry — minimum distances (EN 1993-1-8 Table 3.3)",
+      expression: "e_1,\\,e_2 \\ge 1.2d_0,\\quad p_1 \\ge 2.2d_0,\\quad p_2 \\ge 2.4d_0",
+      substituted: "e1 = 70 mm ≥ 26.4 mm (1.2d₀);  e2 = 40 mm ≥ 26.4 mm (1.2d₀);  p1 = 90 mm ≥ 48.4 mm (2.2d₀);  p2 = 120 mm ≥ 52.8 mm (2.4d₀)  →  all four minima met",
+      value: 120.0,
+      unit: "mm",
+      citation: "BS EN 1993-1-8:2005, §3.6",
+      formulaId: "bolt-geometry",
+      note: "all four Table 3.3 minima are met, so the bearing formulae may be used — the maxima (e₁, e₂ ≤ 4t + 40 mm; p₁, p₂ limits) are not validated here",
+    },
+    {
       label: "Shear resistance per bolt",
       expression: "F_{v,Rd} = \\frac{\\alpha_v\\,f_{ub}\\,A_s}{\\gamma_{M2}}",
       substituted: "α_v = 0.6 (grade 8.8, threads in the shear plane): 0.6 × 800 × 245 ÷ 1.25 = 94080 N = 94.1 kN",
@@ -137,6 +147,11 @@ export const STEEL_CONNECTION_EXAMPLE: WorkedExample = {
     forceUnit: "kN"
   },
   checks: [
+    {
+      name: "bolt_geometry_minima",
+      passed: true,
+      detail: "all four Table 3.3 minima met: e1 = 70 mm ≥ 26.4 mm (1.2d₀);  e2 = 40 mm ≥ 26.4 mm (1.2d₀);  p1 = 90 mm ≥ 48.4 mm (2.2d₀);  p2 = 120 mm ≥ 52.8 mm (2.4d₀)",
+    },
     {
       name: "shear_governs_bolt",
       passed: true,

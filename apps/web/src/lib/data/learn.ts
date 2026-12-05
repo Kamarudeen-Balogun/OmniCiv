@@ -2490,7 +2490,7 @@ const SOON: Course[] = [
             { symbol: "L", name: "Unsupported length", role: "given", unit: "mm" },
             { symbol: "K", name: "Effective length factor (end conditions)", role: "given", unit: "—" },
           ] },
-          { kind: "callout", tone: "note", title: "Effective length K·L", text: "The effective length depends on how the column ends are supported. Fixed–fixed (K = 0.5), pin–pin (K = 1.0), and cantilever (K = 2.0) give very different critical loads for the same length. Those are the theoretical values — AISC 360 Table C-A-7.1 recommends higher design values for fixed ends (0.65, 0.80 and 2.10 instead of 0.5, 0.7 and 2.0), which lengthen L_e and lower the capacity; the worked step states which value it used." },
+          { kind: "callout", tone: "note", title: "Effective length K·L", text: "The effective length depends on how the column ends are supported. Fixed–fixed (K = 0.5), pin–pin (K = 1.0), and cantilever (K = 2.0) give very different critical loads for the same length. Those are the theoretical values — AISC 360 Table C-A-7.1 recommends higher design values for fixed ends (0.65, 0.80 and 2.10 instead of 0.5, 0.7 and 2.0), and the engine designs on the design values for an AISC run (Euler and EC3 keep the theoretical K); either way the worked step states which value it used." },
           { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "The column-buckling result shows the critical load for a given geometry and material, cross-checkable by hand calculation." },
         ],
       },
