@@ -21613,3 +21613,94 @@ shear, moment and deflection value was already correct** —
   the propped-UDL deflection constant 1/185 is 0.2% low vs
   the exact 0.005416; two web sources disagree on
   fixed-fixed triangular FEMs wL²/20 vs wL²/30 — untested.
+
+## 2026-12-05 — Phase 1 stated-conditions, SECOND PASS shear (coordinator, pushed engine e8840a31 + web 56995639)
+
+Same rule as the flexure pass, now for shear: every
+conditional step states its check, the numbers compared,
+the branch taken and the clause, in teacher voice, whether
+it bites or not. Step text only; **no number moved**.
+
+### What changed
+
+**Engine — 7 modules edited**
+(`services/compute/omniciv_compute/modules/structural/`):
+`rc_beam_shear.py`, `rc_slab.py`, `rc_slab_two_way.py`,
+`pad_footing.py`, `strip_footing.py`, `raft_foundation.py`,
+`combined_footing.py`. Per-file helpers added in the
+duplicated-kernel house style (`_bs_vc_detail`,
+`_ec2_k_note`, `_ec2_rho_note`, `_ec2_vmin_note`,
+`_aci_punch_gov`, `_aci_lambda_s_note`). Covered: EC2
+k/ρ_l/σ_cp caps and v_min governing, the new "Concrete-alone
+shear resistance — not evaluated" step when A_sl is missing
+(the only new step in the pass), θ flattest/steepened,
+V_Rd = min() governing both ways, BS f_yv cap and v_max
+term, v_c cap/floor/enhancement, ACI V_s cap (including the
+design-mode upper limit, which was previously stated only
+when it failed), minimum-stirrup max() terms, ACI punching
+which-of-three-expressions governs, face adequate/fails,
+governing direction/section/column, and two-way β_v
+continuous-vs-discontinuous source. `rc_slab_ddm`
+deliberately untouched (audit S4/S5 — see below).
+
+**Web — 4 Learn callouts**, every number verified against
+the worked example it sits next to: 3 in `learn.ts`
+(rc-beam-shear course) and 1 in
+`deep-foundations-course.ts` (pad lesson). Regenerated
+`verified-testing-examples.json`.
+
+### Verification (this batch, all green)
+
+- Engine suite: **1,205 passed** (baseline 1,172 + 33
+  new). Parent re-ran the suite: **1,205 passed**.
+- New tests:
+  `services/compute/tests/test_phase1_shear_conditions.py`
+  — **33 passed**, both sides of each branch in step text.
+- Goldens recomputed unchanged: exam A_s_req **1,247.9**
+  mm² (z 360.596, x/d 0.4415); beam BS V_Rd 234.65 kN;
+  beam EC2 design A_sw/s 0.9921; slab V_Rd 85.8 kN/m; pad
+  A_s_req 845.0.
+- Fallback regen against a local engine: **88 generated,
+  88 verified** (`--check`); infra tests **13 pass, 0
+  fail**.
+- Web typecheck exit 0 (real 1m17s); `next build` exit 0
+  (real ~2m46s), sequential after typecheck; course-build
+  smoke **2,031 checks, 0 failures**.
+- No existing test needed updating (the two-way
+  step-count pin == 11 still holds).
+- Evidence: `~/workspace/omniciv-diagnosis/phase1-shear-evidence.md`.
+
+### Flagged findings (audit batch, not fixed — numbers left as-is)
+
+- **S3**: ACI footing one-way shear uses Table 22.5.5.1
+  row (a) instead of row (c) — step text makes no false
+  claim.
+- **S4/S5**: DDM punching/shear label vs implementation
+  mismatch; step text left untouched so the findings
+  aren't papered over.
+- Pre-existing 0.02 kN artifact: EC2 V_Rd,max at the
+  flattest strut is 376.06 kN in design mode vs 376.04 kN
+  in capacity mode (nominal 2.5+0.4 vs true trig of
+  21.8°); both values already documented per mode in the
+  example file and lesson notes.
+- The 8 hand-copied web example files still carry
+  pre-pass step wording; generator-based sync remains a
+  separate pass, as in flexure.
+- Note: the ACI 0.42√f'_c one-way cap can never govern
+  given the ρ_w ≤ 0.02 cap — a property of the code,
+  recorded in the evidence.
+
+### Open / owed after deploy
+
+- **Live check (owner's phone):** shear steps with
+  matching numbers, incl. a face-fail and a
+  web-crushing-governs case, which read honestly as
+  anomalies; testing-account refresh + Publish after
+  deploy.
+- Next in the build order (user-reported 2026-12-05
+  ~05:58 WAT): the bookmark gap — guide bookmarks have no
+  visible home. The owner has since found the strip (see
+  below) and flagged that it lists every bookmark with no
+  cap, so 100 bookmarks would push the whole page down;
+  the fix must cap the strip and put the full list on its
+  own Saved page.
