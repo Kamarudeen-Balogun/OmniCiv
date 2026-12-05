@@ -244,15 +244,16 @@ export const PILE_CAPACITY_EXAMPLE: WorkedExample = {
  * computed (c_u,d = 42.86 kPa shaft, 57.14 kPa base), the correlation
  * factor ξ = 1.55 (UK NA Table A.NA.10, one ground-test profile) and
  * the total resistance factor γ_t = 2.0 (UK NA Table A.NA.7, bored
- * pile, R4 without explicit SLS verification) cut the calculated
- * resistance again, giving a design resistance R_c;d = 320.5 kN
- * — against 556.4 kN allowable on the working-stress path. Every value
- * is copied from the engine's golden output.
+ * pile, R4 without explicit SLS verification) and the model factor
+ * γ_Rd = 1.4 (UK NA A.3.3.2, for design by calculation) cut the
+ * calculated resistance again, giving a design resistance
+ * R_c;d = 228.9 kN — against 556.4 kN allowable on the working-stress
+ * path. Every value is copied from the engine's golden output.
  */
 export const PILE_CAPACITY_EC7_EXAMPLE: WorkedExample = {
   title: "Axial pile capacity — single bored pile in clay (Eurocode 7 §7)",
   summary:
-    "The same 0.6 m diameter, 15 m long bored pile in clay, to Eurocode 7 (DA1-C2, UK National Annex): the partial factor γ_cu = 1.4 reduces the undrained strengths first (shaft resistance 848.2 kN, end bearing 145.4 kN, calculated resistance 993.6 kN), then the correlation factor ξ = 1.55 (Table A.NA.10, one ground-test profile) and the total resistance factor γ_t = 2.0 (Table A.NA.7, bored pile) give the design resistance R_c;d = 320.5 kN. Shown on the same pile as the BS 8004 example, so the two approaches can be compared side by side.",
+    "The same 0.6 m diameter, 15 m long bored pile in clay, to Eurocode 7 (DA1-C2, UK National Annex): the partial factor γ_cu = 1.4 reduces the undrained strengths first (shaft resistance 848.2 kN, end bearing 145.4 kN, calculated resistance 993.6 kN), then the correlation factor ξ = 1.55 (Table A.NA.10, one ground-test profile), the total resistance factor γ_t = 2.0 (Table A.NA.7, bored pile) and the model factor γ_Rd = 1.4 (UK NA A.3.3.2) give the design resistance R_c;d = 228.9 kN. Shown on the same pile as the BS 8004 example, so the two approaches can be compared side by side.",
   status: "ok",
   inputs: [
     { label: "Design code", value: "EC7 (BS EN 1997-1 §7)" },
@@ -261,7 +262,7 @@ export const PILE_CAPACITY_EC7_EXAMPLE: WorkedExample = {
     { label: "Undrained strength c_u", value: "60 kPa along the shaft, 80 kPa at the base" },
     { label: "Adhesion factor α", value: "0.7 (bored pile in stiff clay)" },
     { label: "End-bearing factor N_c", value: "9 (deep foundation)" },
-    { label: "Partial factors", value: "γ_cu = 1.4, ξ = 1.55, γ_t = 2.0 (DA1-C2, UK NA)" },
+    { label: "Partial factors", value: "γ_cu = 1.4, ξ = 1.55, γ_t = 2.0, γ_Rd = 1.4 (DA1-C2, UK NA)" },
   ],
   parameters: [
     { symbol: "code", name: "Design code", value: "BS EN 1997-1 (Eurocode 7) §7", unit: "", role: "given" },
@@ -280,7 +281,7 @@ export const PILE_CAPACITY_EC7_EXAMPLE: WorkedExample = {
     { key: "Qs", symbol: "Q_s", label: "Shaft resistance", value: 848.2, unit: "kN", classification: "result" },
     { key: "Qb", symbol: "Q_b", label: "End-bearing resistance", value: 145.4, unit: "kN", classification: "result" },
     { key: "Qult", symbol: "R_{c;cal}", label: "Calculated resistance", value: 993.6, unit: "kN", classification: "result" },
-    { key: "R_d", symbol: "R_{c;d}", label: "Design resistance", value: 320.5, unit: "kN", classification: "result" },
+    { key: "R_d", symbol: "R_{c;d}", label: "Design resistance", value: 228.9, unit: "kN", classification: "result" },
     { key: "fs", symbol: "f_s", label: "Unit shaft friction (design)", value: 30.0, unit: "kPa", classification: "intermediate" },
     { key: "qb", symbol: "q_b", label: "End-bearing pressure (design)", value: 514.29, unit: "kPa", classification: "intermediate" },
   ],
@@ -289,7 +290,7 @@ export const PILE_CAPACITY_EC7_EXAMPLE: WorkedExample = {
     "one homogeneous soil layer along the shaft; the base may use its own strength",
     "undrained (short-term) conditions in clay: the α-method for shaft friction, N_c = 9 for end bearing",
     "α = 0.7 is the bored-pile value for stiff clay; a driven pile in the same clay takes a higher α — supply the project value",
-    "EC7 Design Approach 1, Combination 2 (DA1-C2, UK National Annex): M2 soil factors (γ_cu 1.4, γ_φ′ 1.25); ξ = 1.55 (Table A.NA.10, one ground-test profile) and γ_t by pile type (bored 2.0 / driven 1.7 / CFA 2.0, Tables A.NA.6–8, R4 without explicit SLS verification) unless supplied — no model factor γ_Rd is applied, so confirm whether the National Annex requires one for the project before relying on R_c;d",
+    "EC7 Design Approach 1, Combination 2 (DA1-C2, UK National Annex): M2 soil factors (γ_cu 1.4, γ_φ′ 1.25); ξ = 1.55 (Table A.NA.10, one ground-test profile), γ_t = 2 by pile type (Tables A.NA.6–8, R4 without explicit SLS verification) and model factor γ_Rd = 1.4 (UK NA A.3.3.2) unless supplied — γ_Rd = 1.2 applies only when a maintained load test was taken to the calculated, unfactored ultimate load",
   ],
   steps: [
     {
@@ -367,10 +368,10 @@ export const PILE_CAPACITY_EC7_EXAMPLE: WorkedExample = {
       citation: "BS EN 1997-1:2004, §7",
     },
     {
-      label: "Design resistance (total resistance factor γ_t)",
-      expression: "R_{c;d}=\\dfrac{R_{c;k}}{\\gamma_t}",
-      substituted: "R_c;d = 641.1/2 = 320.5 kN;  DA1-C2 (UK National Annex), bored pile, R4 without explicit SLS verification → γ_t = 2 (Table A.NA.7); lumped divisor ξ·γ_t = 3.10",
-      value: 320.5,
+      label: "Design resistance (total resistance factor γ_t and model factor γ_Rd)",
+      expression: "R_{c;d}=\\dfrac{R_{c;k}}{\\gamma_t\\,\\gamma_{Rd}}",
+      substituted: "R_c;d = 641.1/(2·1.4) = 228.9 kN;  DA1-C2 (UK National Annex), bored pile, R4 without explicit SLS verification → γ_t = 2 (Table A.NA.7); model factor γ_Rd = 1.4 (UK NA A.3.3.2 — 1.4 for design by calculation, 1.2 only when a maintained load test was taken to the calculated, unfactored ultimate load); lumped divisor ξ·γ_t·γ_Rd = 4.34",
+      value: 228.9,
       unit: "kN",
       formulaId: "pile_ec7_resistance",
       citation: "BS EN 1997-1:2004, §7",
@@ -381,7 +382,7 @@ export const PILE_CAPACITY_EC7_EXAMPLE: WorkedExample = {
     moduleKey: "geotech.pile_capacity",
     moduleVersion: "0.1.0",
     formulaId: "pile_ultimate",
-    formulaLatex: "R_{c;d} = \\dfrac{R_{c;cal}}{\\xi\\,\\gamma_t}",
+    formulaLatex: "R_{c;d} = \\dfrac{R_{c;cal}}{\\xi\\,\\gamma_t\\,\\gamma_{Rd}}",
     standard: "BS EN 1997-1:2004, §7; BS EN 1992-1-1:2004, §6.4",
   },
   plot: {
@@ -394,7 +395,7 @@ export const PILE_CAPACITY_EC7_EXAMPLE: WorkedExample = {
     Qs: 848.2,
     Qb: 145.4,
     Qult: 993.6,
-    allowable: 320.5,
+    allowable: 228.9,
     allowableLabel: "R_{c;d}",
     fs: 30.0,
     qb: 514.29,

@@ -2169,7 +2169,7 @@ const PILE_CAPACITY = defineGuide({
     { kind: "heading", text: "Factoring the capacity: BS 8004 / ACI vs Eurocode 7" },
     {
       kind: "prose",
-      text: "BS 8004 and ACI 318 both work on the ultimate capacity and divide it by a global factor of safety — Q_all = Q_u / FS, with FS = 2.5 the usual value for a single pile. Eurocode 7 instead factors the inputs and the result, under Design Approach 1, Combination 2 (DA1-C2, UK National Annex): the design strength c_u,d = c_u / γ_cu (γ_cu = 1.4) is used for both shaft and base, the calculated resistance R_c;cal is divided by the correlation factor ξ = 1.55 (UK NA Table A.NA.10, one ground-test profile) to give the characteristic resistance R_c;k, and that is divided by the total resistance factor γ_t = 2.0 (UK NA Table A.NA.7, bored pile, R4 without explicit SLS verification) to give the design resistance R_c;d — a lumped divisor of 3.10. The EC7 numbers are therefore smaller at every step, and the module reports no Q_all or mobilised FS on that path — the utilisation against R_c;d is the verdict.",
+      text: "BS 8004 and ACI 318 both work on the ultimate capacity and divide it by a global factor of safety — Q_all = Q_u / FS, with FS = 2.5 the usual value for a single pile. Eurocode 7 instead factors the inputs and the result, under Design Approach 1, Combination 2 (DA1-C2, UK National Annex): the design strength c_u,d = c_u / γ_cu (γ_cu = 1.4) is used for both shaft and base, the calculated resistance R_c;cal is divided by the correlation factor ξ = 1.55 (UK NA Table A.NA.10, one ground-test profile) to give the characteristic resistance R_c;k, and that is divided by the total resistance factor γ_t = 2.0 (UK NA Table A.NA.7, bored pile, R4 without explicit SLS verification) and the model factor γ_Rd = 1.4 (UK NA A.3.3.2, for design by calculation) to give the design resistance R_c;d — a lumped divisor of 4.34. The EC7 numbers are therefore smaller at every step, and the module reports no Q_all or mobilised FS on that path — the utilisation against R_c;d is the verdict.",
     },
     {
       kind: "math",
@@ -2180,7 +2180,7 @@ const PILE_CAPACITY = defineGuide({
     {
       kind: "worked",
       example: PILE_CAPACITY_EC7_EXAMPLE,
-      note: "The identical 0.6 m × 15 m pile to EC7 (DA1-C2, UK NA: γ_cu = 1.4, ξ = 1.55, γ_t = 2.0): design strengths 42.86 kPa (shaft) and 57.14 kPa (base), f_s,d = 30.0 kPa, Q_s,cal = 848.2 kN, q_b,d = 514.29 kPa, Q_b,cal = 145.4 kN, R_c;cal = 993.6 kN, R_c;k = 641.1 kN and R_c;d = 320.5 kN. The same pile, the same ground — the design resistance is 320.5 kN against an allowable 556.4 kN under BS 8004.",
+      note: "The identical 0.6 m × 15 m pile to EC7 (DA1-C2, UK NA: γ_cu = 1.4, ξ = 1.55, γ_t = 2.0, γ_Rd = 1.4): design strengths 42.86 kPa (shaft) and 57.14 kPa (base), f_s,d = 30.0 kPa, Q_s,cal = 848.2 kN, q_b,d = 514.29 kPa, Q_b,cal = 145.4 kN, R_c;cal = 993.6 kN, R_c;k = 641.1 kN and R_c;d = 228.9 kN. The same pile, the same ground — the design resistance is 228.9 kN against an allowable 556.4 kN under BS 8004.",
     },
     { kind: "heading", text: "The same question in sand, to ACI" },
     {
