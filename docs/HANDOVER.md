@@ -21431,3 +21431,97 @@ Open `/knowledge/bs-8110-1` at phone width: every card
 inside the screen, titles ending "…", summaries two lines,
 no sideways scroll. Same on `/knowledge`. A dark-theme phone
 screenshot is the final proof.
+
+## 2026-12-05 — Phase 1 stated-conditions, FIRST PASS flexure only (coordinator, pushed engine 2f9fe852 + web 63e4a675)
+
+The rule (user, 2026-12-04 ~17:34): the condition is ALWAYS
+stated in the calculation regardless of outcome, phrased for
+the exact condition happening. Scope (user, ~17:40): every
+calculation, every code (BS 8110, EC2, ACI and any other),
+wherever a condition changes a value/step or a table is
+referenced. Flexure is only the first pass.
+
+### What changed — step text only, no number moved
+
+All 7 flexure modules now state every conditional step with
+the numbers compared, the branch taken, and the clause,
+whether it bites or not:
+
+- **rc_beam_flexure** (BS/EC2/ACI, analysis + design): z ≤
+  0.95d cap always stated ("cap governs" / "cap does not
+  bite"); K vs K′ as "singly — no compression steel needed"
+  / "doubly — compression steel carries the excess"; x/d
+  ductility outcome; ACI φ with the ε_t comparison
+  (tension-controlled / transition /
+  compression-controlled); compression steel yielded vs not
+  yielded (with ε_sc vs ε_y); doubly-design d′ < x
+  condition; minimum steel governing or not (honest for the
+  beam: the module does *not* raise the steel, so the note
+  says it "must be increased"); BS 4% max outcome; EC2
+  f_ck ≤ 50 and ACI β₁ branches; which max() term governs
+  each minimum.
+- **rc_slab, rc_slab_two_way, pad/strip/raft/combined
+  footings**: same treatment in their flexure kernels —
+  per-direction cap + K vs K′ + x/d in the flexure summary
+  step; ACI R_n < 0.85f′_c/2 + "no 0.95d cap in ACI" +
+  ε_t ≥ 0.005 tension-controlled; β₁ branch; which max()
+  term governs the EC2 minimum; plus a **new step per
+  module, "Required steel — flexure or minimum governs"**
+  (reuses formulaId `rc_min_steel`, no new IDs, no version
+  bumps). Implementation: helpers carry the uncapped lever
+  arm (`z_unc`) so the step can state the comparison;
+  results/parameters/checks/plots untouched.
+- **Learn**: 4 callouts — beam lever-arm lesson, beam
+  K-method lesson ("Every condition, stated every time"),
+  slab lesson, pad-footing lesson — all numbers verified
+  against the worked examples beside them.
+- **Tests**: new `test_phase1_flexure_conditions.py`
+  (15 tests, both sides of each branch); one existing
+  assertion updated — the two-way reproducibility test
+  pinned the step count at exactly 10, now 11 with the
+  governing step (commented in the test).
+
+### Verification (this batch, all green)
+
+- Engine suite: **1,163 passed** (baseline 1,148 + 15 new).
+  Parent re-ran the suite: **1,163 passed**.
+- Exam golden re-verified on the fixed engine: **A_s_req
+  1,247.9 mm², z 360.596, x/d 0.4415** (BS 8110, b 250, d
+  450, M_Ed 180, f_cu 25, f_y 460) — unchanged. Parent
+  confirmed the same values on the local engine.
+- Fallback regen vs local engine: **88 generated, 88
+  verified reproducible** (`--check`); testing-sync +
+  citations: **13 pass, 0 fail**. Regenerated
+  `verified-testing-examples.json` carries the new wording
+  with unchanged numbers.
+- Web typecheck exit 0 (real 1m 11.8 s); `next build`
+  exit 0 (real 2m 36.1 s, sequential); course-build smoke
+  **2,031 checks, 0 failures**.
+- Checkpoints safe: `stepIndex` pins resolve against the
+  static hand-copied example files, not the engine trace,
+  so the new engine steps shift no checkpoint index
+  (verified in `lib/learn/checkpoints.ts`).
+- Evidence: `~/workspace/omniciv-diagnosis/phase1-flexure-evidence.md`.
+
+### Open / owed after deploy
+
+- **Live check (owner's phone):** run a BS beam, EC2 slab
+  and ACI footing on the deployed build and read the worked
+  steps — cap sentence, K sentence and governing-steel
+  sentence visible with matching numbers; guided-solve on
+  the new governing step.
+- **Testing-account refresh + reference Publish** after
+  deploy (needs the deployed engine + owner's account) —
+  not done by the coordinator.
+- **Follow-up flagged (not done):** the 7 hand-copied web
+  example files (`*-example.ts`) still carry the old step
+  wording. They are hand-written paraphrases with no
+  generator and no test comparing them to engine text, so
+  hand-editing ~70 step strings risked wrong numbers; the
+  evidence note records a generator-based sync as a
+  separate pass. The live path (wizard → engine, fallback
+  JSON) already carries the new wording.
+- Next Phase 1 passes (shear, columns, etc.) not started,
+  per scope. The beam solver verification + fix (audit:
+  beam.py solver walkthrough partial coverage/unverified)
+  is authorized by the user and queued next.
