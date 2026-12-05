@@ -810,5 +810,36 @@ export const STEEL_DESIGN_COURSE: Course = {
       explanation:
         "The marker sits at λ̄ = 1.23, χ = 0.42 — the code keeps 42% of the squash load for this column.",
     },
+    {
+      id: "steel-ub-designation",
+      topic: "steel-grades-sections",
+      core: true,
+      prompt: "What does the designation UB 457×191×67 tell you?",
+      choices: [
+        "A universal beam, 457 mm deep, 191 mm wide, 67 kg/m",
+        "A universal beam, 457 mm wide, 191 mm deep, 67 mm thick",
+        "A universal column, 457 mm deep, 191 mm wide, 67 kg/m",
+        "A universal beam, 457 mm long, 191 mm deep, 67 kg/m",
+      ],
+      answer: 0,
+      points: 20,
+      explanation:
+        "UB = universal beam; the numbers are the nominal depth (457 mm), flange width (191 mm) and mass per metre (67 kg/m). The platform looks the section's properties up from the published BS 4-1 tables from the designation alone.",
+    },
+    {
+      id: "steel-ub-lookup",
+      topic: "steel-grades-sections",
+      prompt: "A UB 457×191×67 in S275 has a plastic modulus S_x of about 1,472×10³ mm³. What does the platform do when you give only the designation?",
+      choices: [
+        "Refuses — all ten properties must be typed by hand",
+        "Looks the properties up from the published tables and checks the beam",
+        "Guesses the properties from the mass",
+        "Designs a different section",
+      ],
+      answer: 1,
+      points: 20,
+      explanation:
+        "The designation is enough: the engine looks the published properties up (mass, area, I_x, Z_x, S_x, r_y and the rest) and runs the same check as a hand-typed section. Hand-typed properties still work when the section is not in the tables.",
+    },
   ],
 };
