@@ -3078,7 +3078,9 @@ function ThreadTurn({
                     </span>
                   ) : null}
                 </span>
-                <span className="block text-xs text-muted">{o.fits}</span>
+                <span className="block text-xs text-muted">
+                  <ClauseText text={o.fits} />
+                </span>
                 <span className="block text-xs text-faint">
                   {o.reason} · {codeLabel(o.code)}
                 </span>

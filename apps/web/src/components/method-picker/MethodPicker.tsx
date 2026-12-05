@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
+import { ClauseText } from "@/components/orchestrator/ClauseText";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { UnitPreferences } from "@/lib/units";
@@ -300,7 +301,7 @@ export function MethodPicker({
           <h2 className="text-sm font-semibold">2 · A few questions</h2>
           <p className="mt-1 text-sm text-muted">
             This looks like a <span className="font-medium text-text">{spec.name}</span> —{" "}
-            {reason || spec.blurb} Answer one at a time; anything you already stated is filled in.
+            {reason ? reason : <ClauseText text={spec.blurb} />} Answer one at a time; anything you already stated is filled in.
           </p>
 
           {Object.keys(known).length > 0 ? (

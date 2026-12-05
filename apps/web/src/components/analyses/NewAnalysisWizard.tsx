@@ -10,6 +10,7 @@ import { useOnlineStatus } from "@/lib/offline/useOnlineStatus";
 import { recordRecentlyCreatedProject } from "@/lib/projects/recent-project";
 import { QueueRunCard } from "@/components/offline/QueueRunCard";
 import { Chip } from "@/components/ui/Chip";
+import { ClauseText } from "@/components/orchestrator/ClauseText";
 import dynamic from "next/dynamic";
 import { loadChunk } from "@/lib/compute/chunk-loader";
 // Result panels load on demand (navigation-speed fix, 2026-12-04): they
@@ -3957,7 +3958,9 @@ export function NewAnalysisWizard({
               </span>
             ) : null}
           </div>
-          <p className="mt-0.5 text-sm text-muted">{c.summary}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            <ClauseText text={c.summary} />
+          </p>
           <div className="mono mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-faint">
             <span>{c.moduleKey}</span>
             <span>v{c.version}</span>
@@ -8748,9 +8751,13 @@ export function NewAnalysisWizard({
                 <p className="font-medium text-info">{cfg.standardHeader}</p>
               </div>
               <p className="mono mt-2 text-lg font-semibold">{standard}</p>
-              <p className="mt-1 text-sm text-muted">{cfg.standardBlurb}</p>
+              <p className="mt-1 text-sm text-muted">
+                <ClauseText text={cfg.standardBlurb} />
+              </p>
             </div>
-            <p className="text-sm text-muted">{cfg.summary}</p>
+            <p className="text-sm text-muted">
+              <ClauseText text={cfg.summary} />
+            </p>
             {/* What the engine returns — the worked example's own headline
                 results, so the learner sees the payoff before entering data. */}
             {cfg.example.results.filter((r) => r.classification === "result").length > 0 ? (

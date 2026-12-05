@@ -1,4 +1,6 @@
 import { splitRichText } from "@/lib/orchestrator/rich-text";
+import { tokenizeFormulas } from "@/lib/orchestrator/formula-text";
+import { Math as Tex } from "@/components/compute/Math";
 
 /**
  * ClauseText — plain text with clause references (§3.4.5, §§6.4–6.5) set in a
@@ -13,8 +15,46 @@ import { splitRichText } from "@/lib/orchestrator/rich-text";
  * `**` stays literal. Nothing else is touched, and no symbol is invented:
  * the text keeps the engine's / model's own words, only the rendering
  * improves.
+ *
+ * Formulas (2026-12-05): the same text also carries formulas written in
+ * plain notation — M_Rd, A_sw/s, f_y, x/d, m = β·n·l_x² — which used to
+ * print as flat text. They now render as real equations through the same
+ * KaTeX component the worked-step cards use (Math as Tex): a symbol or a
+ * short equation renders inline, and a key equation — a whole line by
+ * itself, or one longer than forty characters — gets its own line in the
+ * scrollable box the step cards use, so it never overflows the bubble
+ * on a phone. The conversion lives in lib/orchestrator/formula-text
+ * and is conservative: text it does not recognise as a formula stays
+ * plain text, exactly as before.
  */
 const SERIF = "Georgia, 'Times New Roman', serif";
+
+/**
+ * A key equation on its own line — the scrollable box from
+ * ChatResultCard (the formula is the only thing that scrolls, with a
+ * right-edge fade, instead of being cut off at the card edge). The
+ * outer span is display:block inside the paragraph: it is still a
+ * span, so React never warns about a div inside a p.
+ */
+function DisplayFormula({ latex }: { latex: string }) {
+  return (
+    <span
+      className="my-1 block overflow-x-auto whitespace-nowrap [mask-image:linear-gradient(to_right,#000_80%,transparent_100%)]"
+      tabIndex={0}
+      role="region"
+      aria-label="Formula — scroll sideways if the full expression does not fit"
+    >
+      <Tex className="block text-base text-text">{latex}</Tex>
+    </span>
+  );
+}
+
+type Entry = {
+  kind: "inline" | "display";
+  node: React.ReactNode;
+  /** Set when this entry is an inline formula — its LaTeX. */
+  latex?: string;
+};
 
 export function ClauseText({
   text,
@@ -23,29 +63,76 @@ export function ClauseText({
   text: string;
   className?: string;
 }) {
-  const segments = splitRichText(text);
-  return (
-    <span className={className}>
-      {segments.map((seg, i) => {
-        if (seg.bold && seg.clause) {
-          return (
-            <strong key={i}>
-              <span style={{ fontFamily: SERIF }}>{seg.text}</span>
-            </strong>
-          );
-        }
+  const entries: Entry[] = [];
+  let key = 0;
+  // A single newline inside a paragraph collapses to a space in HTML
+  // today; keep that, except a line that is one equation on its own
+  // becomes a display block.
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue;
+    const lineEntries: Entry[] = [];
+    for (const seg of splitRichText(line)) {
+      if (seg.clause) {
+        // Clause refs stay text — a formula never contains §.
         if (seg.bold) {
-          return <strong key={i}>{seg.text}</strong>;
+          lineEntries.push({
+            kind: "inline",
+            node: (
+              <strong key={key++}>
+                <span style={{ fontFamily: SERIF }}>{seg.text}</span>
+              </strong>
+            ),
+          });
+        } else {
+          lineEntries.push({
+            kind: "inline",
+            node: (
+              <span key={key++} style={{ fontFamily: SERIF }}>
+                {seg.text}
+              </span>
+            ),
+          });
         }
-        if (seg.clause) {
-          return (
-            <span key={i} style={{ fontFamily: SERIF }}>
-              {seg.text}
-            </span>
-          );
+        continue;
+      }
+      for (const sub of tokenizeFormulas(seg.text)) {
+        if (sub.kind === "text") {
+          if (!sub.text) continue;
+          // Bold does not apply to a formula — math has its own
+          // emphasis — but the text around it keeps it.
+          lineEntries.push({
+            kind: "inline",
+            node: seg.bold ? <strong key={key++}>{sub.text}</strong> : sub.text,
+          });
+        } else if (sub.display) {
+          lineEntries.push({
+            kind: "display",
+            node: <DisplayFormula key={key++} latex={sub.latex} />,
+          });
+        } else {
+          lineEntries.push({
+            kind: "inline",
+            node: <Tex key={key++}>{sub.latex}</Tex>,
+            latex: sub.latex,
+          });
         }
-        return seg.text;
-      })}
-    </span>
-  );
+      }
+    }
+    // A line that is exactly one formula is the key equation — it gets
+    // its own line even when it is short.
+    if (lineEntries.length === 1 && lineEntries[0].latex !== undefined) {
+      lineEntries[0] = {
+        kind: "display",
+        node: <DisplayFormula key={key++} latex={lineEntries[0].latex} />,
+      };
+    }
+    if (entries.length > 0 && lineEntries.length > 0) {
+      const prev = entries[entries.length - 1];
+      if (prev.kind === "inline" && lineEntries[0].kind === "inline") {
+        entries.push({ kind: "inline", node: " " });
+      }
+    }
+    entries.push(...lineEntries);
+  }
+  return <span className={className}>{entries.map((e) => e.node)}</span>;
 }

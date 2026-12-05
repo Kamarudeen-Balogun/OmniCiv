@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
+import { ClauseText } from "@/components/orchestrator/ClauseText";
 import type { Method } from "@/lib/data/methods";
 
 /**
@@ -35,14 +36,17 @@ export function MethodCard({
   const body = (
     <>
       <h3 className="break-words font-semibold leading-snug">{m.name}</h3>
-      <p className="break-words text-sm leading-relaxed text-muted">{m.summary}</p>
+      <p className="break-words text-sm leading-relaxed text-muted">
+        <ClauseText text={m.summary} />
+      </p>
 
-      {/* Outputs */}
+      {/* Outputs — symbol labels (M_Rd, A_sw/s) render as real equations,
+          like the summary above; "(design)" and "at N_Ed" stay plain text. */}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[0.7rem] font-medium text-faint">Returns</span>
         {m.outputs.map((o) => (
           <span key={o} className="mono rounded-md bg-surface-2 px-1.5 py-0.5 text-[0.72rem] text-text/80">
-            {o}
+            <ClauseText text={o} />
           </span>
         ))}
       </div>
