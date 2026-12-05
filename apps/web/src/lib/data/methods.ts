@@ -1640,7 +1640,7 @@ export const METHODS: Method[] = [
     name: "Disinfection CT / chlorine dose",
     standards: ["USEPA SWTR", "WHO Drinking-water Guidelines"],
     summary:
-      "Chlorine dose from demand plus the required residual, the CT achieved from dose × contact time against a GIVEN required CT, and the daily chlorine use — with the margin reported honestly (the worked plant meets its requirement exactly, with zero margin). The CT tables are not reproduced: the required CT is supplied from the applicable table for the target organism, temperature and pH.",
+      "Chlorine dose from demand plus the required residual, the CT achieved from the residual × contact time against a required CT read from the USEPA Table B-1 for 3-log Giardia by free chlorine (temperature and pH given, or a given regulatory value for any other organism or disinfectant), and the daily chlorine use — with the margin reported honestly (the worked plant fails its requirement, CT 15 against 106, short by 91). CT uses the residual at the contact-tank outlet, not the applied dose.",
     outputs: ["Dose", "CT", "Margin", "Daily chlorine use"],
     status: "live",
     moduleKey: "env.water_disinfection",

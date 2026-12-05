@@ -68,7 +68,7 @@ export async function computeTestingExample(spec: TestingExample) {
   if (outcome.example.provenance.moduleVersion !== spec.version) {
     throw new Error(`The engine returned ${spec.key} v${outcome.example.provenance.moduleVersion}; this app expects v${spec.version}. Deploy the matching engine and retry.`);
   }
-  const expectedFailures = scenario?.expectedFailures ?? [];
+  const expectedFailures = scenario?.expectedFailures ?? body.expectedFailures ?? [];
   const failures = outcome.example.checks.filter((check) => !check.passed).map((check) => check.name).sort();
   if (outcome.example.status !== (expectedFailures.length ? "anomaly" : "ok") ||
       JSON.stringify(failures) !== JSON.stringify([...expectedFailures].sort())) {

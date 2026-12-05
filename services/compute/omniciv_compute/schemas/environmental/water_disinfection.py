@@ -1,28 +1,38 @@
 """Input schema for ``env.water_disinfection`` — chlorination: chlorine
 demand plus the required residual → the dose D; contact time t → the CT
-achieved against a GIVEN required CT; daily chlorine use M = Q × D.
+achieved against a required CT; daily chlorine use M = Q × D.
 
 Scope (v0.1.0)
 --------------
 * The dose is demand + residual: dosing to the demand alone leaves zero
   residual at the tap, and the residual is what keeps the water safe on
   the way there.
-* CT is concentration × contact time, with C taken as the applied dose D
-  — the reading used in the worked example, stated as an assumption in
-  the module: the regulated C is the residual at the contact-tank outlet,
-  which would give a lower CT. A design checked this way should confirm
-  the outlet residual.
-* The required CT is a GIVEN input, never looked up: the CT tables (USEPA
-  Surface Water Treatment Rules — CT for Giardia and virus inactivation
-  by temperature and pH) are regulatory tables this module does not
-  reproduce. The worked value, 45 mg·min/L, is the 3-log Giardia
-  requirement at 10 °C, supplied as the example's given CT_req.
-* The margin (CT − CT_req) is reported honestly — the worked plant meets
-  its requirement exactly, with zero margin. A negative margin fails the
-  check; a zero margin passes with a limitation, never silently.
-* Temperature and pH change the required CT (colder water raises it) —
-  the module takes CT_req as given and does NOT adjust it. Chlorine decay
-  along the distribution system is outside this module.
+* CT is concentration × contact time, with C taken as the RESIDUAL at the
+  contact-tank outlet — the regulated definition (40 CFR 141.2) — NOT the
+  applied dose D. Using the dose overstated the worked plant's CT threefold
+  (45 instead of 15); audit S12 fixed this.
+* The required CT comes from the USEPA CT table for 3-log Giardia by free
+  chlorine (LT1ESWTR Disinfection Profiling and Benchmarking Technical
+  Guidance Manual, EPA 816-R-03-004, Appendix B, Table B-1 — the same
+  table as the 1991 Guidance Manual Table D-3, 40 CFR 141.74(b)(3) Tables
+  1.1–1.6) when the temperature and pH are given: the module interpolates
+  linearly between the table's rows (residual), columns (pH) and
+  temperature tables, and scales the 3-log value by log_removal / 3 for
+  other log removals. A CT_req supplied directly always wins — for any
+  other organism or disinfectant, supply it from the applicable table.
+  The old worked value, 45 mg·min/L, was roughly the 25 °C value, not the
+  10 °C one; at 10 °C and pH 7.0 the table says 112 at 1.0 mg/L residual
+  (audit S13).
+* The margin (CT − CT_req) is reported honestly — the worked plant FAILS
+  its requirement (CT 15 against CT_req 106, short by 91). A negative
+  margin fails the check; a zero margin passes with a limitation, never
+  silently.
+* The lookup covers Table B-1 only: 3-log Giardia by free chlorine,
+  temperature 0.5–25 °C, pH 6.0–9.0, residual ≤ 3.0 mg/L. Outside that
+  range — or for any other organism or disinfectant — CT_req must be
+  supplied directly. Nothing is invented: a lookup the table cannot
+  answer is a validation error, not a guessed value.
+* Chlorine decay along the distribution system is outside this module.
 
 Inputs
 ------
@@ -31,10 +41,15 @@ Inputs
 * ``residual_required`` — required free chlorine residual at the tap (mg/L).
 * ``contact_time_min`` — contact time t in the clear-water tank (minutes).
 * ``ct_required`` — required CT (mg·min/L), a given regulatory value.
+  Supply this OR the lookup conditions below — never neither.
+* ``temperature_c`` — water temperature (°C), for the Table B-1 lookup.
+* ``ph`` — water pH, for the Table B-1 lookup.
+* ``log_removal`` — log inactivation required (default 3.0 for Giardia);
+  the 3-log table value scales by log_removal / 3.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class WaterDisinfectionInput(BaseModel):
@@ -55,8 +70,58 @@ class WaterDisinfectionInput(BaseModel):
         gt=0,
         le=1440,
     )
-    ct_required: float = Field(
-        description="Required CT (mg·min/L) — a GIVEN regulatory value, e.g. 45 for 3-log Giardia at 10 °C",
+    ct_required: float | None = Field(
+        default=None,
+        description=(
+            "Required CT (mg·min/L) — a GIVEN regulatory value. Supply this, "
+            "or the temperature and pH below for the Table B-1 lookup."
+        ),
         gt=0,
         le=10000,
     )
+    temperature_c: float | None = Field(
+        default=None,
+        description="Water temperature (°C) for the Table B-1 lookup (0.5–25 °C)",
+        ge=0,
+        le=25,
+    )
+    ph: float | None = Field(
+        default=None,
+        description="Water pH for the Table B-1 lookup (6.0–9.0)",
+        ge=0,
+        le=14,
+    )
+    log_removal: float = Field(
+        default=3.0,
+        description="Log inactivation required — 3.0 for 3-log Giardia (the table's own basis)",
+        gt=0,
+        le=3.0,
+    )
+
+    @model_validator(mode="after")
+    def _requirement_source(self) -> "WaterDisinfectionInput":
+        if self.ct_required is not None:
+            # A given CT_req wins; the lookup conditions, if also supplied,
+            # are simply not used.
+            return self
+        if self.temperature_c is None or self.ph is None:
+            raise ValueError(
+                "supply either ct_required or both temperature_c and ph "
+                "so CT_req can be read from Table B-1"
+            )
+        if not 6.0 <= self.ph <= 9.0:
+            raise ValueError(
+                f"Table B-1 covers pH 6.0–9.0; pH {self.ph:g} is outside it — "
+                "supply ct_required directly"
+            )
+        if self.temperature_c > 25:
+            raise ValueError(
+                "Table B-1 covers 0.5–25 °C; supply ct_required directly "
+                "for a warmer water"
+            )
+        if self.residual_required > 3.0:
+            raise ValueError(
+                "Table B-1 covers residuals up to 3.0 mg/L; supply "
+                "ct_required directly for a higher residual"
+            )
+        return self

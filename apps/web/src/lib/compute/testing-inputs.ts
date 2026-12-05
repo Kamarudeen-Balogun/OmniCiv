@@ -954,7 +954,11 @@ export const TESTING_INPUTS: ComputeBody[] = [
     wdDemand: 1.0,
     wdResidual: 0.5,
     wdContactMin: 30,
-    wdCtReq: 45,
+    wdTemperature: 10,
+    wdPh: 7.0,
+    // The worked plant honestly FAILS its CT check (CT 15 against 106) —
+    // the failure is the point of the example, not a regression.
+    expectedFailures: ["ct_meets_requirement"],
   },
   {
     module: "rational-runoff",

@@ -230,6 +230,7 @@ const PUBLISHER_SITES: Record<string, string> = {
   ICAO: "https://www.icao.int",
   "US FAA": "https://www.faa.gov",
   "World Health Organization": "https://www.who.int",
+  "U.S. Environmental Protection Agency": "https://www.epa.gov",
   RICS: "https://www.rics.org",
   "ICE Publishing": "https://www.ice.org.uk",
   "Institution of Civil Engineers": "https://www.ice.org.uk",
@@ -251,6 +252,7 @@ const PUBLISHER_SHORT: Record<string, string> = {
   "American Institute of Steel Construction": "AISC",
   "Transportation Research Board": "TRB",
   "World Health Organization": "WHO",
+  "U.S. Environmental Protection Agency": "EPA",
   "US FHWA": "FHWA",
   "US FAA": "FAA",
   "Institution of Civil Engineers": "ICE",
@@ -259,7 +261,7 @@ const PUBLISHER_SHORT: Record<string, string> = {
 };
 
 // Publishers whose documents are genuinely free to download in full.
-const FREE_PUBLISHERS = new Set(["US FHWA", "USDA NRCS", "US FAA", "World Health Organization"]);
+const FREE_PUBLISHERS = new Set(["US FHWA", "USDA NRCS", "US FAA", "World Health Organization", "U.S. Environmental Protection Agency"]);
 
 function shortPublisher(publisher?: string): string {
   if (!publisher) return "the publisher";

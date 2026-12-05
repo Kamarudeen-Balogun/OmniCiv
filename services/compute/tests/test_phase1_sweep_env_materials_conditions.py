@@ -12,9 +12,10 @@ mat.concrete_strength, mat.flexural_strength, mat.slump, mat.steel_tensile.
 
 Audit number-level findings S12/S13 (water disinfection: CT computed with
 the applied dose, not the residual; CT_req 45 claimed as the 3-log Giardia
-requirement at 10 °C, EPA Table D-3 says 112) belong to a separate
-audit-fix batch and are NOT pinned here — no test below asserts a
-disinfection CT, margin or utilisation value.
+requirement at 10 °C, EPA Table D-3 says 112) were fixed in the S12+S13
+audit batch: CT now uses the residual and CT_req comes from Table B-1.
+The tests below assert the corrected step wording — still no CT, margin
+or utilisation VALUE is pinned here.
 """
 
 import math
@@ -149,28 +150,30 @@ def _dis(**kw):
     return _DIS.run(base, standard_citation="test")
 
 
-def test_disinfection_ct_step_states_applied_dose_branch():
+def test_disinfection_ct_step_states_residual_branch():
+    # S12: C is the residual at the outlet, NOT the applied dose.
     out = _dis()
-    assert "C = D = 1.5 mg/L" in _text(out, "CT achieved")
-    assert "C here is the applied dose D (demand + residual)" in _note(out, "CT achieved")
+    assert "C = residual = 0.5 mg/L" in _text(out, "CT achieved")
+    assert "NOT the applied dose D" in _note(out, "CT achieved")
 
 
 def test_disinfection_exact_met_states_zero_margin_branch():
-    out = _dis()
+    # CT = 15 with a given requirement of 15: met exactly, zero margin.
+    out = _dis(ct_required=15.0)
     assert "met exactly, with no margin" in _text(out, "CT against the requirement")
     assert "zero margin" in _note(out, "CT against the requirement")
 
 
 def test_disinfection_margin_branch_states_excess():
-    out = _dis(ct_required=30.0)
+    out = _dis(ct_required=10.0)
     assert "met, with" in _text(out, "CT against the requirement") and "of margin" in _text(out, "CT against the requirement")
-    assert "exceeds the given requirement" in _note(out, "CT against the requirement")
+    assert "exceeds the requirement" in _note(out, "CT against the requirement")
 
 
 def test_disinfection_shortfall_branch_states_failure():
     out = _dis(ct_required=60.0)
     assert "NOT met — short by" in _text(out, "CT against the requirement")
-    assert "falls short of the given requirement" in _note(out, "CT against the requirement")
+    assert "falls short of the requirement" in _note(out, "CT against the requirement")
     assert out["status"] == "anomaly"
 
 

@@ -1616,8 +1616,9 @@ export type FilterBedsPlot = {
 /**
  * Chlorine CT (env.water_disinfection). Carries the dose split (demand +
  * residual), the contact time, the achieved and required CT, the margin
- * and utilisation, the daily chlorine use and the CT(t) = D·t curve
- * sampled from the module's own formula, so the renderer draws the
+ * and utilisation, the daily chlorine use and the CT(t) = C·t curve
+ * sampled from the module's own formula — C is the residual at the
+ * contact-tank outlet, not the applied dose — so the renderer draws the
  * accumulating CT against the requirement and the dose stack without
  * deriving anything itself. 2D only: a CT line and a dose bar have no
  * 3D geometry.
@@ -1634,8 +1635,8 @@ export type DisinfectionCtPlot = {
   utilisation: number; // CT / CT_req
   dailyKg: number; // kg/day
   flowM3Day: number; // m³/day
-  tRequiredMin: number | null; // min (null when the dose is zero)
-  curve: { tMin: number; ct: number }[]; // CT accumulating at the dose
+  tRequiredMin: number | null; // min (null when the residual is zero)
+  curve: { tMin: number; ct: number }[]; // CT accumulating at the residual
 };
 
 

@@ -22449,3 +22449,96 @@ statements.
   primitives; needs his phone).
 - Standards Sources verified by code trace only, no
   live orchestrator call from this session.
+
+## 2026-12-05 — Audit fix S12+S13: water disinfection CT (coordinator, pushed as ONE bulk push per the bulk-push rule)
+
+The plant the engine called "met exactly" actually failed by ~7x.
+
+### The findings (engine-audit-20261204.md §S12/S13)
+
+- **S12** — CT used the applied dose (`CT = D × t`, 45) instead of the
+  residual (40 CFR 141.2): the worked plant's true CT is 15 — a 3x
+  overstatement.
+- **S13** — CT_req 45 was claimed as "3-log Giardia at 10 °C"; EPA Table
+  D-3 says 112 at 10 °C / pH 7.0 / 1.0 mg/L residual. The old 45 is roughly
+  the 25 °C value, not the 10 °C one.
+
+### The fix
+
+- **Engine:** CT now uses the residual (`CT = residual × t`). The full
+  EPA Table B-1 (LT1ESWTR Guidance Manual EPA 816-R-03-004, App. B — the
+  same table as D-3) is reproduced: 588 values, 6 temperatures x 14
+  residuals x 7 pH, linear interpolation on all three axes, log-scaling by
+  log/3, round-half-up. The lookup returns the value plus a one-line
+  account of how it was read, shown in the new step 2 ("Required CT"). A
+  given CT_req always wins; a lookup the table cannot answer (pH > 9,
+  T > 25 °C, residual > 3.0 mg/L, log > 3, or neither source supplied) is a
+  validation error, never a guessed value. Steps are now 5; the failing
+  check step states the fix (212 min, or 3.53 mg/L — above the table's 3.0
+  max, so time is the fix). Module version stays 0.1.0, no migration.
+- **Web:** hand-copied example rewritten; wizard CT_req now optional
+  (blank = Table B-1 lookup) with new Temperature/pH fields; `buildInputs`
+  accepts either path; testing entry uses the lookup; `testing-seed.ts`
+  now honours `body.expectedFailures` (the harness still requires the
+  failure to be exactly those checks — the worked plant is an intentional
+  failure example, like the levelling/traverse scenarios). Learn prose,
+  the "which concentration?" callout (dose question now SETTLED), quiz
+  `wt-ct` (answer 1 → 3, "Not enough"), the exam guide, and the methods
+  catalog summary all rewritten. The USEPA CT table page now carries the
+  full Table B-1 grid (6 grids, 14x8 each). EPA added to `FREE_PUBLISHERS`
+  (US federal public domain — the page no longer says "Copyrighted
+  standard — purchase…") with its publisher site and "EPA" short name.
+
+### Changed goldens (all from the standard by hand, never from the engine)
+
+- Worked CT: 45 → **15** (0.5 x 30, residual not dose)
+- Worked CT_req: 45 (given) → **106** (104 + 0.50x(107-104) = 105.5 ≈ 106)
+- Worked margin / utilisation / status: 0 / 1.000 / ok ("met exactly") →
+  **-91 / 0.142 / anomaly (FAILS)**
+- Worked t_required: 30 min → **212 min**
+- Margin case (residual 0.8, t 150): CT 54, margin +9, U 1.2 →
+  **CT 120, CT_req 110, margin +10, U 1.091**
+- Short contact (t 20): CT 30, margin -15, U 0.667 →
+  **CT 10, margin -96, U 0.094**
+- No residual: CT 30 vs 45 → **CT 0 vs 104, margin -104**
+- Dose / daily use: 1.5 / 15 kg/day — unchanged
+
+### Sources (verified independent of the engine)
+
+Table B-1 cross-checked against the Yumpu Table D-3 reproduction (all 42
+cells at 10 °C, pH ≤6/6.5/7.0), MWA Tables 3.3–3.5, the Oregon Pipeline
+table, and calcengines (incl. the pH 7.3 interpolation, 125.20 → 125).
+Benchchem's table was checked and REJECTED as unreliable. Full source
+notes in `~/workspace/omniciv-diagnosis/audit-s12-s13-evidence.md`.
+
+### Verification (all green)
+
+- Engine suite: **1,615 passed** (baseline 1,610 + 5 net new; 14
+  rewritten disinfection tests; 4 Phase 1 stated-conditions tests updated
+  to the corrected wording — they failed first run on stale wording,
+  fixed in-batch). Parent re-ran the suite: **1,615 passed**.
+- Regen `--check`: **88/88 verified**; the disinfection entry is the new
+  failing plant, no old values remain except the intentional "the dose
+  would give CT = 45" counterfactual in the step note.
+- Typecheck: exit 0 (~73 s real); `next build`: exit 0 (~3m 5s); course
+  smoke: **2,031 checks, 0 failures**.
+- Parent verified both manifests (engine 4 entries, web 13 entries,
+  NUL-separated, single trailing NUL, all exist) and HEAD (046e1fe6, the
+  hosting-move render.yaml commit) before pushing. Pushed as ONE bulk
+  push (engine + web + this handover, ~3.13 MB) with `[skip ci]
+  [skip render]` — the old Render workspace has no build minutes and the
+  hosting move (Vercel frontend + new Render account) is under way, so no
+  deploy could run from this push; the workflow's wait-web would have
+  failed against the dead old web.
+
+### Flagged, not fixed
+
+- **`refresh-testing-account --apply` still owed — AFTER the new infra is
+  live, not now** (parent): the Calculation checks project needs the new
+  disinfection example (status anomaly, CT 15 vs 106). Running it now
+  would refresh against the OLD deployed web build.
+- Tables B-2..B-8 (viruses, ClO2, ozone, chloramine) deliberately NOT
+  reproduced — lookup covers 3-log Giardia by free chlorine only;
+  anything else needs CT_req supplied directly. The USEPA reference's
+  primary link is the EPA homepage (no verified deep link to the guidance
+  document in hand).

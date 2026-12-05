@@ -3107,7 +3107,9 @@ export function NewAnalysisWizard({
   const [wdDemand, setWdDemand] = useState<number | null>(1.0);
   const [wdResidual, setWdResidual] = useState<number | null>(0.5);
   const [wdContactMin, setWdContactMin] = useState<number | null>(30);
-  const [wdCtReq, setWdCtReq] = useState<number | null>(45);
+  const [wdCtReq, setWdCtReq] = useState<number | null>(null);
+  const [wdTemperature, setWdTemperature] = useState<number | null>(10);
+  const [wdPh, setWdPh] = useState<number | null>(7.0);
 
   // Rational method peak runoff (hyd.rational_runoff) — Chow, Applied
   // Hydrology. Defaults reproduce the golden catchment: A 2.5 km², C 0.45,
@@ -5366,7 +5368,9 @@ export function NewAnalysisWizard({
       setWdDemand(num(pick("chlorine_demand", "wdDemand"), 1.0));
       setWdResidual(num(pick("residual_required", "wdResidual"), 0.5));
       setWdContactMin(num(pick("contact_time_min", "wdContactMin"), 30));
-      setWdCtReq(num(pick("ct_required", "wdCtReq"), 45));
+      setWdCtReq(numOrNull(pick("ct_required", "wdCtReq")));
+      setWdTemperature(num(pick("temperature_c", "wdTemperature"), 10));
+      setWdPh(num(pick("ph", "wdPh"), 7.0));
     } else if (targetMethod === "rational-runoff") {
       setHrArea(num(pick("area_km2", "hrArea"), 2.5));
       setHrCoeff(num(pick("runoff_coefficient", "hrCoeff"), 0.45));
@@ -6519,9 +6523,21 @@ export function NewAnalysisWizard({
       );
     }
     if (method === "disinfection-ct") {
-      // Flow, contact time and the required CT must be positive; demand and
-      // residual may be zero (a zero dose is refused by the engine), never
-      // negative. CT_req is a given regulatory value, never looked up.
+      // Flow and contact time must be positive; demand and residual may be
+      // zero (a zero dose is refused by the engine), never negative. The
+      // required CT is either a given positive value, or read from USEPA
+      // Table B-1 for the temperature (0.5–25 °C) and pH (6.0–9.0) with a
+      // residual of 3.0 mg/L or less.
+      const ctReqOk = wdCtReq != null && wdCtReq > 0;
+      const lookupOk =
+        wdTemperature != null &&
+        wdTemperature >= 0 &&
+        wdTemperature <= 25 &&
+        wdPh != null &&
+        wdPh >= 6 &&
+        wdPh <= 9 &&
+        wdResidual != null &&
+        wdResidual <= 3.0;
       return (
         isPos(wdFlow) &&
         wdDemand != null &&
@@ -6529,7 +6545,7 @@ export function NewAnalysisWizard({
         wdResidual != null &&
         wdResidual >= 0 &&
         isPos(wdContactMin) &&
-        isPos(wdCtReq)
+        (ctReqOk || lookupOk)
       );
     }
     if (method === "rational-runoff") {
@@ -6772,7 +6788,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slH, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolCode, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, rcolMx, rcolMy, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slH, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolCode, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, rcolMx, rcolMy, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, wdTemperature, wdPh, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -8021,6 +8037,8 @@ export function NewAnalysisWizard({
         wdResidual: wdResidual ?? 0,
         wdContactMin: wdContactMin ?? 0,
         wdCtReq: wdCtReq ?? 0,
+        wdTemperature: wdTemperature ?? 0,
+        wdPh: wdPh ?? 0,
         standard,
       };
     if (method === "rational-runoff")
@@ -21848,9 +21866,10 @@ export function NewAnalysisWizard({
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Contact time &amp; required CT</p>
               <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
-                Disinfection is concentration times time. The required CT is a given regulatory value from the
-                applicable CT table for the target organism, temperature and pH — the tables are not reproduced
-                here. CT is computed with the applied dose as the concentration.
+                Disinfection is concentration times time — and the concentration is the residual at the
+                contact-tank outlet, not the applied dose. The required CT is read from the USEPA CT table for
+                3-log Giardia by free chlorine from the temperature and pH below; leave the required-CT box
+                blank for that lookup, or enter a given regulatory value for any other organism or disinfectant.
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
@@ -21864,7 +21883,29 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Required CT (mg·min/L, given)</span>
+                  <span className="text-xs font-medium text-faint">Water temperature (°C)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    max={25}
+                    value={wdTemperature}
+                    onChange={setWdTemperature}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Water pH</span>
+                  <NumberField
+                    step="0.1"
+                    min={6}
+                    max={9}
+                    value={wdPh}
+                    onChange={setWdPh}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Required CT (mg·min/L — blank for the table lookup)</span>
                   <NumberField
                     step="5"
                     min={0}
@@ -21879,8 +21920,8 @@ export function NewAnalysisWizard({
             {!inputsValid ? (
               <p className="flex items-start gap-2 text-xs text-danger">
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
-                Enter a positive flow, contact time and required CT, and a chlorine demand and residual of 0 or
-                more.
+                Enter a positive flow and contact time, a chlorine demand and residual of 0 or more, and either a
+                required CT or a temperature (0–25 °C) and pH (6.0–9.0) for the table lookup.
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
@@ -25636,7 +25677,9 @@ export function NewAnalysisWizard({
                                         ],
                                         [
                                           "Contact · required CT",
-                                          `t = ${wdContactMin} min · CT_req = ${wdCtReq} mg·min/L (given)`,
+                                          wdCtReq != null && wdCtReq > 0
+                                            ? `t = ${wdContactMin} min · CT_req = ${wdCtReq} mg·min/L (given)`
+                                            : `t = ${wdContactMin} min · CT_req from USEPA Table B-1 (${wdTemperature} °C, pH ${wdPh})`,
                                         ],
                                         [
                                           "Result",

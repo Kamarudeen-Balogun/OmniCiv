@@ -228,8 +228,8 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       guide: [
         "States filter area = flow ÷ rate, and that the worked plant needs 83.33 m² as four beds of 21 m² (20.83 rounded up, so the real rate is 4.96 m/h)",
         "Explains backwash: clean water up through the bed for ten minutes, taking 4.2% of production — the plant is sized on net production — and with one bed out the rate on the remaining three rises to 6.61 m/h, above the 5 m/h design rate, so the plant runs faster during backwash or carries a standby bed",
-        "States the CT rule (concentration × contact time) and the worked plant's CT = 45 mg·min/L against the 3-log Giardia requirement of 45 at 10 °C",
-        "Notes the requirement is met exactly with no margin, and that colder water raises it — a prudent design carries margin",
+        "States the CT rule (concentration × contact time, with C the residual at the tank outlet) and the worked plant's CT = 15 mg·min/L against the 3-log Giardia requirement of 106 at 10 °C and pH 7.0",
+        "Notes the requirement is NOT met — short by 91 — and that the plant needs 212 minutes of contact at this residual; a prudent design carries margin",
       ],
       points: 1,
     },

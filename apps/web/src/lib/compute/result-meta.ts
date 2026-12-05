@@ -612,7 +612,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "env.water_filtration":
     "Rapid sand filtration (Ten States Standards — total filter area, area per bed, actual rate, backwash water)",
   "env.water_disinfection":
-    "Chlorination (USEPA SWTR CT tables — dose, CT achieved against a given required CT, daily chlorine use)",
+    "Chlorination (USEPA SWTR CT tables — dose, CT achieved from the residual against a required CT read from Table B-1, daily chlorine use)",
   "hyd.rational_runoff":
     "Peak runoff (rational method + Kirpich time of concentration — catchment area, runoff coefficient, design intensity given from the IDF curves)",
   "hyd.unit_hydrograph":

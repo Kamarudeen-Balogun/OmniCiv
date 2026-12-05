@@ -173,7 +173,7 @@ export const WATER_TREATMENT_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "Disinfection is the last barrier, and it is governed by one product: **CT = concentration × contact time**. The worked plant doses 1.5 mg/L (1.0 mg/L of demand plus a 0.5 mg/L residual) with 30 minutes of contact, giving CT = 45 mg·min/L — exactly the 3-log Giardia requirement at 10 °C. Exactly met is not comfortably met: colder water raises the requirement, so a prudent design carries margin in the contact tank or the residual. The plant uses 15 kg of chlorine a day — the chemical bill, and the storage and safety case that goes with it.",
+          text: "Disinfection is the last barrier, and it is governed by one product: **CT = concentration × contact time**. The worked plant doses 1.5 mg/L (1.0 mg/L of demand plus a 0.5 mg/L residual) with 30 minutes of contact. The regulated concentration is the residual at the tank outlet, not the dose — so CT = 0.5 × 30 = 15 mg·min/L, not 45. The requirement, read from the USEPA CT table for 3-log Giardia at 10 °C and pH 7.0, is 106 mg·min/L: the plant falls short by 91, about seven times over. It needs 212 minutes of contact at this residual (or a much higher residual) to meet the table. The plant uses 15 kg of chlorine a day — the chemical bill, and the storage and safety case that goes with it.",
         },
         {
           kind: "worked",
@@ -189,7 +189,7 @@ export const WATER_TREATMENT_COURSE: Course = {
           kind: "callout",
           tone: "define",
           title: "CT is concentration × time — and which concentration?",
-          text: "The module multiplies the applied dose D (demand + residual, 1.5 mg/L here) by the contact time; the regulated C is the residual at the tank outlet, which gives a lower CT. Do not read the computed 45 mg·min/L as the requirement itself until the dose question is settled (audit S12/S13).",
+          text: "The regulated C is the residual at the contact-tank outlet (0.5 mg/L here), not the applied dose D (demand + residual, 1.5 mg/L). Using the dose overstated the worked plant's CT threefold — 45 instead of 15. The requirement comes from the USEPA CT table: 106 mg·min/L for 3-log Giardia at 10 °C and pH 7.0, interpolated between the 0.4 and 0.6 mg/L rows. The old '45' was roughly the 25 °C value, not the 10 °C one — and the plant that looked 'met exactly' actually fails by about seven times.",
         },
         {
           kind: "callout",
@@ -385,16 +385,16 @@ export const WATER_TREATMENT_COURSE: Course = {
     {
       id: "wt-ct",
       topic: "filtration-disinfection",
-      prompt: "Disinfection is governed by CT = concentration × time. The worked plant achieves CT = 45 mg·min/L against a requirement of 45. It is:",
+      prompt: "Disinfection is governed by CT = concentration × time. The worked plant achieves CT = 15 mg·min/L against a requirement of 106. It is:",
       choices: [
         "Comfortably safe",
         "Met exactly, with no margin — colder water or higher demand would break it",
         "Twice what is needed",
         "Not enough",
       ],
-      answer: 1,
+      answer: 3,
       points: 20,
-      explanation: "45 = 45 — met, but with zero margin. A prudent design carries margin in the contact tank or the residual.",
+      explanation: "15 against 106 — the plant fails the CT check by a factor of seven. It needs 212 minutes of contact at this residual to meet the table.",
     },
     {
       id: "wt-chlorine-dose",

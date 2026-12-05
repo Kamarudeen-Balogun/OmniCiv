@@ -2541,6 +2541,12 @@ export type EarthworkSegmentRow = {
 };
 export type ComputeBody = {
   module?: string;
+  // Expected failed checks for a worked example that honestly fails its
+  // own check (e.g. the disinfection plant that falls short of its CT
+  // requirement). The testing harness requires the failure to be exactly
+  // these checks, never arbitrary ones — the same rule as the levelling /
+  // traverse scenario cases. Never set on wizard bodies.
+  expectedFailures?: string[];
   // triaxial (CU with pore pressure) — RAW readings; the engine derives the area
   // correction, deviator/principal/effective stresses and BOTH failure envelopes.
   // (proving-ring calibration C is the shared `provingRing` field below.)
@@ -3399,12 +3405,15 @@ export type ComputeBody = {
   wfBackwashMin?: number | null; // backwash duration t_bw (min); default 10
   wfBackwashesPerDay?: number | null; // backwashes per bed per day; default 1
   // chlorination (env.water_disinfection) — demand + residual → dose; contact
-  // time → CT against a GIVEN required CT; daily chlorine use M = Q × D.
+  // time → CT against a required CT read from USEPA Table B-1 for the
+  // temperature and pH, or a GIVEN regulatory value; daily chlorine use M = Q × D.
   wdFlow?: number; // design flow Q (m³/day)
   wdDemand?: number; // chlorine demand (mg/L)
   wdResidual?: number; // required free chlorine residual at the tap (mg/L)
   wdContactMin?: number; // contact time t (min)
-  wdCtReq?: number; // required CT (mg·min/L) — a given regulatory value
+  wdCtReq?: number; // required CT (mg·min/L) — a given regulatory value; blank = Table B-1 lookup
+  wdTemperature?: number; // water temperature (°C) for the Table B-1 lookup
+  wdPh?: number; // water pH for the Table B-1 lookup
   // rational method + Kirpich Tc (hyd.rational_runoff) — peak runoff from
   // a small catchment; the intensity is a GIVEN IDF input, never calculated.
   hrArea?: number; // catchment area A (km²)
@@ -7844,25 +7853,49 @@ const MODULES: Record<string, ModuleSpec> = {
       const residual = Number(b.wdResidual);
       const t = Number(b.wdContactMin);
       const ctReq = Number(b.wdCtReq);
-      // Flow, contact time and the required CT must be positive; demand and
-      // residual may be zero (the engine's dose check refuses a zero dose).
-      // CT_req is a given regulatory value, never looked up.
-      if (!(flow > 0 && t > 0 && ctReq > 0)) return null;
+      const temperature = Number(b.wdTemperature);
+      const ph = Number(b.wdPh);
+      // Flow and contact time must be positive; demand and residual may be
+      // zero (the engine's dose check refuses a zero dose). CT_req is either
+      // a given regulatory value, or read from USEPA Table B-1 for the
+      // temperature and pH — one of the two paths must be supplied.
+      if (!(flow > 0 && t > 0)) return null;
       if (!(demand >= 0 && residual >= 0)) return null;
-      return {
+      const inputs: Record<string, number> = {
         flow_m3_day: flow,
         chlorine_demand: demand,
         residual_required: residual,
         contact_time_min: t,
-        ct_required: ctReq,
       };
+      if (ctReq > 0) {
+        inputs.ct_required = ctReq;
+      } else if (
+        Number.isFinite(temperature) &&
+        temperature >= 0 &&
+        temperature <= 25 &&
+        Number.isFinite(ph) &&
+        ph >= 6 &&
+        ph <= 9 &&
+        residual <= 3.0
+      ) {
+        inputs.temperature_c = temperature;
+        inputs.ph = ph;
+      } else {
+        return null;
+      }
+      return inputs;
     },
     inputsSummary: (b) => [
       { label: "Design flow Q", value: `${b.wdFlow ?? "?"} m³/day` },
       { label: "Chlorine demand", value: `${b.wdDemand ?? "?"} mg/L` },
       { label: "Required residual", value: `${b.wdResidual ?? "?"} mg/L at the tap` },
       { label: "Contact time t", value: `${b.wdContactMin ?? "?"} minutes` },
-      { label: "Required CT", value: `${b.wdCtReq ?? "?"} mg·min/L (given)` },
+      b.wdCtReq != null && Number(b.wdCtReq) > 0
+        ? { label: "Required CT", value: `${b.wdCtReq} mg·min/L (given)` }
+        : {
+            label: "Required CT",
+            value: `from USEPA Table B-1 (${b.wdTemperature ?? "?"} °C, pH ${b.wdPh ?? "?"})`,
+          },
     ],
   },
   "hyd.rational_runoff": {
