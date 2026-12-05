@@ -454,7 +454,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       prompt:
         "Explain self-cleansing velocity in a gravity sewer: why a sewer needs a minimum velocity and a maximum velocity, why it runs part-full at its design flow, and how the diameter is chosen from the standard sizes.",
       guide: [
-        "States the minimum (≈0.6 m/s) keeps solids moving and the maximum (≈3.0 m/s) avoids scour of the pipe wall and joints",
+        "States the foul minimum (0.75 m/s at one-third design flow) keeps solids moving, the surface-water minimum is 1.0 m/s at pipe-full flow, and the maximum (≈3.0 m/s) avoids scour of the pipe wall and joints",
         "Explains the pipe is sized on full-bore capacity but runs part-full at the design flow, with the depth found by the Manning normal-depth solve",
         "States the diameter is the smallest standard size whose full-bore capacity carries the design flow",
         "States a velocity below the minimum or a flow no standard size can carry is refused as an anomaly, not silently passed",

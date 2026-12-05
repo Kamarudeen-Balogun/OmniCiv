@@ -223,7 +223,7 @@ export const TABLES: TablePage[] = [
     notes: [
       "For beams and slabs the percentage is on Ac = b·h for rectangular sections, and on the web area b_w·h for flanged sections. For columns it is 0.4% of the gross area Ag.",
       "Table 3.25 tabulates only f_y = 250 and 460 N/mm². For any other grade the engine does not evaluate the minimum — it says so in the calculation.",
-      "Maximum steel is 4% of the gross area (§3.12.6.1).",
+      "Maximum steel is 4% of the gross area for beams and slabs (§3.12.6.1); columns take 6% vertically cast or 8% horizontally cast, 10% at laps (§3.12.6.2).",
       "The 0.13% value is the one the platform quotes for f_y = 460 — it applies only at that grade.",
     ],
     usedBy: RC_MODULES,

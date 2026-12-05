@@ -334,7 +334,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explain why the SPT and CPT correlations to friction angle and strength are called empirical, what their stated ranges are, and what the engine does outside those ranges.",
       guide: [
         "States that the correlations are fitted curves through laboratory-tested soils, so they estimate a property rather than measuring it",
-        "Names the ranges: Peck et al. (1974) φ′ for (N1)60 = 4–50, Skempton (1986) Dr for (N1)60 ≤ 60 (normally consolidated quartz sands), Robertson & Campanella (1983) φ′ for qt/σ′v = 10–1000",
+        "Names the ranges: Wolff (1989) φ′ — fit to Peck et al. (1974) — for (N1)60 = 4–50, Skempton (1986) Dr for (N1)60 ≤ 60 (normally consolidated quartz sands), Robertson & Campanella (1983) φ′ for qt/σ′v = 10–1000",
         "States that outside the range the correlation is refused, not extrapolated: the measured corrections are still returned, the correlation result is withheld, and the run reports an anomaly",
         "Notes that su from the CPT also depends on the cone factor Nk (usual range 10–20), calibrated against laboratory tests where it matters",
       ],
@@ -1032,7 +1032,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "ground-investigation-calc-2",
       prompt:
-        "An SPT gives (N1)60 = 20.00. Calculate the friction angle φ′ by Peck, Hanson & Thornburn (1974): φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60², in degrees.",
+        "An SPT gives (N1)60 = 20.00. Calculate the friction angle φ′ by Wolff (1989) — the fit to Peck, Hanson & Thornburn (1974): φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60², in degrees.",
       expected: 32.9,
       unit: "°",
       tolerance: 0.02,

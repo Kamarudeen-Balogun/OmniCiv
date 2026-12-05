@@ -293,7 +293,7 @@ export const METHODS: Method[] = [
     abbrev: "SPT N",
     standards: ["BS EN ISO 22476-3", "ASTM D1586"],
     summary:
-      "Energy- and overburden-corrected blow counts, and the standard correlations to relative density and friction angle. (N1)60 = N·CE·CR·CS·CB·Cn (Skempton 1986; Liao & Whitman 1986), then φ′ by Peck, Hanson & Thornburn (1974) and Dr by Skempton (1986) — both labelled EMPIRICAL with their stated ranges, refused outside them.",
+      "Energy- and overburden-corrected blow counts, and the standard correlations to relative density and friction angle. (N1)60 = N·CE·CR·CS·CB·Cn (Skempton 1986; Liao & Whitman 1986), then φ′ by Wolff (1989), fit to Peck, Hanson & Thornburn (1974), and Dr by Skempton (1986) — both labelled EMPIRICAL with their stated ranges, refused outside them.",
     outputs: ["N60", "(N1)60", "φ′", "Dr"],
     status: "live",
     moduleKey: "geotech.spt_cpt_correlation",
@@ -1561,7 +1561,7 @@ export const METHODS: Method[] = [
     name: "Sewer design (self-cleansing)",
     standards: ["Manning", "Sewers for Adoption", "BS EN 752"],
     summary:
-      "Diameter and gradient for a gravity sewer meeting self-cleansing velocity at design flow. Checks a built pipe at a stated depth, designs the smallest standard diameter carrying the design flow, or solves the slope for a stated design fill — and refuses a velocity below the self-cleansing minimum or a flow no standard diameter can carry without surcharging.",
+      "Diameter and gradient for a gravity sewer meeting the self-cleansing velocity for its sewer type. Checks a built pipe at a stated depth, designs the smallest standard diameter carrying the design flow, or solves the slope for a stated design fill — and refuses a self-cleansing velocity below the type minimum (foul 0.75 m/s at one-third design flow, surface water 1.0 m/s at pipe-full flow) or a flow no standard diameter can carry without surcharging.",
     outputs: ["Diameter", "Gradient", "v"],
     status: "live",
     moduleKey: "hyd.sewer_design",

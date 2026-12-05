@@ -51,7 +51,7 @@ export function SptChainChart({
   // grows for the extra lines, so the φ′ / D_r citation line is never clipped.
   const sptFooter1 = `×C_E ${CE} · ×C_R ${CR} · ×C_S ${CS} · ×C_B ${CB} · ×C_n ${Cn}`;
   const sptFooter2 =
-    (phi != null ? `φ′ = ${phi}° (Peck, Hanson & Thornburn 1974, EMPIRICAL)` : "φ′ withheld — (N1)60 outside 4–50") +
+    (phi != null ? `φ′ = ${phi}° (Wolff 1989, fit to Peck et al. 1974, EMPIRICAL)` : "φ′ withheld — (N1)60 outside 4–50") +
     (Dr != null ? ` · D_r = ${Dr}% (Skempton 1986, EMPIRICAL)` : " · D_r withheld — (N1)60 above 60");
   const sptFooterLines1 = wrapSvgText(sptFooter1, W - 190 - 8, 10);
   const sptFooterLines2 = wrapSvgText(sptFooter2, W - 190 - 8, 10);
@@ -72,7 +72,7 @@ export function SptChainChart({
   const ariaLabel =
     `SPT correction chain: raw N = ${n} blows/300 mm, N60 = ${n60}, (N1)60 = ${n1_60}; ` +
     `corrections C_E = ${CE}, C_R = ${CR}, C_S = ${CS}, C_B = ${CB}, C_n = ${Cn}` +
-    (phi != null ? `; friction angle ${phi}° (Peck et al. 1974, EMPIRICAL)` : "; friction angle withheld — outside the stated (N1)60 range") +
+    (phi != null ? `; friction angle ${phi}° (Wolff 1989, fit to Peck et al. 1974, EMPIRICAL)` : "; friction angle withheld — outside the stated (N1)60 range") +
     (Dr != null ? `, relative density ${Dr}% (Skempton 1986, EMPIRICAL).` : ", relative density withheld.");
   let y = 52;
 

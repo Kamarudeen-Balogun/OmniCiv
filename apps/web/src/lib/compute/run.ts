@@ -2640,6 +2640,7 @@ export type ComputeBody = {
   stD?: number; // effective depth d (mm; falls back to shared d)
   stH?: number; // overall depth h (mm) — enables the gross-area minima
   stAsProv?: number; // provided bottom steel (mm²/m) — check mode
+  stAsProvLong?: number; // provided longitudinal steel (mm²/m) — check mode, optional
   // SPT/CPT correlation (geotech.spt_cpt_correlation) — one module, two
   // modes. spt: N + overburden + corrections; cpt: qc + stresses + soil.
   spMode?: string; // "spt" | "cpt"
@@ -2765,8 +2766,8 @@ export type ComputeBody = {
   rfCode?: string; // "EC2" | "ACI" | "BS8110"
   rfSolveFor?: string; // "design" (size plan + steel) | "check" (verify given raft)
   rfNTotal?: number; // total vertical load N_total (kN)
-  rfMx?: number; // total moment about the x-axis M_x (kN·m) — check mode
-  rfMy?: number; // total moment about the y-axis M_y (kN·m) — check mode
+  rfMx?: number; // total moment about the x-axis M_x (kN·m) — enlarges the plan in design mode
+  rfMy?: number; // total moment about the y-axis M_y (kN·m) — enlarges the plan in design mode
   rfQAllow?: number; // design / allowable bearing pressure q_allow (kPa)
   rfAspectRatio?: number; // aspect ratio r = L/B — design mode
   rfB?: number; // raft width B (mm) — check mode
@@ -3033,6 +3034,7 @@ export type ComputeBody = {
   rcolCode?: string; // "EC2" | "ACI" | "BS8110"
   rcolShape?: string; // "rectangular" | "circular"
   rcolSolveFor?: string; // "moment" | "check" | "biaxial" (biaxial = BS 8110 §3.8.4.5 only)
+  rcolCastDirection?: string; // "vertical" | "horizontal" — BS 8110 §3.12.6.2 max steel (6% / 8%)
   rcolB?: number; // rectangular width b (mm)
   rcolH?: number; // rectangular depth h (mm)
   rcolD?: number; // circular diameter D (mm)
@@ -3237,6 +3239,10 @@ export type ComputeBody = {
   lepBaseFriction?: number | null; // base friction angle δ_b (deg) for sliding
   lepBaseAdhesion?: number | null; // base adhesion c_b (kPa) for sliding
   lepPassiveToeDepth?: number | null; // toe embedment D_p (m) giving passive resistance
+  lepFoundationPhi?: number | null; // foundation soil φ_f (deg) — bearing check (all four or none)
+  lepFoundationC?: number | null; // foundation soil c_f (kPa) — bearing check
+  lepFoundationGamma?: number | null; // foundation soil γ_f (kN/m³) — bearing check
+  lepFoundationDepth?: number | null; // foundation depth D_f (m) — bearing check
   // slope stability (geotech.slope_stability) — infinite slope / Culmann planar
   // wedge / circular method of slices (Fellenius & Bishop), solving for the
   // factor of safety of any slope or its critical height / slip depth.
@@ -3382,7 +3388,8 @@ export type ComputeBody = {
   swN?: number; // Manning roughness n
   swSlope?: number; // bed slope S (m/m)
   swDepthRatio?: number; // flow depth y/D (check depth / design fill)
-  swVMin?: number; // self-cleansing minimum velocity (m/s)
+  swSewerType?: string; // "foul" | "surface_water" — sets the self-cleansing default (0.75 / 1.0 m/s)
+  swVMin?: number; // self-cleansing minimum velocity (m/s) — explicit override; blank = type default
   swVMax?: number; // maximum velocity (m/s)
   // discrete (Type I) particle settling (env.sedimentation) — the terminal settling
   // velocity of a particle by Stokes' law or the iterated general drag law, and the
@@ -4098,6 +4105,7 @@ const MODULES: Record<string, ModuleSpec> = {
         if (!(width > 0 && asProv > 0)) return null;
         inputs.B = width;
         inputs.As_prov = asProv;
+        if (b.stAsProvLong != null && Number(b.stAsProvLong) > 0) inputs.As_prov_long = Number(b.stAsProvLong);
       }
 
       // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
@@ -4122,6 +4130,7 @@ const MODULES: Record<string, ModuleSpec> = {
       if (solveFor === "check") {
         rows.push({ label: "Strip width B", value: `${b.stB ?? "?"} mm` });
         rows.push({ label: "Provided steel A_s,prov", value: `${b.stAsProv ?? "?"} mm²/m` });
+        if (b.stAsProvLong != null) rows.push({ label: "Provided longitudinal steel A_s,prov,long", value: `${b.stAsProvLong} mm²/m` });
       }
       if (b.stH != null && Number(b.stH) > 0) rows.push({ label: "Overall depth h", value: `${b.stH} mm` });
       rows.push({ label: b.stCode === "ACI" ? "Concrete strength f′_c" : b.stCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
@@ -4202,7 +4211,7 @@ const MODULES: Record<string, ModuleSpec> = {
     },
     inputsSummary: (b) => {
       const rows = [
-        { label: "Facility", value: b.capFacility === "multilane" ? "Multilane highway (HCM Ch. 14)" : "Basic freeway (HCM Ch. 12)" },
+        { label: "Facility", value: b.capFacility === "multilane" ? "Multilane highway (HCM Ch. 12)" : "Basic freeway (HCM Ch. 12)" },
         { label: "Hourly volume V", value: `${b.capVolume ?? "?"} veh/h` },
         { label: "Peak-hour factor PHF", value: `${b.capPhf ?? 0.92}` },
         { label: "Lanes N", value: `${b.capNumLanes ?? "?"}` },
@@ -4778,9 +4787,10 @@ const MODULES: Record<string, ModuleSpec> = {
       const solveFor = b.rfSolveFor === "check" ? "check" : "design";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_total: nTotal, q_allow: qAllow, N_col: nCol, bc, edge_B: edgeB, edge_L: edgeL, d: depth, fck, fyk };
 
-      // Design mode sizes the plan from the aspect ratio; check mode verifies
-      // the given plan + provided steel. Moments are checked but do not enlarge
-      // the plan in design mode.
+      // Design mode sizes the plan from the aspect ratio, enlarging it in
+      // 50 mm steps while keeping the aspect ratio when moments make
+      // q_max exceed q_allow or push q_min below zero; check mode verifies
+      // the given plan + provided steel.
       if (solveFor === "design") {
         if (b.rfAspectRatio != null && Number(b.rfAspectRatio) > 0) inputs.aspect_ratio = Number(b.rfAspectRatio);
       } else {
@@ -5648,6 +5658,10 @@ const MODULES: Record<string, ModuleSpec> = {
         if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
         if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
       }
+      // BS 8110 max steel (§3.12.6.2) depends on the cast direction.
+      if (code === "BS8110") {
+        inputs.cast_direction = b.rcolCastDirection === "horizontal" ? "horizontal" : "vertical";
+      }
       return inputs;
     },
     inputsSummary: (b) => {
@@ -5669,6 +5683,12 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Bars", value: `${b.rcolNBars ?? "?"} × total ${b.rcolAsTotal ?? "?"} mm²` });
       }
       rows.push({ label: "Cover to bar centre", value: `${b.rcolCover ?? 40} mm` });
+      if (b.rcolCode === "BS8110") {
+        rows.push({
+          label: "Cast direction",
+          value: b.rcolCastDirection === "horizontal" ? "Horizontally cast (max 8% A_g)" : "Vertically cast (max 6% A_g)",
+        });
+      }
       rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} kN` });
       if (solveFor === "check") {
         rows.push({ label: "Moment demand M_Ed", value: `${b.rcolMEd ?? "?"} kN·m` });
@@ -6203,6 +6223,18 @@ const MODULES: Record<string, ModuleSpec> = {
         if (b.lepBaseFriction != null && Number(b.lepBaseFriction) >= 0) inputs.base_friction_deg = Number(b.lepBaseFriction);
         if (b.lepBaseAdhesion != null && Number(b.lepBaseAdhesion) > 0) inputs.base_adhesion = Number(b.lepBaseAdhesion);
         if (b.lepPassiveToeDepth != null && Number(b.lepPassiveToeDepth) > 0) inputs.passive_toe_depth = Number(b.lepPassiveToeDepth);
+        // Bearing check (audit G1, Das Ch. 19): all four together or none.
+        if (
+          b.lepFoundationPhi != null &&
+          b.lepFoundationC != null &&
+          b.lepFoundationGamma != null &&
+          b.lepFoundationDepth != null
+        ) {
+          inputs.foundation_phi = Number(b.lepFoundationPhi);
+          inputs.foundation_c = Number(b.lepFoundationC);
+          inputs.foundation_gamma = Number(b.lepFoundationGamma);
+          inputs.foundation_depth = Number(b.lepFoundationDepth);
+        }
       }
       return inputs;
     },
@@ -6239,6 +6271,19 @@ const MODULES: Record<string, ModuleSpec> = {
       if (b.lepSolveFor === "wall_stability") {
         rows.push({ label: "Wall base width B", value: `${b.lepBaseWidth ?? "?"} m` });
         rows.push({ label: "Wall unit weight", value: `${b.lepWallUnitWeight ?? 24} kN/m³` });
+        if (
+          b.lepFoundationPhi != null &&
+          b.lepFoundationC != null &&
+          b.lepFoundationGamma != null &&
+          b.lepFoundationDepth != null
+        ) {
+          rows.push({
+            label: "Foundation soil",
+            value: `φ_f ${b.lepFoundationPhi}° · c_f ${b.lepFoundationC} kPa · γ_f ${b.lepFoundationGamma} kN/m³ · D_f ${b.lepFoundationDepth} m`,
+          });
+        } else {
+          rows.push({ label: "Foundation soil", value: "not given — bearing check not run" });
+        }
       }
       return rows;
     },
@@ -7079,11 +7124,15 @@ const MODULES: Record<string, ModuleSpec> = {
       const n = b.swN != null ? Number(b.swN) : 0.013;
       const S = Number(b.swSlope);
       const depthRatio = Number(b.swDepthRatio);
-      const vMin = b.swVMin != null ? Number(b.swVMin) : 0.6;
+      const sewerType = b.swSewerType === "surface_water" ? "surface_water" : "foul";
       const vMax = b.swVMax != null ? Number(b.swVMax) : 3.0;
 
-      if (!(n > 0) || !(vMin > 0) || !(vMax > 0)) return null;
-      const input: Record<string, unknown> = { solve_for: solveFor, n, v_min: vMin, v_max: vMax };
+      if (!(n > 0) || !(vMax > 0)) return null;
+      if (b.swVMin != null && !(Number(b.swVMin) > 0)) return null;
+      // v_min is sent only when explicitly set — otherwise the engine
+      // applies the sewer-type default (foul 0.75, surface water 1.0 m/s).
+      const input: Record<string, unknown> = { solve_for: solveFor, n, sewer_type: sewerType, v_max: vMax };
+      if (b.swVMin != null) input.v_min = Number(b.swVMin);
       if (solveFor === "check") {
         if (!(D > 0) || !(S > 0)) return null;
         input.D = D;
@@ -7119,7 +7168,10 @@ const MODULES: Record<string, ModuleSpec> = {
       if (solveFor !== "slope") rows.push({ label: "Bed slope S", value: `${b.swSlope ?? "?"} m/m` });
       if (solveFor !== "diameter" && b.swDepthRatio != null)
         rows.push({ label: "Depth ratio y/D", value: `${b.swDepthRatio}` });
-      rows.push({ label: "Velocity limits", value: `${b.swVMin ?? 0.6}–${b.swVMax ?? 3.0} m/s` });
+      const sewerType = b.swSewerType === "surface_water" ? "surface_water" : "foul";
+      rows.push({ label: "Sewer type", value: sewerType === "surface_water" ? "Surface water" : "Foul" });
+      const vMinEff = b.swVMin ?? (sewerType === "surface_water" ? 1.0 : 0.75);
+      rows.push({ label: "Velocity limits", value: `${vMinEff}–${b.swVMax ?? 3.0} m/s` });
       return rows;
     },
   },

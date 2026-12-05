@@ -199,7 +199,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "A pipe sized on its full-bore capacity does not run full at its design flow: the 300 mm pipe carries the 0.05 m³/s at a normal depth of y = 0.19 m — a depth ratio y/D = 0.635, about two-thirds full — with a velocity of 1.056 m/s at that depth. That velocity is the check that matters: it sits inside the 0.6 m/s self-cleansing minimum and the 3.0 m/s maximum, so the solids stay moving and the pipe wall is not scoured. Below 0.6 m/s the solids settle and the sewer silts up; above 3.0 m/s the flow starts to scour the pipe wall and joints. Either failure is returned as an anomaly, never silently passed — and a flow no standard diameter can carry without surcharging is refused the same way. The same module can also solve the slope instead of the diameter: for the same 0.05 m³/s in a 300 mm pipe at a design fill of 0.80 D, the bed slope it needs is 0.00280 m/m (1 in 357), with a velocity of 0.825 m/s.",
+          text: "A pipe sized on its full-bore capacity does not run full at its design flow: the 300 mm pipe carries the 0.05 m³/s at a normal depth of y = 0.19 m — a depth ratio y/D = 0.635, about two-thirds full — with a velocity of 1.056 m/s at that depth. The self-cleansing check is not done at that velocity: for a foul sewer it is done at one-third design flow, where this sewer runs at 0.798 m/s (y/D = 0.336) — above the 0.75 m/s foul minimum, so the solids stay moving. The 1.056 m/s design-flow velocity is checked only against the 3.0 m/s maximum, so the pipe wall is not scoured. Below the minimum the solids settle and the sewer silts up; above 3.0 m/s the flow starts to scour the pipe wall and joints. Either failure is returned as an anomaly, never silently passed — and a flow no standard diameter can carry without surcharging is refused the same way. The same module can also solve the slope instead of the diameter: for the same 0.05 m³/s in a 300 mm pipe at a design fill of 0.80 D, the bed slope it needs is 0.00280 m/m (1 in 357) — but that slope is refused, because at one-third design flow the velocity is only 0.647 m/s, below the 0.75 m/s foul minimum.",
         },
         {
           kind: "worked",
@@ -210,7 +210,7 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
           kind: "callout",
           tone: "define",
           title: "Both velocity limits, every run",
-          text: "Every sewer velocity now states both comparisons: V = 0.967 m/s ≥ 0.75 m/s, so self-cleansing, and ≤ 3 m/s, so no scour risk; V = 0.306 m/s is too slow to self-cleanse and V = 3.059 m/s would scour — both refused. The diameter step also names the governing size: 0.3 m is the first standard size carrying 0.05 m³/s because 0.225 m carries only 0.0318 m³/s.",
+          text: "Every sewer velocity now states both comparisons on their own steps: the design-flow velocity against the 3 m/s scour maximum, and the self-cleansing velocity — at one-third design flow for a foul sewer — against the 0.75 m/s minimum. V = 0.967 m/s at the stated depth passes both; V = 0.306 m/s is too slow to self-cleanse and V = 3.059 m/s would scour — both refused. The diameter step also names the governing size: 0.3 m is the first standard size carrying 0.05 m³/s because 0.225 m carries only 0.0318 m³/s.",
         },
         {
           kind: "checkpoint",
@@ -350,17 +350,17 @@ export const WATER_SUPPLY_DRAINAGE_COURSE: Course = {
     {
       id: "ws-sewer-velocity",
       prompt:
-        "The designed 300 mm sewer carries its 0.05 m³/s at 1.056 m/s. The self-cleansing minimum is 0.6 m/s and the maximum is 3.0 m/s. What does the velocity tell you?",
+        "The designed 300 mm foul sewer carries its 0.05 m³/s at 1.056 m/s, and its self-cleansing velocity at one-third design flow is 0.798 m/s. The foul minimum is 0.75 m/s and the maximum is 3.0 m/s. What does the velocity tell you?",
       choices: [
-        "It passes both checks: fast enough to keep solids moving, slow enough not to scour the pipe",
+        "It passes both checks: 0.798 m/s at one-third flow is above the 0.75 m/s foul minimum, and 1.056 m/s is below the 3.0 m/s maximum",
         "It fails — the velocity should be as close to 3.0 m/s as possible for a self-cleansing sewer",
         "It fails — a sewer should run at its full-bore velocity, not its part-full velocity",
-        "It passes the maximum but the minimum does not apply at the design flow",
+        "It fails — the 0.798 m/s one-third-flow velocity is below the 0.75 m/s minimum",
       ],
       answer: 0,
       points: 20,
       explanation:
-        "1.056 m/s sits inside 0.6–3.0 m/s: above the minimum, so solids stay moving, and below the maximum, so the pipe wall is not scoured.",
+        "0.798 m/s at one-third design flow sits above the 0.75 m/s foul minimum, so solids stay moving; 1.056 m/s at the design flow sits below the 3.0 m/s maximum, so the pipe wall is not scoured.",
       topic: "sewers-that-clean-themselves",
       core: true,
     },

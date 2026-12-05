@@ -172,6 +172,7 @@ export const RC_COLUMN_EXAMPLE: WorkedExample = {
     axialUnit: "kN",
   },
   checks: [
+    { name: "maximum_reinforcement", passed: true, detail: "A_st must be ≤ 0.04·A_c = 6000.0 mm² (EC2 §9.5.2(2))" },
     { name: "axial_within_capacity", passed: true, detail: "N_Ed lies within the pure-tension … axial-cap window" },
     { name: "moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 408.04)" },
   ],
@@ -353,6 +354,7 @@ export const RC_COLUMN_BS8110_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "minimum_reinforcement", passed: true, detail: "A_st must be ≥ 0.4%·A_g = 600.0 mm² (BS 8110-1 Table 3.25)" },
+    { name: "maximum_reinforcement", passed: true, detail: "A_st must be ≤ 6%·A_g = 9000.0 mm² (BS 8110-1 §3.12.6.2)" },
     { name: "axial_within_capacity", passed: true, detail: "N_Ed lies within the pure-tension … axial-cap window" },
     { name: "moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 356.76)" },
   ],
@@ -510,6 +512,7 @@ export const RC_COLUMN_CHECK_EXAMPLE: WorkedExample = {
     axialUnit: "kN",
   },
   checks: [
+    { name: "maximum_reinforcement", passed: true, detail: "A_st must be ≤ 0.04·A_c = 6000.0 mm² (EC2 §9.5.2(2))" },
     { name: "axial_within_capacity", passed: true, detail: "N_Ed lies within the pure-tension … axial-cap window" },
     { name: "moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 408.04)" },
     { name: "demand_inside_envelope", passed: true, detail: "the factored demand (N_Ed, M_Ed) = (1107.57, 300) must lie inside the interaction envelope" },
@@ -678,6 +681,7 @@ export const RC_COLUMN_BS8110_CHECK_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "minimum_reinforcement", passed: true, detail: "A_st must be ≥ 0.4%·A_g = 600.0 mm² (BS 8110-1 Table 3.25)" },
+    { name: "maximum_reinforcement", passed: true, detail: "A_st must be ≤ 6%·A_g = 9000.0 mm² (BS 8110-1 §3.12.6.2)" },
     { name: "axial_within_capacity", passed: true, detail: "N_Ed lies within the pure-tension … axial-cap window" },
     { name: "moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 356.76)" },
     { name: "demand_inside_envelope", passed: true, detail: "the factored demand (N_Ed, M_Ed) = (1016.37, 300) must lie inside the interaction envelope" },
@@ -892,6 +896,7 @@ export const RC_COLUMN_BS8110_BIAXIAL_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "minimum_reinforcement", passed: true, detail: "A_st must be ≥ 0.4%·A_g = 600.0 mm² (BS 8110-1 Table 3.25)" },
+    { name: "maximum_reinforcement", passed: true, detail: "A_st must be ≤ 6%·A_g = 9000.0 mm² (BS 8110-1 §3.12.6.2)" },
     { name: "axial_within_capacity", passed: true, detail: "N_Ed lies within the pure-tension … axial-cap window" },
     { name: "moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 356.88)" },
     { name: "biaxial_within_envelope", passed: true, detail: "the equivalent moment M' = 334.68 kN·m must not exceed the x-axis capacity M_R,gov = 356.88 kN·m at N_Ed = 981.69 kN (BS 8110-1 §3.8.4.5)" },

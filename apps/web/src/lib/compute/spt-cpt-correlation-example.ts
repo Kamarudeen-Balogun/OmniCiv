@@ -13,14 +13,14 @@ import type { WorkedExample } from "./types";
  *   CE = 60/60 = 1.0000;  CR = 1.00 (rod > 10 m);  CS = 1.00;  CB = 1.00
  *   Cn = √(100/100) = 1.0000 (Liao & Whitman 1986, cap 2.0 not reached)
  *   N60 = 20.00;  (N1)60 = 20.00
- *   φ' = 27.1 + 0.3·20 − 0.00054·20² = 32.9° (Peck, Hanson & Thornburn 1974, EMPIRICAL)
+ *   φ' = 27.1 + 0.3·20 − 0.00054·20² = 32.9° (Wolff 1989, fit to Peck, Hanson & Thornburn 1974, EMPIRICAL)
  *   Dr = √(20/60) = 57.7% (Skempton 1986, EMPIRICAL, NC quartz sands only)
  *
  */
 export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
   title: "SPT corrections & correlations (BS EN ISO 22476-3)",
   summary:
-    "Corrects a raw SPT blow count to N60 and to the overburden-normalised (N1)60 — energy, rod length, sampler and borehole corrections (Skempton 1986) and the overburden correction (Liao & Whitman 1986) — then estimates the friction angle (Peck, Hanson & Thornburn 1974) and the relative density (Skempton 1986). Both correlations are empirical and are labelled as such; outside their stated ranges they are refused, not extrapolated.",
+    "Corrects a raw SPT blow count to N60 and to the overburden-normalised (N1)60 — energy, rod length, sampler and borehole corrections (Skempton 1986) and the overburden correction (Liao & Whitman 1986) — then estimates the friction angle (Wolff 1989, fit to Peck, Hanson & Thornburn 1974) and the relative density (Skempton 1986). Both correlations are empirical and are labelled as such; outside their stated ranges they are refused, not extrapolated.",
   status: "ok",
   inputs: [
     { label: "Raw blow count N", value: "20 blows/300 mm" },
@@ -37,13 +37,13 @@ export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
     { symbol: "C_n", name: "Overburden correction (Liao & Whitman 1986)", value: "1.0000", unit: "", role: "derived" },
     { symbol: "N_{60}", name: "Energy-corrected blow count", value: "20.00", unit: "", role: "derived" },
     { symbol: "(N_1)_{60}", name: "Overburden-normalised blow count", value: "20.00", unit: "", role: "derived" },
-    { symbol: "\\phi'", name: "Friction angle (Peck et al. 1974, EMPIRICAL)", value: "32.9", unit: "°", role: "derived" },
+    { symbol: "\\phi'", name: "Friction angle (Wolff 1989, EMPIRICAL)", value: "32.9", unit: "°", role: "derived" },
     { symbol: "D_r", name: "Relative density (Skempton 1986, EMPIRICAL)", value: "57.7", unit: "%", role: "derived" },
   ],
   results: [
     { key: "N60", symbol: "N_{60}", label: "Energy-corrected blow count N60", value: 20.0, unit: "", classification: "result" },
     { key: "N1_60", symbol: "(N_1)_{60}", label: "Overburden-normalised blow count (N1)60", value: 20.0, unit: "", classification: "result" },
-    { key: "phi", symbol: "\\phi'", label: "Friction angle φ′ (Peck et al. 1974, EMPIRICAL)", value: 32.9, unit: "°", classification: "result" },
+    { key: "phi", symbol: "\\phi'", label: "Friction angle φ′ (Wolff 1989, EMPIRICAL)", value: 32.9, unit: "°", classification: "result" },
     { key: "Dr", symbol: "D_r", label: "Relative density Dr (Skempton 1986, EMPIRICAL)", value: 57.7, unit: "%", classification: "result" },
   ],
   assumptions: [
@@ -99,13 +99,13 @@ export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
       citation: "BS EN ISO 22476-3",
     },
     {
-      label: "Friction angle — EMPIRICAL (Peck, Hanson & Thornburn 1974)",
+      label: "Friction angle — EMPIRICAL (Wolff 1989)",
       expression: "\\phi' = 27.1 + 0.3\\,(N_1)_{60} - 0.00054\\,(N_1)_{60}^{2}",
       substituted: "φ' = 27.1 + 0.3·20.00 − 0.00054·20.00² = 32.9°  (EMPIRICAL — stated for (N1)60 = 4–50)",
       value: 32.9,
       unit: "°",
       formulaId: "spt_phi_peck",
-      citation: "Peck, Hanson & Thornburn (1974)",
+      citation: "Wolff (1989), fit to Peck, Hanson & Thornburn (1974)",
       note: "EMPIRICAL correlation for sands — an estimate from the blow count, not a measured friction angle.",
     },
     {
@@ -120,7 +120,7 @@ export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
     },
   ],
   checks: [
-    { name: "phi_correlation_range", passed: true, detail: "the Peck, Hanson & Thornburn friction-angle correlation is stated for (N1)60 = 4–50 (got 20.00)" },
+    { name: "phi_correlation_range", passed: true, detail: "the Wolff (1989) friction-angle fit to the Peck, Hanson & Thornburn (1974) chart is stated for (N1)60 = 4–50 (got 20.00)" },
     { name: "dr_correlation_range", passed: true, detail: "the Skempton relative-density correlation is stated for (N1)60 ≤ 60 (got 20.00)" },
   ],
   provenance: {

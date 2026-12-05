@@ -84,7 +84,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         {
           kind: "worked",
           example: SPT_CORRELATION_EXAMPLE,
-          note: "Engine example — module geotech.spt_cpt_correlation, mode spt, BS EN ISO 22476-3. The corrections are Skempton (1986) and Liao & Whitman (1986); the correlations are Peck et al. (1974) and Skempton (1986).",
+          note: "Engine example — module geotech.spt_cpt_correlation, mode spt, BS EN ISO 22476-3. The corrections are Skempton (1986) and Liao & Whitman (1986); the correlations are Wolff (1989) — fit to Peck et al. (1974) — and Skempton (1986).",
         },
         {
           kind: "checkpoint",
@@ -111,14 +111,14 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
       summary:
         "The corrected blow count is an index, not a strength. Two empirical correlations turn it into a friction angle and a relative density — and both carry a stated range, outside which they refuse rather than extrapolate.",
       objectives: [
-        "Apply the Peck, Hanson & Thornburn friction-angle correlation and state its range",
+        "Apply the Wolff (1989) friction-angle correlation and state its range",
         "Apply the Skempton relative-density correlation and state what soil it is for",
         "Explain why an empirical correlation is an estimate, not a measurement",
       ],
       blocks: [
         {
           kind: "prose",
-          text: "A blow count is not a friction angle. The link between them is **empirical**: somebody tested many sands in the laboratory, measured their friction angles, and fitted a curve through the blow counts. Peck, Hanson & Thornburn (1974) fitted this one: **φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60²**, stated for (N1)60 between 4 and 50. Skempton (1986) fitted the relative density the same way: **Dr = √((N1)60/60)**, for normally consolidated quartz sands, up to (N1)60 = 60.",
+          text: "A blow count is not a friction angle. The link between them is **empirical**: somebody tested many sands in the laboratory, measured their friction angles, and fitted a curve through the blow counts. Wolff (1989) fitted this one to the Peck, Hanson & Thornburn (1974) chart: **φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60²**, stated for (N1)60 between 4 and 50. Skempton (1986) fitted the relative density the same way: **Dr = √((N1)60/60)**, for normally consolidated quartz sands, up to (N1)60 = 60.",
         },
         {
           kind: "callout",
@@ -147,7 +147,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
           type: "fill-value",
           exampleRef: "gi-spt",
           stepIndex: 5,
-          prompt: "What friction angle does the Peck, Hanson & Thornburn correlation give for the worked SPT, in degrees?",
+          prompt: "What friction angle does the Wolff (1989) correlation give for the worked SPT, in degrees?",
         },
         {
           kind: "checkpoint",
@@ -407,7 +407,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
     {
       id: "gi-q-phi-range",
       prompt:
-        "The Peck, Hanson & Thornburn friction-angle correlation φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60² is stated for (N1)60 between 4 and 50. A sounding gives (N1)60 = 60. What does the engine do?",
+        "The Wolff (1989) friction-angle fit to Peck, Hanson & Thornburn (1974) — φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60² — is stated for (N1)60 between 4 and 50. A sounding gives (N1)60 = 60. What does the engine do?",
       choices: [
         "It refuses the friction angle, keeps the corrected blow count, and reports an anomaly",
         "It extrapolates the curve to (N1)60 = 60 and reports the angle",
@@ -570,7 +570,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
       id: "gi-phi-num",
       topic: "spt-correlations",
       prompt:
-        "The Peck, Hanson & Thornburn correlation is φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60². For (N1)60 = 20, what is φ′?",
+        "The Wolff (1989) correlation — the fit to Peck, Hanson & Thornburn (1974) — is φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60². For (N1)60 = 20, what is φ′?",
       choices: ["32.9°", "33.1°", "30.1°", "38.2°"],
       answer: 0,
       points: 20,

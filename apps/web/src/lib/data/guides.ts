@@ -2214,7 +2214,7 @@ const LATERAL_EARTH_PRESSURE = defineGuide({
   icon: "layers",
   status: "grounded",
   summary:
-    "How hard does retained soil push on a wall, and does the wall stand? The push depends on how the wall moves: yield away from the fill and it drops to its least (active, K_a); shove into the fill and it rises to its greatest (passive, K_p); hold a rigid wall still and it sits between (at-rest, K₀). This builds the earth-pressure coefficient from Rankine and Coulomb for any backfill — cohesion and its tension crack, a sloping surface, a surcharge, wall friction and a battered face, and a water table — integrates the pressure into the resultant thrust at its line of action, then checks a gravity wall against overturning, sliding and base bearing.",
+    "How hard does retained soil push on a wall, and does the wall stand? The push depends on how the wall moves: yield away from the fill and it drops to its least (active, K_a); shove into the fill and it rises to its greatest (passive, K_p); hold a rigid wall still and it sits between (at-rest, K₀). This builds the earth-pressure coefficient from Rankine and Coulomb for any backfill — cohesion and its tension crack, a sloping surface, a surcharge, wall friction and a battered face, and a water table — integrates the pressure into the resultant thrust at its line of action, then checks a gravity wall against overturning, sliding and base pressure — and, when the foundation soil is given, against bearing capacity (FS ≥ 3.0, Das Ch. 19).",
   standards: ["Rankine 1857", "Coulomb 1776", "BS EN 1997-1", "BS 8002"],
   methodKey: "geotech.lateral_earth_pressure",
   blocks: [
@@ -2305,7 +2305,7 @@ const LATERAL_EARTH_PRESSURE = defineGuide({
     { kind: "heading", text: "Does the gravity wall stand?" },
     {
       kind: "prose",
-      text: "A gravity wall resists the horizontal thrust by its own weight W. Three checks decide it **in the traditional working-stress approach** (EC7 instead factors the actions and the ground strength — see the bearing-capacity chapter). **Overturning**: the restoring moment of W about the toe must beat the overturning moment P_h·ȳ, with FS ≥ 2. **Sliding**: base friction W·tanδ_b plus any base adhesion and passive toe resistance must beat P_h, with FS ≥ 1.5. Include P_p only where the toe soil is certain to remain; otherwise neglect it. **Bearing**: the resultant of W and P must land within the middle third of the base (eccentricity e ≤ B/6) or the heel lifts off; the base pressure then runs linearly from q_toe to q_heel, and q_toe must stay under the allowable bearing capacity.",
+      text: "A gravity wall resists the horizontal thrust by its own weight W. Three checks decide it **in the traditional working-stress approach** (EC7 instead factors the actions and the ground strength — see the bearing-capacity chapter). **Overturning**: the restoring moment of W about the toe must beat the overturning moment P_h·ȳ, with FS ≥ 2. **Sliding**: base friction W·tanδ_b plus any base adhesion and passive toe resistance must beat P_h, with FS ≥ 1.5. Include P_p only where the toe soil is certain to remain; otherwise neglect it. **Bearing**: the resultant of W and P must land within the middle third of the base (eccentricity e ≤ B/6) or the heel lifts off; the base pressure then runs linearly from q_toe to q_heel, and q_toe must stay under the allowable bearing capacity. A fourth check, the **foundation bearing capacity**, compares the ultimate capacity q_ult (Meyerhof general equation, Das Ch. 19) with the toe pressure: FS_bearing = q_ult/q_toe ≥ 3.0 — and it needs the foundation soil's own φ, c, γ and embedment depth, which are not the backfill's and are never assumed.",
     },
     {
       kind: "math",
@@ -2322,7 +2322,7 @@ const LATERAL_EARTH_PRESSURE = defineGuide({
     {
       kind: "worked",
       example: LATERAL_EARTH_PRESSURE_EXAMPLE,
-      note: "Live output of the geotech.lateral_earth_pressure module: a 5 m gravity wall retaining a dry cohesionless sand (γ = 18 kN/m³, φ′ = 30°) by Rankine active. K_a = ⅓ gives a base pressure of 30 kPa and a thrust P = 75 kN/m acting ȳ = 1.667 m above the base. With the wall's weight the factors of safety come out at 3.0 against overturning and 2.31 against sliding, the resultant sits **exactly on the middle-third limit** (e = B/6), so the heel pressure is zero — any further out and the heel would lift off — and the base pressure runs from 240 kPa at the toe to 0 at the heel.",
+      note: "Live output of the geotech.lateral_earth_pressure module: a 5 m gravity wall retaining a dry cohesionless sand (γ = 18 kN/m³, φ′ = 30°) by Rankine active. K_a = ⅓ gives a base pressure of 30 kPa and a thrust P = 75 kN/m acting ȳ = 1.667 m above the base. With the wall's weight the factors of safety come out at 3.0 against overturning and 2.31 against sliding, the resultant sits **exactly on the middle-third limit** (e = B/6), so the heel pressure is zero — any further out and the heel would lift off — and the base pressure runs from 240 kPa at the toe to 0 at the heel. The foundation bearing-capacity check is not run here — no foundation soil is supplied; with φ_f = 30°, c_f = 0, γ_f = 18 kN/m³, D_f = 1.0 m it would give q_ult = 333.95 kPa and FS_bearing = 1.39, failing the FS ≥ 3.0 requirement.",
     },
     {
       kind: "figure",

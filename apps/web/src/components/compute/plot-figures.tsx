@@ -3566,7 +3566,7 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
                 (C_E = {plot.CE ?? "—"}, C_R = {plot.CR ?? "—"}, C_S = {plot.CS ?? "—"}, C_B ={" "}
                 {plot.CB ?? "—"}, C_n = {plot.Cn ?? "—"}).
                 {plot.phi != null ? (
-                  <> The correlations give φ′ = {plot.phi}° (Peck et al. 1974, EMPIRICAL)</>
+                  <> The correlations give φ′ = {plot.phi}° (Wolff 1989, fit to Peck et al. 1974, EMPIRICAL)</>
                 ) : (
                   <> φ′ is withheld — (N1)60 lies outside the stated range</>
                 )}

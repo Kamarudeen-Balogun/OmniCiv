@@ -21,6 +21,11 @@ import type { WorkedExample } from "./types";
  *   P = ½·K_a·γ·H² = 75.0 kN/m at ȳ = H/3 = 1.667 m ; M_ot = 125.0 kN·m/m
  *   W = 24·2.5·5 = 300 kN/m ; FS_ot = 375/125 = 3.0 ; FS_sl = 300·tan30/75 = 2.31
  *   e = 1.25 − 250/300 = 0.417 m (= B/6) ; q_toe = 240, q_heel = 0 kPa
+ * Bearing is NOT checked in this example — no foundation soil is supplied
+ * (the foundation is never assumed to be the backfill). With foundation
+ * φ_f = 30°, c_f = 0, γ_f = 18 kN/m³, D_f = 1.0 m the check gives
+ * q_ult = 333.95 kPa and FS_bearing = 1.39 < 3.0, so that wall would FAIL
+ * bearing even though it passes overturning and sliding.
  */
 
 const CITE = "Das — Principles of Geotechnical Engineering, Ch. 13";
@@ -48,7 +53,7 @@ const EARTH_PRESSURE_PROFILE: { z: number; earth: number; water: number; total: 
 export const LATERAL_EARTH_PRESSURE_EXAMPLE: WorkedExample = {
   title: "Retaining-wall earth pressure & gravity-wall stability (Rankine, active)",
   summary:
-    "Builds the lateral earth pressure on a retaining wall from first principles — the coefficient K, the pressure profile σ_h = K·σ'_v (∓2c√K, +u), and its exact integral for the resultant thrust and line of action — then checks a gravity wall against overturning, sliding and base bearing. Here a 5 m wall retaining a dry cohesionless sand (φ′ = 30°) develops the classic active triangle: P = ½·K_a·γ·H² = 75 kN/m at H/3, giving factors of safety of 3.0 (overturning) and 2.3 (sliding) on a 2.5 m base with the resultant just inside the middle third.",
+    "Builds the lateral earth pressure on a retaining wall from first principles — the coefficient K, the pressure profile σ_h = K·σ'_v (∓2c√K, +u), and its exact integral for the resultant thrust and line of action — then checks a gravity wall against overturning and sliding. The base-bearing check (FS ≥ 3.0, Das Ch. 19) needs foundation-soil data — φ, c, γ and embedment depth — which this example does not supply, so it is stated as not checked rather than assumed to be the backfill. Here a 5 m wall retaining a dry cohesionless sand (φ′ = 30°) develops the classic active triangle: P = ½·K_a·γ·H² = 75 kN/m at H/3, giving factors of safety of 3.0 (overturning) and 2.3 (sliding) on a 2.5 m base with the resultant just inside the middle third.",
   status: "ok",
   inputs: [
     { label: "Method", value: "Rankine (1857)" },
@@ -87,6 +92,13 @@ export const LATERAL_EARTH_PRESSURE_EXAMPLE: WorkedExample = {
     "Rankine (1857) active earth pressure; rigid wall, plane failure surface",
     "homogeneous backfill; drained (effective-stress) analysis; linear pressure with depth",
     "thrust acts horizontally on a smooth vertical wall",
+  ],
+  limitations: [
+    "bearing capacity of the foundation soil is NOT checked — supply foundation_phi, foundation_c, foundation_gamma and foundation_depth to check it (FS ≥ 3.0, Das Ch. 19); the foundation soil is not assumed to be the backfill",
+    "the active/passive state must be fully mobilised (sufficient wall movement); the at-rest state applies to a non-yielding wall",
+    "single homogeneous backfill; a layered profile or compaction-induced pressures are outside this model",
+    "seismic (Mononobe–Okabe) increments and arching are not included",
+    "the wall is modelled as a rectangular mass-gravity block; a stemmed cantilever's geometry and the soil wedge over its heel are simplified",
   ],
   steps: [
     {

@@ -700,7 +700,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardHeader: "Governing standard",
     standard: SPT_CORRELATION_EXAMPLE.provenance.standard,
     standardBlurb:
-      "SPT: (N1)60 = N·CE·CR·CS·CB·Cn (Skempton 1986; Liao & Whitman 1986), φ′ by Peck, Hanson & Thornburn (1974), Dr by Skempton (1986) — both EMPIRICAL with stated ranges. CPT: φ′ by Robertson & Campanella (1983) in sand, su = (qt − σv)/Nk in clay, Ic by Robertson (1990). The standard governs the test procedure; the correlations are empirical.",
+      "SPT: (N1)60 = N·CE·CR·CS·CB·Cn (Skempton 1986; Liao & Whitman 1986), φ′ by Wolff (1989), fit to Peck, Hanson & Thornburn (1974), Dr by Skempton (1986) — both EMPIRICAL with stated ranges. CPT: φ′ by Robertson & Campanella (1983) in sand, su = (qt − σv)/Nk in clay, Ic by Robertson (1990). The standard governs the test procedure; the correlations are empirical.",
     example: SPT_CORRELATION_EXAMPLE,
   },
   "permeability": {
@@ -1715,7 +1715,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     domainIcon: "activity",
     name: "Sewer design (self-cleansing)",
     summary:
-      "Diameter and gradient for a gravity sewer meeting self-cleansing velocity at design flow — check a built pipe, design the smallest standard diameter, or solve the slope for a stated design fill.",
+      "Diameter and gradient for a gravity sewer meeting the self-cleansing velocity for its sewer type — check a built pipe, design the smallest standard diameter, or solve the slope for a stated design fill.",
     outputs: "D, S, V, y/D",
     standardHeader: "Governing principle",
     standard: SEWER_DESIGN_EXAMPLE.provenance.standard,
@@ -2256,6 +2256,7 @@ export function NewAnalysisWizard({
   const [stH, setStH] = useState<number | null>(450);
   const [stB, setStB] = useState<number | null>(1200);
   const [stAsProv, setStAsProv] = useState<number | null>(585);
+  const [stAsProvLong, setStAsProvLong] = useState<number | null>(null); // provided longitudinal steel (mm²/m) — check mode, optional
   const [stFck, setStFck] = useState<number | null>(30);
   const [stFyk, setStFyk] = useState<number | null>(standardStrengths(defaultRcCode).fyk);
 
@@ -2716,6 +2717,7 @@ export function NewAnalysisWizard({
   const [rcolCode, setRcolCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
   const [rcolShape, setRcolShape] = useState<"rectangular" | "circular">("rectangular");
   const [rcolSolveFor, setRcolSolveFor] = useState<"moment" | "check" | "biaxial">("moment");
+  const [rcolCastDirection, setRcolCastDirection] = useState<"vertical" | "horizontal">("vertical"); // BS 8110 §3.12.6.2 max steel: 6% vertical, 8% horizontal
   const [rcolB, setRcolB] = useState<number | null>(300); // rectangular width b (mm)
   const [rcolH, setRcolH] = useState<number | null>(500); // rectangular depth h (mm)
   const [rcolD, setRcolD] = useState<number | null>(500); // circular diameter D (mm)
@@ -2897,6 +2899,12 @@ export function NewAnalysisWizard({
   const [lepBaseFriction, setLepBaseFriction] = useState<number | null>(-1); // base friction δ_b (°); < 0 = use φ′
   const [lepBaseAdhesion, setLepBaseAdhesion] = useState<number | null>(0); // base adhesion c_b (kPa)
   const [lepPassiveToeDepth, setLepPassiveToeDepth] = useState<number | null>(0); // toe embedment D_p (m)
+  // Foundation soil for the bearing check (audit G1, Das Ch. 19) — all four
+  // together or none; blank = the bearing check is stated as not checked.
+  const [lepFoundationPhi, setLepFoundationPhi] = useState<number | null>(null); // foundation φ_f (°)
+  const [lepFoundationC, setLepFoundationC] = useState<number | null>(null); // foundation c_f (kPa)
+  const [lepFoundationGamma, setLepFoundationGamma] = useState<number | null>(null); // foundation γ_f (kN/m³)
+  const [lepFoundationDepth, setLepFoundationDepth] = useState<number | null>(null); // foundation depth D_f (m)
 
   // Slope stability (geotech.slope_stability) — a soil slope by three methods.
   // Defaults reproduce the flagship infinite-slope golden case with a pore-
@@ -3325,14 +3333,15 @@ export function NewAnalysisWizard({
   const [dmStorageDays, setDmStorageDays] = useState<number | null>(0.5);
   const [dmFireStorage, setDmFireStorage] = useState<number | null>(100);
   // sewer design (hyd.sewer_design) — golden: Q 0.05, n 0.013, S 0.005,
-  // solve diameter → D 0.30 m, y/D 0.635, V 1.056 m/s
+  // solve diameter → D 0.30 m, y/D 0.635, V 1.056 m/s, V_sc 0.798 m/s (foul)
   const [swSolveFor, setSwSolveFor] = useState<"check" | "diameter" | "slope">("diameter");
+  const [swSewerType, setSwSewerType] = useState<"foul" | "surface_water">("foul");
   const [swQDesign, setSwQDesign] = useState<number | null>(0.05);
   const [swDiameter, setSwDiameter] = useState<number | null>(0.3);
   const [swN, setSwN] = useState<number | null>(0.013);
   const [swSlope, setSwSlope] = useState<number | null>(0.005);
   const [swDepthRatio, setSwDepthRatio] = useState<number | null>(null);
-  const [swVMin, setSwVMin] = useState<number | null>(0.6);
+  const [swVMin, setSwVMin] = useState<number | null>(null); // blank = sewer-type default (foul 0.75, surface water 1.0 m/s)
   const [swVMax, setSwVMax] = useState<number | null>(3.0);
 
   // Sedimentation (env.sedimentation) — discrete (Type I) particle settling.
@@ -4510,6 +4519,7 @@ export function NewAnalysisWizard({
       setStH(num(pick("h", "stH"), 450));
       setStB(num(pick("B", "stB"), 1200));
       setStAsProv(num(pick("As_prov", "stAsProv"), 585));
+      setStAsProvLong(numOrNull(pick("As_prov_long", "stAsProvLong")));
       setStFck(num(pick("fck", "stFck"), 30));
       setStFyk(num(pick("fyk", "stFyk"), standardStrengths(stCodePrefill).fyk));
     } else if (targetMethod === "spt-cpt-correlation") {
@@ -4876,6 +4886,9 @@ export function NewAnalysisWizard({
       setRcolSolveFor(
         oneOf(pick("solve_for", "rcolSolveFor"), ["moment", "check", "biaxial"] as const, "moment"),
       );
+      setRcolCastDirection(
+        oneOf(pick("cast_direction", "rcolCastDirection"), ["vertical", "horizontal"] as const, "vertical"),
+      );
       setRcolNEd(num(pick("N_Ed", "rcolNEd"), 1107.57));
       setRcolFck(num(pick("fck", "fck"), standardStrengths(rcolCodePrefill).fck));
       setRcolFyk(num(pick("fyk", "fyk"), standardStrengths(rcolCodePrefill).fyk));
@@ -5065,6 +5078,10 @@ export function NewAnalysisWizard({
       setLepBaseAdhesion(lepAdhesion != null ? num(lepAdhesion, 0) : 0);
       const lepToe = pick("passive_toe_depth", "lepPassiveToeDepth");
       setLepPassiveToeDepth(lepToe != null ? num(lepToe, 0) : 0);
+      setLepFoundationPhi(numOrNull(pick("foundation_phi", "lepFoundationPhi")));
+      setLepFoundationC(numOrNull(pick("foundation_c", "lepFoundationC")));
+      setLepFoundationGamma(numOrNull(pick("foundation_gamma", "lepFoundationGamma")));
+      setLepFoundationDepth(numOrNull(pick("foundation_depth", "lepFoundationDepth")));
     } else if (targetMethod === "slope-stability") {
       setSsMethod(oneOf(pick("method", "ssMethod"), ["infinite", "planar", "slices"] as const, "infinite"));
       setSsSolveFor(
@@ -5521,12 +5538,13 @@ export function NewAnalysisWizard({
       setDmFireStorage(num(pick("fire_storage", "dmFireStorage"), 100));
     } else if (targetMethod === "sewer-design") {
       setSwSolveFor(oneOf(pick("solve_for", "swSolveFor"), ["check", "diameter", "slope"] as const, "diameter"));
+      setSwSewerType(oneOf(pick("sewer_type", "swSewerType"), ["foul", "surface_water"] as const, "foul"));
       setSwQDesign(num(pick("Q_design", "swQDesign"), 0.05));
       setSwDiameter(num(pick("D", "swDiameter"), 0.3));
       setSwN(num(pick("n", "swN"), 0.013));
       setSwSlope(num(pick("bed_slope", "swSlope"), 0.005));
       setSwDepthRatio(numOrNull(pick("depth_ratio", "swDepthRatio")));
-      setSwVMin(num(pick("v_min", "swVMin"), 0.6));
+      setSwVMin(numOrNull(pick("v_min", "swVMin")));
       setSwVMax(num(pick("v_max", "swVMax"), 3.0));
     } else if (targetMethod === "sedimentation") {
       setSedSolveFor(
@@ -5861,7 +5879,10 @@ export function NewAnalysisWizard({
       // strengths are always required; check mode additionally needs the
       // given width and the provided steel.
       const baseOk = isPos(stNEd) && isPos(stQAllow) && isPos(stT) && isPos(stD) && isPos(stFck) && isPos(stFyk);
-      const checkOk = stSolveFor === "check" ? isPos(stB) && isPos(stAsProv) : true;
+      const checkOk =
+        stSolveFor === "check"
+          ? isPos(stB) && isPos(stAsProv) && (stAsProvLong == null || stAsProvLong > 0)
+          : true;
       return baseOk && checkOk;
     }
     if (method === "spt-cpt-correlation") {
@@ -6358,6 +6379,23 @@ export function NewAnalysisWizard({
       if (!haveK0 && !(isPos(lepPhi) || isPos(lepC))) return false;
       // Gravity-wall stability needs a base to take moments about.
       if (lepSolveFor === "wall_stability" && !(isPos(lepBaseWidth))) return false;
+      // The bearing check needs all four foundation inputs together — a
+      // partial set is refused by the engine, so it is invalid here too.
+      if (lepSolveFor === "wall_stability") {
+        const fnd = [lepFoundationPhi, lepFoundationC, lepFoundationGamma, lepFoundationDepth];
+        const fndSet = fnd.filter((v) => v != null).length;
+        if (fndSet > 0 && fndSet < 4) return false;
+        if (
+          fndSet === 4 &&
+          !(
+            lepFoundationPhi! >= 0 &&
+            lepFoundationC! >= 0 &&
+            isPos(lepFoundationGamma) &&
+            lepFoundationDepth! >= 0
+          )
+        )
+          return false;
+      }
       return true;
     }
     if (method === "slope-stability") {
@@ -6748,7 +6786,7 @@ export function NewAnalysisWizard({
       );
     }
     if (method === "sewer-design") {
-      const baseOk = isPos(swN) && swVMin != null && swVMin > 0 && swVMax != null && swVMax > 0;
+      const baseOk = isPos(swN) && (swVMin == null || swVMin > 0) && swVMax != null && swVMax > 0;
       if (swSolveFor === "check") return baseOk && isPos(swDiameter) && isPos(swSlope);
       if (swSolveFor === "diameter") return baseOk && isPos(swQDesign) && isPos(swSlope);
       return baseOk && isPos(swQDesign) && isPos(swDiameter); // slope
@@ -6971,6 +7009,7 @@ export function NewAnalysisWizard({
       if (stSolveFor === "check") {
         body.stB = stB ?? 0;
         body.stAsProv = stAsProv ?? 0;
+        if (stAsProvLong != null) body.stAsProvLong = stAsProvLong; // longitudinal steel check (optional)
       }
       return body;
     }
@@ -7502,6 +7541,8 @@ export function NewAnalysisWizard({
       }
       // Check mode also carries the demand moment.
       if (rcolSolveFor === "check") body.rcolMEd = rcolMEd;
+      // BS 8110 max steel (§3.12.6.2) depends on the cast direction.
+      if (rcolCode === "BS8110") body.rcolCastDirection = rcolCastDirection;
       // Biaxial mode also carries both moments (BS 8110 §3.8.4.5 only).
       if (rcolSolveFor === "biaxial") {
         body.rcolMx = rcolMx;
@@ -7704,6 +7745,18 @@ export function NewAnalysisWizard({
         if (isNonNeg(lepBaseFriction)) body.lepBaseFriction = lepBaseFriction; // else engine uses φ′
         if (isPos(lepBaseAdhesion)) body.lepBaseAdhesion = lepBaseAdhesion;
         if (isPos(lepPassiveToeDepth)) body.lepPassiveToeDepth = lepPassiveToeDepth;
+        // Bearing check (audit G1, Das Ch. 19): all four together or none.
+        if (
+          lepFoundationPhi != null &&
+          lepFoundationC != null &&
+          lepFoundationGamma != null &&
+          lepFoundationDepth != null
+        ) {
+          body.lepFoundationPhi = lepFoundationPhi;
+          body.lepFoundationC = lepFoundationC;
+          body.lepFoundationGamma = lepFoundationGamma;
+          body.lepFoundationDepth = lepFoundationDepth;
+        }
       }
       return body;
     }
@@ -8267,11 +8320,12 @@ export function NewAnalysisWizard({
       const body: ComputeBody = {
         module: "sewer-design",
         swSolveFor,
+        swSewerType,
         swN: swN ?? 0.013,
-        swVMin: swVMin ?? 0.6,
         swVMax: swVMax ?? 3.0,
         standard,
       };
+      if (swVMin != null) body.swVMin = swVMin;
       if (swSolveFor === "check") {
         body.swDiameter = swDiameter ?? 0;
         body.swSlope = swSlope ?? 0;
@@ -10962,6 +11016,20 @@ export function NewAnalysisWizard({
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
                   </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">A_s,prov,long (mm²/m) — optional</span>
+                    <NumberField
+                      step="10"
+                      value={stAsProvLong}
+                      min={0}
+                      onChange={setStAsProvLong}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                      Provided longitudinal (distribution) steel along the strip — checked against the required
+                      A_s,long. Leave blank and it is stated as required, not checked.
+                    </span>
+                  </label>
                 </div>
               </div>
             )}
@@ -11007,8 +11075,8 @@ export function NewAnalysisWizard({
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
                 {stSolveFor === "design"
-                  ? "The width from N/q_allow, the moment at the wall face, the required bottom steel (flexure vs minimum) and the one-way shear"
-                  : "The bearing pressure, the moment at the wall face, the one-way shear and the steel utilisation"}{" "}
+                  ? "The width from N/q_allow, the moment at the wall face, the required bottom steel (flexure vs minimum), the longitudinal steel and the one-way shear"
+                  : "The bearing pressure, the moment at the wall face, the one-way shear and the steel utilisation (transverse and, when given, longitudinal)"}{" "}
                 are computed inside the sandboxed engine — not here in the browser. No punching: a continuous
                 strip under a uniform line load has no two-way action.
               </p>
@@ -11148,7 +11216,7 @@ export function NewAnalysisWizard({
                 </label>
                 <p className="mt-3 text-[0.65rem] leading-snug text-faint">
                   (N1)60 = N·CE·CR·CS·CB·Cn (Skempton 1986; Liao &amp; Whitman 1986, Cn capped at 2.0), then φ′ by
-                  Peck, Hanson &amp; Thornburn (1974) for (N1)60 = 4–50 and Dr by Skempton (1986) for (N1)60 ≤ 60
+                  Wolff (1989), fit to Peck, Hanson &amp; Thornburn (1974), for (N1)60 = 4–50 and Dr by Skempton (1986) for (N1)60 ≤ 60
                   (normally consolidated quartz sands). Both correlations are EMPIRICAL — outside their range the
                   result is withheld and the run reports an anomaly.
                 </p>
@@ -12018,7 +12086,8 @@ export function NewAnalysisWizard({
                   </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Ground types S1/S2 need a site-specific spectrum and are refused. T_1 is derived from the
-                    height unless a refill supplies it.
+                    height unless a refill supplies it — the EC8 estimate T_1 = C_t·H^(3/4) applies only up to
+                    40 m (§4.3.3.2.2(3), Eq. 4.6); taller than that without a supplied T_1, the run is refused.
                   </span>
                 </div>
               </div>
@@ -14544,7 +14613,7 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
-                    1.0 is both flanges free to rotate on plan, normal loading (BS 5950 Table 13).
+                    1.0 is both flanges free to rotate on plan with the compression flange torsionally restrained, normal loading (BS 5950 Table 13).
                   </span>
                 </label>
               </div>
@@ -15927,6 +15996,35 @@ export function NewAnalysisWizard({
                 ))}
               </div>
             </div>
+
+            {/* Cast direction — BS 8110 only */}
+            {rcolCode === "BS8110" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Cast direction (BS 8110-1 §3.12.6.2)</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  The maximum longitudinal steel depends on how the column was cast:{" "}
+                  <strong className="font-semibold text-text">6% of A_g vertically cast</strong>,{" "}
+                  <strong className="font-semibold text-text">8% horizontally cast</strong> (10% at laps).
+                </p>
+                <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                  {(
+                    [
+                      ["vertical", "Vertically cast"],
+                      ["horizontal", "Horizontally cast"],
+                    ] as const
+                  ).map(([d, label]) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setRcolCastDirection(d)}
+                      className={`h-7 rounded px-2.5 ${rcolCastDirection === d ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Section shape */}
             <div>
@@ -18174,6 +18272,57 @@ export function NewAnalysisWizard({
                     </span>
                   </label>
                 </div>
+                <p className="mb-1 mt-5 text-xs font-medium text-faint">Foundation soil — bearing check (Das Ch. 19)</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Give all four to check the foundation bearing (FS ≥ 3.0 by the Meyerhof general equation); leave
+                  all four blank and the check is stated as not checked — the foundation soil is never assumed to be
+                  the backfill.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Foundation friction angle φ_f (°)</span>
+                    <NumberField
+                      step="1"
+                      value={lepFoundationPhi}
+                      min={0}
+                      onChange={setLepFoundationPhi}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Foundation cohesion c_f (kPa)</span>
+                    <NumberField
+                      step="5"
+                      value={lepFoundationC}
+                      min={0}
+                      onChange={setLepFoundationC}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Foundation unit weight γ_f (kN/m³)</span>
+                    <NumberField
+                      step="1"
+                      value={lepFoundationGamma}
+                      min={0}
+                      onChange={setLepFoundationGamma}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Foundation depth D_f (m)</span>
+                    <NumberField
+                      step="0.1"
+                      value={lepFoundationDepth}
+                      min={0}
+                      onChange={setLepFoundationDepth}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                      Depth of the wall base below the ground surface in front of the wall.
+                    </span>
+                  </label>
+                </div>
               </div>
             )}
 
@@ -18182,7 +18331,9 @@ export function NewAnalysisWizard({
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
                 Give a positive retained height H and unit weight γ, a strength meaningful for the state (φ′ &gt; 0 and/or
                 c′ &gt; 0, unless at-rest with an explicit K₀)
-                {lepSolveFor === "wall_stability" ? ", and a gravity-wall base width B." : "."}
+                {lepSolveFor === "wall_stability"
+                  ? ", a gravity-wall base width B, and either all four foundation-soil values or none of them."
+                  : "."}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
@@ -18190,7 +18341,7 @@ export function NewAnalysisWizard({
                 The earth-pressure coefficient {lepCondition === "at_rest" ? "K₀" : lepCondition === "passive" ? "K_p" : "K_a"}, the
                 pressure profile σ_h down the wall, and the resultant thrust P with its line of action ȳ
                 {lepSolveFor === "wall_stability"
-                  ? ", then the gravity-wall factors of safety against overturning and sliding, the resultant eccentricity and the toe/heel bearing pressures"
+                  ? ", then the gravity-wall factors of safety against overturning and sliding, the resultant eccentricity and the toe/heel bearing pressures — and, when the foundation soil is given, the bearing-capacity check (FS ≥ 3.0)"
                   : ""}{" "}
                 — all computed inside the sandboxed engine, not here in the browser.
               </p>
@@ -19881,14 +20032,43 @@ export function NewAnalysisWizard({
               </div>
             </div>
 
+            {/* Sewer type */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Sewer type</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                The self-cleansing check depends on the type: a{" "}
+                <strong className="font-semibold text-text">foul sewer</strong> needs 0.75 m/s at one-third design flow
+                (Sewerage Sector Guidance App. C §C7.2.3(3)), while a{" "}
+                <strong className="font-semibold text-text">surface-water sewer</strong> needs 1.0 m/s at pipe-full flow
+                (§B6(9)).
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["foul", "Foul"],
+                    ["surface_water", "Surface water"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSwSewerType(m)}
+                    className={`h-7 rounded px-2.5 ${swSewerType === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Pipe & flow */}
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Pipe &amp; flow</p>
               <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
                 A gravity sewer is an open channel in a pipe: the flow runs part-full under gravity, and
                 Manning&apos;s equation governs it. The pipe is sized on its full-bore capacity but runs part-full at
-                the design flow, with the depth found by the normal-depth solve — and the velocity must stay between
-                the self-cleansing minimum and the scour maximum.
+                the design flow, with the depth found by the normal-depth solve — and the self-cleansing velocity must
+                reach the minimum for its type, while the design-flow velocity must stay below the scour maximum.
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 {swSolveFor !== "check" && (
@@ -19950,7 +20130,7 @@ export function NewAnalysisWizard({
                   </label>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Self-cleansing minimum velocity (m/s)</span>
+                  <span className="text-xs font-medium text-faint">Self-cleansing minimum velocity (m/s) — optional, blank = type default ({swSewerType === "surface_water" ? "1.0" : "0.75"})</span>
                   <NumberField
                     step="0.1"
                     min={0}
@@ -19975,7 +20155,7 @@ export function NewAnalysisWizard({
             {!inputsValid ? (
               <p className="flex items-start gap-2 text-xs text-danger">
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
-                Give a positive Manning n and positive velocity limits, plus
+                Give a positive Manning n and a positive maximum velocity, plus
                 {swSolveFor === "check"
                   ? " a positive diameter and bed slope"
                   : swSolveFor === "diameter"
@@ -19986,8 +20166,10 @@ export function NewAnalysisWizard({
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
                 The diameter, flow depth and velocity at the design flow are computed inside the sandboxed engine —
-                not here in the browser. A velocity below the self-cleansing minimum, or a flow no standard diameter
-                can carry without surcharging, is refused as an anomaly, not silently passed.
+                not here in the browser. The self-cleansing velocity is checked at one-third design flow for a foul
+                sewer (0.75 m/s) or at pipe-full flow for a surface-water sewer (1.0 m/s); a velocity below the
+                minimum, or a flow no standard diameter can carry without surcharging, is refused as an anomaly, not
+                silently passed.
               </p>
             )}
           </div>
@@ -20947,14 +21129,14 @@ export function NewAnalysisWizard({
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Facility</p>
               <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
-                A basic freeway segment follows HCM Chapter 12; a multilane highway follows Chapter 14. The
+                A basic freeway segment and a multilane highway both follow HCM Chapter 12 (6th edition). The
                 capacity table and the free-flow-speed adjustments differ between the two.
               </p>
               <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
                 {(
                   [
                     ["freeway", "Basic freeway (HCM Ch. 12)"],
-                    ["multilane", "Multilane highway (HCM Ch. 14)"],
+                    ["multilane", "Multilane highway (HCM Ch. 12)"],
                   ] as const
                 ).map(([f, label]) => (
                   <button
@@ -24378,7 +24560,7 @@ export function NewAnalysisWizard({
                                   ? [
                                       [
                                         "Footing · steel",
-                                        `B = ${stB} mm · A_s,prov = ${stAsProv} mm²/m`,
+                                        `B = ${stB} mm · A_s,prov = ${stAsProv} mm²/m${stAsProvLong != null ? ` · A_s,prov,long = ${stAsProvLong} mm²/m` : ""}`,
                                       ] as [string, string],
                                     ]
                                   : []),
@@ -25157,6 +25339,16 @@ export function NewAnalysisWizard({
                                             : `circular · ⌀${rcolD} mm · ${rcolNBars} bars · A_s,tot ${rcolAsTotal} mm²`,
                                         ],
                                         ["Cover", `${rcolCover} mm to bar centre`],
+                                        ...(rcolCode === "BS8110"
+                                          ? [
+                                              [
+                                                "Cast direction",
+                                                rcolCastDirection === "horizontal"
+                                                  ? "Horizontally cast (max 8% A_g)"
+                                                  : "Vertically cast (max 6% A_g)",
+                                              ],
+                                            ]
+                                          : []),
                                         [
                                           rcolSolveFor === "check" ? "Demand" : rcolSolveFor === "biaxial" ? "Demand" : "Axial load",
                                           rcolSolveFor === "check"
@@ -25442,6 +25634,15 @@ export function NewAnalysisWizard({
                                                   isPos(lepPassiveToeDepth) ? ` · D_p ${lepPassiveToeDepth} m` : ""
                                                 }`,
                                               ],
+                                              [
+                                                "Foundation soil",
+                                                lepFoundationPhi != null &&
+                                                lepFoundationC != null &&
+                                                lepFoundationGamma != null &&
+                                                lepFoundationDepth != null
+                                                  ? `φ_f ${lepFoundationPhi}° · c_f ${lepFoundationC} kPa · γ_f ${lepFoundationGamma} kN/m³ · D_f ${lepFoundationDepth} m`
+                                                  : "not given — bearing check not run",
+                                              ],
                                             ]
                                           : []),
                                         [
@@ -25662,7 +25863,7 @@ export function NewAnalysisWizard({
                                             [
                                               "Facility",
                                               capFacility === "multilane"
-                                                ? "Multilane highway (HCM Ch. 14)"
+                                                ? "Multilane highway (HCM Ch. 12)"
                                                 : "Basic freeway (HCM Ch. 12)",
                                             ],
                                             ["Hourly volume V", `${capVolume ?? "?"} veh/h`],
@@ -26162,7 +26363,8 @@ export function NewAnalysisWizard({
                                         ["Manning n", `${swN ?? 0.013}`],
                                         ...(swSolveFor !== "slope" ? [["Bed slope", `${swSlope} m/m`]] : []),
                                         ...(isPos(swDepthRatio) ? [["Depth ratio y/D", `${swDepthRatio}`]] : []),
-                                        ["Velocity limits", `${swVMin ?? 0.6}–${swVMax ?? 3.0} m/s`],
+                                        ["Sewer type", swSewerType === "surface_water" ? "Surface water" : "Foul"],
+                                        ["Velocity limits", `${swVMin ?? (swSewerType === "surface_water" ? 1.0 : 0.75)}–${swVMax ?? 3.0} m/s`],
                                       ]
                                     : method === "sedimentation"
                                     ? [
