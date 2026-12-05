@@ -289,6 +289,12 @@ export const STRUCTURAL_SAFETY_COURSE: Course = {
           note: "Engine example — module struct.steel_column, BS 5950-1:2000 §4.7 / Annex C. The worked column for this lesson.",
         },
         {
+          kind: "callout",
+          tone: "note",
+          title: "Short enough that η = 0 — and which axis governs",
+          text: "The Perry factor only exists above the limiting slenderness: when λ ≤ λ₀ = 17.15 the step states η = 0 instead of printing the formula with a negative result. And the governing axis is a comparison, not a guess — here p_c,y = 197.8 MPa < p_c,x = 254.7 MPa, so the y–y axis governs the resistance. The classification is stated the same way: the flange at b/T = 8.64 sits below the 9.00 class-1 limit, so it is plastic (class 1).",
+        },
+        {
           kind: "checkpoint",
           key: "safety-steel-pc",
           type: "fill-value",
