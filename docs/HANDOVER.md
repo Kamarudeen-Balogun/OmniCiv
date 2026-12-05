@@ -21788,3 +21788,98 @@ reads "No bookmarks yet".
 The guide catalog actually holds **26** guides, not 27 —
 the "27 chapters" copy counts the `slug: string` type
 line. Flagged in case the count copy ever gets corrected.
+
+## 2026-12-05 — Phase 1 stated-conditions, THIRD PASS columns (coordinator, pushed engine cad01938 + web cf0dd014)
+
+Same rule as flexure and shear, now for columns: every
+conditional step states the condition tested, the numbers
+compared, the branch taken and the clause, phrased for the
+exact condition happening. Step text only.
+
+### What changed
+
+**Engine — `rc_column`** (BS 8110, EC2, ACI),
+**`column_buckling`** (Euler, EC3, AISC),
+**`steel_column`** (BS 5950-1 §4.7). Steps now stating
+their branches: EC2 λ/η constant vs reducing (f_ck ≤/> 50
+MPa); ACI β₁ 0.85 vs reducing vs 0.65 floor; ACI φ
+tension-controlled / transition / compression-controlled
+with the ε_t comparison; BS minimum steel met vs governs;
+circular bar-count met vs FAILS; per-code squash caps
+(ACI φ·0.80·P₀ 2714.4 < N₀ 5220.0; BS eq 38 2814.3 <
+N₀ 3146.6; EC2 no separate cap); balanced-point region
+with the N_Ed vs N_bal comparison; biaxial β interpolate
+vs 0.30 floor; governing axis with the M_x/h′ vs M_y/b′
+comparison; buckling K theoretical vs AISC design values;
+EC3 χ = 1.0 vs curve; steel Table 11 class bands; η = 0
+branch; governing p_c axis.
+
+**Three real defects fixed in the pass (step text, numbers
+untouched):** (1) steel_column η line printed false
+arithmetic when λ ≤ λ₀ ("η = 3.5·(9.03−17.15)/1000 =
+0.0000" — true product −0.0284); now states "λ ≤ λ₀, so
+η = 0". (2) rc_column circular bar-count line read "n = 4
+(≥ 6)" while 4 FAILS the rule; now "n = 4 < 6 — FAILS the
+§3.12.5.3 minimum of 6 bars". (3) Boundary defect found
+by the new tests: at exactly N_bal the ACI φ note printed
+"0.00250 < 0.00250" and misclassified the region — fixed
+with tight solver-noise tolerances (1e-6 strain, 0.05 mm
+on c), numbers untouched.
+
+**Learn:** 5 callouts in `learn.ts` (K design values, χ =
+1.0 branch, AISC elastic branch, axial caps,
+every-branch-stated) + 1 in `structural-safety-course.ts`
+(η = 0 + governing axis). Also corrected stale numbers
+the steel fix left behind: `learn.ts` biaxial note + quiz
+`rcc-biaxial` still said M_Rx 379.28 / M_Ry 197.29 / util
+0.882 — now 356.88 / 188.31 / 0.938 (distractor updated
+to the true capacity). These are Learn-content numbers
+brought in line with the corrected engine, not engine
+golden moves.
+
+### Verification (this batch, all green)
+
+- New tests `test_phase1_columns_conditions.py`: **34
+  passed**.
+- Full engine suite: **1,239 passed** (1,205 baseline +
+  34 new). Parent re-ran the suite: **1,239 passed**.
+- Fallback regen `--check`: **88/88 verified**
+  (regenerated; new wording in the stored examples).
+- Course smoke: **2,031 checks, 0 failures**.
+- Typecheck: exit 0 (71 s, run alone); `pnpm build`:
+  exit 0 (sequential).
+- Goldens pinned in tests: EC2 N₀ 3778.3 / N_bal 1107.6 /
+  M_bal 408.0; BS N₀ 3146.6 / N_bal 1016.4 / M_bal 356.8;
+  biaxial M_Rx 356.88 / M_Ry 188.31 / M_eq 334.68 / util
+  0.938; steel P_c 1843.0 / p_c 197.8 / λ 61.73 / util
+  0.76; EC3 λ̄ 1.227 / χ 0.4213 / N_b,Rd 1158.46; flexure
+  exam A_s_req 1247.9 (untouched, re-pinned).
+- Evidence: `~/workspace/omniciv-diagnosis/phase1-columns-evidence.md`.
+
+### Flagged, not fixed (audit batch)
+
+- S15: AISC theoretical K still used (design values
+  0.65/0.80/2.10) — stated in the step, K unchanged.
+- G2: rc_column has no §3.12.6.2 max-steel check — now
+  stated as a limitation with the section's A_st/A_g
+  (1.96%); EC2/ACI max-steel likewise flagged, not
+  invented.
+- S3/S4/S5 still open; pre-existing 0.02 kN EC2 V_Rd,max
+  artifact untouched.
+- **G5 verified and closed by check:** circular-segment
+  formula matches brute-force Simpson integration to 4
+  decimal places at four depths — no code change.
+- Hand-copied web example files still carry pre-pass step
+  wording (same known gap as flexure/shear — generator
+  sync is a separate pass): `rc-column-example.ts`,
+  `column-buckling-example.ts`; the regenerated
+  `verified-testing-examples.json` is current.
+
+### Open / owed after deploy
+
+- Testing-account refresh + Publish, then the live phone
+  check (column steps with matching numbers; 4-bar
+  circular FAILS wording; stocky steel η = 0; EC3 χ =
+  1.0 case).
+- Next Phase 1 pass (footings' remaining steps, then
+  every remaining module/code) follows the same pattern.
