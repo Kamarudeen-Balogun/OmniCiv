@@ -40,9 +40,13 @@ states this as a check (``fs_stable``) in the worked trace, judged on the
 factor of safety as reported (three decimals — the value the student sees):
 a slope below FS = 1 fails the check and the result reports status
 ``anomaly``, so a student never reads "ok" on a failing slope. A bare pass
-is not a design pass: design practice targets 1.3–1.5 for real slopes
-(BS 6031:2009); Eurocode 7 reaches the same end by partial factors on
-actions, soil parameters and resistances rather than a single global FS.
+is not a design pass: a second, advisory check (``fs_design_target``)
+judges the FS against the design target — 1.5 for a permanent slope, 1.3
+for temporary works (BS 6031:2009), or an explicit target when one is
+given. It is advisory: a slope below its target but above FS = 1 still
+stands and reports ``ok``; the check states the shortfall without
+flipping the verdict. Eurocode 7 reaches the same end by partial factors
+on actions, soil parameters and resistances rather than a single global FS.
 
 Lengths m, unit weights kN/m³, cohesion kPa, thrust/force kN/m. Deterministic,
 self-checking and fully transparent (docs/GUARDRAILS.md §4); the LLM must never
@@ -126,6 +130,71 @@ def _stability_check(checks, steps, fs, cite, label="FS"):
         note=note,
     ))
     checks.assert_true("fs_stable", fs_r is None or fs_r >= 1.0, detail)
+
+
+def _design_target(model):
+    """Effective design target (target, basis): an explicit design_target_fs
+    wins; otherwise the slope-class default from BS 6031:2009 — 1.5 for a
+    permanent slope, 1.3 for temporary works."""
+    if model.design_target_fs is not None:
+        return model.design_target_fs, "as specified"
+    if model.slope_class == "temporary":
+        return 1.3, "temporary works, BS 6031:2009"
+    return 1.5, "permanent slope, BS 6031:2009"
+
+
+def _design_target_check(checks, steps, fs, cite, model, label="FS"):
+    """Design-target check (FS ≥ target) + its worked step, advisory.
+
+    The check is advisory: it is reported in the checks list, but it never
+    drives the result's status — a slope below its design target but above
+    FS = 1 still stands, so the result stays "ok" and the check says both
+    things plainly (stable: yes; meets design target: no). Like the
+    stability check it judges the FS as reported (three decimals — the
+    value the student sees). The target is BS 6031:2009 design practice
+    (1.5 permanent / 1.3 temporary, or an explicit target); Eurocode 7
+    states no single global FS — it applies partial factors instead — so
+    the step states the target's basis, never as a code requirement."""
+    target, basis = _design_target(model)
+    fs_r = round(fs, 3) if math.isfinite(fs) else None
+    if fs_r is None:
+        substituted = f"{label} → ∞ vs {target:g} — meets the design target"
+        note = ("τ = 0 on the slip surface, so there is nothing driving the slope "
+                "toward failure — the factor of safety is unbounded and clears any design target")
+        detail = (f"the factor of safety is unbounded (no driving shear) — it meets the design target {target:g} ({basis})")
+        passed = True
+    elif fs_r >= target:
+        substituted = f"{label} = {fs_r:.3f} vs {target:g} — meets the design target ({basis})"
+        note = (f"FS = {fs_r:.3f} clears the design target {target:g} for a {basis} — the slope carries the design "
+                "margin, not just the limiting-equilibrium line (FS ≥ 1).")
+        detail = (f"the factor of safety {label} = {fs_r:.3f} meets the design target {target:g} ({basis})")
+        passed = True
+    elif fs_r >= 1.0:
+        substituted = f"{label} = {fs_r:.3f} vs {target:g} — stable (FS ≥ 1) but below the design target ({basis})"
+        note = (f"the slope stands — it passes the FS ≥ 1 stability check — but FS = {fs_r:.3f} does not carry the design "
+                f"margin of {target:g} for a {basis}. Raise FS above {target:g} by flattening the slope (smaller β), lowering "
+                "the height, draining the pore pressure (smaller r_u), or adding strength (cohesion, friction). "
+                "Eurocode 7 takes a different route: partial factors on actions, soil parameters and resistances, with no single global FS.")
+        detail = (f"the factor of safety {label} = {fs_r:.3f} is below the design target {target:g} ({basis}) — "
+                  "the slope is stable (FS ≥ 1) but does not meet the design margin")
+        passed = False
+    else:
+        substituted = f"{label} = {fs_r:.3f} vs {target:g} — below the design target (and below 1.0 — the slope has already failed)"
+        note = (f"FS = {fs_r:.3f} is below the design target {target:g} for a {basis} — and below 1.0, so the slope has "
+                "already failed; the stability check (FS ≥ 1) is the verdict here, not this target. "
+                "Raise FS above 1.0 first (flatten the slope, lower the height, drain the pore pressure, add strength), "
+                f"then above {target:g} for the design margin.")
+        detail = (f"the factor of safety {label} = {fs_r:.3f} is below the design target {target:g} ({basis}) — "
+                  "and below 1.0, so the slope has already failed (see fs_stable)")
+        passed = False
+    steps.append(_step(
+        f"Design-target check — factor of safety against {target:g} ({basis})",
+        rf"{label} \ge {target:g}",
+        substituted,
+        fs_r, "", "ss_design_target", cite,
+        note=note,
+    ))
+    checks.assert_advisory("fs_design_target", passed, detail)
 
 
 # --------------------------------------------------------------------------- #
@@ -402,6 +471,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
         ))
         checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
         _stability_check(checks, steps, fs, cite)
+        _design_target_check(checks, steps, fs, cite, model)
         results = [
             {"key": "FS", "symbol": "FS", "label": "Factor of safety",
              "value": round(fs, 3) if math.isfinite(fs) else None, "unit": "", "classification": "result"},
@@ -459,6 +529,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
         ))
         checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
         _stability_check(checks, steps, fs, cite)
+        _design_target_check(checks, steps, fs, cite, model)
         results = [
             {"key": "FS", "symbol": "FS", "label": "Factor of safety",
              "value": round(fs, 3) if math.isfinite(fs) else None, "unit": "", "classification": "result"},
@@ -512,6 +583,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
         checks.assert_true("fs_positive", fs_bishop > 0 and fs_fell > 0, "the factor of safety must be positive")
         checks.assert_true("bishop_ge_fellenius", fs_bishop >= fs_fell - 0.15, "Bishop's FS is normally at or above the Fellenius value")
         _stability_check(checks, steps, fs_bishop, cite, label="FS_{Bishop}")
+        _design_target_check(checks, steps, fs_bishop, cite, model, label="FS_{Bishop}")
         results = [
             {"key": "FS_bishop", "symbol": "FS_{Bishop}", "label": "Bishop factor of safety",
              "value": round(fs_bishop, 3), "unit": "", "classification": "result"},
@@ -651,6 +723,7 @@ registry.register(
             "ss_fellenius",
             "ss_bishop",
             "ss_stability",
+            "ss_design_target",
             "ss_critical_height",
         ],
     )

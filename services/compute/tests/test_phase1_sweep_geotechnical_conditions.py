@@ -325,6 +325,34 @@ def test_slope_stability_step_states_margin():
     assert "design practice aims at 1.3–1.5" in step["note"]
 
 
+def test_slope_design_target_step_states_below_target_but_stable():
+    """FS = 1.184 is stable but below the 1.5 permanent target: the step says
+    both things — stable, and below the target — and names the EC7 caveat."""
+    out = _slope(gamma=20.0, phi=28.0, slope_angle_deg=18.0, z=4.0, r_u=0.25)
+    step = _step(out, "Design-target check — factor of safety against 1.5 (permanent slope, BS 6031:2009)")
+    assert "FS = 1.184 vs 1.5" in step["substituted"]
+    assert "stable (FS ≥ 1) but below the design target" in step["substituted"]
+    assert "passes the FS ≥ 1 stability check" in step["note"]
+    assert "Eurocode 7 takes a different route" in step["note"]
+
+
+def test_slope_design_target_step_states_meets_target():
+    out = _slope()
+    step = _step(out, "Design-target check — factor of safety against 1.5 (permanent slope, BS 6031:2009)")
+    assert "FS = 1.586 vs 1.5" in step["substituted"]
+    assert "meets the design target" in step["substituted"]
+
+
+def test_slope_design_target_step_states_temporary_target():
+    """The same slope at FS = 1.427 fails the permanent target but meets the
+    1.3 temporary target — the step names the class it judged against."""
+    out = _slope(method="planar", gamma=18.0, phi=20.0, c=15.0,
+                 slope_angle_deg=60.0, H=6.5, slope_class="temporary")
+    step = _step(out, "Design-target check — factor of safety against 1.3 (temporary works, BS 6031:2009)")
+    assert "FS = 1.427 vs 1.3" in step["substituted"]
+    assert "meets the design target" in step["substituted"]
+
+
 def test_slope_critical_height_cohesive_states_peak_rule():
     out = _slope(gamma=20.0, phi=25.0, c=10.0, slope_angle_deg=30.0, z=4.0,
                  solve_for="critical_height", target_fs=1.0)

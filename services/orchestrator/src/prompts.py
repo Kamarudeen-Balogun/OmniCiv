@@ -98,11 +98,22 @@ def build_user_message(
             + (f" = {value:g} {unit}" if isinstance(value, (int, float)) else "")
             + (f" [{citation}]" if citation else "")
         )
-    failed = [c for c in (result.get("checks", []) or []) if not c.get("passed")]
+    # Required checks only: an advisory check (level "advisory") is a design
+    # note, not a failure — a slope below its design target but above FS = 1
+    # still stands, so it must never be narrated as a failed check.
+    failed = [c for c in (result.get("checks", []) or [])
+              if not c.get("passed") and c.get("level") != "advisory"]
     if failed:
         lines.append("")
         lines.append("Checks that did NOT pass (state these plainly, do not hide them):")
         for c in failed:
+            lines.append(f"- {c.get('name')}: {c.get('detail') or ''}")
+    advisory = [c for c in (result.get("checks", []) or [])
+                if not c.get("passed") and c.get("level") == "advisory"]
+    if advisory:
+        lines.append("")
+        lines.append("Advisory notes (the result stands — these do not change the verdict, state them as such):")
+        for c in advisory:
             lines.append(f"- {c.get('name')}: {c.get('detail') or ''}")
     assumptions = result.get("assumptions", []) or []
     if assumptions:

@@ -38,13 +38,34 @@ def _display(value: float) -> str:
 
 @dataclass
 class Checks:
-    """Accumulator for physical-plausibility checks within a computation."""
+    """Accumulator for physical-plausibility checks within a computation.
+
+    A check is *required* by default: a failed required check drives the
+    result's status to ``anomaly``. A check can instead be *advisory*
+    (``level="advisory"``): it is reported in the checks list and rendered
+    wherever checks are rendered, but it never changes the status — the
+    verdict stays with the required checks. Advisory is for a design-target
+    judgement (e.g. a slope below its BS 6031 design target but above
+    FS = 1): the slope stands, so calling the result a failure would be
+    dishonest, yet the shortfall must still be stated, not hidden. Use
+    ``assert_advisory`` for those; ``all_passed`` and ``failures`` only
+    ever see the required checks.
+    """
 
     items: list[dict] = field(default_factory=list)
 
-    def assert_true(self, name: str, condition: bool, detail: str) -> bool:
-        self.items.append({"name": name, "passed": bool(condition), "detail": detail})
+    def assert_true(self, name: str, condition: bool, detail: str, advisory: bool = False) -> bool:
+        item = {"name": name, "passed": bool(condition), "detail": detail}
+        if advisory:
+            item["level"] = "advisory"
+        self.items.append(item)
         return bool(condition)
+
+    def assert_advisory(self, name: str, condition: bool, detail: str) -> bool:
+        """An advisory check: reported like any check, but it never drives
+        the result's status. The detail must say the result stands and what
+        the shortfall is, so no reader mistakes it for a pass or a failure."""
+        return self.assert_true(name, condition, detail, advisory=True)
 
     def non_negative(self, name: str, value: float, label: str) -> bool:
         return self.assert_true(name, value >= 0, f"{label} must be ≥ 0 (got {_display(value)})")
@@ -56,8 +77,10 @@ class Checks:
 
     @property
     def all_passed(self) -> bool:
-        return all(c["passed"] for c in self.items)
+        # Advisory checks never drive the verdict: a slope below its design
+        # target but above FS = 1 still stands, so the result stays "ok".
+        return all(c["passed"] for c in self.items if c.get("level") != "advisory")
 
     @property
     def failures(self) -> list[dict]:
-        return [c for c in self.items if not c["passed"]]
+        return [c for c in self.items if not c["passed"] and c.get("level") != "advisory"]

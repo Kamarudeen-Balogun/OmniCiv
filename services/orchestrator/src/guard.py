@@ -238,7 +238,10 @@ def template_report_narrative(
     for section in sections:
         label = section.get("label") or section.get("title") or "Section"
         parts = _headline_parts(section)
-        failed = [c for c in (section.get("checks", []) or []) if not c.get("passed")]
+        # Advisory checks are design notes, not failures — a slope below its
+        # design target but above FS = 1 still stands.
+        failed = [c for c in (section.get("checks", []) or [])
+                  if not c.get("passed") and c.get("level") != "advisory"]
         line = label + (": " + "; ".join(parts) + "." if parts else ".")
         if failed:
             line += (
@@ -360,7 +363,10 @@ def template_narrative(result: dict) -> str:
         ]
         if parts:
             lines.append("Headline results: " + "; ".join(parts) + ".")
-    failed = [c for c in (result.get("checks", []) or []) if not c.get("passed")]
+    # Advisory checks are design notes, not failures — a slope below its
+    # design target but above FS = 1 still stands.
+    failed = [c for c in (result.get("checks", []) or [])
+              if not c.get("passed") and c.get("level") != "advisory"]
     if failed:
         lines.append(
             "Checks that did not pass: "

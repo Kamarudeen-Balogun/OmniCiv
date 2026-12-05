@@ -40,8 +40,11 @@ that is unconditionally stable (e.g. a dry cohesionless slope flatter than φ') 
 a trial circle that encloses no sliding mass is reported honestly rather than
 fabricated. The factor of safety is checked against 1.0 (limiting equilibrium):
 a slope below FS = 1 fails the stability check and the result reports status
-``anomaly`` — a bare pass is not a design pass (design practice targets 1.3–1.5,
-BS 6031:2009).
+``anomaly`` — a bare pass is not a design pass. The design target is a second,
+advisory check (``fs_design_target``): FS ≥ 1.5 for a permanent slope, FS ≥ 1.3
+for temporary works (BS 6031:2009), or an explicit target when one is given.
+A slope below its target but above FS = 1 still stands and reports ``ok`` —
+the check states the shortfall without flipping the verdict.
 """
 from __future__ import annotations
 
@@ -100,6 +103,17 @@ class SlopeStabilityInput(BaseModel):
 
     # ── Critical-height target ────────────────────────────────────────────────
     target_fs: float = Field(default=1.0, description="Target factor of safety when solving for the critical height", gt=0, le=10)
+
+    # ── Design target (advisory check) ────────────────────────────────────────
+    slope_class: Literal["permanent", "temporary"] = Field(
+        default="permanent",
+        description="Slope class for the design-target check: permanent slopes target FS ≥ 1.5, temporary works FS ≥ 1.3 (BS 6031:2009)",
+    )
+    design_target_fs: Optional[float] = Field(
+        default=None,
+        description="Explicit design-target FS, overriding the slope-class default (BS 6031:2009: 1.5 permanent / 1.3 temporary). Omit to use the class target. The design-target check is advisory: a slope below its target but above FS = 1 still stands and reports ok — it does not meet the design margin, and the check says so.",
+        gt=1.0, le=3.0,
+    )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SlopeStabilityInput":

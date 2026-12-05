@@ -8,7 +8,10 @@ shows Bishop ≥ Fellenius with pore pressure lowering FS, (e) solves for the
 critical height, (f) returns a worked trace + plot, (g) is reproducible, (h)
 rejects ill-posed inputs and reports an impossible circle honestly, and (i)
 reports a slope below FS = 1 as a failed stability check (status anomaly) —
-FS = 1.000 at limiting equilibrium passes.
+FS = 1.000 at limiting equilibrium passes, and (j) reports the design target
+as an advisory check (``fs_design_target``): FS ≥ 1.5 for a permanent slope,
+FS ≥ 1.3 for temporary works (BS 6031:2009), or an explicit target — a slope
+below its target but above FS = 1 still stands and reports ok.
 
 Hand calculations
 -----------------
@@ -205,7 +208,17 @@ def test_planar_cohesionless_wet_limit():
 # ── Stability check (FS ≥ 1) ──────────────────────────────────────────────────
 
 def _failures(out):
-    return [c["name"] for c in out["checks"] if not c["passed"]]
+    """Required failures only — an advisory check (level "advisory") never
+    drives the status, so it is not a failure of the calculation."""
+    return [c["name"] for c in out["checks"] if not c["passed"] and c.get("level") != "advisory"]
+
+
+def _design_check(out):
+    return next(c for c in out["checks"] if c["name"] == "fs_design_target")
+
+
+def _design_step(out):
+    return next(s for s in out["steps"] if s["label"].startswith("Design-target check"))
 
 
 def _stability_step(out):
@@ -283,12 +296,92 @@ def test_dry_cases_stay_ok():
                  "z": 4.0})["status"] == "ok"
 
 
+# ── Design-target check (FS ≥ target, advisory) ─────────────────────────────
+
+def test_design_target_below_target_but_stable_stays_ok():
+    """The task's case: a slope at FS = 1.184 (infinite, r_u = 0.25) is stable
+    but below the 1.5 permanent target — status stays ok, fs_stable passes,
+    and the design-target check fails as an ADVISORY check, not a failure."""
+    out = _run({**INF_RU, "r_u": 0.25})
+    assert out["status"] == "ok"
+    assert _failures(out) == []
+    c = _design_check(out)
+    assert c["passed"] is False
+    assert c.get("level") == "advisory"
+    step = _design_step(out)
+    assert "FS = 1.184 vs 1.5" in step["substituted"]
+    assert "stable (FS ≥ 1) but below the design target" in step["substituted"]
+    assert "permanent slope, BS 6031:2009" in step["substituted"]
+    assert "passes the FS ≥ 1 stability check" in step["note"]
+
+
+def test_design_target_met_for_permanent():
+    """FS = 1.586 (dry infinite slope) clears the 1.5 permanent target — the
+    advisory check passes, and the step says so."""
+    out = _run(INF_DRY)
+    assert out["status"] == "ok"
+    c = _design_check(out)
+    assert c["passed"] is True
+    assert c.get("level") == "advisory"
+    step = _design_step(out)
+    assert "FS = 1.586 vs 1.5" in step["substituted"]
+    assert "meets the design target" in step["substituted"]
+
+
+def test_design_target_class_selects_target():
+    """The same slope (planar H = 6.5, FS = 1.427) fails the 1.5 permanent
+    target but passes the 1.3 temporary target — the class selects the
+    target, and the verdict stays ok either way."""
+    base = {**PLANAR_HC, "H": 6.5}
+    perm = _run(base)
+    assert _design_check(perm)["passed"] is False
+    assert "FS = 1.427 vs 1.5" in _design_step(perm)["substituted"]
+    temp = _run({**base, "slope_class": "temporary"})
+    assert _design_check(temp)["passed"] is True
+    assert "FS = 1.427 vs 1.3" in _design_step(temp)["substituted"]
+    assert temp["status"] == "ok" == perm["status"]
+
+
+def test_design_target_explicit_override():
+    """An explicit design_target_fs wins over the class default: FS = 1.506
+    (planar H = 6) passes 1.4 but fails 1.7, both advisory, status ok."""
+    base = {**PLANAR_HC, "H": 6.0}
+    assert _design_check(_run({**base, "design_target_fs": 1.4}))["passed"] is True
+    out = _run({**base, "design_target_fs": 1.7})
+    assert _design_check(out)["passed"] is False
+    assert "FS = 1.506 vs 1.7" in _design_step(out)["substituted"]
+    assert "as specified" in _design_step(out)["substituted"]
+    assert out["status"] == "ok"
+
+
+def test_design_target_below_one_still_fails_stable():
+    """Below FS = 1 the stability check is the verdict: the wet planar slope
+    (FS = 0.778) reports anomaly with exactly fs_stable as the required
+    failure, and the design-target check fails advisory alongside it."""
+    out = _run({**PLANAR_HC, "r_u": 0.3})
+    assert out["status"] == "anomaly"
+    assert _failures(out) == ["fs_stable"]
+    c = _design_check(out)
+    assert c["passed"] is False
+    assert c.get("level") == "advisory"
+    assert "below 1.0 — the slope has already failed" in _design_step(out)["substituted"]
+
+
+def test_design_target_slices_judged_on_bishop():
+    """The method of slices is judged on Bishop's FS for the design target
+    too: the drained circle (FS_Bishop = 2.246) meets the 1.5 target."""
+    out = _run(SLICES_DRAINED)
+    assert out["status"] == "ok"
+    assert _design_check(out)["passed"] is True
+    assert "FS_{Bishop} = 2.246 vs 1.5" in _design_step(out)["substituted"]
+
+
 # ── Method of slices (circular) ───────────────────────────────────────────────
 
 def test_slices_phi0_matches_hand_integration():
     out = _run(SLICES_PHI0)
     assert out["status"] == "anomaly"       # FS = 0.978 < 1: the hand-integrated circle is unstable
-    assert [c["name"] for c in out["checks"] if not c["passed"]] == ["fs_stable"]
+    assert _failures(out) == ["fs_stable"]  # the advisory design-target check also fails, but it is not a required failure
     v = _vals(out)
     assert math.isclose(v["FS_fellenius"], 0.987, abs_tol=0.02)
     assert math.isclose(v["FS_bishop"], v["FS_fellenius"], abs_tol=0.01)  # φ=0 ⇒ identical
@@ -374,4 +467,11 @@ def test_critical_height_not_allowed_for_slices():
 
 def test_no_strength_rejected():
     out = _run({"method": "infinite", "gamma": 18.0, "phi": 0.0, "c": 0.0, "slope_angle_deg": 20.0, "z": 3.0})
+    assert out["status"] == "validation_error"
+
+
+def test_design_target_must_exceed_one():
+    """A design target at or below 1.0 is meaningless — the schema rejects it
+    (an explicit target must be above the stability line it sits on)."""
+    out = _run({**INF_DRY, "design_target_fs": 1.0})
     assert out["status"] == "validation_error"
