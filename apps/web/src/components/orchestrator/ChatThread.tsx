@@ -1105,6 +1105,11 @@ export function ChatThread({
     if (appendImageTurn) appendTurn({ id: uid(), kind: "user-image", image, name });
     setAttachOpen(false);
     setBusy({ label: "Reading the photo…" });
+    // Same 5 s rule as the solve path: the photo service sleeps when
+    // idle, so a still-running read after 5 s is a wake-up, not a hang.
+    const wakeTimer = setTimeout(() => {
+      setBusy({ label: "Waking the photo service — it sleeps when idle, this can take up to a minute…" });
+    }, 5000);
     try {
       const res = await fetch("/api/solve-from-photo", {
         method: "POST",
@@ -1196,6 +1201,7 @@ export function ChatThread({
         retry: { type: "photo", image, name },
       });
     } finally {
+      clearTimeout(wakeTimer);
       setBusy(null);
     }
   };
@@ -1726,6 +1732,13 @@ export function ChatThread({
     const quotedContext =
       opts.quotedContext ?? quoteContextForOrchestrator(opts.quote ?? null);
     setBusy({ label: "Asking the orchestrator…" });
+    // The orchestrator sleeps on the free tier too — if this is still
+    // running after 5 s it is booting, so say so, like the solve path
+    // does for the engine. The label is the only change; the request
+    // itself retries once server-side (attemptWithOneRetry).
+    const wakeTimer = setTimeout(() => {
+      setBusy({ label: "Waking the orchestrator — it sleeps when idle, this can take up to a minute…" });
+    }, 5000);
     try {
       let answer: FollowUpAnswer;
       const directBody = {
@@ -1768,6 +1781,23 @@ export function ChatThread({
         }
       } else {
         answer = await postFollowUpQuestion("/api/chat/follow-up", directBody);
+      }
+      if (!answer.answer.trim()) {
+        // An empty answer is never a valid follow-up turn — the
+        // orchestrator answered without words (live failure 2026-12-04:
+        // what-if engine failures came back 200 with an empty answer).
+        // Show the honest error with a retry instead of a silent empty
+        // bubble. The server and client now throw on `unavailable`
+        // before this point; this is the backstop for any caller that
+        // still returns an empty answer.
+        appendTurn({
+          id: uid(),
+          kind: "assistant-error",
+          message: "The follow-up service couldn't answer this question — try again.",
+          reason: "other",
+          retry: { type: "resend", text: question },
+        });
+        return;
       }
       // A follow-up that asks for a DIFFERENT calculation opens that
       // calculation's bulk form with the thread's values carried over —
@@ -1885,6 +1915,7 @@ export function ChatThread({
         retry: { type: "resend", text: question },
       });
     } finally {
+      clearTimeout(wakeTimer);
       setBusy(null);
     }
   };
@@ -3473,6 +3504,17 @@ export function ThreadTurn({
     const base = turns.find((t) => t.id === turn.baseTurnId && t.kind === "assistant-result");
     const baseSaved = base && base.kind === "assistant-result" ? base.saved : null;
     const baseline = base && base.kind === "assistant-result" ? base.example : null;
+    // The baseline-vs-variant diff, computed once: a row whose result
+    // exists in only one run has a null side and renders "—" there, so
+    // the note below says so in words instead of leaving bare dashes
+    // (live failure 2026-12-04: four what-ifs showed all "—" with no
+    // explanation — the orchestrator now declines a variant with no
+    // comparable numbers at all, and this covers a partial match).
+    const diffs =
+      turn.answer.kind === "whatif" && turn.answer.variant && turn.answer.change && baseline
+        ? diffResults(baseline.results, turn.answer.variant.results)
+        : null;
+    const hasMissingSide = diffs?.some((r) => r.baseline === null || r.variant === null) ?? false;
     return (
       <AssistantBubble>
         <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
@@ -3502,7 +3544,7 @@ export function ThreadTurn({
                   needs sideways scrolling at phone width (same shape as
                   WhatIfCompare, which already stacks). The table is sm+. */}
               <div className="space-y-2 sm:hidden">
-                {diffResults(baseline.results, turn.answer.variant.results).map((r) => (
+                {(diffs ?? []).map((r) => (
                   <div key={r.key} className="rounded-lg border border-border bg-surface p-3">
                     <p className="text-sm font-medium">
                       {r.label}{" "}
@@ -3540,7 +3582,7 @@ export function ThreadTurn({
                     </tr>
                   </thead>
                   <tbody>
-                    {diffResults(baseline.results, turn.answer.variant.results).map((r) => (
+                    {(diffs ?? []).map((r) => (
                       <tr key={r.key} className="border-b border-border/60 last:border-0">
                         <td className="px-3 py-2">
                           {r.label}{" "}
@@ -3560,6 +3602,11 @@ export function ThreadTurn({
                   </tbody>
                 </table>
               </div>
+              {hasMissingSide ? (
+                <p className="text-xs text-muted">
+                  A result only one run produced shows — in the other column.
+                </p>
+              ) : null}
               <p className="text-xs text-faint">
                 This variation isn&apos;t saved yet — the numbers above come from a fresh engine
                 run.

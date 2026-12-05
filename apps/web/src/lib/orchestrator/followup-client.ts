@@ -48,7 +48,17 @@ export async function postFollowUpQuestion(
     methodKey?: unknown;
     reason?: unknown;
     error?: unknown;
+    unavailable?: unknown;
   };
+  if (typeof data.unavailable === "string" && data.unavailable) {
+    // The route answered 200 but the orchestrator could not answer —
+    // engine down, classifier failed, variant unusable. Throw so the
+    // thread shows an honest error with a retry, never an empty bubble
+    // (live failure 2026-12-04).
+    const err = new Error(data.unavailable) as FollowUpClientError;
+    err.reason = data.unavailable.includes("couldn't be reached") ? "unreachable" : "other";
+    throw err;
+  }
   if (!res.ok || typeof data.answer !== "string") {
     const reason: FollowUpReason =
       data.reason === "unreachable" || data.reason === "not-configured"

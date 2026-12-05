@@ -291,6 +291,14 @@ async function postFollowUp(
       reason?: unknown;
       unavailable?: unknown;
     };
+    if (typeof attemptBody.unavailable === "string" && attemptBody.unavailable) {
+      // The orchestrator answered 200 but could not answer — engine
+      // down, classifier failed, variant unusable. Throw so the caller
+      // retries once (attemptWithOneRetry) and then shows an honest
+      // error with a retry, instead of returning an empty answer that
+      // renders as a silent empty bubble (live failure 2026-12-04).
+      throw new Error(attemptBody.unavailable);
+    }
     if (!attempt.ok || typeof attemptBody.answer !== "string") {
       throw new Error(
         typeof attemptBody.unavailable === "string" && attemptBody.unavailable

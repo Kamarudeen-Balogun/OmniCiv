@@ -9343,14 +9343,20 @@ export async function runComputeInputs(params: {
     // under a second, so the retries cost nothing when it is already up.
     // Only reachability failures retry (network error, timeout, or
     // 502/503/504 from a sleeping service) — a 4xx or a real engine error
-    // is an answer, not a reason to ask again. The ONE exception is a 404
+    // is an answer, not a reason to ask again. The exceptions are a 404
     // from the engine: every caller validates the module key against the
     // web registry first (getComputeModules), so an engine 404 can only
     // mean the engine is mid-deploy/cold-start and its registry hasn't
     // caught up yet — the exact first-attempt failure the "Test compute"
     // button hit after a traverse deploy (2026-12-01). Retrying it with
     // the escalating timeouts is the right call; on the last attempt it
-    // becomes a 503 that says so honestly.
+    // becomes a 503 that says so honestly. And a 429: Render's hibernate
+    // rate-limit answers 429 while a sleeping engine boots (see the wake
+    // routes' `x-render-routing: hibernate-rate-limited`), so it retries
+    // exactly like a 502/503 — the request itself is what wakes it. A
+    // 429 used to fall through to "couldn't process these inputs (error
+    // 429). Review the values and rerun." — a rate limit is not bad
+    // inputs, and the user had to retry by hand (live 2026-12-04).
     const attemptTimeoutsMs = [3_000, 30_000, 60_000];
     for (let attempt = 0; attempt < attemptTimeoutsMs.length; attempt++) {
       const isLast = attempt === attemptTimeoutsMs.length - 1;
@@ -9427,13 +9433,15 @@ export async function runComputeInputs(params: {
           res.status === 502 ||
           res.status === 503 ||
           res.status === 504 ||
-          res.status === 404
+          res.status === 404 ||
+          res.status === 429
         ) {
-          // Sleeping or mid-deploy service — the request itself wakes it;
-          // try again with a longer window. On the last attempt, say so
-          // honestly. A 404 answers 503, never 404: the module key was
-          // already validated against the web registry, so the engine
-          // simply hasn't recognised it yet.
+          // Sleeping, mid-deploy, or hibernate-rate-limited service —
+          // the request itself wakes it; try again with a longer
+          // window. On the last attempt, say so honestly. A 404
+          // answers 503, never 404: the module key was already
+          // validated against the web registry, so the engine simply
+          // hasn't recognised it yet.
           await res.text().catch(() => "");
           if (isLast) {
             unavailable = {
@@ -9441,7 +9449,9 @@ export async function runComputeInputs(params: {
               message:
                 res.status === 404
                   ? "The compute engine didn't recognise this module yet — it may still be starting after a deploy. Try again in a minute."
-                  : "The compute engine couldn't be reached after several attempts — it may be offline. Try again in a minute.",
+                  : res.status === 429
+                    ? "The compute engine is busy right now — too many requests at once. Wait a minute and try again."
+                    : "The compute engine couldn't be reached after several attempts — it may be offline. Try again in a minute.",
               status: 503,
             };
           }
