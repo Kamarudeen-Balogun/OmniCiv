@@ -324,9 +324,11 @@ def test_settlement_c2_log_creep_above_01yr():
 def test_pile_ec7_xi_and_gamma_t_are_uk_na_da1_c2():
     # S6 settled the defaults: DA1-C2 (UK National Annex), ξ = 1.55
     # (Table A.NA.10, one ground-test profile, n = 1) and γ_t = 2.0
-    # (Table A.NA.7, bored pile, R4 without explicit SLS verification)
-    # — lumped divisor 3.10. The steps state the approach and the
-    # tables, so a reader can trace both numbers to the standard.
+    # (Table A.NA.7, bored pile, R4 without explicit SLS verification).
+    # The γ_Rd batch adds the model factor γ_Rd = 1.4 (UK NA A.3.3.2,
+    # for design by calculation) — lumped divisor 4.34. The steps state
+    # the approach and the tables, so a reader can trace all three
+    # numbers to the standard.
     out = _PILE.run({"code": "EC7", "solve_for": "capacity", "soil": "clay",
                      "Q": 500.0, "D": 0.6, "L": 15.0, "cu": 60.0,
                      "cu_base": 80.0, "alpha": 0.7, "Nc": 9.0},
@@ -335,11 +337,13 @@ def test_pile_ec7_xi_and_gamma_t_are_uk_na_da1_c2():
     assert "DA1-C2" in xi
     assert "ξ = 1.55" in xi
     assert "Table A.NA.10" in xi
-    gt = _text(out, "Design resistance (total resistance factor γ_t)")
+    gt = _text(out, "Design resistance (total resistance factor γ_t and model factor γ_Rd)")
     assert "DA1-C2" in gt
     assert "γ_t = 2" in gt
     assert "Table A.NA.7" in gt
-    assert "3.10" in gt
+    assert "γ_Rd = 1.4" in gt
+    assert "A.3.3.2" in gt
+    assert "4.34" in gt
 
 
 def test_pile_cap_moment_names_governing_direction():

@@ -31,13 +31,17 @@ Code
   (DA1-C2, UK National Annex)**: partial factors on the ground strength
   (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'`` — the M2 set), the
   correlation factor ``ξ`` on the calculated resistance, then the total
-  resistance factor ``γ_t``: ``R_c;d = R_c;cal / (ξ·γ_t)``, checked
+  resistance factor ``γ_t`` and the model factor ``γ_Rd`` (UK NA
+  A.3.3.2): ``R_c;d = R_c;cal / (ξ·γ_t·γ_Rd)``, checked
   directly against the design action. Defaults: ``ξ = 1.55`` (UK NA
-  Table A.NA.10, one ground-test profile, n = 1) and ``γ_t`` by pile
+  Table A.NA.10, one ground-test profile, n = 1), ``γ_t`` by pile
   type (UK NA Tables A.NA.6–8, R4, no explicit SLS verification:
-  bored 2.0, driven 1.7, CFA 2.0) — a lumped divisor of 3.10 for a
-  bored or CFA pile, 2.64 for a driven pile. An explicitly supplied
-  ``xi`` / ``gamma_t`` always wins. The cap is checked to
+  bored 2.0, driven 1.7, CFA 2.0) and ``γ_Rd = 1.4`` (UK NA A.3.3.2,
+  for design by calculation — 1.2 only when a maintained load test
+  was taken to the calculated, unfactored ultimate load) — a lumped
+  divisor of 4.34 for a bored or CFA pile, 3.69 for a driven pile.
+  An explicitly supplied ``xi`` / ``gamma_t`` / ``gamma_rd`` always
+  wins. The cap is checked to
   BS EN 1992-1-1 §6.4 (control perimeter at 2d, β = 1.15).
 * **ACI** — the geotechnical capacity uses the same α/β static methods
   with a global factor of safety (ACI 318 does not prescribe a
@@ -368,7 +372,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
 
         def _allow_at(L: float) -> float:
             """Allowable / design capacity at length L."""
-            return _capacity(L)["Qult"] / (model.FS if code != "EC7" else model.xi * model.gamma_t)
+            return _capacity(L)["Qult"] / (model.FS if code != "EC7" else model.xi * model.gamma_t * model.gamma_rd)
 
         lo, hi = 0.1, 0.5
         guard = 0
@@ -509,16 +513,17 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             + (" — the project value was supplied, so the 1.55 default does not apply" if model.xi != 1.55 else ""),
             round(Rk, 1), _KN, "pile_ec7_resistance", geo_cite,
         ))
-        Rd = Rk / model.gamma_t
+        Rd = Rk / (model.gamma_t * model.gamma_rd)
         allowable = Rd
         allowable_label = "R_{c;d}"
         _GT_TABLE = {"bored": "Table A.NA.7", "driven": "Table A.NA.6", "cfa": "Table A.NA.8"}[model.pile_type]
         steps.append(_step(
-            "Design resistance (total resistance factor γ_t)",
-            r"R_{c;d}=\dfrac{R_{c;k}}{\gamma_t}",
-            f"R_c;d = {Rk:.1f}/{model.gamma_t:g} = {Rd:.1f} kN;  DA1-C2 (UK National Annex), {model.pile_type} pile, R4 without explicit SLS verification → γ_t = {model.gamma_t:g} ({_GT_TABLE})"
-            + (" — the project value was supplied, so the pile-type default does not apply" if model.gamma_t != {"bored": 2.0, "driven": 1.7, "cfa": 2.0}[model.pile_type] else "")
-            + f"; lumped divisor ξ·γ_t = {model.xi * model.gamma_t:.2f}",
+            "Design resistance (total resistance factor γ_t and model factor γ_Rd)",
+            r"R_{c;d}=\dfrac{R_{c;k}}{\gamma_t\,\gamma_{Rd}}",
+            f"R_c;d = {Rk:.1f}/({model.gamma_t:g}·{model.gamma_rd:g}) = {Rd:.1f} kN;  DA1-C2 (UK National Annex), {model.pile_type} pile, R4 without explicit SLS verification → γ_t = {model.gamma_t:g} ({_GT_TABLE}); model factor γ_Rd = {model.gamma_rd:g} (UK NA A.3.3.2 — 1.4 for design by calculation, 1.2 only when a maintained load test was taken to the calculated, unfactored ultimate load)"
+            + (" — the project γ_Rd was supplied, so the 1.4 default does not apply" if model.gamma_rd != 1.4 else "")
+            + (" — the project γ_t was supplied, so the pile-type default does not apply" if model.gamma_t != {"bored": 2.0, "driven": 1.7, "cfa": 2.0}[model.pile_type] else "")
+            + f"; lumped divisor ξ·γ_t·γ_Rd = {model.xi * model.gamma_t * model.gamma_rd:.2f}",
             round(Rd, 1), _KN, "pile_ec7_resistance", geo_cite,
         ))
         results.append({"key": "Qs", "symbol": "Q_s", "value": round(Qs, 1), "unit": _KN, "classification": "result"})
@@ -1100,7 +1105,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
          "the supplied β carries the installation effect through K·tanδ"),
     ]
     if code == "EC7":
-        assumptions.append("EC7 Design Approach 1, Combination 2 (DA1-C2, UK National Annex): M2 soil factors (γ_cu 1.4, γ_φ′ 1.25); ξ = 1.55 (Table A.NA.10, one ground-test profile) and γ_t by pile type (bored 2.0 / driven 1.7 / CFA 2.0, Tables A.NA.6–8, R4 without explicit SLS verification) unless supplied — no model factor γ_Rd is applied, so confirm whether the National Annex requires one for the project before relying on R_c;d")
+        assumptions.append(f"EC7 Design Approach 1, Combination 2 (DA1-C2, UK National Annex): M2 soil factors (γ_cu 1.4, γ_φ′ 1.25); ξ = {model.xi:g} (Table A.NA.10, one ground-test profile), γ_t = {model.gamma_t:g} by pile type (Tables A.NA.6–8, R4 without explicit SLS verification) and model factor γ_Rd = {model.gamma_rd:g} (UK NA A.3.3.2) unless supplied — γ_Rd = 1.2 applies only when a maintained load test was taken to the calculated, unfactored ultimate load")
     if model.cap_B is not None:
         assumptions.append("pile cap: concentric column load shared equally between the piles; the cap is checked, never sized, by this module")
     if model.solve_for == "pile_length":
@@ -1115,6 +1120,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         limitations.append("no critical-depth cap is applied to the end-bearing pressure q_b — for piles longer than about 15–20 diameters in sand, check the result against a method with a limiting q_b")
     if code == "ACI":
         limitations.append("the US geotechnical capacity here is the α/β static method with a global factor of safety — the FHWA LRFD pile methods were not cited because their documents could not be verified for this module; ACI 318 governs only the pile-cap RC design")
+    if code == "EC7":
+        limitations.append("tensile (uplift) resistance is not calculated by this module — it covers axial compression only — so the EC7 §7.6.3.3 model-factor note on γ_s;t does not apply here; a pile in tension needs a separate check")
     if model.cap_B is None:
         limitations.append("pile-cap check not run — supply the cap dimensions and pile grid to enable it")
 

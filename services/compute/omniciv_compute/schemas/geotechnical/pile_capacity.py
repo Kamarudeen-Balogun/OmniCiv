@@ -39,16 +39,21 @@ Code
   Combination 2 (DA1-C2, UK National Annex)**: partial factors on the
   ground strength (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'`` — the M2
   set), the correlation factor ``ξ`` on the calculated resistance, then
-  the total resistance factor ``γ_t`` — giving a **design** resistance
-  ``R_c;d``, checked directly against the design action. Defaults:
+  the total resistance factor ``γ_t`` and the model factor ``γ_Rd``
+  (UK NA A.3.3.2) — giving a **design** resistance
+  ``R_c;d = R_c;cal / (ξ·γ_t·γ_Rd)``, checked directly against the
+  design action. Defaults:
   ``ξ = 1.55`` (UK NA Table A.NA.10, one ground-test profile, n = 1) and
   ``γ_t`` by pile type (UK NA Tables A.NA.6–8, R4, no explicit SLS
-  verification: bored 2.0, driven 1.7, CFA 2.0) — so the lumped divisor
-  is 3.10 for a bored or CFA pile and 2.64 for a driven pile. The cap is
+  verification: bored 2.0, driven 1.7, CFA 2.0), ``γ_Rd = 1.4`` (UK NA
+  A.3.3.2, for design by calculation) — so the lumped divisor
+  is 4.34 for a bored or CFA pile and 3.69 for a driven pile. The cap is
   checked to BS EN 1992-1-1 §6.4 (punching, control perimeter at 2d,
-  β = 1.15). Supply ``xi`` / ``gamma_t`` explicitly to override the
-  defaults (more ground-test profiles lower ξ; explicit SLS verification
-  lowers γ_t); confirm the project values against the National Annex.
+  β = 1.15). Supply ``xi`` / ``gamma_t`` / ``gamma_rd`` explicitly to
+  override the defaults (more ground-test profiles lower ξ; explicit SLS
+  verification lowers γ_t; γ_Rd = 1.2 only when a maintained load test
+  was taken to the calculated, unfactored ultimate load);
+  confirm the project values against the National Annex.
 * ``ACI`` — the geotechnical capacity uses the same α/β static methods
   with a global factor of safety (ACI 318 does not prescribe a
   geotechnical pile-capacity method; the FHWA LRFD pile methods were not
@@ -183,6 +188,11 @@ class PileCapacityInput(BaseModel):
         description="EC7 total resistance factor γ_t (EN 1997-1 §7.6.2.3 / Annex A); defaults by pile type (UK NA Tables A.NA.6–8, R4, DA1-C2, no explicit SLS verification): bored 2.0, driven 1.7, CFA 2.0. Supply the project value to override.",
         ge=1.0, le=3,
     )
+    gamma_rd: Optional[float] = Field(
+        default=None,
+        description="EC7 model factor γ_Rd (UK NA A.3.3.2, for pile design by calculation); defaults to 1.4. Supply 1.2 only when a maintained load test was taken to the calculated, unfactored ultimate load. Only the EC7 path uses it.",
+        ge=1.0, le=3,
+    )
 
     # ── EC2 cap partial factors (cap check only) ──────────────────────────────
     alpha_cc: float = Field(default=0.85, description="Long-term/loading coefficient α_cc (EC2 cap)", gt=0, le=1)
@@ -234,17 +244,24 @@ class PileCapacityInput(BaseModel):
         # 3b) EC7 DA1-C2 defaults (UK National Annex): ξ = 1.55 for a
         # single ground-test profile (Table A.NA.10, n = 1); γ_t by pile
         # type (Tables A.NA.6–8, R4, no explicit SLS verification:
-        # bored 2.0, driven 1.7, CFA 2.0). An explicitly supplied value
-        # always wins. Resolved here so the rest of the module — and the
-        # provenance — always see the numbers actually used.
+        # bored 2.0, driven 1.7, CFA 2.0); γ_Rd = 1.4 (A.3.3.2, for
+        # design by calculation — 1.2 only with a maintained load test
+        # taken to the calculated, unfactored ultimate load). An
+        # explicitly supplied value always wins. Resolved here so the
+        # rest of the module — and the provenance — always see the
+        # numbers actually used.
         if self.xi is None:
             self.xi = 1.55
         if self.gamma_t is None:
             self.gamma_t = {"bored": 2.0, "driven": 1.7, "cfa": 2.0}[self.pile_type]
+        if self.gamma_rd is None:
+            self.gamma_rd = 1.4
         if not (1.0 <= self.xi <= 3.0):
             raise ValueError("EC7 correlation factor ξ must lie between 1.0 and 3.0")
         if not (1.0 <= self.gamma_t <= 3.0):
             raise ValueError("EC7 total resistance factor γ_t must lie between 1.0 and 3.0")
+        if not (1.0 <= self.gamma_rd <= 3.0):
+            raise ValueError("EC7 model factor γ_Rd must lie between 1.0 and 3.0")
 
         # 4) The cap check is all-or-nothing.
         cap_fields = (
