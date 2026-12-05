@@ -139,29 +139,30 @@ export const SETTLEMENT_EXAMPLE: WorkedExample = {
 };
 
 /**
- * Verifiable example: Schmertmann (1970) settlement of the same square
- * footing on layered sand (module geotech.settlement, schmertmann method).
- * Every value is copied from the engine's golden test.
+ * Verifiable example: Schmertmann (1970, as modified 1978) settlement of the
+ * same square footing on layered sand (module geotech.settlement, schmertmann
+ * method). Every value is copied from the engine's golden test.
  *
  * Golden square (Schmertmann): q = 100 kPa, B = 2 m, D_f = 1 m, γ = 18 kN/m³,
  * layers 0–2 m E_s = 10 MPa, 2–4 m E_s = 20 MPa, t = 0.1 yr (C2 = 1):
  *   z_p = B/2 = 1.0 m, z_inf = 2B = 4.0 m
  *   σ'_v0 = 18 kPa; σ'_vp = 18·2 = 36 kPa; I_zp = 0.5 + 0.1·√(100/36) = 0.6667
  *   C1 = 1 − 0.5·18/100 = 0.91; C2 = 1.000
- *   layer 1: ∫I_z dz = 0.8889 m → 0.000089 m/kPa; layer 2: ∫I_z dz = 0.4444 m
- *   → 0.000022 m/kPa; Σ = 0.000111 m/kPa
- *   S_i = 0.91·1·100·0.000111 = 10.11 mm; utilisation 10.11/25 = 0.404 → OK.
- *   The two methods agree within 0.1 mm on this footing — the elastic
- *   10.21 mm and the Schmertmann 10.11 mm — which is the cross-check the
+ *   I_z (1978 profile): 0.1 at the base → 0.6667 at z=1 → 0 at z=4
+ *   layer 1: ∫I_z dz = 0.9389 m → 0.000094 m/kPa; layer 2: ∫I_z dz = 0.4444 m
+ *   → 0.000022 m/kPa; Σ = 0.000116 m/kPa
+ *   S_i = 0.91·1·100·0.000116 = 10.57 mm; utilisation 10.57/25 = 0.423 → OK.
+ *   The two methods agree within 0.4 mm on this footing — the elastic
+ *   10.21 mm and the Schmertmann 10.57 mm — which is the cross-check the
  *   lesson uses.
  */
 export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
   title: "Schmertmann settlement of a square footing on layered sand",
   summary:
-    "The same 2 m square footing under 100 kPa, now by Schmertmann (1970) on layered sand (0–2 m at E_s = 10 MPa, 2–4 m at 20 MPa, founded 1 m deep): the strain-influence triangle peaks at I_zp = 0.6667, the embedment correction is C1 = 0.91, and the layered sum gives S_i = 10.11 mm — within 0.1 mm of the elastic 10.21 mm, a genuine cross-check between the two methods. Utilisation 0.404 against the assumed 25 mm allowable.",
+    "The same 2 m square footing under 100 kPa, now by Schmertmann (1970, as modified 1978) on layered sand (0–2 m at E_s = 10 MPa, 2–4 m at 20 MPa, founded 1 m deep): the strain-influence profile (0.1 at the base) peaks at I_zp = 0.6667, the embedment correction is C1 = 0.91, and the layered sum gives S_i = 10.57 mm — within 0.4 mm of the elastic 10.21 mm, a genuine cross-check between the two methods. Utilisation 0.423 against the assumed 25 mm allowable.",
   status: "ok",
   inputs: [
-    { label: "Method", value: "Schmertmann (1970)" },
+    { label: "Method", value: "Schmertmann (1970, as modified 1978)" },
     { label: "Footing shape", value: "Square 2 × 2 m" },
     { label: "Net applied contact pressure q (Δp)", value: "100 kPa" },
     { label: "Founding depth D_f", value: "1 m" },
@@ -171,7 +172,7 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     { label: "Allowable total settlement S_allow", value: "25 mm (assumed default)" },
   ],
   parameters: [
-    { symbol: "method", name: "Method", value: "Schmertmann (1970)", unit: "", role: "given" },
+    { symbol: "method", name: "Method", value: "Schmertmann (1970, as modified 1978)", unit: "", role: "given" },
     { symbol: "shape", name: "Footing shape", value: "square", unit: "", role: "given" },
     { symbol: "q", name: "Net applied contact pressure Δp", value: "100", unit: "kPa", role: "given" },
     { symbol: "B", name: "Footing width/diameter", value: "2", unit: "m", role: "given" },
@@ -181,22 +182,22 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     { symbol: "layers", name: "Soil layers below the base", value: "2 m @ 10 MPa; 2 m @ 20 MPa", unit: "", role: "given" },
     { symbol: "t", name: "Time since loading", value: "0.1", unit: "yr", role: "given" },
     { symbol: "S_{allow}", name: "Allowable total settlement (assumed default — change it)", value: "25", unit: "mm", role: "given" },
-    { symbol: "S_i", name: "Immediate settlement", value: "10.11", unit: "mm", role: "derived" },
-    { symbol: "S", name: "Total settlement", value: "10.11", unit: "mm", role: "derived" },
-    { symbol: "U", name: "Settlement utilisation", value: "0.404", unit: "", role: "derived" },
+    { symbol: "S_i", name: "Immediate settlement", value: "10.57", unit: "mm", role: "derived" },
+    { symbol: "S", name: "Total settlement", value: "10.57", unit: "mm", role: "derived" },
+    { symbol: "U", name: "Settlement utilisation", value: "0.423", unit: "", role: "derived" },
   ],
   results: [
-    { key: "S_i_mm", symbol: "S_i", label: "Immediate settlement", value: 10.11, unit: "mm", classification: "result" },
-    { key: "S_total_mm", symbol: "S", label: "Total settlement", value: 10.11, unit: "mm", classification: "result" },
-    { key: "utilisation", symbol: "U", label: "Settlement utilisation (S / S_allow)", value: 0.404, unit: "", classification: "result" },
+    { key: "S_i_mm", symbol: "S_i", label: "Immediate settlement", value: 10.57, unit: "mm", classification: "result" },
+    { key: "S_total_mm", symbol: "S", label: "Total settlement", value: 10.57, unit: "mm", classification: "result" },
+    { key: "utilisation", symbol: "U", label: "Settlement utilisation (S / S_allow)", value: 0.423, unit: "", classification: "result" },
     { key: "I_zp", symbol: "I_{zp}", label: "Peak strain-influence factor", value: 0.6667, unit: "", classification: "intermediate" },
     { key: "C1", symbol: "C_1", label: "Embedment correction", value: 0.91, unit: "", classification: "intermediate" },
     { key: "C2", symbol: "C_2", label: "Creep factor", value: 1.0, unit: "", classification: "intermediate" },
     { key: "z_inf_m", symbol: "z_{inf}", label: "Depth of the strain-influence zone", value: 4.0, unit: "m", classification: "intermediate" },
-    { key: "sum_Iz_E_dz", symbol: "\\sum I_z/E_s\\,\\Delta z", label: "Strain-influence sum over the layers", value: 0.000111, unit: "m/kPa", classification: "intermediate" },
+    { key: "sum_Iz_E_dz", symbol: "\\sum I_z/E_s\\,\\Delta z", label: "Strain-influence sum over the layers", value: 0.000116, unit: "m/kPa", classification: "intermediate" },
   ],
   assumptions: [
-    "Schmertmann (1970) strain-influence method for sands: the I_z triangle, C1 embedment and C2 creep corrections",
+    "Schmertmann (1970, as modified 1978) strain-influence method for sands: the I_z profile (0.1 at the base for a square footing, 0.2 for a strip), C1 embedment and C2 creep corrections",
     "one footing, concentric vertical load only — no moment, no eccentricity, no inclined load",
     "the water table is not modelled — γ is the effective unit weight where the water table matters",
   ],
@@ -212,13 +213,14 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
       note: "square/circular I_z profile (peak at B/2, zero at 2B)",
     },
     {
-      label: "Peak strain-influence factor (Schmertmann 1970)",
+      label: "Peak strain-influence factor (Schmertmann 1970, as modified 1978)",
       expression: "I_{zp} = 0.5 + 0.1\\sqrt{\\dfrac{\\Delta p}{\\sigma'_{vp}}}",
       substituted: "I_zp = 0.5 + 0.1·√(100/36.00) = 0.6667",
       value: 0.6667,
       unit: "",
       formulaId: "set_schmertmann",
       citation: "BS 8004:2015, Code of practice for foundations",
+      note: "1978 profile: I_z starts at 0.10 at the base (0.1, square/circular), rises to I_zp at z_p = 1.000 m, then falls to zero at 4.000 m — the original 1970 profile started at zero at the base and is superseded",
     },
     {
       label: "Embedment correction C1 (Schmertmann)",
@@ -241,8 +243,8 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     {
       label: "Strain-influence integral, layer 0.00–2.00 m (E_s = 10 MPa)",
       expression: "\\int I_z\\,dz\\ /\\ E_s",
-      substituted: "∫I_z dz = 0.8889 m → 0.8889/10000 = 0.000089 m/kPa",
-      value: 0.000089,
+      substituted: "∫I_z dz = 0.9389 m → 0.9389/10000 = 0.000094 m/kPa",
+      value: 0.000094,
       unit: "m/kPa",
       formulaId: "set_schmertmann_layers",
       citation: "BS 8004:2015, Code of practice for foundations",
@@ -259,8 +261,8 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     {
       label: "Immediate settlement (Schmertmann)",
       expression: "S_i = C_1\\,C_2\\,\\Delta p\\,\\sum\\dfrac{I_z}{E_s}\\,\\Delta z",
-      substituted: "S_i = 0.910·1.000·100·0.000111 = 0.01011 m = 10.11 mm",
-      value: 10.11,
+      substituted: "S_i = 0.910·1.000·100·0.000116 = 0.01057 m = 10.57 mm",
+      value: 10.57,
       unit: "mm",
       formulaId: "set_schmertmann",
       citation: "BS 8004:2015, Code of practice for foundations",
@@ -268,8 +270,8 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     {
       label: "Total settlement (immediate only — no consolidation supplied)",
       expression: "S = S_i",
-      substituted: "S = 10.11 mm (no S_c supplied: add the geotech.consolidation settlement for the total)",
-      value: 10.11,
+      substituted: "S = 10.57 mm (no S_c supplied: add the geotech.consolidation settlement for the total)",
+      value: 10.57,
       unit: "mm",
       formulaId: "set_total",
       citation: "BS 8004:2015, Code of practice for foundations",
@@ -277,8 +279,8 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     {
       label: "Check the total settlement against the allowable",
       expression: "U = \\dfrac{S}{S_{allow}} \\le 1",
-      substituted: "U = 10.11/25 = 0.404 → OK (within the allowable)",
-      value: 0.404,
+      substituted: "U = 10.57/25 = 0.423 → OK (within the allowable)",
+      value: 0.423,
       unit: "",
       formulaId: "set_allowable",
       citation: "BS 8004:2015, Code of practice for foundations",
@@ -287,7 +289,7 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
   ],
   checks: [
     { name: "settle_positive", passed: true, detail: "the immediate settlement must be ≥ 0" },
-    { name: "settlement_within_allowable", passed: true, detail: "the total settlement 10.11 mm must not exceed the allowable 25 mm" },
+    { name: "settlement_within_allowable", passed: true, detail: "the total settlement 10.57 mm must not exceed the allowable 25 mm" },
   ],
   provenance: {
     moduleKey: "geotech.settlement",
@@ -306,11 +308,11 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     q: 100.0,
     position: null,
     IFactor: null,
-    sIMm: 10.11,
+    sIMm: 10.57,
     sCMm: null,
-    sTotalMm: 10.11,
+    sTotalMm: 10.57,
     sAllowMm: 25.0,
-    utilisation: 0.404,
+    utilisation: 0.423,
     layers: [
       {
         topM: 0.0,
@@ -326,15 +328,15 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     izPoints: [
       {
         zM: 0.0,
-        iz: 0.0
+        iz: 0.1
       },
       {
         zM: 0.333,
-        iz: 0.2222
+        iz: 0.2889
       },
       {
         zM: 0.667,
-        iz: 0.4444
+        iz: 0.4778
       },
       {
         zM: 1.0,

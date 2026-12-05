@@ -20,8 +20,10 @@ Meyerhof, square, undrained — B=2, Df=1.5, γ=19, c_u=75, φ=0:
     q_ult = 75·5.14·1.2·1.15 + 28.5 = 531.99 + 28.5 = 560.49 kPa ; q_net = 531.99
 
 Terzaghi, strip, drained — B=2, Df=1, γ=18, c′=10, φ′=30°:
-    Nq = a²/(2cos²60), a=e^{(3π/4−φ/2)tanφ}=3.3510 → Nq=22.458 ; Nc=37.166 ; Nγ=(Nq−1)tan42=19.321
-    q_ult = 10·37.166 + 18·22.458 + ½·18·2·19.321 = 371.66 + 404.24 + 347.78 = 1123.68 kPa
+    Nq = a²/(2cos²60), a=e^{(3π/4−φ/2)tanφ}=3.3510 → Nq=22.456 ; Nc=37.162
+    Nγ = 19.7 — Terzaghi's published table (Bowles 1988), φ=30° a tabulated
+    point; the old (Nq−1)tan42 = 19.321 was Meyerhof's formula, not his
+    q_ult = 10·37.162 + 18·22.456 + ½·18·2·19.7 = 371.62 + 404.21 + 354.60 = 1130.43 kPa
 
 EC7, strip, drained — B=2, Df=1, γ=18, c′=0, φ′=30°, γφ=1.25:
     φ_d = arctan(tan30/1.25) = 24.79° ; Nq=10.418 ; Nγ=2(Nq−1)tanφ_d=8.700
@@ -114,9 +116,44 @@ def test_meyerhof_square_undrained():
 
 def test_terzaghi_strip_qult_matches_hand_calc():
     v = _vals(_run(TERZ_STRIP))
-    assert math.isclose(v["q_ult"], 1123.68, abs_tol=3.0)
+    assert math.isclose(v["q_ult"], 1130.43, abs_tol=3.0)
+    assert math.isclose(v["Ngamma"], 19.7, abs_tol=0.05)
     assert math.isclose(v["Nq"], 22.46, abs_tol=0.2)
     assert math.isclose(v["Nc"], 37.17, abs_tol=0.3)
+
+
+def test_terzaghi_ngamma_is_the_published_table_not_meyerhofs_fit():
+    """Audit S9: Terzaghi's N_γ is his published table (Bowles 1988),
+    interpolated linearly — never Meyerhof's (N_q−1)·tan(1.4φ), which reads
+    119.01 at φ=40° against the published 100.4 (+19%)."""
+    from omniciv_compute.modules.geotechnical.bearing_capacity import _terzaghi_ngamma
+
+    for phi, expected in ((0, 0.0), (5, 0.5), (10, 1.2), (20, 5.0), (30, 19.7),
+                          (34, 36.0), (40, 100.4), (50, 1153.2)):
+        value, _note = _terzaghi_ngamma(phi)
+        assert math.isclose(value, expected, abs_tol=0.01), f"φ={phi}"
+    # Between tabulated points: linear interpolation (32° is a tabulated point;
+    # 37° lies between 36° and 38°; 47° between 46° and 48°).
+    assert math.isclose(_terzaghi_ngamma(32)[0], 27.9, abs_tol=0.01)
+    assert math.isclose(_terzaghi_ngamma(37)[0], 66.0, abs_tol=0.01)
+    assert math.isclose(_terzaghi_ngamma(47)[0], 600.05, abs_tol=0.01)
+
+
+def test_terzaghi_qult_audit_cases():
+    """Audit S9 hand calcs (cohesionless strip, B=2, Df=1, γ=18):
+    φ=20° → 223.9 kPa, φ=40° → 3270.1 kPa."""
+    for phi, expected in ((20, 223.90), (40, 3270.07)):
+        v = _vals(_run({**TERZ_STRIP, "c": 0.0, "phi": phi}))
+        assert math.isclose(v["q_ult"], expected, abs_tol=5.0), f"φ={phi}"
+
+
+def test_terzaghi_factors_step_states_the_table():
+    out = _run(TERZ_STRIP)
+    step = next(s for s in out["steps"] if s["label"].startswith("Bearing-capacity factors"))
+    assert "Terzaghi table" in step["expression"]
+    assert "tabulated point" in step["substituted"]
+    assert "published table (Bowles 1988)" in step["note"]
+    assert "Meyerhof" not in step["substituted"]
 
 
 def test_terzaghi_undrained_nc_is_5_7():

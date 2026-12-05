@@ -2051,7 +2051,7 @@ const BEARING_CAPACITY = defineGuide({
     {
       kind: "math",
       latex: "N_q = e^{\\pi\\tan\\varphi}\\tan^2\\!\\left(45+\\tfrac{\\varphi}{2}\\right), \\quad N_c = (N_q-1)\\cot\\varphi, \\quad N_\\gamma = \\begin{cases}(N_q-1)\\tan(1.4\\varphi) & \\text{Meyerhof}\\\\ 2(N_q-1)\\tan\\varphi & \\text{EC7}\\end{cases}",
-      caption: "Meyerhof / EC7 bearing-capacity factors. Terzaghi uses N_q = a²/(2cos²(45+φ/2)) with a = e^{(3π/4−φ/2)tanφ}.",
+      caption: "Meyerhof / EC7 bearing-capacity factors. Terzaghi uses N_q = a²/(2cos²(45+φ/2)) with a = e^{(3π/4−φ/2)tanφ}, and N_γ read from his published table (Bowles 1988), interpolated between tabulated angles.",
     },
     { kind: "heading", text: "Drained vs undrained" },
     {
@@ -2405,7 +2405,7 @@ const SLOPE_STABILITY = defineGuide({
     { kind: "heading", text: "Culmann's planar wedge and the critical height" },
     {
       kind: "prose",
-      text: "A **steep cut of finite height** in a soil with cohesion fails not on a shallow parallel plane but on a single plane through the **toe**. Culmann (1866) writes the equilibrium of that wedge and finds the plane inclination θ that gives the lowest FS — the critical plane sits at θ_cr = (β + φ′)/2. Setting FS = 1 and solving for the height gives the **critical height** H_c, the tallest a vertical or steep cut will stand unsupported: the basis of trench, cutting and temporary-works design. It is exact only for a planar face and a plane failure, but it is the right tool for a steep, cohesive cut.",
+      text: "A **steep cut of finite height** in a soil with cohesion fails not on a shallow parallel plane but on a single plane through the **toe**. Culmann (1866) writes the equilibrium of that wedge and finds the plane inclination θ that gives the lowest FS — the critical plane sits at θ_cr = (β + φ′)/2. Setting FS = 1 and solving for the height gives the **critical height** H_c, the tallest a vertical or steep cut will stand unsupported: the basis of trench, cutting and temporary-works design. Pore pressure acts on the plane too: with a pore-pressure ratio r_u the total pore force is **U = r_u·γ·A/cosθ**, and it cuts the effective normal **N′ = N − U**, so a wet cut stands shorter than a dry one — the critical height falls as r_u rises (for β = 60°, φ′ = 20°, c′ = 15 kPa, γ = 18 kN/m³, H_c drops from 11.59 m dry to 8.24 m at r_u = 0.3). It is exact only for a planar face and a plane failure, but it is the right tool for a steep, cohesive cut.",
     },
     {
       kind: "math",

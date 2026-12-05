@@ -17,7 +17,8 @@ builds that general equation from first principles and shows every factor.
 Method
 ------
 * ``terzaghi`` — Terzaghi (1943): the original theory (local/general shear),
-  ``N_c``, ``N_q`` from his closed form and empirical shape constants for square
+  ``N_c``, ``N_q`` from his closed form, ``N_γ`` interpolated from his
+  published table (Bowles 1988), and empirical shape constants for square
   (0.4 γB) and circular (0.3 γB) footings; no depth or inclination factors.
 * ``meyerhof`` — Meyerhof (1963): Prandtl–Reissner ``N_q``, ``N_c`` with
   ``N_γ = (N_q−1)·tan(1.4φ)`` and Meyerhof's shape, depth and inclination factors

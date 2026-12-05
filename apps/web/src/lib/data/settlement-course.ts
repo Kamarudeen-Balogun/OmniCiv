@@ -20,7 +20,7 @@ import {
  *  geotech.settlement v0.1.0, BS 8004:2015 framing — no clause number is
  *  claimed for the methods or for the 25 mm assumed default allowable):
  *  the elastic square footing settles 10.21 mm, the Schmertmann square on
- *  layered sand 10.11 mm, and the same footing over a consolidating layer
+ *  layered sand 10.57 mm, and the same footing over a consolidating layer
  *  totals 55.21 mm — an anomaly against the allowable. The consolidation
  *  flagship (CONSOLIDATION_EXAMPLE, 324 mm on a 6 m normally-consolidated
  *  clay) is cited in the total-settlement lesson as the place the supplied
@@ -158,13 +158,13 @@ export const SETTLEMENT_COURSE: Course = {
       summary:
         "Sand does not behave like one elastic block — the strain concentrates near the footing. Schmertmann's strain-influence triangle follows the stiffness layer by layer.",
       objectives: [
-        "Draw the I_z triangle and find its peak from the pressure and the overburden",
+        "Draw the I_z profile (1978) and find its peak from the pressure and the overburden",
         "Apply the C1 embedment and C2 creep corrections and sum the layers",
       ],
       blocks: [
         {
           kind: "prose",
-          text: "Elastic theory gives sand one modulus for the whole stressed zone, but sand stiffens with depth and varies layer by layer. **Schmertmann (1970)** instead asks how much each thin slice of sand strains: the strain-influence factor **I_z** is a triangle — zero at the base, peaking at **I_zp = 0.5 + 0.1·√(Δp/σ'_vp)** at depth B/2 below a square footing (B below a strip), falling to zero at 2B (4B for a strip). Rectangular footings interpolate between the two. Each layer contributes **(I_z/E_s)·Δz**, integrated exactly over the triangle, and the settlement is **S_i = C1·C2·Δp·Σ(I_z/E_s·Δz)**.",
+          text: "Elastic theory gives sand one modulus for the whole stressed zone, but sand stiffens with depth and varies layer by layer. **Schmertmann (1970, as modified 1978)** instead asks how much each thin slice of sand strains: the strain-influence factor **I_z** is a profile — 0.1 at the base for a square footing (0.2 for a strip), rising to **I_zp = 0.5 + 0.1·√(Δp/σ'_vp)** at depth B/2 below a square footing (B below a strip), then falling to zero at 2B (4B for a strip). Rectangular footings interpolate between the two. Each layer contributes **(I_z/E_s)·Δz**, integrated exactly over the profile, and the settlement is **S_i = C1·C2·Δp·Σ(I_z/E_s·Δz)**.",
         },
         {
           kind: "math",
@@ -184,7 +184,7 @@ export const SETTLEMENT_COURSE: Course = {
         {
           kind: "worked",
           example: SETTLEMENT_SCHMERTMANN_EXAMPLE,
-          note: "Engine example — module geotech.settlement, Schmertmann method. I_zp = 0.6667, C1 = 0.91, the two layer integrals sum to 0.000111 m/kPa, and S_i = 10.11 mm — within 0.1 mm of the elastic 10.21 mm on the same footing.",
+          note: "Engine example — module geotech.settlement, Schmertmann method. I_zp = 0.6667, C1 = 0.91, the two layer integrals sum to 0.000116 m/kPa, and S_i = 10.57 mm — within 0.4 mm of the elastic 10.21 mm on the same footing.",
         },
         {
           kind: "checkpoint",
@@ -347,17 +347,17 @@ export const SETTLEMENT_COURSE: Course = {
       id: "set-sch-triangle",
       topic: "schmertmann-sands",
       core: true,
-      prompt: "In Schmertmann's method the strain-influence factor I_z is:",
+      prompt: "In Schmertmann's method (1970, as modified 1978) the strain-influence factor I_z is:",
       choices: [
         "Constant with depth",
-        "A triangle: zero at the base, peaking at B/2 (square) or B (strip) below it, zero again at 2B (4B)",
+        "A profile rising from 0.1 at the base (0.2 for a strip), peaking at B/2 (square) or B (strip) below it, zero again at 2B (4B)",
         "Largest at the ground surface",
         "Zero everywhere except at the peak",
       ],
       answer: 1,
       points: 20,
       explanation:
-        "I_z rises from zero at the base to I_zp at depth B/2 (square) or B (strip), then falls to zero at 2B (4B). Each layer's strain is (I_z/E_s)·Δz, summed over the layers.",
+        "I_z rises from 0.1 at the base (0.2 for a strip — the 1978 modification of Schmertmann's 1970 triangle, which started at zero) to I_zp at depth B/2 (square) or B (strip), then falls to zero at 2B (4B). Each layer's strain is (I_z/E_s)·Δz, summed over the layers.",
     },
     {
       id: "set-sch-C1",

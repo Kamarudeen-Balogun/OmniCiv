@@ -256,15 +256,20 @@ def test_slope_infinite_negative_effective_stress_clamps_friction():
     assert math.isclose(_vals(out)["FS"], 0.289, abs_tol=0.001)
 
 
-def test_slope_planar_no_surcharge_and_ru_ignored():
+def test_slope_planar_no_surcharge_but_ru_applies_to_wedge():
+    """Audit S11: the Culmann wedge now carries r_u — the old wording ("the
+    Culmann wedge applies no pore pressure — the FS is computed dry") was the
+    bug. At the dry critical height with r_u = 0.3 the slope fails."""
     out = _slope(method="planar", gamma=18.0, phi=20.0, c=15.0,
                  slope_angle_deg=60.0, H=11.5948, r_u=0.3)
     note = _note(out, "Culmann wedge weight and forces on the trial plane")
     assert "no surcharge on the crest, so the wedge weight is the soil alone" in note
-    assert "r_u = 0.3 is supplied but the Culmann wedge applies no pore pressure" in note
-    assert "the FS is computed dry" in note
-    assert math.isclose(_vals(out)["FS"], 1.000, abs_tol=0.01)
-    assert math.isclose(_vals(out)["theta_crit"], 40.0, abs_tol=0.5)
+    assert "no pore pressure" not in note and "computed dry" not in note
+    pore = _step(out, "Pore pressure on the trial plane (r_u)")
+    assert "U = 0.3·18" in pore["substituted"]
+    assert "N' = 596.00 − 299.87 = 296.13 kN/m" in pore["substituted"]
+    assert math.isclose(_vals(out)["FS"], 0.778, abs_tol=0.02)
+    assert math.isclose(_vals(out)["theta_crit"], 39.4, abs_tol=0.5)
 
 
 def test_slope_planar_surcharge_adds_to_wedge():

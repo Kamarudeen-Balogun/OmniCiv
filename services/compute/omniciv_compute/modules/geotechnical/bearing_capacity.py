@@ -19,9 +19,11 @@ reduces to a checkable hand calculation.
 Method
 ------
 * ``terzaghi`` — Terzaghi (1943). N_q = a²/(2cos²(45+φ/2)) with
-  a = exp((3π/4 − φ/2)·tanφ); N_c = (N_q−1)·cotφ (5.7 at φ=0); N_γ from a standard
-  closed-form fit to his tabulated values. Empirical shape constants for square
-  (½γB·N_γ → 0.4γB·N_γ) and circular (0.3γB·N_γ); no depth / inclination factors.
+  a = exp((3π/4 − φ/2)·tanφ); N_c = (N_q−1)·cotφ (5.7 at φ=0); N_γ
+  interpolated from his published table (Bowles 1988) — Terzaghi's N_γ has
+  no closed form, and the (N_q−1)·tan(1.4φ) expression is Meyerhof's, not
+  his. Empirical shape constants for square (½γB·N_γ → 0.4γB·N_γ) and
+  circular (0.3γB·N_γ); no depth / inclination factors.
 * ``meyerhof`` — Meyerhof (1963). Prandtl–Reissner N_q = e^{π tanφ}·tan²(45+φ/2),
   N_c = (N_q−1)·cotφ, N_γ = (N_q−1)·tan(1.4φ); Meyerhof shape, depth and
   inclination factors. The general-purpose working-stress method.
@@ -84,6 +86,54 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
 
 
 # --------------------------------------------------------------------------- #
+# Terzaghi's N_γ — the PUBLISHED table, not a fit (audit S9).
+#
+# Terzaghi's N_γ has no closed form: N_γ = ½·tanφ·(K_pγ/cos²φ − 1), and
+# Terzaghi never published how he obtained K_pγ, so the factor is tabulated.
+# The (N_q−1)·tan(1.4φ) expression the engine used here was Meyerhof's (1963)
+# definition — correct for Meyerhof below, wrong for Terzaghi: at φ = 40° it
+# gives 119.01 against the published 100.4 (+19%), overstating q_ult by
+# 10–12% on wide footings at high φ; at φ = 5° it gives 0.08 against 0.5
+# (−84%). Values below are Bowles, Foundation Analysis and Design (1988),
+# as reproduced by geoengineer.org, IS 6403:1981 and the Bridge Engineering
+# Handbook Table 8.6 (all agree). The engine interpolates linearly between
+# published points — the standard textbook practice — so it reproduces the
+# table exactly at every tabulated angle. One secondary transcription
+# (Scribd Table 7.2) prints 35.0 at φ = 34°; Bowles 1988 and Bowles 5th ed.
+# both print 36.0, which is used here.
+_TERZAGHI_NGAMMA: list[tuple[float, float]] = [
+    (0.0, 0.0), (5.0, 0.5), (10.0, 1.2), (12.0, 1.7), (14.0, 2.3),
+    (15.0, 2.5), (16.0, 3.0), (18.0, 3.9), (20.0, 5.0), (25.0, 9.7),
+    (28.0, 15.7), (30.0, 19.7), (32.0, 27.9), (34.0, 36.0), (35.0, 42.4),
+    (36.0, 52.0), (38.0, 80.0), (40.0, 100.4), (42.0, 180.0),
+    (44.0, 257.0), (45.0, 297.5), (46.0, 420.0), (48.0, 780.1),
+    (50.0, 1153.2),
+]
+
+
+def _terzaghi_ngamma(phi_deg: float) -> tuple[float, str]:
+    """Terzaghi's N_γ at φ, with the interpolation stated for the step text.
+
+    Returns (N_γ, note): the note names the tabulated points used — an exact
+    table point, or the two bracketing points and the linear interpolation.
+    The schema caps φ at 50°, the last tabulated angle, so no extrapolation
+    is ever needed."""
+    if phi_deg <= 0.0:
+        return 0.0, "φ = 0° is tabulated: N_γ = 0"
+    for (x0, y0), (x1, y1) in zip(_TERZAGHI_NGAMMA, _TERZAGHI_NGAMMA[1:]):
+        if x0 <= phi_deg <= x1:
+            if phi_deg == x0:
+                return y0, f"φ = {x0:g}° is a tabulated point: N_γ = {y0:g}"
+            if phi_deg == x1:
+                return y1, f"φ = {x1:g}° is a tabulated point: N_γ = {y1:g}"
+            val = y0 + (y1 - y0) * (phi_deg - x0) / (x1 - x0)
+            return val, (f"φ = {phi_deg:g}° lies between the tabulated {x0:g}° (N_γ = {y0:g}) "
+                         f"and {x1:g}° (N_γ = {y1:g}): N_γ = {y0:g} + ({phi_deg:g}−{x0:g})/({x1:g}−{x0:g})·"
+                         f"({y1:g}−{y0:g}) = {val:.2f} (linear interpolation between published points)")
+    raise ValueError(f"φ = {phi_deg:g}° is outside Terzaghi's published table (0–50°)")
+
+
+# --------------------------------------------------------------------------- #
 # Bearing-capacity factors N_c, N_q, N_γ per method (φ in degrees).
 # --------------------------------------------------------------------------- #
 def _bearing_factors(method: str, phi_deg: float) -> tuple[float, float, float]:
@@ -96,7 +146,7 @@ def _bearing_factors(method: str, phi_deg: float) -> tuple[float, float, float]:
         a = math.exp((3.0 * math.pi / 4.0 - phi / 2.0) * t)
         nq = a * a / (2.0 * math.cos(math.pi / 4.0 + phi / 2.0) ** 2)
         nc = (nq - 1.0) / t
-        ngamma = (nq - 1.0) * math.tan(1.4 * phi)  # closed-form fit to Terzaghi's N_γ table
+        ngamma, _ = _terzaghi_ngamma(phi_deg)  # published table, interpolated
         return nc, nq, ngamma
     # Meyerhof & EC7 share the Prandtl–Reissner N_q, N_c
     nq = math.exp(math.pi * t) * math.tan(math.pi / 4.0 + phi / 2.0) ** 2
@@ -288,17 +338,22 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
 
     # ── Bearing-capacity factors ────────────────────────────────────────────────
     nc, nq, ngamma = _bearing_factors(method, phi_used)
+    ng_note = _terzaghi_ngamma(phi_used)[1] if method == "terzaghi" and drained else ""
     steps.append(_step(
         f"Bearing-capacity factors ({method_name})",
-        (r"N_q=\dfrac{a^2}{2\cos^2(45+\varphi/2)},\ N_c=(N_q-1)\cot\varphi,\ N_\gamma=(N_q-1)\tan(1.4\varphi)"
+        (r"N_q=\dfrac{a^2}{2\cos^2(45+\varphi/2)},\ N_c=(N_q-1)\cot\varphi,\ N_\gamma=\text{Terzaghi table}(\varphi)"
          if method == "terzaghi" else
          r"N_q=e^{\pi\tan\varphi}\tan^2(45+\varphi/2),\ N_c=(N_q-1)\cot\varphi,\ N_\gamma=" +
          (r"(N_q-1)\tan(1.4\varphi)" if method == "meyerhof" else r"2(N_q-1)\tan\varphi")),
-        f"φ = {phi_used:.2f}° → N_c = {nc:.2f}, N_q = {nq:.2f}, N_γ = {ngamma:.2f}",
+        f"φ = {phi_used:.2f}° → N_c = {nc:.2f}, N_q = {nq:.2f}, N_γ = {ngamma:.2f}"
+        + (f"; {ng_note}" if ng_note else ""),
         round(nc, 2), "", "bc_factors", cite,
         note=("undrained: φ = 0 ⇒ N_c = 5.7 (Terzaghi) / 5.14 (π+2), N_q = 1, N_γ = 0"
               if not drained else
-              "drained: φ > 0, so the general N_c/N_q/N_γ formulas apply — no φ = 0 shortcut"),
+              ("drained: φ > 0, so the general N_c/N_q formulas apply — no φ = 0 shortcut; "
+               "N_γ is read from Terzaghi's published table (Bowles 1988), interpolated between tabulated angles"
+               if method == "terzaghi" else
+               "drained: φ > 0, so the general N_c/N_q/N_γ formulas apply — no φ = 0 shortcut")),
     ))
     checks.assert_true("Nc_positive", nc > 0, "N_c must be positive")
 
@@ -580,7 +635,7 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
         ("effective-stress parameters c′, φ′ (drained)" if drained else "total-stress, φ = 0 undrained analysis (c = c_u)"),
     ]
     if method == "terzaghi":
-        assumptions.append("Terzaghi N_γ from a closed-form fit to his tabulated values; no depth or inclination factors in his theory")
+        assumptions.append("Terzaghi N_γ interpolated from his published table (Bowles 1988); no depth or inclination factors in his theory")
     if method == "ec7":
         assumptions.append("EC7 partial factors applied to the ground strength (material-factor approach); Annex D omits depth factors")
     limitations = limitations + [

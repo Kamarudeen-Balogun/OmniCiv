@@ -25,11 +25,14 @@ Methods
   for a rigid footing — both stated as approximations, not code values. A
   circular footing uses the equal-area square.
 * ``schmertmann`` — Schmertmann (1970, as modified 1978) strain-influence
-  factor method for sands: S = C1·C2·Δp·Σ(I_z/E_s·Δz). The I_z triangle peaks
-  at I_zp = 0.5 + 0.1·√(Δp/σ'_vp) at depth B/2 below the base (square /
-  circular) or B (strip), falling to zero at 2B (square) or 4B (strip);
-  rectangular footings interpolate linearly in L/B between the two, which is
-  Schmertmann's own recommendation. C1 = 1 − 0.5·σ'_v0/Δp (≥ 0.5) corrects for
+  factor method for sands: S = C1·C2·Δp·Σ(I_z/E_s·Δz). The 1978 profile
+  starts at I_z = 0.1 at the base for a square / circular footing and 0.2 for
+  a strip, rises linearly to I_zp = 0.5 + 0.1·√(Δp/σ'_vp) at depth B/2 below
+  the base (square / circular) or B (strip), then falls to zero at 2B (square)
+  or 4B (strip); rectangular footings interpolate linearly in L/B between the
+  two, which is Schmertmann's own recommendation. (The original 1970 profile
+  started at zero at the base — superseded by the 1978 modification — and
+  understates settlement by 4–7%.) C1 = 1 − 0.5·σ'_v0/Δp (≥ 0.5) corrects for
   embedment; C2 = 1 + 0.2·log₁₀(t/0.1) allows for creep with time. The I_z
   integral over each layer is exact for the piecewise-linear profile.
 
@@ -118,23 +121,28 @@ def _elastic_I(L: float, B: float, position: str) -> tuple[float, str]:
     return _RIGID_FACTOR * Ic, f"rigid footing (0.80 × flexible centre {Ic:.4f} — common approximation)"
 
 
-def _iz(z: float, izp: float, zp: float, zinf: float) -> float:
-    """Schmertmann strain-influence factor at depth z below the base."""
+def _iz(z: float, izp: float, zp: float, zinf: float, iz0: float = 0.1) -> float:
+    """Schmertmann strain-influence factor at depth z below the base.
+
+    1978 profile: I_z = ``iz0`` at the base (0.1 square/circular, 0.2 strip,
+    interpolated for rectangular), rising linearly to I_zp at z_p, then
+    falling linearly to zero at z_inf. The superseded 1970 profile started
+    at zero at the base (iz0 = 0) and understated settlement by 4–7%."""
     if z <= 0.0:
-        return 0.0
+        return iz0
     if z <= zp:
-        return izp * z / zp
+        return iz0 + (izp - iz0) * z / zp
     if z >= zinf:
         return 0.0
     return izp * (zinf - z) / (zinf - zp)
 
 
-def _iz_integral(z1: float, z2: float, izp: float, zp: float, zinf: float) -> float:
+def _iz_integral(z1: float, z2: float, izp: float, zp: float, zinf: float, iz0: float = 0.1) -> float:
     """Exact integral of the piecewise-linear I_z profile over [z1, z2]
     (trapezoid rule split at the peak — exact for linear segments)."""
     pts = sorted({z1, z2} | {p for p in (zp,) if z1 < p < z2})
     return sum(
-        0.5 * (_iz(a, izp, zp, zinf) + _iz(b, izp, zp, zinf)) * (b - a)
+        0.5 * (_iz(a, izp, zp, zinf, iz0) + _iz(b, izp, zp, zinf, iz0)) * (b - a)
         for a, b in zip(pts, pts[1:])
     )
 
@@ -230,6 +238,7 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         f = min(max((LB - 1.0) / 9.0, 0.0), 1.0)  # 0 = square profile, 1 = strip profile
         zp = (B / 2.0) * (1.0 + f)
         zinf = 2.0 * B * (1.0 + f)
+        iz0 = 0.1 + 0.1 * f  # 1978 profile: 0.1 at the base (square/circular), 0.2 (strip)
         s_v0 = gamma * float(model.Df)
         s_vp = gamma * (float(model.Df) + zp)
         izp = 0.5 + 0.1 * math.sqrt(q / s_vp)
@@ -245,10 +254,14 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
                   "strip I_z profile (peak at B, zero at 4B)"),
         ))
         steps.append(_step(
-            "Peak strain-influence factor (Schmertmann 1970)",
+            "Peak strain-influence factor (Schmertmann 1970, as modified 1978)",
             r"I_{zp} = 0.5 + 0.1\sqrt{\dfrac{\Delta p}{\sigma'_{vp}}}",
             f"I_zp = 0.5 + 0.1·√({q:g}/{s_vp:.2f}) = {izp:.4f}",
             round(izp, 4), "", "set_schmertmann", cite,
+            note=(f"1978 profile: I_z starts at {iz0:.2f} at the base "
+                  f"({'0.1, square/circular' if f == 0.0 else '0.2, strip' if f == 1.0 else 'interpolated between 0.1 square and 0.2 strip'}), "
+                  f"rises to I_zp at z_p = {zp:.3f} m, then falls to zero at {zinf:.3f} m — "
+                  "the original 1970 profile started at zero at the base and is superseded"),
         ))
         C1_raw = 1.0 - 0.5 * s_v0 / q
         C1 = max(C1_raw, _C1_MIN)
@@ -283,7 +296,7 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         sum_term = 0.0
         z = 0.0
         for thick, E_layer in stack:
-            integ = _iz_integral(z, z + thick, izp, zp, zinf)
+            integ = _iz_integral(z, z + thick, izp, zp, zinf, iz0)
             sum_term += integ / (E_layer * 1000.0)
             steps.append(_step(
                 f"Strain-influence integral, layer {z:.2f}–{z + thick:.2f} m (E_s = {E_layer:g} MPa)",
@@ -306,7 +319,7 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         plot_zp = round(zp, 3)
         plot_zinf = round(zinf, 3)
         plot_iz = [{"z_m": round(zinf * i / 12.0, 3),
-                    "iz": round(_iz(zinf * i / 12.0, izp, zp, zinf), 4)}
+                    "iz": round(_iz(zinf * i / 12.0, izp, zp, zinf, iz0), 4)}
                    for i in range(13)]
         S_i_m = C1 * C2 * q * sum_term
         S_i_mm = S_i_m * 1000.0
@@ -381,7 +394,7 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
 
     # ── Parameters (nomenclature) ──────────────────────────────────────────────
     parameters: list[dict] = [
-        {"symbol": "method", "name": "Method", "value": "Elastic (Boussinesq)" if method == "elastic" else "Schmertmann (1970)", "unit": "", "role": "given"},
+        {"symbol": "method", "name": "Method", "value": "Elastic (Boussinesq)" if method == "elastic" else "Schmertmann (1970, as modified 1978)", "unit": "", "role": "given"},
         {"symbol": "shape", "name": "Footing shape", "value": shape, "unit": "", "role": "given"},
         {"symbol": "q", "name": "Net applied contact pressure Δp", "value": f"{q:g}", "unit": _KPA, "role": "given"},
         {"symbol": "B", "name": "Footing width/diameter", "value": f"{B:g}", "unit": _M, "role": "given"},
@@ -415,7 +428,7 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         ("elastic half-space, uniform contact pressure under a flexible footing; "
          "the soil modulus E_s is a single representative value for the stressed zone"
          if method == "elastic" else
-         "Schmertmann (1970) strain-influence method for sands: the I_z triangle, C1 embedment and C2 creep corrections"),
+         "Schmertmann (1970, as modified 1978) strain-influence method for sands: the I_z profile (0.1 at the base for a square footing, 0.2 for a strip), C1 embedment and C2 creep corrections"),
         "one footing, concentric vertical load only — no moment, no eccentricity, no inclined load",
         ("the elastic method ignores embedment, so for D_f > 0 the result is conservative (an upper bound)"
          if method == "elastic" else

@@ -5866,7 +5866,7 @@ const MODULES: Record<string, ModuleSpec> = {
     },
     inputsSummary: (b) => {
       const rows: { label: string; value: string }[] = [];
-      const method = b.seMethod === "schmertmann" ? "Schmertmann (1970)" : "Elastic (Boussinesq)";
+      const method = b.seMethod === "schmertmann" ? "Schmertmann (1970, as modified 1978)" : "Elastic (Boussinesq)";
       rows.push({ label: "Method", value: method });
       const shape =
         b.seShape === "strip" ? "Strip" : b.seShape === "circular" ? "Circular" : b.seShape === "rectangular" ? "Rectangular" : "Square";

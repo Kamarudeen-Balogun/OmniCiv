@@ -69,7 +69,7 @@ class SettlementInput(BaseModel):
     # ── Method & configuration ────────────────────────────────────────────────
     method: Literal["elastic", "schmertmann"] = Field(
         default="elastic",
-        description="elastic = Boussinesq elastic theory (any soil with a representative E_s) · schmertmann = Schmertmann (1970) strain-influence method for sands",
+        description="elastic = Boussinesq elastic theory (any soil with a representative E_s) · schmertmann = Schmertmann (1970, as modified 1978) strain-influence method for sands",
     )
     shape: Literal["strip", "square", "circular", "rectangular"] = Field(
         default="square",

@@ -542,12 +542,12 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     domainIcon: "layers",
     name: "Foundation settlement (elastic / Schmertmann)",
     summary:
-      "Immediate settlement of a shallow footing — elastic (Boussinesq) theory or Schmertmann (1970) for sands — plus the total when a primary consolidation settlement is supplied, checked against an allowable settlement. Settlement is the serviceability check; bearing capacity says whether the ground fails, this says whether the building stays usable.",
+      "Immediate settlement of a shallow footing — elastic (Boussinesq) theory or Schmertmann (1970, as modified 1978) for sands — plus the total when a primary consolidation settlement is supplied, checked against an allowable settlement. Settlement is the serviceability check; bearing capacity says whether the ground fails, this says whether the building stays usable.",
     outputs: "Sᵢ, S_c, S_total, U, I / I_zp, C1, C2",
     standardHeader: "Governing standard",
     standard: SETTLEMENT_EXAMPLE.provenance.standard,
     standardBlurb:
-      "BS EN 1997-1 §6.4 requires a settlement analysis at the serviceability limit state; BS 8004:2015 (Code of practice for foundations) frames foundation settlement. The methods are elastic theory (Boussinesq / Steinbrenner) and Schmertmann (1970) — no clause number is claimed for either method or for the 25 mm assumed-default allowable. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "BS EN 1997-1 §6.4 requires a settlement analysis at the serviceability limit state; BS 8004:2015 (Code of practice for foundations) frames foundation settlement. The methods are elastic theory (Boussinesq / Steinbrenner) and Schmertmann (1970, as modified 1978) — no clause number is claimed for either method or for the 25 mm assumed-default allowable. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: SETTLEMENT_EXAMPLE,
   },
   "pile-capacity": {
@@ -2784,7 +2784,7 @@ export function NewAnalysisWizard({
   const [seEs, setSeEs] = useState<number | null>(20); // soil modulus E_s (MPa)
   const [seNu, setSeNu] = useState<number | null>(0.3); // Poisson's ratio ν
   // The hand-checked Schmertmann golden stack (0–2 m @ 10 MPa, 2–4 m @ 20 MPa):
-  // switching to Schmertmann on untouched defaults reproduces S_i = 10.11 mm.
+  // switching to Schmertmann on untouched defaults reproduces S_i = 10.57 mm.
   // Elastic ignores the layers, so the 10.21 mm elastic default is unchanged.
   const [seLayers, setSeLayers] = useState<{ thickness_m: number; E_MPa: number }[]>([
     { thickness_m: 2, E_MPa: 10 },
@@ -16774,7 +16774,7 @@ export function NewAnalysisWizard({
                 {(
                   [
                     ["elastic", "Elastic (Boussinesq)"],
-                    ["schmertmann", "Schmertmann (1970)"],
+                    ["schmertmann", "Schmertmann (1970, as modified 1978)"],
                   ] as const
                 ).map(([m, label]) => (
                   <button
@@ -25147,7 +25147,7 @@ export function NewAnalysisWizard({
                                         ["Standard", standard],
                                         [
                                           "Method · shape",
-                                          `${seMethod === "schmertmann" ? "Schmertmann (1970)" : "Elastic (Boussinesq)"} · ${seShape}${
+                                          `${seMethod === "schmertmann" ? "Schmertmann (1970, as modified 1978)" : "Elastic (Boussinesq)"} · ${seShape}${
                                             seMethod === "elastic" ? ` · ${sePosition}` : ""
                                           }`,
                                         ],

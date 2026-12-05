@@ -21,7 +21,9 @@ Method
   cohesionless slope this reduces to ``FS = tanφ'/tanβ``.
 * ``planar`` — Culmann's single-plane wedge for a **finite** slope of height ``H``
   and face angle ``β``; the failure plane through the toe is the one that
-  minimises FS (searched), giving the critical plane angle.
+  minimises FS (searched), giving the critical plane angle. Pore pressure
+  enters through a pore-pressure ratio ``r_u`` as a force U = r_u·γ·A/cosθ on
+  the plane, reducing the effective normal N' = N − U.
 * ``slices`` — a **circular** slip surface analysed by vertical slices: reports
   both the **Fellenius (ordinary)** and the **Bishop simplified** factor of
   safety on a trial circle (centre + radius), with a pore-pressure ratio ``r_u``.

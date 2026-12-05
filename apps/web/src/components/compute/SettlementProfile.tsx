@@ -3,8 +3,8 @@
  * profile (geotech.settlement). Ground surface at the top, the
  * footing from the surface to its base at Df, the soil layers below
  * the base with their moduli, and — for Schmertmann — the I_z
- * strain-influence triangle on the same depth axis (peak I_zp at
- * z_p, zero at z_inf). The settlement arrow at the base is a fixed
+ * strain-influence profile on the same depth axis (0.1 at the base for a
+ * square footing, 0.2 for a strip; peak I_zp at z_p, zero at z_inf). The
  * length, labelled with S_i: millimetres against metres cannot be
  * drawn to scale. Widths are to the same horizontal scale as the
  * footing; the footing slab itself is drawn to the base (its own
@@ -66,7 +66,7 @@ export function SettlementProfile({
   const FOOT = wrapSvgText(
     method === "elastic"
       ? `Elastic: ${IFactor != null ? `I = ${IFactor} (${position}) · ` : ""}soil drawn to 2B (display depth — the method names no influence depth)`
-      : `Schmertmann (1970): I_z triangle over the ${layers.length}-layer stack to ${zinfM} m`,
+      : `Schmertmann (1970, as modified 1978): I_z profile over the ${layers.length}-layer stack to ${zinfM} m`,
     W - 16,
     10,
   );

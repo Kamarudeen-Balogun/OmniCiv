@@ -32,7 +32,7 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * the EC7 design resistance (507.0 kN) and calc-8 the ACI sand-pile
  * capacity (885.4 kN). Foundation-settlement calc questions come from this
  * course's three worked examples (elastic 10.21 mm / I = 1.1222, Schmertmann
- * 10.11 mm / I_zp = 0.6667, total 55.21 mm / U = 2.208).
+ * 10.57 mm / I_zp = 0.6667, total 55.21 mm / U = 2.208).
  */
 export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
   "soil-index-properties": [
@@ -367,9 +367,9 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
     {
       id: "foundation-settlement-theory-2",
       prompt:
-        "Explain Schmertmann's strain-influence method for sands: the I_z triangle, what sets its peak and its depth, the C1 and C2 corrections, and how the layers are summed.",
+        "Explain Schmertmann's strain-influence method for sands: the I_z profile, what sets its peak and its depth, the C1 and C2 corrections, and how the layers are summed.",
       guide: [
-        "Draws the I_z triangle: zero at the base, peak I_zp at B/2 (square) or B (strip), zero at 2B (4B); rectangular footings interpolate",
+        "Draws the I_z profile: 0.1 at the base (0.2 for a strip — 1978 modification), peak I_zp at B/2 (square) or B (strip), zero at 2B (4B); rectangular footings interpolate",
         "States I_zp = 0.5 + 0.1·√(Δp/σ'_vp) and that σ'_vp is the effective overburden at the peak depth",
         "States C1 = 1 − 0.5·σ'_v0/Δp (≥ 0.5) for embedment and C2 = 1 + 0.2·log₁₀(t/0.1) for creep",
         "States the settlement is C1·C2·Δp·Σ(I_z/E_s·Δz), integrated layer by layer",
@@ -1100,8 +1100,8 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "foundation-settlement-calc-3",
       prompt:
-        "The same square footing analysed by Schmertmann (1970) — founded 1 m deep in sand (γ = 18 kN/m³), layers 0–2 m at E_s = 10 MPa and 2–4 m at 20 MPa, Δp = 100 kPa — settles immediately by how much, in mm?",
-      expected: 10.11,
+        "The same square footing analysed by Schmertmann (1970, as modified 1978) — founded 1 m deep in sand (γ = 18 kN/m³), layers 0–2 m at E_s = 10 MPa and 2–4 m at 20 MPa, Δp = 100 kPa — settles immediately by how much, in mm?",
+      expected: 10.57,
       unit: "mm",
       points: 1,
       source: "foundation-settlement:schmertmann-sands (SETTLEMENT_SCHMERTMANN_EXAMPLE)",

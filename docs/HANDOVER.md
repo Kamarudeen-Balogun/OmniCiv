@@ -22542,3 +22542,90 @@ notes in `~/workspace/omniciv-diagnosis/audit-s12-s13-evidence.md`.
   anything else needs CT_req supplied directly. The USEPA reference's
   primary link is the EPA homepage (no verified deep link to the guidance
   document in hand).
+
+## 2026-12-05 — Audit fix S9+S10+S11: geotechnical (coordinator, pushed as ONE bulk push per the bulk-push rule)
+
+Three unconservative geotechnical calculations, all fixed from the standards.
+
+### The findings (engine-audit-20261204.md §S9/S10/S11)
+
+- **S9** — Terzaghi Nγ was Meyerhof's formula (`bearing_capacity.py:99`):
+  φ=40° Nγ 119.01 vs tabulated 100.4; q_ult +10–12% unconservative.
+- **S10** — Schmertmann I_z used the superseded 1970 triangle
+  (`settlement.py:121–129`) while claiming the 1978 modification:
+  settlement 4–7% low.
+- **S11** — Culmann planar slope ignored r_u (`slope_stability.py:90–130`):
+  FS byte-identical at r_u=0 and r_u=0.3.
+
+### The fix
+
+- **S9** — Terzaghi Nγ is now his published table (Bowles 1988),
+  interpolated. Factors step now states the table and the interpolation;
+  Terzaghi Nγ table page rewritten to the full 24-row published table.
+- **S10** — Schmertmann I_z is now the 1978 profile (0.1 square / 0.2
+  strip at the base).
+- **S11** — Culmann planar wedge now carries r_u (U = r_u·γ·A/cosθ,
+  N′ = N − U). New pore-pressure step in the worked trace; the Phase 1
+  sweep test that baked the bug in ("ru_ignored", FS=1.000 wet) was
+  rewritten.
+
+### Changed goldens (old → new, every one from an independent hand calc)
+
+- **S9:** Terzaghi strip q_ult 1123.68 → **1130.43 kPa**; Nγ 19.321 →
+  **19.70**. Audit cases reproduce exactly (φ=20 → 223.90, φ=40 →
+  3270.07 kPa; B=3 φ=40 overstatement +12.0%). Meyerhof (666.4) and EC7
+  (344.1) unchanged.
+- **S10:** S_i 10.11 → **10.57 mm** (square layered), 15.22 → **16.60 mm**
+  (strip), 12.13 → **12.59 mm** (homogeneous), 2.84 → **2.97 mm** (C1
+  floor), 14.15 → **14.79 mm** (t=10 yr); Σ 0.000111 → **0.000116**,
+  0.000137 → **0.000150**; util 0.404 → **0.423**. Audit cross-checks
+  reproduce exactly (7.55 / 14.98 mm). Course, exam calc-3 (10.57), quiz,
+  hand-copied example, wizard labels all updated.
+- **S11:** wet FS at the dry critical height 1.000 → **0.778** (θ 39.4°,
+  U=299.87, N′=296.13); wet H_c 11.59 → **8.24 m**; cohesionless wet FS
+  0.8245 → **0.4567** (closed-form limit 0.4559). The U identity was
+  verified by direct numerical integration (216.55 vs 216.57 kN/m). All
+  dry planar goldens unchanged.
+
+### Verification (all green)
+
+- Engine suite: **1,623 passed** (baseline 1,615 + 8 net new tests: 3
+  bearing, 2 settlement, 3 slope; the Phase 1 sweep test was renamed, not
+  added). Parent re-ran the suite: **1,623 passed**.
+- Regen `--check`: **88/88 verified** against a local engine.
+- Typecheck: 0 errors (real time, run alone); `next build`: exit 0
+  (~3 min; service worker written, 167 files, 0 warnings); course smoke:
+  **2,031 checks, 0 failures**.
+- Parent verified both manifests (engine 10 entries, web 10 entries,
+  NUL-separated, single trailing NUL, all exist) and HEAD (add8ac78, the
+  service-rename commit) before pushing. Pushed as ONE bulk push (engine
+  + web + this handover) with `[skip ci] [skip render]` — the hosting
+  move (Vercel frontend + new Render account) is under way; the new
+  services have auto-deploy OFF, so no deploy could run from this push.
+- Parent also verified the NEW engine live: `GET
+  https://omniciv-engine.onrender.com/health` → `{"status":"ok",
+  "engine_version":"0.1.0"}` (2026-12-05 ~11:32 WAT). It serves the code
+  as of the Blueprint's first deploy — the S12+S13 and S9+S10+S11 fixes
+  reach it on the next manual deploy.
+- Evidence: `~/workspace/omniciv-diagnosis/audit-s9-s10-s11-evidence.md`
+  (hand calcs in `/tmp/s9s10s11_handcalcs.py`, independent, imports
+  nothing from the engine).
+
+### Flagged, not fixed
+
+- **Fallback corpus gap (owed follow-up):** the 88 stored fallbacks cover
+  Meyerhof bearing, elastic settlement and infinite slope only — none of
+  the three changed paths (Terzaghi, Schmertmann, planar-with-r_u) is
+  among them, so regen `--check` passes with the file untouched. Add a
+  Terzaghi strip, a Schmertmann layered-sand and a planar-with-r_u spec
+  to `getTestingExamples()` in `lib/db/testing-seed.ts` (88 → 91
+  examples). A follow-up coordinator is building this next.
+- **`refresh-testing-account --apply` still owed** after this batch
+  (parent, after the new infra is live).
+- **Terzaghi 34° = 36.0** (Bowles 1988 + 5th ed.) vs 35.0 in one secondary
+  transcription — decided for Bowles, recorded in the engine comment and
+  on the table page.
+- Live phone checks owed after deploy: Terzaghi strip (q_ult 1130.43,
+  Nγ 19.7), Schmertmann square (S_i 10.57 mm, I_z profile starting at
+  0.1 in the figure), planar with r_u = 0.3 (FS 0.778, pore-pressure step
+  shown).

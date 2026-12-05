@@ -19,7 +19,9 @@ Method
   to the slope. Dry cohesionless: ``FS = tanφ'/tanβ``.
 * ``planar`` — Culmann's single-plane wedge for a finite slope of height ``H`` and
   face angle ``β``; the trial plane through the toe that minimises FS is found by
-  search, giving the critical plane angle (≈ (β+φ')/2).
+  search, giving the critical plane angle (≈ (β+φ')/2). Pore pressure enters
+  through ``r_u`` as a force U = r_u·γ·A/cosθ on the plane, reducing the
+  effective normal N' = N − U.
 * ``slices`` — a circular slip analysed by vertical slices, reporting both the
   **Fellenius (ordinary)** and the **Bishop simplified** factor of safety on a
   trial circle, with a pore-pressure ratio ``r_u``.
@@ -89,10 +91,20 @@ def _fs_infinite(model: SlopeStabilityInput, phi: float, beta: float, z: float):
 
 def _fs_planar(model: SlopeStabilityInput, phi: float, beta: float, H: float, n: int = 1200):
     """Culmann single-plane wedge: minimise FS over the trial plane angle θ∈(0,β).
-    Returns (FS_min, θ_crit, curve, detail)."""
+    Returns (FS_min, θ_crit, curve, detail).
+
+    Pore pressure (audit S11) enters through r_u, in the module's own
+    convention (u = r_u·γ·z, pore pressure = r_u × γ × vertical depth): the
+    total pore force on the plane is U = r_u·γ·A/cosθ, because integrating the
+    depth over the plane gives ∫depth·ds = A/cosθ exactly (the depth varies
+    linearly along the plane), and the effective normal is N' = N − U, floored
+    at zero. The surcharge is surface load — it adds weight V but no pore
+    pressure. The critical-height bisection reuses this kernel, so H_c
+    automatically accounts for r_u too."""
     g = model.gamma
     c = model.c
     q = model.surcharge
+    ru = model.r_u
     tanphi = math.tan(phi)
     si = math.sin(beta)
     cot_i = math.cos(beta) / si
@@ -112,12 +124,15 @@ def _fs_planar(model: SlopeStabilityInput, phi: float, beta: float, H: float, n:
         length = H / sth                                         # failure-plane length
         n_normal = vload * cth
         t_drive = vload * sth
-        resist = c * length + n_normal * tanphi
+        pore = ru * g * area / cth                               # U = r_u·γ·A/cosθ (audit S11)
+        n_eff = max(0.0, n_normal - pore)                        # effective normal on the plane
+        resist = c * length + n_eff * tanphi
         fs = (resist / t_drive) if t_drive > 1e-12 else math.inf
         if math.isfinite(fs):
             curve.append({"theta_deg": round(math.degrees(th), 2), "FS": round(fs, 4)})
         if best is None or fs < best[0]:
-            best = (fs, th, {"W": w, "L": length, "N": n_normal, "T": t_drive, "area": area, "b_top": max(0.0, b_top), "V": vload})
+            best = (fs, th, {"W": w, "L": length, "N": n_normal, "T": t_drive, "area": area,
+                             "b_top": max(0.0, b_top), "V": vload, "U": pore, "N_eff": n_eff})
     fs_min, th_crit, detail = best
     return fs_min, th_crit, curve, detail
 
@@ -352,9 +367,6 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
             _surcharge_note = "no crest width remains on the critical plane (b_top = 0), so the surcharge adds nothing to the wedge"
         else:
             _surcharge_note = "no surcharge on the crest, so the wedge weight is the soil alone"
-        if model.r_u > 0:
-            _surcharge_note += (f"; r_u = {model.r_u:g} is supplied but the Culmann wedge applies no pore pressure "
-                                "— the FS is computed dry")
         steps.append(_step(
             "Culmann wedge weight and forces on the trial plane",
             r"W=\tfrac12\gamma H^2\dfrac{\sin(\beta-\theta)}{\sin\theta\sin\beta},\quad N=V\cos\theta,\ T=V\sin\theta",
@@ -362,13 +374,25 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
             round(detail["W"], 2), _KNM, "ss_culmann", cite,
             note=_surcharge_note,
         ))
+        if model.r_u > 0:
+            steps.append(_step(
+                "Pore pressure on the trial plane (r_u)",
+                r"U=r_u\,\gamma\,\dfrac{A}{\cos\theta},\quad N'=N-U",
+                f"U = {model.r_u:g}·{model.gamma:g}·{detail['area']:.2f}/cos{math.degrees(th):.1f}° = {detail['U']:.2f} kN/m; "
+                f"N' = {detail['N']:.2f} − {detail['U']:.2f} = {detail['N_eff']:.2f} kN/m",
+                round(detail["U"], 2), _KNM, "ss_porepressure", cite,
+                note="pore pressure is r_u × γ × depth, integrated over the plane — ∫depth·ds = A/cosθ exactly, "
+                     "so U = r_u·γ·A/cosθ; the surcharge adds weight but no pore pressure",
+            ))
         steps.append(_step(
             "Factor of safety on the critical plane (minimised over θ)",
-            r"FS(\theta)=\dfrac{c'L+N\tan\varphi'}{T},\qquad \theta_{cr}\approx\tfrac{\beta+\varphi'}{2}",
-            f"FS = ({model.c:g}·{detail['L']:.2f} + {detail['N']:.2f}·tan{model.phi:g}°)/{detail['T']:.2f} = {fs:.3f}",
+            r"FS(\theta)=\dfrac{c'L+N'\tan\varphi'}{T},\qquad \theta_{cr}\approx\tfrac{\beta+\varphi'}{2}",
+            f"FS = ({model.c:g}·{detail['L']:.2f} + {detail['N_eff']:.2f}·tan{model.phi:g}°)/{detail['T']:.2f} = {fs:.3f}",
             round(fs, 3) if math.isfinite(fs) else None, "", "ss_culmann", cite,
             note=f"the reported plane is the one giving the lowest FS — θ_cr = {math.degrees(th):.1f}° "
-                 f"against the (β+φ')/2 ≈ {(model.slope_angle_deg + model.phi) / 2:.1f}° rule of thumb",
+                 f"against the (β+φ')/2 ≈ {(model.slope_angle_deg + model.phi) / 2:.1f}° rule of thumb"
+                 + (f"; N' is the effective normal after the pore-pressure force U = {detail['U']:.2f} kN/m"
+                    if model.r_u > 0 else ""),
         ))
         checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
         results = [
