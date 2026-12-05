@@ -574,6 +574,71 @@ export function storedChatsForWrite(
   return loaded ? { activeId, threads } : loadStoredChats();
 }
 
+/** JSON equality with a reference fast-path — the upsert compares the
+ *  live thread against the stored copy, and on a load they are the
+ *  same object (or the same JSON), so the common case never
+ *  stringifies. The length short-circuit keeps a photo-heavy thread
+ *  cheap: an appended turn changes the length before any string is
+ *  built. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) return false;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The thread-list upsert (timeline fix, 2026-12-05): opening an old
+ * chat stamped it "just now" and moved it to the top, because the old
+ * effect re-saved the open thread with `updatedAt: Date.now()` on
+ * every load. A message sent or received is the only thing that
+ * refreshes the timestamp and the position:
+ *
+ * - live content identical to the stored copy (a load, a switch, a
+ *   remount) → the list is returned untouched, same reference;
+ * - only the picker or the summary changed (a summary landing after
+ *   an open, a picker switch) → the new values are recorded in place,
+ *   position and timestamp untouched — that is bookkeeping, not a
+ *   message;
+ * - the turns changed (a turn sent, received, or edited) → the thread
+ *   is stamped now and moved to the top, title refreshed.
+ *
+ * Exported for the timeline smoke (timeline-repro/harness.mts), which
+ * proves the load/send cases against the real decision. The cloud
+ * merge is unaffected: it writes the merged list directly and never
+ * goes through this function, so newest-updatedAt-wins still holds.
+ */
+export function upsertThreadEntry(
+  prev: StoredThread[],
+  activeId: string,
+  turns: Turn[],
+  picker: PickerSession | null,
+  memory: ThreadMemory | null,
+): StoredThread[] {
+  const existing = prev.find((t) => t.id === activeId);
+  if (existing) {
+    const sameTurns = sameJson(existing.turns, turns);
+    const samePicker = sameJson(existing.picker, picker);
+    const sameMemory = sameJson(existing.memory, memory);
+    if (sameTurns && samePicker && sameMemory) return prev;
+    if (sameTurns) {
+      return prev.map((t) => (t.id === activeId ? { ...t, picker, memory } : t));
+    }
+  }
+  const entry: StoredThread = {
+    id: activeId,
+    title: threadTitle(turns),
+    updatedAt: Date.now(),
+    turns,
+    picker,
+    memory,
+  };
+  return [entry, ...prev.filter((t) => t.id !== activeId)].slice(0, MAX_THREADS);
+}
+
 function AssistantBubble({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex gap-2">
@@ -820,21 +885,15 @@ export function ChatThread({
     };
   }, []);
 
-  // Upsert the active thread into the list on every change (most recent
-  // first, title refreshed). The guard below still skips a transient empty
-  // state; in practice a live thread always has at least the intro message.
+  // Upsert the active thread into the list on every change — see
+  // upsertThreadEntry: a message sent or received stamps the thread
+  // "now" and moves it to the top; opening a thread changes neither.
+  // The guard below still skips a transient empty state; in practice
+  // a live thread always has at least the intro message.
   useEffect(() => {
     if (!loaded || !activeId) return;
     if (turns.length === 0 && !picker) return;
-    const entry: StoredThread = {
-      id: activeId,
-      title: threadTitle(turns),
-      updatedAt: Date.now(),
-      turns,
-      picker,
-      memory,
-    };
-    setThreads((prev) => [entry, ...prev.filter((t) => t.id !== activeId)].slice(0, MAX_THREADS));
+    setThreads((prev) => upsertThreadEntry(prev, activeId, turns, picker, memory));
   }, [turns, picker, memory, loaded, activeId]);
 
   // Write the list to storage whenever it changes — and, debounced,
