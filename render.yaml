@@ -1,9 +1,9 @@
 # render.yaml — one-click Blueprint to host OmniCiv on Render's FREE tier.
 #
 # Setup: push this repo to GitHub, then in Render: New ▸ Blueprint ▸ pick the repo.
-# Render reads this file and creates the THREE services below. It prompts you
-# for the secret env vars (Supabase keys + language-provider keys); everything
-# else is set here. NOTE: adding a new service to an existing Blueprint does
+# Render reads this file and creates the TWO services below. It prompts you
+# for the secret env vars (language-provider keys + SUPABASE_DB_URL);
+everything else is set here. NOTE: adding a new service to an existing Blueprint does
 # not always create it automatically — if omniciv-orchestrator does not appear
 # after a deploy, create it in the dashboard as a Docker web service from
 # services/orchestrator and set the same env vars.
@@ -62,35 +62,9 @@ services:
       - key: SUPABASE_DB_URL
         sync: false
 
-  # ── Next.js web app (Node; pnpm workspace — build from the repo root) ────────
-  - type: web
-    name: omniciv-web
-    runtime: node
-    plan: free
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
-    startCommand: pnpm --filter @omniciv/web start
-    envVars:
-      - key: NODE_VERSION
-        value: "20"
-      # Public Supabase project URL (safe to commit — it ships to the browser anyway).
-      - key: NEXT_PUBLIC_SUPABASE_URL
-        value: https://fdphksquwusmblpiumwp.supabase.co
-      # Secrets — you paste these once when Render creates the Blueprint. Never committed.
-      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      # These assume the service names below are free on onrender.com. If Render
-      # appended a random suffix (name already taken), fix these three + redeploy web.
-      - key: NEXT_PUBLIC_APP_URL
-        value: https://omniciv-web.onrender.com
-      - key: COMPUTE_URL
-        value: https://omniciv-compute.onrender.com
-      - key: ORCHESTRATOR_URL
-        value: https://omniciv-orchestrator.onrender.com
-      - key: NEXT_PUBLIC_AUTH_DISABLED
-        value: "false"
-      - key: NEXT_PUBLIC_FEATURE_LEARN_MODE
-        value: "true"
-      - key: NEXT_PUBLIC_FEATURE_OFFLINE_PYODIDE
-        value: "false"
+# ── Web app — NOT here anymore ───────────────────────────────────────────────
+# The Next.js frontend moved to Vercel (2026-12-05): Render's free workspace
+# ran out of its 500 build minutes/month. The web service is created in
+# Vercel from this same repo (root directory = repo root,
+# build `pnpm --filter @omniciv/web build`, output `apps/web/.next`).
+# Its env vars live in the Vercel dashboard, not here.
