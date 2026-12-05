@@ -20635,3 +20635,95 @@ Recalculate + **Regenerate fallback examples** + commit-back
 must ALL pass this time. The run's ingest step also covers
 the precision fix's owed re-ingest (stored chunks gain
 `standard_slug`).
+
+## 2026-12-05 — Choice trap: a new topic while a choice is open no longer concatenates onto the old problem (coordinator, pushed 813552d1)
+
+Owner's reports (2026-12-04 ~18:30–18:35 WAT, screenshots):
+in the thread where he'd just picked the RC beam, "Slab" and "I
+want to do calculations on slab" both returned the beam-first
+choice list — and even "I asked about slab but your ranking is
+talking about beam first, why?" and "If I am to do a full
+structural calculation design, how do I start?" got the same
+beam-first list. While a choice was open, EVERY message was
+concatenated onto the old problem; he could not ask about the
+ranking, ask guidance, or change topic until he tapped an
+option.
+
+### Root cause (proven, not the router)
+
+Cold `/route-methods` probes rank slab first for his exact
+words, so the router was fine. The bug was web-tier:
+`routeChatText` returned `choice` before any escape, and the
+dispatch concatenated the old problem onto every message
+(`"RC beam in bs 8110 — Slab"` → beam first). A second UX
+root cause: family choices keep family order (beam → flexure
+→ shear) while `recommended` can sit 2nd — that's how he
+read the last item as the recommendation.
+
+### What changed (3 web files, no orchestrator files)
+
+**`apps/web/src/lib/orchestrator/route-text.ts`** — new
+`routeWhileChoiceOpen` replaces the blanket choice return.
+Escapes, in order: (1) dismissal ("none of these") → local
+note, closes the choice; (2) calculation request (verb +
+method) → fresh problem, never concatenated; (3) guidance
+("How do I start a full structural design?", "What is the
+first step…?") → standards path; (4) ranking question →
+local answer from `explainRanking` (top pick + its own
+reason, named option's position when exactly one is named,
+"ranked best match first" — no model, no invented values);
+(5) result follow-up when a result exists; (6) names a
+method the choice doesn't offer → fresh problem; (7) any
+other question → standards; (8) digit-less statement naming
+no method ("foundation") → fresh problem. Genuine
+continuations ("the span is 6 m", "450") still re-classify
+as before. New `choice-note` route kind; `problem` gains
+`abandonChoice`.
+
+**`apps/web/src/lib/orchestrator/pick.ts`** — new exported
+`sortChoiceRecommendedFirst`, applied in `callPickMethod`
+and `lowConfidenceChoice`: recommended option first, rest
+stable. Stored order is now display order, so render
+numbers and ranking positions agree.
+
+**`apps/web/src/components/orchestrator/ChatThread.tsx`** —
+passes `choiceOptions` into the router; `abandonChoice`
+clears the choice in-session (turn stays, buttons still
+work); `choice-note` dispatch appends the composed text;
+choice list now numbers every option (1, 2, 3…) with a
+"Listed best match first — the top option is the
+recommendation." header.
+
+### Verification (this batch, all green)
+
+- Route-text smoke extended (+20 cases): **49 passed, 0
+  failed** — covers the owner's exact words verbatim, all
+  escapes, genuine continuations, the options-unknown
+  fallback, `explainRanking` wording/positions, and the sort
+  both ways. Two first-run failures forced real fixes (calc
+  request moved before ranking; guidance method-guard dropped
+  after `steel-beam`'s bare `"beam"` keyword made "designing
+  a beam" falsely name a method). One expectation was
+  corrected, not the code: "How do I start a slab design?"
+  is a how-to-start question, so it takes the standards path.
+- Orchestrator suite: **268 passed** (regression check only;
+  untouched).
+- Typecheck: exit 0 (1m15s real). Build: exit 0, run
+  sequentially after typecheck.
+- Parent re-ran the route-text smoke (**49/49**, with the
+  stub loader — see AGENTS.md smoke-loader quirk), verified
+  the manifest (3 entries, NUL-separated, single trailing
+  NUL, all exist) and remote HEAD (ac4a367d) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/choice-trap-evidence.md`.
+
+### Live verification owed after deploy (owner's phone)
+
+- In a thread with a beam choice open, type "Slab" → a
+  fresh slab choice list, not the beam list.
+- Same state, ask "why is beam first?" → a local ranking
+  answer naming the top pick, not the choice list.
+- "How do I start a full structural design?" while a choice
+  is open → guidance, not the choice list.
+- Any choice list shows numbered options with the
+  recommended one first and the "Listed best match first"
+  header.
