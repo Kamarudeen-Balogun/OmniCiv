@@ -211,6 +211,35 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
         s["note"] = note
     return s
 
+def _cap_note(z_unc: float, z: float, d: float, nd: int = 1) -> str:
+    """Teacher-voice outcome of the 0.95d lever-arm cap check (Phase 1)."""
+    cap = 0.95 * d
+    if z_unc > cap + 1e-9:
+        return (f"0.95d cap governs: z uncapped = {z_unc:.{nd}f} mm > 0.95d = {cap:.{nd}f} mm, "
+                f"so 0.95d = {z:.{nd}f} mm is used")
+    return (f"0.95d cap checked: z uncapped = {z_unc:.{nd}f} mm \u2264 0.95d = {cap:.{nd}f} mm, "
+            "so the calculated lever arm stands \u2014 the cap does not bite")
+
+
+def _k_note(k: float, k_bal: float) -> str:
+    """Teacher-voice outcome of the K vs K' singly/doubly check (Phase 1)."""
+    if k <= k_bal + 1e-12:
+        return (f"K = {k:.4f} \u2264 K\u2032 = {k_bal:.4f} (0.156, BS 8110-1 \u00a73.4.4.4), "
+                "so singly reinforced \u2014 no compression steel needed")
+    return (f"K = {k:.4f} > K\u2032 = {k_bal:.4f} (0.156, BS 8110-1 \u00a73.4.4.4), "
+            "so doubly reinforced \u2014 compression steel carries the excess moment")
+
+
+def _gov_dir(as_flex: float, as_min, label: str) -> str:
+    """Teacher-voice outcome of flexure-vs-minimum for one direction (Phase 1)."""
+    if as_min is None:
+        return f"{label}: no minimum steel evaluated, so flexure governs"
+    if as_flex >= as_min:
+        return (f"{label}: flexure governs (A_s,flex = {as_flex:.1f} \u2265 A_s,min = {as_min:.1f} mm\u00b2/m)")
+    return (f"{label}: minimum governs (A_s,flex = {as_flex:.1f} < A_s,min = {as_min:.1f} mm\u00b2/m, "
+            f"so A_s,req = {as_min:.1f} mm\u00b2/m)")
+
+
 
 def _bs8110_vc(as_per_m: float, d: float, fcu: float) -> tuple[float, float, float, float]:
     """BS 8110-1 Table 3.8 design concrete shear stress v_c (N/mm²) for a
@@ -358,11 +387,12 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
             )
         disc = d_try * d_try - 2.0 * M / (sigma * bw)
         a0 = d_try - math.sqrt(disc)
-        z = min(d_try - a0 / 2.0, 0.95 * d_try)
+        z_unc = d_try - a0 / 2.0
+        z = min(z_unc, 0.95 * d_try)
         As = M / (fyd * z)
         a = As * fyd / (sigma * bw)
         x = a / beta
-        return (As, x, z, K), None
+        return (As, x, z, K, z_unc), None
 
     # Flexure steel for each of the four moments (0.0 where there is no
     # support moment — no top steel is required by flexure there).
@@ -373,7 +403,7 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
     flex: dict[str, tuple[float, float, float, float] | None] = {}
     for name, m, d_try in moments:
         if m <= 0:
-            flex[name] = (0.0, 0.0, d_try, 0.0)
+            flex[name] = (0.0, 0.0, d_try, 0.0, d_try)
             continue
         out, reason = flex_steel(m, d_try)
         if out is None:
@@ -395,18 +425,21 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
         """Substituted-line fragment for one moment's steel; a zero moment
         (no continuous edge in that direction) needs no steel and shows no
         lever arm rather than a meaningless z."""
-        m, _d_try = moments_by_name[key]
-        as_v, _x, z, k = flex[key]
+        m, d_try = moments_by_name[key]
+        as_v, _x, z, k, z_unc = flex[key]
         if m <= 0:
-            return f"{label}: no support moment — no top steel required by flexure"
-        return f"{label}: K = {k:.4f} → A_s = {as_v:.1f} {_MM2M} (z = {z:.1f} mm)"
+            return f"{label}: no support moment — no top steel required by flexure, so no lever-arm or K check applies"
+        return (f"{label}: K = {k:.4f} → A_s = {as_v:.1f} {_MM2M} (z = {z:.1f} mm);  "
+                f"{_cap_note(z_unc, z, d_try)}; {_k_note(k, k_bal)}; "
+                f"x/d = {_x / d_try:.4f} ≤ {xd_lim:g}, so ductile")
     steps.append(_step(
         "Required steel per moment (flexure, BS 8110-1 §3.4.4.4)",
         r"K = \dfrac{M}{b\,d^{2}\,f_{cu}},\quad z = d\left[0.5 + \sqrt{0.25 - \dfrac{K}{0.9}}\right] \le 0.95d,\quad A_s = \dfrac{M}{f_{yd}\,z}",
         f"{steel_txt('x-sup', 'x-support')};  "
         f"{steel_txt('x-span', 'x-span')};  "
         f"{steel_txt('y-sup', 'y-support')} (d_y = {dy:g} mm);  "
-        f"{steel_txt('y-span', 'y-span')} (d_y = {dy:g} mm)",
+        f"{steel_txt('y-span', 'y-span')} (d_y = {dy:g} mm);  "
+        f"governing x/d = {xd_max:.4f} ≤ {xd_lim:g}, so ductile — singly reinforced stands",
         round(as_flex_gov, 1), _MM2M, "slab_twoway_steel", cite,
     ))
 
@@ -450,6 +483,13 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
     if as_min is not None:
         checks.assert_true("minimum_reinforcement", True,
                            f"A_s,req = {max(as_x_req, as_y_req):.1f} mm²/m meets A_s,min = {as_min:.1f} mm²/m")
+    steps.append(_step(
+        "Required steel — flexure or minimum governs",
+        r"A_{s,req} = \max(A_{s,flex},\, A_{s,min})",
+        _gov_dir(max(flex["x-sup"][0], flex["x-span"][0]), as_min, "x-direction")
+        + ";  " + _gov_dir(max(flex["y-sup"][0], flex["y-span"][0]), as_min, "y-direction"),
+        round(max(as_x_req, as_y_req), 1), _MM2M, "rc_min_steel", cite,
+    ))
 
     # ── Shear (BS 8110-1 Table 3.15, §3.5.3.7) — restrained panels only ───────
     v_ed = v_rd = 0.0

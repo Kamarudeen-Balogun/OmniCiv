@@ -75,6 +75,39 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
     return s
 
 
+
+def _cap_note(z_unc: float, z: float, d: float, capped: bool, nd: int = 3) -> str:
+    """Teacher-voice outcome of the 0.95d lever-arm cap check (Phase 1)."""
+    if not capped:
+        return f"no 0.95d cap applies here, so z = {z:.{nd}f} mm stands as calculated"
+    cap = 0.95 * d
+    if z_unc > cap + 1e-9:
+        return (f"0.95d cap governs: z uncapped = {z_unc:.{nd}f} mm > 0.95d = {cap:.{nd}f} mm, "
+                f"so 0.95d = {z:.{nd}f} mm is used")
+    return (f"0.95d cap checked: z uncapped = {z_unc:.{nd}f} mm \u2264 0.95d = {cap:.{nd}f} mm, "
+            "so the calculated lever arm stands \u2014 the cap does not bite")
+
+
+def _k_note(k: float, k_bal: float, code: str) -> str:
+    """Teacher-voice outcome of the K vs K' singly/doubly check (Phase 1)."""
+    lim = "0.156, BS 8110-1 \u00a73.4.4.4" if code == "BS8110" else "EC2 ductility limit"
+    if k <= k_bal + 1e-12:
+        return (f"K = {k:.4f} \u2264 K\u2032 = {k_bal:.4f} ({lim}), so singly reinforced "
+                "\u2014 no compression steel needed")
+    return (f"K = {k:.4f} > K\u2032 = {k_bal:.4f} ({lim}), so doubly reinforced "
+            "\u2014 compression steel carries the excess moment")
+
+
+def _beam_min_note(as_final: float, as_min: float) -> str:
+    """Teacher-voice outcome of the minimum-steel check (Phase 1). The beam
+    module does NOT raise the steel to the minimum, so the note says so."""
+    if as_final >= as_min:
+        return (f"A_s = {as_final:.1f} mm\u00b2 \u2265 A_s,min = {as_min:.1f} mm\u00b2, "
+                "so the calculated steel stands \u2014 the minimum does not govern")
+    return (f"A_s = {as_final:.1f} mm\u00b2 < A_s,min = {as_min:.1f} mm\u00b2, "
+            "so the minimum governs \u2014 the steel must be increased to at least "
+            f"A_s,min = {as_min:.1f} mm\u00b2; this section as sized does not yet meet it")
+
 def _stress_block_factors(fck: float) -> tuple[float, float, float]:
     """EC2 §3.1.7 rectangular-block factors (λ, η) and ultimate concrete strain
     ε_cu3, valid across the whole strength range (constant to C50/60)."""
@@ -204,7 +237,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         steps.append(_step(
             "Rectangular stress-block factors (EC2 §3.1.7)",
             r"\lambda,\ \eta,\ \varepsilon_{cu}",
-            f"f_ck = {fck:g} MPa → λ = {lam:.4f}, η = {eta:.4f}, ε_cu = {eps_cu:.4f}",
+            f"f_ck = {fck:g} MPa → λ = {lam:.4f}, η = {eta:.4f}, ε_cu = {eps_cu:.4f}  "
+            + ("(f_ck ≤ 50 MPa, so λ, η stay at their constant values and ε_cu = 0.0035)"
+               if fck <= 50.0 else
+               "(f_ck > 50 MPa, so λ and η reduce and ε_cu falls with strength)"),
             round(lam, 4), None, "rc_stress_block", cite,
         ))
         sigma_expr = r"\eta\,f_{cd}"
@@ -253,7 +289,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         steps.append(_step(
             "Whitney stress-block factor (ACI 318 §22.2.2.4)",
             r"\beta_1,\quad \sigma = 0.85\,f'_c",
-            f"f'_c = {fck:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}",
+            f"f'_c = {fck:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}  "
+            + ("(f'_c ≤ 28 MPa, so β₁ stays at 0.85)" if fck <= 28.0 else
+               "(β₁ has hit its 0.65 floor)" if beta1 <= 0.65 + 1e-9 else
+               "(f'_c > 28 MPa, so β₁ reduces 0.05 per 7 MPa above 28 MPa)"),
             round(beta1, 4), None, "aci_beta1", cite,
         ))
         sigma_expr = r"0.85\,f'_c"
@@ -324,7 +363,9 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 (r"\sigma\,b\,(0.9x) + A'_s\,f_{sc} = A_s\,f_{yd}" if code == "BS8110"
                  else r"\sigma\,b\,\lambda x + A'_s\,f_{sc} = A_s\,f_{yd}"),
                 f"solve → x = {x:.3f} mm, a = {a:.3f} mm; compression steel stress f_sc = {fsc:.1f} MPa"
-                + ("  (yielded)" if fsc >= fyd - 1e-6 else "  (not yielded)"),
+                + (f"  (ε_sc = {eps_sc:.5f} ≥ ε_y = {eps_y:.5f}, so the compression steel has yielded — f_sc = f_yd)"
+                   if fsc >= fyd - 1e-6 else
+                   f"  (ε_sc = {eps_sc:.5f} < ε_y = {eps_y:.5f}, so the compression steel has not yielded — f_sc = E_s·ε_sc < f_yd is used)"),
                 round(x, 3), _MM, "rc_compression_steel", cite,
             ))
 
@@ -338,7 +379,9 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 "Ductility check (limit on x/d)",
                 r"\dfrac{x}{d} \le \left(\dfrac{x}{d}\right)_{lim}",
                 f"x/d = {xd:.4f} {'≤' if ductile else '>'} {xd_lim:g} → {'ductile' if ductile else 'OVER-reinforced'}"
-                f"  (limit {xd_lim:g} for f_ck ≤ 50 MPa; 0.35 above 50 MPa)",
+                f"  (limit {xd_lim:g} for f_ck ≤ 50 MPa; 0.35 above 50 MPa)"
+                + (" — singly reinforced stands" if ductile else
+                   " — singly reinforced cannot carry it; compression steel is required"),
                 round(xd, 4), None, "rc_neutral_axis", cite,
             ))
             eps_s = eps_cu * (d - x) / x
@@ -349,7 +392,9 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 "Ductility check (limit on x/d)",
                 r"\dfrac{x}{d} \le 0.5",
                 f"x/d = {xd:.4f} {'≤' if ductile else '>'} 0.5 → {'ductile' if ductile else 'OVER-reinforced'}"
-                "  (BS 8110-1 §3.4.4.4: x ≤ d/2, K′ = 0.156)",
+                "  (BS 8110-1 §3.4.4.4: x ≤ d/2, K′ = 0.156)"
+                + (" — singly reinforced stands" if ductile else
+                   " — singly reinforced cannot carry it; compression steel is required"),
                 round(xd, 4), None, "bs8110_ductility", cite,
             ))
             eps_s = eps_cu * (d - x) / x
@@ -361,7 +406,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             steps.append(_step(
                 "Net tensile strain and strength-reduction factor",
                 r"\varepsilon_t = \varepsilon_{cu}\dfrac{d-c}{c},\quad \phi(\varepsilon_t)",
-                f"ε_t = {eps_s:.5f} → {phi_label}, φ = {phi:.3f}  (c/d = {xd:.4f})",
+                f"ε_t = {eps_s:.5f} → {phi_label}, φ = {phi:.3f}  (c/d = {xd:.4f})  "
+                + (f"(ε_t ≥ 0.005, so tension-controlled — φ = 0.90)" if eps_s >= 0.005 else
+                   f"(ε_t ≤ ε_ty = {eps_y:.5f}, so compression-controlled — φ = 0.65)" if eps_s <= eps_y else
+                   f"(ε_ty = {eps_y:.5f} < ε_t < 0.005, so transition — φ interpolates between 0.65 and 0.90)"),
                 round(eps_s, 5), None, "aci_phi_factor", cite,
             ))
             checks.assert_true("tension_steel_yields", eps_s >= eps_y, f"tension steel strain ε_t = {eps_s:.5f} must reach yield ε_ty = {eps_y:.5f}")
@@ -382,7 +430,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         steps.append(_step(
             "Lever arm of the internal couple",
             r"z = d - \bar{y}_c" + (r" \le 0.95\,d" if cap95 else ""),
-            f"z = {d:g} − {ybar:.3f} = {z_unc:.3f} mm" + (f" → {z:.3f} mm (0.95 d governs)" if cap95 and z < z_unc - 1e-9 else ""),
+            f"z = {d:g} − {ybar:.3f} = {z_unc:.3f} mm;  " + _cap_note(z_unc, z, d, cap95),
             round(z, 3), _MM, "rc_lever_arm", cite,
         ))
 
@@ -439,9 +487,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             if a_try <= a_bal + 1e-9:
                 a_ = a_try
                 x_ = a_ / beta
-                z_ = min(d - a_ / 2.0, 0.95 * d) if cap95 else d - a_ / 2.0
+                z_unc_ = d - a_ / 2.0
+                z_ = min(z_unc_, 0.95 * d) if cap95 else z_unc_
                 As_ = sigma * w * a_ / fyd
-                return True, {"mode": "singly", "a": a_, "x": x_, "z": z_, "As": As_, "Asp": 0.0}
+                return True, {"mode": "singly", "a": a_, "x": x_, "z": z_, "z_unc": z_unc_, "As": As_, "Asp": 0.0}
             # Doubly: cap concrete at the balanced block, add compression steel.
             a_ = a_bal
             x_ = xd_lim * d
@@ -457,7 +506,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             dM = m_tgt - m_bal
             Asp_ = dM / (fsc * (d - dp))
             As_ = m_bal / (fyd * z_bal) + Asp_ * fsc / fyd
-            return True, {"mode": "doubly", "a": a_, "x": x_, "z": z_bal, "As": As_, "Asp": Asp_,
+            return True, {"mode": "doubly", "a": a_, "x": x_, "z": z_bal, "z_unc": z_bal, "As": As_, "Asp": Asp_,
                           "m_bal": m_bal, "dM": dM, "fsc": fsc, "dprime": dp}
 
         # Report the demand utilisation (EC2 K / ACI R_n).
@@ -468,7 +517,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             steps.append(_step(
                 "Demand ratio K and balanced limit K'",
                 r"K = \dfrac{M_{Ed}}{b\,d^{2}\,f_{ck}},\quad K' \text{ at } (x/d)_{lim}",
-                f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  K' = {K_bal:.4f} → {'singly' if K <= K_bal else 'doubly (compression steel needed)'}",
+                f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  " + _k_note(K, K_bal, code),
                 round(K, 4), None, "rc_design_K", cite,
             ))
         elif code == "BS8110":
@@ -478,8 +527,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 "Demand ratio K and balanced limit K'",
                 r"K = \dfrac{M_{Ed}}{b\,d^{2}\,f_{cu}},\quad K' = 0.156\ \text{(BS 8110-1 §3.4.4.4)}",
                 f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  K' = {K_bal:.4f} (code 0.156 — "
-                "the 0.67f_cu/γ_m = 0.447f_cu used here gives 0.1558) → "
-                f"{'singly' if K <= K_bal else 'doubly (compression steel needed)'}",
+                "the 0.67f_cu/γ_m = 0.447f_cu used here gives 0.1558);  " + _k_note(K, K_bal, code),
                 round(K, 4), None, "bs8110_design_K", cite,
             ))
         else:
@@ -487,7 +535,8 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             steps.append(_step(
                 "Required flexural resistance factor R_n",
                 r"R_n = \dfrac{M_u}{\phi\,b\,d^{2}}",
-                f"R_n = {m_ed_kn:g}·10⁶/({phi:g}·{w0:g}·{d:g}²) = {Rn:.4f} {_MPA}",
+                f"R_n = {m_ed_kn:g}·10⁶/({phi:g}·{w0:g}·{d:g}²) = {Rn:.4f} {_MPA}  "
+                "(φ = 0.90 is the tension-controlled value used for design; the balanced check below decides singly vs doubly)",
                 round(Rn, 4), _MPA, "aci_rho_required", cite,
             ))
 
@@ -545,7 +594,9 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             steps.append(_step(
                 "Balanced concrete couple and the excess moment",
                 r"M_{bal}=\sigma\,b\,a_{bal}\,z_{bal},\quad \Delta M = M - M_{bal}",
-                f"M_bal = {info['m_bal'] / 1e6:.3f} kN·m; ΔM = {info['dM'] / 1e6:.3f} {_KNM} (carried by compression steel)",
+                f"M_bal = {info['m_bal'] / 1e6:.3f} kN·m; ΔM = {info['dM'] / 1e6:.3f} {_KNM} (carried by compression steel);  "
+                f"d' = {dprime_used:.0f} mm < x = {x:.0f} mm, so the compression steel lies above the neutral axis and can act in compression;  "
+                + _cap_note(info["z_unc"], z, d, cap95),
                 round(info["dM"] / 1e6, 3), _KNM, "rc_compression_steel", cite,
             ))
             steps.append(_step(
@@ -558,14 +609,16 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             steps.append(_step(
                 "Lever arm of the internal couple",
                 r"z = d - \tfrac{a}{2}" + (r"\le 0.95 d" if cap95 else ""),
-                f"a = {a:.3f} mm → z = {z:.3f} {_MM}",
+                f"a = {a:.3f} mm → z = {z:.3f} {_MM};  " + _cap_note(info["z_unc"], z, d, cap95),
                 round(z, 3), _MM, "rc_lever_arm", cite,
             ))
 
         steps.append(_step(
             "Required tension steel",
             r"A_s = \dfrac{M}{f_{yd}\,z}" if info["mode"] == "singly" else r"A_s = \dfrac{M_{bal}}{f_{yd} z_{bal}} + A'_s\dfrac{f_{sc}}{f_{yd}}",
-            f"A_s = {As_final:.1f} {_MM2}" + (f"  (incl. flange steel {info['as1']:.0f} mm²)" if "as1" in info else ""),
+            f"A_s = {As_final:.1f} {_MM2}" + (f"  (incl. flange steel {info['as1']:.0f} mm²)" if "as1" in info else "")
+            + ("  — singly reinforced, no compression steel" if info["mode"] == "singly" else
+               "  — doubly reinforced, compression steel carries the excess moment"),
             round(As_final, 1), _MM2, "rc_design_steel", cite,
         ))
         checks.assert_true("neutral_axis_in_section", 0.0 < x < d, "neutral axis must lie within the effective depth")
@@ -597,7 +650,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         steps.append(_step(
             "Reinforcement ratio and minimum-steel check",
             r"\rho = \dfrac{A_s}{b_t\,d};\quad " + min_expr,
-            f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm² → A_s = {As_final:.0f} mm² {'≥' if As_final >= as_min else '<'} A_s,min",
+            f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm² → A_s = {As_final:.0f} mm² {'≥' if As_final >= as_min else '<'} A_s,min;  "
+            + _beam_min_note(As_final, as_min)
+            + f"  (0.26·f_ctm/f_yk = {0.26 * fctm / fyk:.5f} vs 0.0013 — the "
+              f"{'first' if 0.26 * fctm / fyk >= 0.0013 else 'second'} term governs)",
             round(rho, 3), "%", "rc_min_steel", cite,
         ))
         checks.assert_true("minimum_reinforcement", As_final >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm²")
@@ -643,13 +699,17 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 as_min = pct * ac_min
                 parts.append(
                     f"A_s,min = {pct * 100:.2f}%·A_c = {as_min:.1f} mm² ({min_note}) → A_s = {As_final:.0f} mm² "
-                    f"{'≥' if As_final >= as_min else '<'} A_s,min"
+                    f"{'≥' if As_final >= as_min else '<'} A_s,min;  " + _beam_min_note(As_final, as_min)
                 )
                 checks.assert_true("minimum_reinforcement", As_final >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm²")
             parts.append(
                 f"A_s,max = 4%·A_c = {as_max:.1f} mm² → A_s = {As_final:.0f} mm² "
                 f"{'≤' if As_final <= as_max else '>'} A_s,max"
-                + (f";  A'_s = {Asp_used:.1f} mm² {'≤' if Asp_used <= as_max else '>'} A_s,max" if Asp_used > 0 else "")
+                + (f" — the maximum does not govern" if As_final <= as_max else
+                   " — too much steel, the maximum governs and A_s must be reduced")
+                + (f";  A'_s = {Asp_used:.1f} mm² {'≤' if Asp_used <= as_max else '>'} A_s,max"
+                   + (" — the maximum does not govern" if Asp_used <= as_max else
+                      " — too much compression steel, the maximum governs") if Asp_used > 0 else "")
             )
             steps.append(_step(
                 "Reinforcement ratio and minimum-steel check",
@@ -669,7 +729,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         steps.append(_step(
             "Reinforcement ratio and minimum-steel check",
             r"\rho = \dfrac{A_s}{b_t\,d};\quad " + min_expr,
-            f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm² → A_s = {As_final:.0f} mm² {'≥' if As_final >= as_min else '<'} A_s,min",
+            f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm² → A_s = {As_final:.0f} mm² {'≥' if As_final >= as_min else '<'} A_s,min;  "
+            + _beam_min_note(As_final, as_min)
+            + f"  (0.25√f'_c/f_y = {0.25 * math.sqrt(fck) / fyk:.5f} vs 1.4/f_y = {1.4 / fyk:.5f} — the "
+              f"{'first' if 0.25 * math.sqrt(fck) / fyk >= 1.4 / fyk else 'second'} term governs)",
             round(rho, 3), "%", "rc_min_steel", cite,
         ))
         checks.assert_true("minimum_reinforcement", As_final >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm²")

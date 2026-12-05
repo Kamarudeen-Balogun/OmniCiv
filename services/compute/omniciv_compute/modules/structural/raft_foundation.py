@@ -103,6 +103,44 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
         s["note"] = note
     return s
 
+def _cap_note(z_unc: float, z: float, d: float, capped: bool = True, nd: int = 1) -> str:
+    """Teacher-voice outcome of the 0.95d lever-arm cap check (Phase 1)."""
+    if not capped:
+        return f"no 0.95d cap applies in ACI, so z = {z:.{nd}f} mm stands as calculated"
+    cap = 0.95 * d
+    if z_unc > cap + 1e-9:
+        return (f"0.95d cap governs: z uncapped = {z_unc:.{nd}f} mm > 0.95d = {cap:.{nd}f} mm, "
+                f"so 0.95d = {z:.{nd}f} mm is used")
+    return (f"0.95d cap checked: z uncapped = {z_unc:.{nd}f} mm \u2264 0.95d = {cap:.{nd}f} mm, "
+            "so the calculated lever arm stands \u2014 the cap does not bite")
+
+
+def _k_note(k: float, k_bal: float, code: str) -> str:
+    """Teacher-voice outcome of the K vs K' singly/doubly check (Phase 1)."""
+    lim = "0.156, BS 8110-1 \u00a73.4.4.4" if code == "BS8110" else "EC2 ductility limit"
+    if k <= k_bal + 1e-12:
+        return (f"K = {k:.4f} \u2264 K\u2032 = {k_bal:.4f} ({lim}), so singly reinforced "
+                "\u2014 no compression steel needed")
+    return (f"K = {k:.4f} > K\u2032 = {k_bal:.4f} ({lim}), so doubly reinforced "
+            "\u2014 compression steel carries the excess moment")
+
+
+def _gov_sub(as_flex: float, as_min, as_req: float, solve_for: str, as_prov, unit: str) -> str:
+    """Teacher-voice outcome of flexure-vs-minimum: which steel governs (Phase 1)."""
+    if as_min is None:
+        base = f"no minimum steel evaluated, so flexure governs \u2014 A_s,req = {as_req:.1f} {unit}"
+    elif as_flex >= as_min:
+        base = (f"flexure governs: A_s,flex = {as_flex:.1f} \u2265 A_s,min = {as_min:.1f} {unit}, "
+                f"so A_s,req = {as_req:.1f} {unit}")
+    else:
+        base = (f"minimum governs: A_s,flex = {as_flex:.1f} < A_s,min = {as_min:.1f} {unit}, "
+                f"so A_s,req = {as_min:.1f} {unit}")
+    if solve_for == "check" and as_prov is not None:
+        base += (f"; provided A_s = {as_prov:.1f} {unit} "
+                 f"{'meets' if as_prov >= as_req else 'falls short of'} the required steel")
+    return base
+
+
 
 def _ceil_to(value: float, step: float) -> float:
     return math.ceil(value / step - 1e-9) * step
@@ -241,7 +279,10 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         steps.append(_step(
             "Whitney stress-block factor (ACI 318 §22.2.2.4)",
             r"\beta_1,\quad \sigma = 0.85\,f'_c",
-            f"f'_c = {fck:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}",
+            f"f'_c = {fck:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}  "
+            + ("(f'_c ≤ 28 MPa, so β₁ stays at 0.85)" if fck <= 28.0 else
+               "(β₁ has hit its 0.65 floor)" if beta1 <= 0.65 + 1e-9 else
+               "(f'_c > 28 MPa, so β₁ reduces 0.05 per 7 MPa above 28 MPa)"),
             round(beta1, 4), None, "aci_beta1", cite,
         ))
 
@@ -333,7 +374,7 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             c = a / beta1
             eps_t = eps_cu * (d - c) / c
             z = d - a / 2.0
-            return (As, c, z, Rn), eps_t
+            return (As, c, z, Rn, z), eps_t
         K = M / (bw * d * d * fck)
         K_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0)
         if K > K_bal:
@@ -344,11 +385,12 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             )
         disc = d * d - 2.0 * M / (sigma * bw)
         a0 = d - math.sqrt(disc)
-        z = min(d - a0 / 2.0, 0.95 * d)
+        z_unc = d - a0 / 2.0
+        z = min(z_unc, 0.95 * d)
         As = M / (fyd * z)
         a = As * fyd / (sigma * bw)
         x = a / beta
-        return (As, x, z, K), None
+        return (As, x, z, K, z_unc), None
 
     # Flexure steel per direction (governing direction first in the trace).
     dir_results: dict[str, dict] = {}
@@ -358,8 +400,8 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             limitations.append(extra + " — section too small for the demand")
             checks.assert_true("section_adequate", False, extra)
             return _fail(model, steps, checks, limitations, cite)
-        As_flex, x_dir, z_dir, k_dir = out
-        dir_results[tag] = {"As_flex": As_flex, "x": x_dir, "z": z_dir, "k": k_dir, "M": m_dir}
+        As_flex, x_dir, z_dir, k_dir, z_unc_dir = out
+        dir_results[tag] = {"As_flex": As_flex, "x": x_dir, "z": z_dir, "k": k_dir, "z_unc": z_unc_dir, "M": m_dir}
         if code == "ACI":
             dir_results[tag]["eps_t"] = extra
 
@@ -380,12 +422,17 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         checks.assert_true("section_ductile", xd_gov <= xd_lim,
                            f"x/d = {xd_gov:.4f} must not exceed {xd_lim:g}")
 
+    # K' only exists for the BS/EC2 branches (ACI has no xd_lim).
+    k_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0) if code != "ACI" else 0.0
     if code == "ACI":
         steps.append(_step(
             "Required bottom steel (flexure, Whitney block)",
             r"R_n = \dfrac{M}{\phi\,b\,d^{2}},\quad \rho = \dfrac{0.85 f'_c}{f_y}\left(1-\sqrt{1-\dfrac{2 R_n}{0.85 f'_c}}\right),\quad A_s = \rho\,b\,d",
             f"B: R_n = {dir_results['B']['k']:.4f} MPa → A_s = {dir_results['B']['As_flex']:.1f} {_MM2M} (z = {dir_results['B']['z']:.1f} mm);  "
-            f"L: R_n = {dir_results['L']['k']:.4f} MPa → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm)",
+            f"R_n = {dir_results['B']['k']:.4f} < 0.85f'_c/2 = {0.425 * fck:.4f} MPa, so the Whitney block can carry it; no 0.95d cap in ACI, so z stands as calculated;  "
+            f"L: R_n = {dir_results['L']['k']:.4f} MPa → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm);  "
+            f"R_n = {dir_results['L']['k']:.4f} < 0.85f'_c/2 = {0.425 * fck:.4f} MPa, so the Whitney block can carry it; no 0.95d cap in ACI, so z stands as calculated;  "
+            f"ε_t = {eps_gov:.4f} ≥ 0.005, so tension-controlled — φ = 0.90 stands",
             round(max(dir_results["B"]["As_flex"], dir_results["L"]["As_flex"]), 1), _MM2M, "raft_design_steel", cite,
         ))
     elif code == "BS8110":
@@ -393,7 +440,9 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             "Required bottom steel (flexure, BS 8110-1 §3.4.4.4)",
             r"K = \dfrac{M}{b\,d^{2}\,f_{cu}},\quad z = d\left[0.5 + \sqrt{0.25 - \dfrac{K}{0.9}}\right] \le 0.95d,\quad A_s = \dfrac{M}{f_{yd}\,z}",
             f"B: K = {dir_results['B']['k']:.4f} (K′ = 0.1558) → A_s = {dir_results['B']['As_flex']:.1f} {_MM2M} (z = {dir_results['B']['z']:.1f} mm, x/d = {dir_results['B']['x'] / d:.4f});  "
-            f"L: K = {dir_results['L']['k']:.4f} → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm, x/d = {dir_results['L']['x'] / d:.4f})",
+            f"{_cap_note(dir_results['B']['z_unc'], dir_results['B']['z'], d)}; {_k_note(dir_results['B']['k'], k_bal, code)}; x/d = {dir_results['B']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile;  "
+            f"L: K = {dir_results['L']['k']:.4f} → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm, x/d = {dir_results['L']['x'] / d:.4f});  "
+            f"{_cap_note(dir_results['L']['z_unc'], dir_results['L']['z'], d)}; {_k_note(dir_results['L']['k'], k_bal, code)}; x/d = {dir_results['L']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile",
             round(max(dir_results["B"]["As_flex"], dir_results["L"]["As_flex"]), 1), _MM2M, "raft_design_steel", cite,
         ))
     else:
@@ -401,7 +450,9 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
             "Required bottom steel (flexure, EC2 §6.1)",
             r"K = \dfrac{M}{b\,d^{2}\,f_{ck}},\quad z = \min\!\left(d - \tfrac{a}{2},\, 0.95d\right),\quad A_s = \dfrac{M}{f_{yd}\,z}",
             f"B: K = {dir_results['B']['k']:.4f} (K′ = 0.1673) → A_s = {dir_results['B']['As_flex']:.1f} {_MM2M} (z = {dir_results['B']['z']:.1f} mm, x/d = {dir_results['B']['x'] / d:.4f});  "
-            f"L: K = {dir_results['L']['k']:.4f} → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm, x/d = {dir_results['L']['x'] / d:.4f})",
+            f"{_cap_note(dir_results['B']['z_unc'], dir_results['B']['z'], d)}; {_k_note(dir_results['B']['k'], k_bal, code)}; x/d = {dir_results['B']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile;  "
+            f"L: K = {dir_results['L']['k']:.4f} → A_s = {dir_results['L']['As_flex']:.1f} {_MM2M} (z = {dir_results['L']['z']:.1f} mm, x/d = {dir_results['L']['x'] / d:.4f});  "
+            f"{_cap_note(dir_results['L']['z_unc'], dir_results['L']['z'], d)}; {_k_note(dir_results['L']['k'], k_bal, code)}; x/d = {dir_results['L']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile",
             round(max(dir_results["B"]["As_flex"], dir_results["L"]["As_flex"]), 1), _MM2M, "raft_design_steel", cite,
         ))
 
@@ -413,7 +464,9 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         steps.append(_step(
             "Minimum bottom steel (EC2 §9.2.1.1)",
             r"A_{s,min} = \max\!\left(0.26\dfrac{f_{ctm}}{f_{yk}},\, 0.0013\right) b\,d",
-            f"f_ctm = {fctm:.3f} MPa → A_s,min = {as_min:.1f} {_MM2M} each way",
+            f"f_ctm = {fctm:.3f} MPa → A_s,min = {as_min:.1f} {_MM2M} each way  "
+            + f"(0.26·f_ctm/f_yk = {0.26 * fctm / fyk:.5f} vs 0.0013 — the "
+              f"{'first' if 0.26 * fctm / fyk >= 0.0013 else 'second'} term governs)",
             round(as_min, 1), _MM2M, "rc_min_steel", cite,
         ))
     elif code == "BS8110":
@@ -480,6 +533,13 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         as_req_L = max(as_req_L, as_min)
         checks.assert_true("minimum_reinforcement", True, f"A_s,req = {max(as_req_B, as_req_L):.1f} mm²/m meets A_s,min = {as_min:.1f} mm²/m")
     as_req_gov = max(as_req_B, as_req_L)
+    steps.append(_step(
+        "Required steel — flexure or minimum governs",
+        r"A_{s,req} = \max(A_{s,flex},\, A_{s,min})",
+        "B-direction: " + _gov_sub(dir_results["B"]["As_flex"], as_min, as_req_B, "design", None, _MM2M)
+        + ";  L-direction: " + _gov_sub(dir_results["L"]["As_flex"], as_min, as_req_L, "design", None, _MM2M),
+        round(as_req_gov, 1), _MM2M, "rc_min_steel", cite,
+    ))
 
     # Provided steel per metre (check mode) or the designed steel (design mode).
     if solve_for == "check":

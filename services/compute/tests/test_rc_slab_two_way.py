@@ -119,13 +119,20 @@ def test_interior_worked_calc_is_reproducible():
     out2 = _result({"edge_condition": "interior", "lx": 5000.0, "ly": 5000.0,
                     "w_Ed": 20.0, "d": 150.0, "h": 175.0, "fcu": 30.0, "fy": 460.0})
     assert out1 == out2
-    assert len(out1["steps"]) == 10
+    # 11, not 10: Phase 1 stated-conditions adds the "flexure or minimum
+    # governs" step after the minimum-steel step, shifting later indices by 1.
+    assert len(out1["steps"]) == 11
     for s in out1["steps"]:
         assert s["expression"] and s["substituted"] and s["citation"]
         assert "value" in s and "formula_id" in s
     assert out1["steps"][2]["formula_id"] == "slab_twoway_moments"
     assert "15.500" in out1["steps"][3]["substituted"]
-    assert "46.19" in out1["steps"][7]["substituted"]
+    assert "46.19" in out1["steps"][8]["substituted"]
+    # Phase 1: the governing step states which steel governs, per direction.
+    assert out1["steps"][6]["label"] == "Required steel — flexure or minimum governs"
+    assert "flexure governs" in out1["steps"][6]["substituted"]
+    # Phase 1: the flexure step states the 0.95d cap outcome (here it governs).
+    assert "0.95d cap governs" in out1["steps"][4]["substituted"]
 
 
 # ── Simply supported — the published blogspot example ────────────────────────

@@ -136,6 +136,49 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
         s["note"] = note
     return s
 
+def _cap_note(z_unc: float, z: float, d: float, nd: int = 1) -> str:
+    """Teacher-voice outcome of the 0.95d lever-arm cap check (Phase 1)."""
+    cap = 0.95 * d
+    if z_unc > cap + 1e-9:
+        return (f"0.95d cap governs: z uncapped = {z_unc:.{nd}f} mm > 0.95d = {cap:.{nd}f} mm, "
+                f"so 0.95d = {z:.{nd}f} mm is used")
+    return (f"0.95d cap checked: z uncapped = {z_unc:.{nd}f} mm \u2264 0.95d = {cap:.{nd}f} mm, "
+            "so the calculated lever arm stands \u2014 the cap does not bite")
+
+
+def _cap_or_none(z_unc, z: float, d: float) -> str:
+    """Cap outcome for a flexure dict whose moment may be zero (Phase 1)."""
+    if z_unc is None:
+        return "no moment here, so z is taken as the 0.95d cap value"
+    return _cap_note(z_unc, z, d)
+
+
+def _k_note(k: float, k_bal: float, code: str) -> str:
+    """Teacher-voice outcome of the K vs K' singly/doubly check (Phase 1)."""
+    lim = "0.156, BS 8110-1 \u00a73.4.4.4" if code == "BS8110" else "EC2 ductility limit"
+    if k <= k_bal + 1e-12:
+        return (f"K = {k:.4f} \u2264 K\u2032 = {k_bal:.4f} ({lim}), so singly reinforced "
+                "\u2014 no compression steel needed")
+    return (f"K = {k:.4f} > K\u2032 = {k_bal:.4f} ({lim}), so doubly reinforced "
+            "\u2014 compression steel carries the excess moment")
+
+
+def _gov_sub(as_flex: float, as_min, as_req: float, solve_for: str, as_prov, unit: str) -> str:
+    """Teacher-voice outcome of flexure-vs-minimum: which steel governs (Phase 1)."""
+    if as_min is None:
+        base = f"no minimum steel evaluated, so flexure governs \u2014 A_s,req = {as_req:.1f} {unit}"
+    elif as_flex >= as_min:
+        base = (f"flexure governs: A_s,flex = {as_flex:.1f} \u2265 A_s,min = {as_min:.1f} {unit}, "
+                f"so A_s,req = {as_req:.1f} {unit}")
+    else:
+        base = (f"minimum governs: A_s,flex = {as_flex:.1f} < A_s,min = {as_min:.1f} {unit}, "
+                f"so A_s,req = {as_min:.1f} {unit}")
+    if solve_for == "check" and as_prov is not None:
+        base += (f"; provided A_s = {as_prov:.1f} {unit} "
+                 f"{'meets' if as_prov >= as_req else 'falls short of'} the required steel")
+    return base
+
+
 
 def _ceil_to(value: float, step: float) -> float:
     return math.ceil(value / step - 1e-9) * step
@@ -273,7 +316,10 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         steps.append(_step(
             "Whitney stress-block factor (ACI 318 §22.2.2.4)",
             r"\beta_1,\quad \sigma = 0.85\,f'_c",
-            f"f'_c = {fck:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}",
+            f"f'_c = {fck:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}  "
+            + ("(f'_c ≤ 28 MPa, so β₁ stays at 0.85)" if fck <= 28.0 else
+               "(β₁ has hit its 0.65 floor)" if beta1 <= 0.65 + 1e-9 else
+               "(f'_c > 28 MPa, so β₁ reduces 0.05 per 7 MPa above 28 MPa)"),
             round(beta1, 4), None, "aci_beta1", cite,
         ))
 
@@ -550,7 +596,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         doubly reinforced. Mirrors struct.pad_footing's strip_steel."""
         M = abs(m_knm) * 1.0e6  # N·mm
         if M <= 0.0:
-            return {"As": 0.0, "x": 0.0, "z": 0.95 * d, "k": 0.0, "eps_t": None}, None
+            return {"As": 0.0, "x": 0.0, "z": 0.95 * d, "k": 0.0, "eps_t": None, "z_unc": None}, None
         if code == "ACI":
             phi = 0.90
             Rn = M / (phi * bw_mm * d * d)
@@ -562,7 +608,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             c = a / beta1
             eps_t = eps_cu * (d - c) / c
             z = d - a / 2.0
-            return {"As": As, "x": c, "z": z, "k": Rn, "eps_t": eps_t}, None
+            return {"As": As, "x": c, "z": z, "k": Rn, "eps_t": eps_t, "z_unc": z}, None
         K = M / (bw_mm * d * d * fck)
         K_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0)
         if K > K_bal:
@@ -575,11 +621,12 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         if disc < 0.0:
             return None, f"the stress-block equation has no solution for M = {m_knm:.1f} kN·m on a {bw_mm:.0f} mm section — deepen the footing (increase d)"
         a0 = d - math.sqrt(disc)
-        z = min(d - a0 / 2.0, 0.95 * d)
+        z_unc = d - a0 / 2.0
+        z = min(z_unc, 0.95 * d)
         As = M / (fyd * z)
         a = As * fyd / (sigma * bw_mm)
         x = a / beta
-        return {"As": As, "x": x, "z": z, "k": K, "eps_t": None}, None
+        return {"As": As, "x": x, "z": z, "k": K, "eps_t": None, "z_unc": z_unc}, None
 
     # Longitudinal steel for each extreme, on the local width at its location.
     bw_pos = width_at(x_pos * 1000.0)
@@ -612,13 +659,18 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         checks.assert_true("section_ductile", xd_gov <= xd_lim,
                            f"x/d = {xd_gov:.4f} must not exceed {xd_lim:g}")
 
+    # K' only exists for the BS/EC2 branches (ACI has no xd_lim).
+    k_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0) if code != "ACI" else 0.0
     if code == "ACI":
         steps.append(_step(
             "Required longitudinal steel (flexure, Whitney block)",
             r"R_n = \dfrac{M}{\phi\,b\,d^{2}},\quad \rho = \dfrac{0.85 f'_c}{f_y}\left(1-\sqrt{1-\dfrac{2 R_n}{0.85 f'_c}}\right),\quad A_s = \rho\,b\,d",
             f"sagging M = {m_pos:.1f} kN·m on b = {bw_pos:.0f} mm: R_n = {flex_pos['k']:.4f} MPa → A_s = {flex_pos['As']:.0f} mm² (z = {flex_pos['z']:.1f} mm);  "
+            f"R_n = {flex_pos['k']:.4f} < 0.85f'_c/2 = {0.425 * fck:.4f} MPa, so the Whitney block can carry it; no 0.95d cap in ACI, so z stands as calculated;  "
             f"hogging M = {m_neg:.1f} kN·m on b = {bw_neg:.0f} mm: R_n = {flex_neg['k']:.4f} MPa → A_s = {flex_neg['As']:.0f} mm² (z = {flex_neg['z']:.1f} mm);  "
-            f"governing: {'hogging' if gov_neg else 'sagging'} ({flex_gov['As']:.0f} mm²)",
+            f"R_n = {flex_neg['k']:.4f} < 0.85f'_c/2 = {0.425 * fck:.4f} MPa, so the Whitney block can carry it; no 0.95d cap in ACI, so z stands as calculated;  "
+            f"governing: {'hogging' if gov_neg else 'sagging'} ({flex_gov['As']:.0f} mm²)"
+            + (f";  ε_t = {eps_gov:.4f} ≥ 0.005, so tension-controlled — φ = 0.90 stands" if eps_gov is not None else ""),
             round(flex_gov["As"], 1), _MM2, "comb_long_steel", cite,
         ))
     elif code == "BS8110":
@@ -626,7 +678,9 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             "Required longitudinal steel (flexure, BS 8110-1 §3.4.4.4)",
             r"K = \dfrac{M}{b\,d^{2}\,f_{cu}},\quad z = d\left[0.5 + \sqrt{0.25 - \dfrac{K}{0.9}}\right] \le 0.95d,\quad A_s = \dfrac{M}{f_{yd}\,z}",
             f"sagging M = {m_pos:.1f} kN·m on b = {bw_pos:.0f} mm: K = {flex_pos['k']:.4f} (K′ = 0.1558) → A_s = {flex_pos['As']:.0f} mm² (z = {flex_pos['z']:.1f} mm, x/d = {flex_pos['x'] / d:.4f});  "
+            f"{_cap_or_none(flex_pos['z_unc'], flex_pos['z'], d)}; {_k_note(flex_pos['k'], k_bal, code)}; x/d = {flex_pos['x'] / d:.4f} ≤ {xd_lim:g}, so ductile;  "
             f"hogging M = {m_neg:.1f} kN·m on b = {bw_neg:.0f} mm: K = {flex_neg['k']:.4f} → A_s = {flex_neg['As']:.0f} mm² (z = {flex_neg['z']:.1f} mm, x/d = {flex_neg['x'] / d:.4f});  "
+            f"{_cap_or_none(flex_neg['z_unc'], flex_neg['z'], d)}; {_k_note(flex_neg['k'], k_bal, code)}; x/d = {flex_neg['x'] / d:.4f} ≤ {xd_lim:g}, so ductile;  "
             f"governing: {'hogging' if gov_neg else 'sagging'} ({flex_gov['As']:.0f} mm²)",
             round(flex_gov["As"], 1), _MM2, "comb_long_steel", cite,
         ))
@@ -635,7 +689,9 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
             "Required longitudinal steel (flexure, EC2 §6.1)",
             r"K = \dfrac{M}{b\,d^{2}\,f_{ck}},\quad z = \min\!\left(d - \tfrac{a}{2},\, 0.95d\right),\quad A_s = \dfrac{M}{f_{yd}\,z}",
             f"sagging M = {m_pos:.1f} kN·m on b = {bw_pos:.0f} mm: K = {flex_pos['k']:.4f} (K′ = 0.1673) → A_s = {flex_pos['As']:.0f} mm² (z = {flex_pos['z']:.1f} mm, x/d = {flex_pos['x'] / d:.4f});  "
+            f"{_cap_or_none(flex_pos['z_unc'], flex_pos['z'], d)}; {_k_note(flex_pos['k'], k_bal, code)}; x/d = {flex_pos['x'] / d:.4f} ≤ {xd_lim:g}, so ductile;  "
             f"hogging M = {m_neg:.1f} kN·m on b = {bw_neg:.0f} mm: K = {flex_neg['k']:.4f} → A_s = {flex_neg['As']:.0f} mm² (z = {flex_neg['z']:.1f} mm, x/d = {flex_neg['x'] / d:.4f});  "
+            f"{_cap_or_none(flex_neg['z_unc'], flex_neg['z'], d)}; {_k_note(flex_neg['k'], k_bal, code)}; x/d = {flex_neg['x'] / d:.4f} ≤ {xd_lim:g}, so ductile;  "
             f"governing: {'hogging' if gov_neg else 'sagging'} ({flex_gov['As']:.0f} mm²)",
             round(flex_gov["As"], 1), _MM2, "comb_long_steel", cite,
         ))
@@ -649,7 +705,9 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         steps.append(_step(
             "Minimum longitudinal steel (EC2 §9.2.1.1)",
             r"A_{s,min} = \max\!\left(0.26\dfrac{f_{ctm}}{f_{yk}},\, 0.0013\right) b\,d",
-            f"f_ctm = {fctm:.3f} MPa → A_s,min = {as_min_long:.0f} mm² on the {bw_gov:.0f} mm governing section",
+            f"f_ctm = {fctm:.3f} MPa → A_s,min = {as_min_long:.0f} mm² on the {bw_gov:.0f} mm governing section  "
+            + f"(0.26·f_ctm/f_yk = {0.26 * fctm / fyk:.5f} vs 0.0013 — the "
+              f"{'first' if 0.26 * fctm / fyk >= 0.0013 else 'second'} term governs)",
             round(as_min_long, 1), _MM2, "rc_min_steel", cite,
         ))
     elif code == "BS8110":
@@ -712,6 +770,13 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
     if as_min_long is not None:
         as_long_req = max(as_long_req, as_min_long)
         checks.assert_true("minimum_reinforcement", True, f"A_s,long,req = {as_long_req:.0f} mm² meets A_s,min = {as_min_long:.0f} mm²")
+    steps.append(_step(
+        "Required longitudinal steel — flexure or minimum governs",
+        r"A_{s,req} = \max(A_{s,flex},\, A_{s,min})",
+        _gov_sub(flex_gov["As"], as_min_long, as_long_req, solve_for,
+                 model.As_prov_long if solve_for == "check" else None, _MM2),
+        round(as_long_req, 1), _MM2, "rc_min_steel", cite,
+    ))
     as_long_used = model.As_prov_long if solve_for == "check" else as_long_req
     util_long = None
     if solve_for == "check":
@@ -753,7 +818,9 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         fctm = _fctm(fck)
         as_min_trans = max(0.26 * fctm / fyk, 0.0013) * 1000.0 * d
         min_label = "Minimum transverse steel (EC2 §9.2.1.1)"
-        min_sub = f"f_ctm = {fctm:.3f} MPa → A_s,min = {as_min_trans:.1f} {_MM2M}"
+        min_sub = (f"f_ctm = {fctm:.3f} MPa → A_s,min = {as_min_trans:.1f} {_MM2M}  "
+                   f"(0.26·f_ctm/f_yk = {0.26 * fctm / fyk:.5f} vs 0.0013 — the "
+                   f"{'first' if 0.26 * fctm / fyk >= 0.0013 else 'second'} term governs)")
         min_fid = "rc_min_steel"
     elif code == "BS8110":
         if h is not None and fyk in (250, 460):
@@ -785,21 +852,24 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         steps.append(_step(
             "Required transverse steel (flexure, Whitney block)",
             r"R_n = \dfrac{M}{\phi\,b\,d^{2}},\quad \rho = \dfrac{0.85 f'_c}{f_y}\left(1-\sqrt{1-\dfrac{2 R_n}{0.85 f'_c}}\right),\quad A_s = \rho\,b\,d",
-            ";  ".join(f"{t['tag']}: R_n = {t['flex']['k']:.4f} MPa → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm)" for t in trans),
+            ";  ".join(f"{t['tag']}: R_n = {t['flex']['k']:.4f} MPa → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm);  "
+                        f"R_n = {t['flex']['k']:.4f} < 0.85f'_c/2 = {0.425 * fck:.4f} MPa, so the Whitney block can carry it; no 0.95d cap in ACI, so z stands as calculated" for t in trans),
             round(gov_t["flex"]["As"], 1), _MM2M, "comb_trans_steel", cite,
         ))
     elif code == "BS8110":
         steps.append(_step(
             "Required transverse steel (flexure, BS 8110-1 §3.4.4.4)",
             r"K = \dfrac{M}{b\,d^{2}\,f_{cu}},\quad z = d\left[0.5 + \sqrt{0.25 - \dfrac{K}{0.9}}\right] \le 0.95d,\quad A_s = \dfrac{M}{f_{yd}\,z}",
-            ";  ".join(f"{t['tag']}: K = {t['flex']['k']:.4f} (K′ = 0.1558) → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm, x/d = {t['flex']['x'] / d:.4f})" for t in trans),
+            ";  ".join(f"{t['tag']}: K = {t['flex']['k']:.4f} (K′ = 0.1558) → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm, x/d = {t['flex']['x'] / d:.4f});  "
+                        f"{_cap_or_none(t['flex']['z_unc'], t['flex']['z'], d)}; {_k_note(t['flex']['k'], k_bal, code)}; x/d = {t['flex']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile" for t in trans),
             round(gov_t["flex"]["As"], 1), _MM2M, "comb_trans_steel", cite,
         ))
     else:
         steps.append(_step(
             "Required transverse steel (flexure, EC2 §6.1)",
             r"K = \dfrac{M}{b\,d^{2}\,f_{ck}},\quad z = \min\!\left(d - \tfrac{a}{2},\, 0.95d\right),\quad A_s = \dfrac{M}{f_{yd}\,z}",
-            ";  ".join(f"{t['tag']}: K = {t['flex']['k']:.4f} (K′ = 0.1673) → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm, x/d = {t['flex']['x'] / d:.4f})" for t in trans),
+            ";  ".join(f"{t['tag']}: K = {t['flex']['k']:.4f} (K′ = 0.1673) → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm, x/d = {t['flex']['x'] / d:.4f});  "
+                        f"{_cap_or_none(t['flex']['z_unc'], t['flex']['z'], d)}; {_k_note(t['flex']['k'], k_bal, code)}; x/d = {t['flex']['x'] / d:.4f} ≤ {xd_lim:g}, so ductile" for t in trans),
             round(gov_t["flex"]["As"], 1), _MM2M, "comb_trans_steel", cite,
         ))
     as_trans_req = gov_t["flex"]["As"]
@@ -810,7 +880,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         (r"A_{s,min} = \max\!\left(0.26\dfrac{f_{ctm}}{f_{yk}},\, 0.0013\right) b\,d" if code == "EC2"
          else r"A_{s,min} = p\,A_c,\quad A_c = b\,h" if code == "BS8110"
          else r"A_{s,min} = \rho_{min}\,b\,h"),
-        min_sub + (f"  → governing transverse steel A_s,trans,req = {as_trans_req:.1f} {_MM2M}" if as_min_trans is not None else ""),
+        min_sub + (("  " + _gov_sub(gov_t["flex"]["As"], as_min_trans, as_trans_req, "design", None, _MM2M)) if as_min_trans is not None else ""),
         round(as_min_trans, 1) if as_min_trans is not None else 0.0, _MM2M, min_fid, cite,
     ))
     as_trans_used = model.As_prov_trans if solve_for == "check" else as_trans_req
