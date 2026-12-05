@@ -20727,3 +20727,105 @@ recommendation." header.
 - Any choice list shows numbered options with the
   recommended one first and the "Listed best match first"
   header.
+
+## 2026-12-05 — Thread summary now keeps the full variation trail (coordinator, pushed b8bffc0d + 5d3a716d)
+
+Owner's report (2026-12-04 ~18:08–18:33 WAT, item-7 re-check):
+after a 13-turn what-if session on an RC beam result, a reload
+then "What was the first variation I asked about?" FAILED —
+the model answered "details of a prior variation that are not
+present in the stored result". The thread summary/compaction
+was not retaining variation history.
+
+### Root cause
+
+The web side was never the loss: the variation trail is
+recorded in order in `memory.variations`, persisted in the
+thread record, and rebuildable from stored turns. The loss
+was entirely orchestrator-side:
+
+1. `format_thread_memory` emitted **only the latest
+   variation** — the first variation was invisible to every
+   classifier.
+2. The explain narration prompt carried **only the stored
+   result trace** — no thread memory at all — so the answering
+   model could only say the variation "is not present in the
+   stored result".
+3. The prose summary's input never mentioned variations, so
+   the summary itself was blind to the trail.
+
+### What changed
+
+**Orchestrator** (`services/orchestrator/src/`):
+- `structured.py` — `format_thread_memory` now carries the
+  **full variation trail in order** (`1. Tension steel As:
+  1500 → 1600 — M_Rd 245.1 kN·m`); past 12 variations it
+  keeps the first 6 + last 6 with a count, so the first
+  variation is always visible. New `variation_numbers()`
+  helper for the guard.
+- `followup.py` — new `recall_variations()`: **code-first
+  deterministic recall**, like `explain_from_trace`. "First
+  / last / second … variation" names one entry; "what did I
+  change" / "list the variations" names the whole trail.
+  Answers quote the record only; out-of-range ordinals and
+  empty records answer honestly. A what-if never matches it.
+- `prompts.py` + `main.py` — `/follow-up` answers recall
+  questions **in code before the classifier**; the explain
+  narration now also receives the memory block, and the guard
+  allows the trail's own numbers
+  (`check_narrative_multi(..., extra=...)`), so a draft
+  quoting them isn't rejected as invented.
+- `summary.py` — the summary input and the deterministic
+  brief now carry the trail **by name only** ("Varied:
+  Tension steel As, then Effective depth") — the summary
+  keeps the trail's shape, the record keeps its numbers.
+
+**Web** (`apps/web/src/lib/orchestrator/thread-memory.ts`):
+`briefFromMemory` mirrors the same "Varied: …" clause. No
+other web change was needed — persistence, rebuild and
+compaction were verified working.
+
+**Deliberately untouched:** what-if engine behaviour
+(variations chaining from the latest state, f_cu not
+varyable). One documented gap: a what-if attempt that
+**failed** (no engine variant — e.g. the live session's
+first As 1500→1600 attempt, all "—") is not recorded, so it
+can't be recalled from the record; only variations the engine
+actually ran are.
+
+### Verification (this batch, all green)
+
+- Orchestrator suite: **280 passed** (was 268; +12 new
+  tests in `tests/test_memory.py`).
+- **Replay of the exact live failure**, through the real
+  `/follow-up` endpoint: "What was the first variation I
+  asked about?" → kind `explain`, answered by provider
+  `code`, answer "The first variation in this thread was
+  Tension steel As, from 1500 to 1600. After that change,
+  M_Rd 245.1 kN·m." The LLM was rigged to fail the test if
+  called — it never was. The failure does not reproduce.
+- Explain-with-trail test: a mocked draft quoting trail
+  numbers (1500, 1600, 245.1) passes the guard (`guarded:
+  false`).
+- Web smoke `summary-memory-smoke.mts`: **15/15** — 13-turn
+  live shape, 5 what-ifs in order, baseline preserved, brief
+  names the trail with no value in it, persisted memory
+  survives a JSON round-trip, and a compacted stored thread
+  rebuilds the same trail from its turns alone.
+- Older smarts web smoke: **40/40** (unaffected — its brief
+  fixture has no variations).
+- Typecheck: exit 0 (78 s real). Build: exit 0, sequential
+  after typecheck.
+- Parent re-ran the orchestrator suite (**280 passed**) and
+  the web smoke (**15/15**), verified both manifests
+  (NUL-separated, single trailing NUL, all entries exist)
+  and remote HEAD (8dccdc56) before pushing.
+- Evidence: `~/workspace/omniciv-diagnosis/summary-memory-evidence.md`.
+
+### Live verification owed after deploy (owner's phone)
+
+Reload a long what-if thread, then ask "What was the first
+variation I asked about?" — expect the first variation
+named with old → new values and the headline after it, not
+"not present in the stored result". "What variations did I
+try?" should list the trail in order.
