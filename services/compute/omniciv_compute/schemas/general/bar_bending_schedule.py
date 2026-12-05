@@ -27,7 +27,7 @@ a weight); bar bending to a shape code without segment lengths.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -40,14 +40,14 @@ class BarRow(BaseModel):
         description="Shape code label as drawn (e.g. BS 8666 \"00\" straight, \"21\" bent) — carried through unchanged, never used to derive geometry",
     )
     segments_mm: list[float] = Field(
-        description="Segment lengths that make up one bar (mm) — straight length, bend legs, stirrup sides — in the order bent",
+        description="Segment lengths that make up one bar — in the unit given by segment_unit (default mm); straight length, bend legs, stirrup sides — in the order bent",
         min_length=1,
         max_length=20,
     )
     hook_allowance_mm: float = Field(
         default=0.0,
-        description="Extra length per bar for hooks / bend allowance (mm), supplied by the user — 0 when the segments already include it",
-        ge=0, le=10000,
+        description="Extra length per bar for hooks / bend allowance — in the unit given by segment_unit (default mm); supplied by the user — 0 when the segments already include it",
+        ge=0, le=10_000_000,
     )
     count: int = Field(description="Number of bars of this mark", gt=0, le=100000)
 
@@ -59,7 +59,22 @@ class BarRow(BaseModel):
 
 
 class BarBendingScheduleInput(BaseModel):
+    segment_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit the bar segment lengths and hook allowances are given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed. Bar diameters stay in mm",
+    )
     bars: list[BarRow] = Field(description="Bar list — one row per mark", min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _h13_caps(self) -> "BarBendingScheduleInput":
+        # H13 — caps are on the canonical values (mm).
+        for bar in self.bars:
+            for s in bar.segments_mm:
+                if (s * 1000.0 if self.segment_unit == "m" else s) > 50_000:
+                    raise ValueError("every segment length is at most 50,000 mm (50 m)")
+            if (bar.hook_allowance_mm * 1000.0 if self.segment_unit == "m" else bar.hook_allowance_mm) > 10_000:
+                raise ValueError("the hook allowance is at most 10,000 mm (10 m)")
+        return self
     waste_pct: float = Field(
         default=0.0,
         description="Wastage / laps allowance added to the total weight (%), supplied by the user — 0 means the schedule total is the net weight",

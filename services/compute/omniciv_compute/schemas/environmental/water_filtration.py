@@ -55,7 +55,14 @@ class WaterFiltrationInput(BaseModel):
     )
 
     # ── Design flow and rate ────────────────────────────────────────────────
-    flow_m3_day: float = Field(description="Design flow Q (m³/day)", gt=0, le=1_000_000)
+    flow_m3_day: float = Field(
+        description="Design flow Q — in the unit given by flow_unit (default m³/day); at most 1,000,000 m³/day in any unit",
+        gt=0, le=86_400_000_000,
+    )
+    flow_unit: Literal["m3/day", "L/s", "m3/s"] = Field(
+        default="m3/day",
+        description="H13 — the unit flow_m3_day is given in: 'm3/day' (default), 'L/s' or 'm3/s' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     filtration_rate: float = Field(
         description="Design filtration rate v (m/h) — rapid sand about 5 m/h; slow sand 0.1–0.2 m/h",
         gt=0,
@@ -87,6 +94,15 @@ class WaterFiltrationInput(BaseModel):
 
     @model_validator(mode="after")
     def _bed_area_matches_mode(self) -> "WaterFiltrationInput":
+        # H13 — the flow cap is 1,000,000 m³/day in the canonical unit.
+        if self.flow_unit == "m3/day":
+            q_m3d = self.flow_m3_day
+        elif self.flow_unit == "L/s":
+            q_m3d = self.flow_m3_day * 86.4
+        else:
+            q_m3d = self.flow_m3_day * 86400.0
+        if q_m3d > 1_000_000:
+            raise ValueError("the design flow is at most 1,000,000 m³/day")
         if self.solve_for == "check" and self.bed_area is None:
             raise ValueError(
                 "bed_area is required in check mode — the beds being verified must be given"

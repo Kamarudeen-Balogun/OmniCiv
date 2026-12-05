@@ -41,6 +41,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import flow_to_m3_s
 from ...core.validation import Checks
 from ...schemas.hydraulics.venturi_meter import VenturiMeterInput
 
@@ -72,6 +73,37 @@ def run(model: VenturiMeterInput, standard_citation: str | None = None) -> dict:
     steps: list[dict] = []
 
     cite = standard_citation
+
+    # H13 — diameters and discharge in the units the exam gave them,
+    # converted explicitly to the module's canonical m / m³/s.
+    converted: dict[str, bool] = {"D1": False, "D2": False, "Q": False}
+    for field, label, symbol, formula in (
+        ("D1", "Upstream diameter", "D_1", "unit-diameter1-mm-m"),
+        ("D2", "Throat diameter", "D_2", "unit-diameter2-mm-m"),
+    ):
+        if getattr(model, f"{field}_unit") == "mm":
+            given = getattr(model, field)
+            v_m = given / 1000.0
+            model = model.model_copy(update={field: v_m})
+            converted[field] = True
+            steps.append(_step(
+                f"{label} in metres",
+                rf"{symbol} = {symbol}_{{mm}} / 1000",
+                f"{label.lower()} = {given:g} mm ÷ 1000 = {v_m:g} m",
+                round(v_m, 3), _M, formula, cite,
+                note="The exam drawing gives the diameter in mm; the calculation works in metres — the conversion is shown, not assumed.",
+            ))
+    if model.Q_unit != "m3/s":
+        q_si, q_note = flow_to_m3_s(model.Q, model.Q_unit)
+        model = model.model_copy(update={"Q": q_si})
+        converted["Q"] = True
+        steps.append(_step(
+            "Discharge in m³/s",
+            r"Q = Q_{given} \times \text{conversion}",
+            f"Q = {q_note}",
+            round(q_si, 6), _M3S, "unit-flow-to-m3s", cite,
+            note="The exam states the discharge in L/s; the calculation works in m³/s — the conversion is shown, not assumed.",
+        ))
 
     D1 = model.D1
     D2 = model.D2
@@ -161,9 +193,9 @@ def run(model: VenturiMeterInput, standard_citation: str | None = None) -> dict:
     ]
 
     parameters: list[dict] = [
-        {"symbol": "Q", "name": "Discharge", "value": f"{Q:g}", "unit": _M3S, "role": "given"},
-        {"symbol": "D_1", "name": "Upstream diameter", "value": f"{D1:g}", "unit": _M, "role": "given"},
-        {"symbol": "D_2", "name": "Throat diameter", "value": f"{D2:g}", "unit": _M, "role": "given"},
+        {"symbol": "Q", "name": "Discharge", "value": f"{Q:g}", "unit": _M3S, "role": "derived" if converted["Q"] else "given"},
+        {"symbol": "D_1", "name": "Upstream diameter", "value": f"{D1:g}", "unit": _M, "role": "derived" if converted["D1"] else "given"},
+        {"symbol": "D_2", "name": "Throat diameter", "value": f"{D2:g}", "unit": _M, "role": "derived" if converted["D2"] else "given"},
         {"symbol": "A_1", "name": "Upstream area", "value": f"{A1:.6f}", "unit": _M2, "role": "derived"},
         {"symbol": "A_2", "name": "Throat area", "value": f"{A2:.6f}", "unit": _M2, "role": "derived"},
         {"symbol": "V_1", "name": "Upstream velocity", "value": f"{V1:.4f}", "unit": _MS, "role": "derived"},

@@ -37,6 +37,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import force_to_kn, length_to_mm, stress_to_mpa
 from ...core.validation import Checks
 from ...schemas.structural.column_buckling import ColumnBucklingInput
 
@@ -371,6 +372,70 @@ def marker_chi(model: ColumnBucklingInput, chi: float | None, F_cr: float | None
 def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
+
+    # H13 — the column dimensions, the yield strength and the axial loads
+    # in the units the exam gave them, converted explicitly to the
+    # module's canonical mm / MPa / kN.
+    if model.length_unit == "m":
+        conv = {}
+        notes = []
+        for f in ("width_b", "height_h", "D", "t", "L"):
+            v = getattr(model, f)
+            if v is not None:
+                v_mm, _note = length_to_mm(v, "m")
+                conv[f] = v_mm
+                notes.append(f"{f} = {_note}")
+        model = model.model_copy(update=conv)
+        steps.append(
+            {
+                "label": "Column dimensions in mm",
+                "expression": r"b, h, D, t, L \text{ in mm}",
+                "substituted": "; ".join(notes),
+                "value": round(conv.get("L", conv.get("D", 0.0)), 3),
+                "unit": _MM,
+                "formula_id": "unit-dimensions-m-mm",
+                "citation": standard_citation,
+                "note": "The exam drawing gives the column in metres; the calculation works in mm — the conversion is shown, not assumed.",
+            }
+        )
+    if model.stress_unit == "kPa" and model.yield_strength is not None:
+        f_y, _note = stress_to_mpa(model.yield_strength, "kPa")
+        model = model.model_copy(update={"yield_strength": f_y})
+        steps.append(
+            {
+                "label": "Yield strength in MPa",
+                "expression": r"f_y = f_{y,kPa} / 1000",
+                "substituted": f"f_y = {_note}",
+                "value": round(f_y, 3),
+                "unit": _MPA,
+                "formula_id": "unit-yield-kpa-mpa",
+                "citation": standard_citation,
+                "note": "The exam gives the yield strength in kPa; 1 MPa = 1000 kPa — the conversion is shown, not assumed.",
+            }
+        )
+    if model.force_unit == "N":
+        conv = {}
+        notes = []
+        for f in ("axial_load", "target_load"):
+            v = getattr(model, f)
+            if v is not None:
+                v_kn, _note = force_to_kn(v, "N")
+                conv[f] = v_kn
+                notes.append(f"{f} = {_note}")
+        if conv:
+            model = model.model_copy(update=conv)
+            steps.append(
+                {
+                    "label": "Axial load in kN",
+                    "expression": r"N = N_{N} / 1000",
+                    "substituted": "; ".join(notes),
+                    "value": round(next(iter(conv.values())), 3),
+                    "unit": _KN,
+                    "formula_id": "unit-load-n-kn",
+                    "citation": standard_citation,
+                    "note": "The exam gives the load in newtons; the calculation works in kN — the conversion is shown, not assumed.",
+                }
+            )
 
     E_gpa = model.E
     E_mpa = E_gpa * 1000.0  # GPa → MPa (= N/mm²)
@@ -736,7 +801,7 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
         {"symbol": "E", "name": "Modulus of elasticity", "value": f"{E_gpa:g}", "unit": "GPa", "role": "given"},
         {"symbol": "I", "name": "Second moment of area (buckling axis)", "value": f"{I:g}", "unit": _MM4, "role": "given" if model.shape == "custom" else "derived"},
         {"symbol": "A", "name": "Cross-sectional area", "value": f"{A:g}", "unit": _MM2, "role": "given" if model.shape == "custom" else "derived"},
-        {"symbol": "L", "name": "Unbraced length", "value": f"{L:g}", "unit": _MM, "role": "derived" if model.solve_for == "max_length" else "given"},
+        {"symbol": "L", "name": "Unbraced length", "value": f"{L:g}", "unit": _MM, "role": "derived" if (model.solve_for == "max_length" or model.length_unit == "m") else "given"},
         {"symbol": "K", "name": f"Effective-length factor ({_END_LABEL[model.end_condition]})", "value": f"{K:g}", "unit": "", "role": "given"},
         {"symbol": "L_e", "name": "Effective length", "value": f"{L_e:.1f}", "unit": _MM, "role": "derived"},
         {"symbol": "r", "name": "Radius of gyration", "value": f"{r:.3f}", "unit": _MM, "role": "derived"},
@@ -745,7 +810,7 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
         {"symbol": r"\sigma_{cr}", "name": "Critical stress", "value": f"{sigma_cr:.2f}", "unit": _MPA, "role": "derived"},
     ]
     if f_y is not None:
-        parameters.append({"symbol": "f_y", "name": "Yield strength", "value": f"{f_y:g}", "unit": _MPA, "role": "given"})
+        parameters.append({"symbol": "f_y", "name": "Yield strength", "value": f"{f_y:g}", "unit": _MPA, "role": "derived" if model.stress_unit == "kPa" else "given"})
     if model.method == "euler" and lambda_1 is not None:
         parameters.append({"symbol": r"\lambda_1", "name": "Limiting slenderness", "value": f"{lambda_1:.2f}", "unit": "", "role": "derived"})
     if model.method == "ec3":
@@ -758,7 +823,7 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
         parameters.append({"symbol": "P_n", "name": "Nominal compressive strength", "value": f"{P_n:.2f}", "unit": _KN, "role": "derived"})
         parameters.append({"symbol": r"\phi_c P_n", "name": "Design compressive strength (LRFD)", "value": f"{phi_Pn:.2f}", "unit": _KN, "role": "derived"})
     if model.solve_for == "max_length":
-        parameters.append({"symbol": "P_{target}", "name": "Target axial load", "value": f"{model.target_load:g}", "unit": _KN, "role": "given"})
+        parameters.append({"symbol": "P_{target}", "name": "Target axial load", "value": f"{model.target_load:g}", "unit": _KN, "role": "derived" if model.force_unit == "N" else "given"})
 
     # ---- Limitations ---------------------------------------------------------
     limitations = [

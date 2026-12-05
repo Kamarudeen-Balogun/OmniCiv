@@ -72,20 +72,40 @@ class RcBeamShearInput(BaseModel):
     )
 
     # ── Geometry ──────────────────────────────────────────────────────────────
-    b: float = Field(description="Section / web width b (mm) — used as b_w for rectangular sections", gt=0, le=100000)
-    d: Optional[float] = Field(default=None, description="Effective depth d to the tension-steel centroid (mm). Supply this OR d_from, not both", gt=0, le=100000)
+    b: float = Field(description="Section / web width b (mm) — used as b_w for rectangular sections — in the unit given by b_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    b_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit b is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    d: Optional[float] = Field(default=None, description="Effective depth d to the tension-steel centroid (mm). Supply this OR d_from, not both — in the unit given by d_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    d_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the stated section — overall depth h, nominal cover and main bar diameter. Supply this OR d, not both")
-    bw: Optional[float] = Field(default=None, description="Web width b_w (mm) — T/L flanged sections", gt=0, le=100000)
+    bw: Optional[float] = Field(default=None, description="Web width b_w (mm) — T/L flanged sections — in the unit given by bw_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    bw_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit bw is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Links / stirrups (analysis mode supplies these) ────────────────────────
     Asw: Optional[float] = Field(default=None, description="Area of shear reinforcement per set A_sw / A_v (mm²) — all legs. Supply this AND s, OR links_bars, not both", gt=0, le=1000000)
-    s: Optional[float] = Field(default=None, description="Link / stirrup spacing s along the member (mm). Supply this AND Asw, OR links_bars, not both", gt=0, le=100000)
+    s: Optional[float] = Field(default=None, description="Link / stirrup spacing s along the member (mm). Supply this AND Asw, OR links_bars, not both — in the unit given by s_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    s_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit s is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     links_bars: Optional[BarSpec] = Field(default=None, description="Links as bars at centres, e.g. 'T10 @ 150' — 2-leg links by default (set legs for 4-leg). Supply this OR Asw + s, not both")
     legs: int = Field(default=2, description="Legs per link set when links_bars is used (2 or 4)", ge=1, le=4)
     theta_deg: Optional[float] = Field(default=None, description="Strut inclination θ (degrees, EC2) — 21.8°..45°; default 21.8° (cot θ = 2.5)", ge=21.8, le=45.0)
 
     # ── Design demand (design mode) ────────────────────────────────────────────
-    V_Ed: Optional[float] = Field(default=None, description="Design shear force V_Ed / V_u (kN) — required when solving for links. Supply this OR load_buildup OR span_load, not more than one", gt=0, le=1000000)
+    V_Ed: Optional[float] = Field(default=None, description="Design shear force V_Ed / V_u (kN) — required when solving for links. Supply this OR load_buildup OR span_load, not more than one — in the unit given by V_Ed_unit (default kN); at most 1e+06 kN in either unit", gt=0, le=1000000000)
+    V_Ed_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit V_Ed is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design shear — self-weight + finishes + partitions + imposed, as the question gives them, with the span and support. Supply this OR V_Ed OR span_load, not more than one")
     span_load: Optional[SpanLoadInput] = Field(default=None, description="H8 — derive the design shear from a uniform line load instead (w, span, support — the form exams give; effect must be 'shear'). Supply this OR V_Ed OR load_buildup, not more than one")
     propose_links_bars: bool = Field(default=False, description="Design mode only: propose link bars for the required A_sw/s (e.g. 'T10 @ 150, 2 legs') — a suggestion the student can change")
@@ -97,11 +117,23 @@ class RcBeamShearInput(BaseModel):
         default=None,
         description="H6 — the tension steel carried forward from struct.rc_beam_flexure (output_key 'A_s_req', in mm²): the flexure design's steel feeds this shear check instead of being re-typed. Give this OR Asl OR bars, not more than one",
     )
-    N_Ed: float = Field(default=0.0, description="Axial force N_Ed (kN, + compression) for the concrete-term axial-stress bonus", ge=-1000000, le=1000000)
+    N_Ed: float = Field(default=0.0, description="Axial force N_Ed (kN, + compression) for the concrete-term axial-stress bonus — in the unit given by N_Ed_unit (default kN); at most 1e+06 kN in either unit", ge=-1000000, le=1000000000)
+    N_Ed_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit N_Ed is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Material strengths ─────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
-    fyk: float = Field(description="Shear-reinforcement yield: f_ywk (EC2), f_yt (ACI) or f_yv (BS 8110, ≤ 460) (MPa)", gt=0, le=1000)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa) — in the unit given by fck_unit (default MPa); at most 90 MPa in either unit", gt=0, le=90000)
+    fck_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fck is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    fyk: float = Field(description="Shear-reinforcement yield: f_ywk (EC2), f_yt (ACI) or f_yv (BS 8110, ≤ 460) (MPa) — in the unit given by fyk_unit (default MPa); at most 1000 MPa in either unit", gt=0, le=1000000)
+    fyk_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fyk is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── EC2 partial / combination factors — UK National Annex basis ──────────
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
@@ -111,10 +143,26 @@ class RcBeamShearInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcBeamShearInput":
+        # H13 — canonical-value caps: a value given in the alternate unit
+        # must still fit the canonical bound (e.g. b at most 100 000 mm = 100 m).
+        for _n, _v, _u, _dflt, _f, _cap, _un in [
+            ("b", self.b, self.b_unit, "mm", 1000.0, 100000, "mm"),
+            ("d", self.d, self.d_unit, "mm", 1000.0, 100000, "mm"),
+            ("bw", self.bw, self.bw_unit, "mm", 1000.0, 100000, "mm"),
+            ("s", self.s, self.s_unit, "mm", 1000.0, 100000, "mm"),
+            ("V_Ed", self.V_Ed, self.V_Ed_unit, "kN", 0.001, 1000000, "kN"),
+            ("N_Ed", self.N_Ed, self.N_Ed_unit, "kN", 0.001, 1000000, "kN"),
+            ("fck", self.fck, self.fck_unit, "MPa", 0.001, 90, "MPa"),
+            ("fyk", self.fyk, self.fyk_unit, "MPa", 0.001, 1000, "MPa"),
+        ]:
+            if _v is not None:
+                _cv = _v * _f if _u != _dflt else _v
+                if _cv > _cap:
+                    raise ValueError(f"{_n} is at most {_cap:g} {_un} in the canonical unit")
         # H2 — one depth path: a direct d or the derivation from h/cover/Ø.
         if (self.d is None) == (self.d_from is None):
             raise ValueError("supply exactly one of d (direct effective depth) or d_from (h + cover + bar diameter)")
-        d_eff = self.d if self.d is not None else effective_depth(
+        d_eff = (self.d * 1000.0 if self.d_unit == "m" else self.d) if self.d is not None else effective_depth(
             self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers
         )["d"]
         # 1) Geometry must be complete for the chosen shape.

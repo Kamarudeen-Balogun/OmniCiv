@@ -35,6 +35,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import length_to_mm
 from ...core.validation import Checks
 from ...schemas.materials.slump import SlumpInput
 
@@ -90,6 +91,25 @@ def run(model: SlumpInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
     limitations: list[str] = []
+
+    # H13 — the slump in the unit the exam gave it, converted explicitly
+    # to the module's canonical mm.
+    slump_alt = model.slump_unit == "m"
+    if slump_alt:
+        v, note = length_to_mm(model.slump_mm, "m")
+        model = model.model_copy(update={"slump_mm": v})
+        steps.append(
+            {
+                "label": "Slump in millimetres",
+                "expression": r"s = s_{m} \times 1000",
+                "substituted": note,
+                "value": round(v, 3),
+                "unit": _MM,
+                "formula_id": "unit-length-m-mm",
+                "citation": standard_citation,
+                "note": "The exam states the slump in m; the test reports in mm — the conversion is shown, not assumed.",
+            }
+        )
 
     measured = model.slump_mm
 
@@ -213,7 +233,7 @@ def run(model: SlumpInput, standard_citation: str | None = None) -> dict:
     ]
 
     parameters: list[dict] = [
-        {"symbol": "s", "name": "Measured slump", "value": f"{measured:g}", "unit": _MM, "role": "given"},
+        {"symbol": "s", "name": "Measured slump", "value": f"{measured:g}", "unit": _MM, "role": "derived" if slump_alt else "given"},
         {"symbol": "type", "name": "Slump type", "value": model.slump_type, "unit": "", "role": "given"},
         {"symbol": "s_{rep}", "name": "Reported slump (nearest 10 mm)", "value": f"{reported:.0f}", "unit": _MM, "role": "derived"},
         {"symbol": "S", "name": "Consistence class (BS EN 206)", "value": f"{label} — {desc}", "unit": "", "role": "derived"},

@@ -23,14 +23,14 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ConcreteSpecimen(BaseModel):
     failure_load: float = Field(
-        description="Maximum (failure) load P the specimen carried in the machine (kN)",
+        description="Maximum (failure) load P the specimen carried in the machine — in the unit given by load_unit (default kN)",
         gt=0,
-        le=100_000,
+        le=100_000_000,
     )
 
 
@@ -46,15 +46,38 @@ class ConcreteStrengthInput(BaseModel):
         min_length=1,
         description="Tested specimens (failure load P, kN); ≥3 recommended for meaningful sample statistics",
     )
+    load_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit the specimen failure loads are given in: 'kN' (default) or 'N' as the exam states them. Converted explicitly in the steps, never silently assumed",
+    )
+    specified_strength_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit specified_strength is given in: 'MPa' (default) or 'kPa'. Converted explicitly in the steps, never silently assumed",
+    )
     specified_strength: float | None = Field(
         default=None,
         description=(
             "Specified characteristic strength f_ck for the specimen type (MPa) — "
-            "supply to run the BS EN 206 conformity check; omit to skip it"
+            "supply to run the BS EN 206 conformity check; omit to skip it. "
+            "In the unit given by specified_strength_unit (default MPa)"
         ),
         ge=0,
-        le=200,
+        le=200_000,
     )
+    @model_validator(mode="after")
+    def _h13_caps(self) -> "ConcreteStrengthInput":
+        # H13 — caps are on the canonical values (kN / MPa).
+        if any(
+            (sp.failure_load / 1000.0 if self.load_unit == "N" else sp.failure_load) > 100_000
+            for sp in self.specimens
+        ):
+            raise ValueError("each specimen failure load is at most 100,000 kN (100,000,000 N)")
+        if self.specified_strength is not None and (
+            self.specified_strength / 1000.0 if self.specified_strength_unit == "kPa" else self.specified_strength
+        ) > 200:
+            raise ValueError("the specified strength is at most 200 MPa (200,000 kPa)")
+        return self
+
     fractile_k: float = Field(
         default=1.64,
         description="Lower-fractile factor k in f_ck = f_cm − k·s (1.64 ⇒ 5% fractile of a normal distribution, EN 1990)",

@@ -56,8 +56,12 @@ class SteelTensionInput(BaseModel):
     )
 
     # ── Section ─────────────────────────────────────────────────────────────
-    b: float = Field(description="Bar width b (mm)", gt=0, le=100000)
-    t: float = Field(description="Bar thickness t (mm)", gt=0, le=100000)
+    b: float = Field(description="Bar width b (mm) — in the unit given by length_unit (default mm)", gt=0, le=100000)
+    t: float = Field(description="Bar thickness t (mm) — in the unit given by length_unit (default mm)", gt=0, le=100000)
+    length_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit b, t and d0 are given in: 'mm' (default) or 'm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed",
+    )
     n_holes: int = Field(
         default=0,
         description="Number of bolt holes across the section at the critical cross-section (one line of holes only — staggered patterns are out of scope)",
@@ -66,14 +70,18 @@ class SteelTensionInput(BaseModel):
     )
     d0: Optional[float] = Field(
         default=None,
-        description="Bolt-hole diameter d0 (mm) — required when n_holes > 0",
+        description="Bolt-hole diameter d0 (mm) — required when n_holes > 0; in the unit given by length_unit",
         gt=0,
         le=100000,
     )
 
     # ── Material ────────────────────────────────────────────────────────────
-    fy: float = Field(description="Steel yield strength: f_y (EC3) / p_y (BS 5950) / F_y (AISC) (MPa)", gt=0, le=1000)
-    fu: float = Field(description="Steel ultimate tensile strength: f_u (EC3/BS 5950) / F_u (AISC) (MPa)", gt=0, le=2000)
+    fy: float = Field(description="Steel yield strength: f_y (EC3) / p_y (BS 5950) / F_y (AISC) (MPa) — in the unit given by stress_unit (default MPa); at most 1000 MPa in either unit", gt=0, le=1_000_000)
+    fu: float = Field(description="Steel ultimate tensile strength: f_u (EC3/BS 5950) / F_u (AISC) (MPa) — in the unit given by stress_unit (default MPa); at most 2000 MPa in either unit", gt=0, le=2_000_000)
+    stress_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fy and fu are given in: 'MPa' (default) or 'kPa' as the exam states them. Converted explicitly in the steps, never silently assumed",
+    )
     gamma_M0: float = Field(default=1.0, description="Partial factor γ_M0 (EC3 only) — cross-section resistance", gt=0, le=3)
     gamma_M2: float = Field(default=1.25, description="Partial factor γ_M2 (EC3 only) — fracture / net-section resistance", gt=0, le=3)
     shear_lag_U: float = Field(
@@ -85,17 +93,26 @@ class SteelTensionInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SteelTensionInput":
+        # H13 — the strength checks run on the canonical MPa values, and
+        # the caps are on the canonical values too.
+        fy = self.fy / 1000.0 if self.stress_unit == "kPa" else self.fy
+        fu = self.fu / 1000.0 if self.stress_unit == "kPa" else self.fu
+        if fy > 1000:
+            raise ValueError("the yield strength is at most 1000 MPa (1,000,000 kPa)")
+        if fu > 2000:
+            raise ValueError("the ultimate tensile strength is at most 2000 MPa (2,000,000 kPa)")
         if self.n_holes > 0:
             if self.d0 is None:
                 raise ValueError("n_holes > 0 needs the hole diameter d0 — without it there is no net area")
             if self.n_holes * self.d0 >= self.b:
+                u = self.length_unit
                 raise ValueError(
-                    f"{self.n_holes} holes of {self.d0:g} mm leave no net width "
-                    f"in a {self.b:g} mm bar — the net area would be zero or negative"
+                    f"{self.n_holes} holes of {self.d0:g} {u} leave no net width "
+                    f"in a {self.b:g} {u} bar — the net area would be zero or negative"
                 )
-        if self.fu < self.fy:
-            raise ValueError(f"ultimate strength f_u = {self.fu:g} MPa must not be below the yield strength f_y = {self.fy:g} MPa")
-        if self.code == "BS5950" and self.fy > 355.0:
+        if fu < fy:
+            raise ValueError(f"ultimate strength f_u = {fu:g} MPa must not be below the yield strength f_y = {fy:g} MPa")
+        if self.code == "BS5950" and fy > 355.0:
             raise ValueError(
                 "BS 5950-1 cl 3.4.3 tabulates the effective-net-area factor K_e "
                 "only for S275 (1.2) and S355 (1.1) — f_y above 355 MPa is not covered"

@@ -27,8 +27,9 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import force_to_kn, stress_to_mpa
 from ...core.validation import Checks
-from ...schemas.materials.concrete_strength import ConcreteStrengthInput
+from ...schemas.materials.concrete_strength import ConcreteSpecimen, ConcreteStrengthInput
 
 VERSION = "0.1.0"
 _MPA = "MPa"
@@ -46,6 +47,46 @@ _GEOM: dict[str, tuple[str, float]] = {
 def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
+
+    # H13 — failure loads and the specified strength in the units the exam
+    # gave them, converted explicitly to the module's canonical kN / MPa.
+    load_alt = model.load_unit == "N"
+    spec_alt = model.specified_strength is not None and model.specified_strength_unit == "kPa"
+    if load_alt:
+        converted = []
+        notes = []
+        for sp in model.specimens:
+            v, note = force_to_kn(sp.failure_load, "N")
+            converted.append(ConcreteSpecimen(failure_load=v))
+            notes.append(note)
+        model = model.model_copy(update={"specimens": converted})
+        steps.append(
+            {
+                "label": "Failure loads in kN",
+                "expression": r"P = P_{N} / 1000",
+                "substituted": "; ".join(notes) + " kN",
+                "value": round(converted[0].failure_load, 3),
+                "unit": "kN",
+                "formula_id": "unit-load-n-kn",
+                "citation": standard_citation,
+                "note": "The exam states the failure loads in N; the calculation works in kN — the conversion is shown, not assumed.",
+            }
+        )
+    if spec_alt:
+        v, note = stress_to_mpa(model.specified_strength, "kPa")  # type: ignore[arg-type]
+        model = model.model_copy(update={"specified_strength": v})
+        steps.append(
+            {
+                "label": "Specified strength in MPa",
+                "expression": r"f_{ck} = f_{ck,kPa} / 1000",
+                "substituted": note + " MPa",
+                "value": round(v, 3),
+                "unit": "MPa",
+                "formula_id": "unit-stress-kpa-mpa",
+                "citation": standard_citation,
+                "note": "The specification states the strength in kPa; the calculation works in MPa — the conversion is shown, not assumed.",
+            }
+        )
 
     shape, dim = _GEOM[model.specimen]
     k = model.fractile_k
@@ -262,7 +303,7 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
         {"symbol": "type", "name": "Specimen type", "value": model.specimen, "unit": "", "role": "given"},
         {"symbol": "d", "name": "Nominal dimension", "value": f"{dim:g}", "unit": _MM, "role": "given"},
         {"symbol": "P", "name": "Failure load (per specimen)",
-         "value": ", ".join(f"{sp.failure_load:g}" for sp in model.specimens), "unit": "kN", "role": "given"},
+         "value": ", ".join(f"{sp.failure_load:g}" for sp in model.specimens), "unit": "kN", "role": "derived" if load_alt else "given"},
         {"symbol": "k", "name": "Lower-fractile factor", "value": f"{k:g}", "unit": "", "role": "given"},
         {"symbol": "A", "name": "Cross-sectional area", "value": f"{area:.1f}", "unit": _MM2, "role": "derived"},
         {"symbol": "f_{c,i}", "name": "Compressive strength (per specimen)",
@@ -277,7 +318,7 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
         )
     if model.specified_strength is not None:
         parameters.append(
-            {"symbol": "f_{ck,spec}", "name": "Specified characteristic strength", "value": f"{model.specified_strength:g}", "unit": _MPA, "role": "given"}
+            {"symbol": "f_{ck,spec}", "name": "Specified characteristic strength", "value": f"{model.specified_strength:g}", "unit": _MPA, "role": "derived" if spec_alt else "given"}
         )
 
     status = "ok" if checks.all_passed else "anomaly"

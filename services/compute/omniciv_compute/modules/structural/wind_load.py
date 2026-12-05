@@ -130,6 +130,20 @@ def run(model: WindLoadInput, standard_citation: str | None = None) -> dict:
     limitations: list[str] = []
     cite = standard_citation
 
+    # H13 — the building face in the units the exam gave it, converted
+    # explicitly to the module's canonical metres.
+    if model.length_unit == "mm":
+        H_m = model.height / 1000.0
+        B_m = model.width / 1000.0
+        model = model.model_copy(update={"height": H_m, "width": B_m})
+        steps.append(_step(
+            "Building face in metres",
+            r"H = H_{mm} / 1000, \quad B = B_{mm} / 1000",
+            f"H = {model.height * 1000:g} mm ÷ 1000 = {H_m:g} m; B = {model.width * 1000:g} mm ÷ 1000 = {B_m:g} m",
+            round(H_m, 3), "m", "unit-face-mm-m", cite,
+            note="The exam drawing gives the building in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+
     V = model.wind_speed
     H = model.height
     B = model.width
@@ -333,8 +347,8 @@ def run(model: WindLoadInput, standard_citation: str | None = None) -> dict:
     parameters: list[dict] = [
         {"symbol": "code", "name": "Design code", "value": ("ASCE 7-16" if model.code == "ASCE7" else "BS EN 1991-1-4:2005"), "unit": "", "role": "given"},
         {"symbol": "V" if model.code == "ASCE7" else "v_b", "name": "Basic wind speed / velocity", "value": f"{V:g}", "unit": "m/s", "role": "given"},
-        {"symbol": "H", "name": "Building (roof) height", "value": f"{H:g}", "unit": "m", "role": "given"},
-        {"symbol": "B", "name": "Face width across the wind", "value": f"{B:g}", "unit": "m", "role": "given"},
+        {"symbol": "H", "name": "Building (roof) height", "value": f"{H:g}", "unit": "m", "role": "derived" if model.length_unit == "mm" else "given"},
+        {"symbol": "B", "name": "Face width across the wind", "value": f"{B:g}", "unit": "m", "role": "derived" if model.length_unit == "mm" else "given"},
         {"symbol": "A", "name": "Loaded face area", "value": f"{A:.1f}", "unit": "m²", "role": "derived"},
         {"symbol": q_ref_label, "name": "Reference pressure at roof height", "value": f"{q_ref:.3f}", "unit": _KPA, "role": "derived"},
         {"symbol": exposure_label, "name": "Exposure factor", "value": f"{exposure_factor:.3f}", "unit": "", "role": "derived"},

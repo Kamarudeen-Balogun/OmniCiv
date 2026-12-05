@@ -162,6 +162,37 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
 
     results: list[dict] = []
     parameters: list[dict] = []
+
+    # H13 — every specimen length, area and head in the unit the exam gave
+    # them, converted explicitly to the module's canonical mm / mm². One
+    # shared unit field: a lab sheet states the whole test in one unit;
+    # lengths scale by 10³, areas by 10⁶.
+    length_converted = model.length_unit == "m"
+    if length_converted:
+        updates: dict = {}
+        parts = []
+        for name, sym, scale in (
+            ("length_mm", "L", 1000.0), ("head_mm", "h", 1000.0),
+            ("h1_mm", "h1", 1000.0), ("h2_mm", "h2", 1000.0), ("d10_mm", "D10", 1000.0),
+        ):
+            v = getattr(model, name)
+            if v is not None:
+                updates[name] = v * scale
+                parts.append(f"{sym}: {v:g} m × 1000 = {v * scale:g} mm")
+        for name, sym in (("area_mm2", "A"), ("standpipe_area_mm2", "a")):
+            v = getattr(model, name)
+            if v is not None:
+                updates[name] = v * 1_000_000.0
+                parts.append(f"{sym}: {v:g} m² × 10⁶ = {v * 1_000_000.0:g} mm²")
+        model = model.model_copy(update=updates)
+        steps.append(_step(
+            "Specimen dimensions in millimetres",
+            r"L = L_m \times 1000,\quad A = A_{m^2} \times 10^6",
+            "; ".join(parts),
+            round(next(getattr(model, n) for n in ("length_mm", "d10_mm") if getattr(model, n) is not None), 3), "mm", "unit-length-m-mm", cite,
+            note="The lab sheet gives the specimen dimensions in m while the test works in mm (1 m = 1000 mm, 1 m² = 10⁶ mm²) — converted here, not assumed.",
+        ))
+
     if model.mode == "hazen":
         # No test is run in hazen mode — the estimate comes from the
         # grading curve alone, so the head-test assumptions (test
@@ -192,9 +223,9 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
         ))
         parameters.extend([
             {"symbol": "V", "name": "Volume of water collected", "value": f"{model.volume_cm3:g}", "unit": "cm³", "role": "given"},
-            {"symbol": "L", "name": "Specimen length", "value": f"{model.length_mm:g}", "unit": "mm", "role": "given"},
-            {"symbol": "A", "name": "Specimen cross-sectional area", "value": f"{model.area_mm2:g}", "unit": "mm²", "role": "given"},
-            {"symbol": "h", "name": "Constant head difference", "value": f"{model.head_mm:g}", "unit": "mm", "role": "given"},
+            {"symbol": "L", "name": "Specimen length", "value": f"{model.length_mm:g}", "unit": "mm", "role": "derived" if length_converted else "given"},
+            {"symbol": "A", "name": "Specimen cross-sectional area", "value": f"{model.area_mm2:g}", "unit": "mm²", "role": "derived" if length_converted else "given"},
+            {"symbol": "h", "name": "Constant head difference", "value": f"{model.head_mm:g}", "unit": "mm", "role": "derived" if length_converted else "given"},
             {"symbol": "t", "name": "Elapsed time", "value": f"{model.time_s:g}", "unit": "s", "role": "given"},
         ])
     elif model.mode == "falling_head":
@@ -214,12 +245,12 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
                   "and k is not positive; check the readings"),
         ))
         parameters.extend([
-            {"symbol": "a", "name": "Standpipe cross-sectional area", "value": f"{model.standpipe_area_mm2:g}", "unit": "mm²", "role": "given"},
-            {"symbol": "L", "name": "Specimen length", "value": f"{model.length_mm:g}", "unit": "mm", "role": "given"},
-            {"symbol": "A", "name": "Specimen cross-sectional area", "value": f"{model.area_mm2:g}", "unit": "mm²", "role": "given"},
+            {"symbol": "a", "name": "Standpipe cross-sectional area", "value": f"{model.standpipe_area_mm2:g}", "unit": "mm²", "role": "derived" if length_converted else "given"},
+            {"symbol": "L", "name": "Specimen length", "value": f"{model.length_mm:g}", "unit": "mm", "role": "derived" if length_converted else "given"},
+            {"symbol": "A", "name": "Specimen cross-sectional area", "value": f"{model.area_mm2:g}", "unit": "mm²", "role": "derived" if length_converted else "given"},
             {"symbol": "t", "name": "Elapsed time", "value": f"{model.time_s:g}", "unit": "s", "role": "given"},
-            {"symbol": "h_1", "name": "Standpipe head at start", "value": f"{model.h1_mm:g}", "unit": "mm", "role": "given"},
-            {"symbol": "h_2", "name": "Standpipe head at end", "value": f"{model.h2_mm:g}", "unit": "mm", "role": "given"},
+            {"symbol": "h_1", "name": "Standpipe head at start", "value": f"{model.h1_mm:g}", "unit": "mm", "role": "derived" if length_converted else "given"},
+            {"symbol": "h_2", "name": "Standpipe head at end", "value": f"{model.h2_mm:g}", "unit": "mm", "role": "derived" if length_converted else "given"},
         ])
     else:  # hazen
         formula_id = "perm_hazen"
@@ -240,7 +271,7 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
                 k_ms, _MS, "perm_hazen", "Hazen (1892)",
                 note="ESTIMATE from the grading curve, not a measured permeability — confirm with a head test where the value matters.",
             ))
-            parameters.append({"symbol": "D_{10}", "name": "Effective grain size", "value": f"{model.d10_mm:g}", "unit": "mm", "role": "given"})
+            parameters.append({"symbol": "D_{10}", "name": "Effective grain size", "value": f"{model.d10_mm:g}", "unit": "mm", "role": "derived" if length_converted else "given"})
             parameters.append({"symbol": "C", "name": "Hazen coefficient", "value": f"{model.hazen_c:g}", "unit": "", "role": "given"})
         else:
             limitations.append(

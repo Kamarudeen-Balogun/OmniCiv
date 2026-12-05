@@ -79,12 +79,36 @@ class PavementFlexibleInput(BaseModel):
 
     # ── Layers (thicknesses in mm; AASHTO works in inches) ─────────────────
     a1: float = Field(description="Surface layer coefficient a1 (asphalt ≈ 0.44)", gt=0, le=1)
-    D1_mm: float = Field(description="Surface thickness D1 (mm)", gt=0, le=1000)
+    D1_mm: float = Field(description="Surface thickness D1 — in the unit given by D1_unit (default mm)", gt=0, le=1_000_000)
+    D1_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit D1_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
+    )
     a2: float = Field(default=0.14, description="Base layer coefficient a2 (granular ≈ 0.14)", gt=0, le=1)
-    D2_mm: Optional[float] = Field(default=None, description="Base thickness D2 (mm) — omit for no base", gt=0, le=1000)
+    D2_mm: Optional[float] = Field(default=None, description="Base thickness D2 — in the unit given by D2_unit (default mm); omit for no base", gt=0, le=1_000_000)
+    D2_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit D2_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
+    )
     m2: float = Field(default=1.0, description="Base drainage coefficient m2 (1.0 = good drainage)", gt=0, le=1.5)
     a3: float = Field(default=0.11, description="Subbase layer coefficient a3 (granular ≈ 0.11)", gt=0, le=1)
-    D3_mm: Optional[float] = Field(default=None, description="Subbase thickness D3 (mm) — omit for no subbase", gt=0, le=1000)
+    D3_mm: Optional[float] = Field(default=None, description="Subbase thickness D3 — in the unit given by D3_unit (default mm); omit for no subbase", gt=0, le=1_000_000)
+    D3_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit D3_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
+    )
+
+    @model_validator(mode="after")
+    def _h13_caps(self) -> "PavementFlexibleInput":
+        # H13 — caps are 1000 mm in the canonical unit.
+        for val, unit, name in (
+            (self.D1_mm, self.D1_unit, "surface thickness D1"),
+            (self.D2_mm, self.D2_unit, "base thickness D2"),
+            (self.D3_mm, self.D3_unit, "subbase thickness D3"),
+        ):
+            if val is not None and (val * 1000.0 if unit == "m" else val) > 1000:
+                raise ValueError(f"the {name} is at most 1000 mm (1 m)")
+        return self
     m3: float = Field(default=1.0, description="Subbase drainage coefficient m3 (1.0 = good drainage)", gt=0, le=1.5)
 
     @model_validator(mode="after")

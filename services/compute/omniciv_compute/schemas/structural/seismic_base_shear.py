@@ -67,7 +67,7 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class Storey(BaseModel):
-    height: float = Field(description="Storey height above the base (m)", gt=0, le=1000)
+    height: float = Field(description="Storey height above the base (m) — in the unit given by the parent length_unit (default m); at most 1000 m in either unit", gt=0, le=1_000_000)
     load: float = Field(
         description="Storey seismic weight (kN, ASCE 7) or storey mass (tonnes, EC8) — same unit as the total W / m",
         gt=0,
@@ -121,15 +121,23 @@ class SeismicBaseShearInput(BaseModel):
     )
     W: Optional[float] = Field(
         default=None,
-        description="ASCE 7-10 effective seismic weight W (kN) — dead load plus the applicable portions of other loads (§12.7.2)",
+        description="ASCE 7-10 effective seismic weight W (kN) — dead load plus the applicable portions of other loads (§12.7.2). In the unit given by force_unit (default kN); at most 1,000,000,000 kN in either unit",
         gt=0,
-        le=1e9,
+        le=1_000_000_000_000,
+    )
+    force_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit W is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed. Applies to the ASCE 7 total W only — the storey loads stay in kN (ASCE 7) or tonnes (EC8), and the EC8 mass stays in tonnes",
     )
     hn: Optional[float] = Field(
         default=None,
-        description="ASCE 7-10 structural height h_n (m) — for the approximate period when T is not supplied",
+        description="ASCE 7-10 structural height h_n (m) — for the approximate period when T is not supplied. In the unit given by length_unit (default m); at most 1000 m in either unit",
         gt=0,
-        le=1000,
+        le=1_000_000,
+    )
+    length_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit hn, height and the storey heights are given in: 'm' (default) or 'mm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed",
     )
     T: Optional[float] = Field(
         default=None,
@@ -173,9 +181,9 @@ class SeismicBaseShearInput(BaseModel):
     )
     height: Optional[float] = Field(
         default=None,
-        description="EN 1998-1 building height H (m) — for the approximate period T_1 = C_t·H^(3/4) when T1 is not supplied (buildings up to 40 m)",
+        description="EN 1998-1 building height H (m) — for the approximate period T_1 = C_t·H^(3/4) when T1 is not supplied (buildings up to 40 m). In the unit given by length_unit (default m); at most 1000 m in either unit",
         gt=0,
-        le=1000,
+        le=1_000_000,
     )
     T1: Optional[float] = Field(
         default=None,
@@ -230,4 +238,12 @@ class SeismicBaseShearInput(BaseModel):
                 raise ValueError("code='EC8' requires the period T1 or the height (to estimate T_1)")
         if self.storeys is not None and len(self.storeys) == 0:
             raise ValueError("storeys, when supplied, must not be empty")
+        # H13 — the caps are on the canonical kN / m values.
+        if self.W is not None and (self.W / 1000.0 if self.force_unit == "N" else self.W) > 1_000_000_000:
+            raise ValueError("the effective seismic weight is at most 1,000,000,000 kN (1,000,000,000,000 N)")
+        _heights = [h for h in (self.hn, self.height) if h is not None]
+        if self.storeys is not None:
+            _heights.extend(float(s.height) for s in self.storeys)
+        if self.length_unit == "mm" and any(h / 1000.0 > 1000 for h in _heights):
+            raise ValueError("a height is at most 1000 m (1,000,000 mm)")
         return self

@@ -55,7 +55,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
-from ...core.derivations import upstream_step
+from ...core.derivations import force_to_kn, length_to_mm, stress_to_mpa, upstream_step
 from ...core.validation import Checks
 from ...schemas.structural.steel_bolted_connection import SteelBoltedConnectionInput
 
@@ -121,6 +121,53 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
 
     code = model.code
     cite = standard_citation
+
+    # H13 — the joint geometry, the steel strengths and the member
+    # resistance in the units the exam gave them, converted explicitly to
+    # the module's canonical mm / MPa / kN.
+    if model.length_unit == "m":
+        conv = {}
+        notes = []
+        for f in ("d", "d0", "t", "b", "e1", "e2", "p1"):
+            v_mm, _note = length_to_mm(getattr(model, f), "m")
+            conv[f] = v_mm
+            notes.append(f"{f} = {_note}")
+        model = model.model_copy(update=conv)
+        steps.append(_step(
+            "Joint geometry in mm",
+            r"d, d_0, t, b, e_1, e_2, p_1 \text{ in mm}",
+            "; ".join(notes),
+            round(conv["d"], 3), _MM, "unit-geometry-m-mm", cite,
+            note="The exam drawing gives the joint in metres; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
+    if model.stress_unit == "kPa":
+        conv = {}
+        notes = []
+        for f in ("f_ub", "fu", "plate_fy", "p_s"):
+            v = getattr(model, f)
+            if v is not None:
+                v_mpa, _note = stress_to_mpa(v, "kPa")
+                conv[f] = v_mpa
+                notes.append(f"{f} = {_note}")
+        model = model.model_copy(update=conv)
+        steps.append(_step(
+            "Steel strengths in MPa",
+            r"f_{ub}, f_u, f_y, p_s \text{ in MPa}",
+            "; ".join(notes),
+            round(conv["fu"], 3), _MPA, "unit-strengths-kpa-mpa", cite,
+            note="The exam gives the strengths in kPa; 1 MPa = 1000 kPa — the conversion is shown, not assumed.",
+        ))
+    if model.force_unit == "N" and model.member_resistance_kn is not None:
+        m_rd, _note = force_to_kn(model.member_resistance_kn, "N")
+        model = model.model_copy(update={"member_resistance_kn": m_rd})
+        steps.append(_step(
+            "Member resistance in kN",
+            r"N_{t,Rd} = N_{t,Rd,N} / 1000",
+            f"N_t,Rd = {_note}",
+            round(m_rd, 3), _KN, "unit-member-n-kn", cite,
+            note="The exam gives the member resistance in newtons; the calculation works in kN — the conversion is shown, not assumed.",
+        ))
+
     n = model.n_bolts
     planes = model.n_shear_planes
     d = model.d
@@ -364,19 +411,19 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
         {"symbol": "code", "name": "Design code", "value": ("BS 5950-1" if code == "BS5950" else "BS EN 1993-1-8" if code == "EC3" else "AISC 360"), "unit": "", "role": "given"},
         {"symbol": "n", "name": "Number of bolts", "value": f"{n:g}", "unit": "", "role": "given"},
         {"symbol": "n_{planes}", "name": "Shear planes per bolt", "value": f"{planes:g}", "unit": "", "role": "given"},
-        {"symbol": "d", "name": "Bolt diameter", "value": f"{d:g}", "unit": _MM, "role": "given"},
-        {"symbol": "d_0", "name": "Hole diameter", "value": f"{d0:g}", "unit": _MM, "role": "given"},
-        {"symbol": "t", "name": "Plate thickness", "value": f"{t:g}", "unit": _MM, "role": "given"},
-        {"symbol": "e_1", "name": "End distance", "value": f"{e1:g}", "unit": _MM, "role": "given"},
-        {"symbol": "e_2", "name": "Edge distance", "value": f"{e2:g}", "unit": _MM, "role": "given"},
-        {"symbol": "p_1", "name": "Pitch along the load", "value": f"{p1:g}", "unit": _MM, "role": "given"},
-        {"symbol": "f_u", "name": "Plate ultimate strength", "value": f"{fu:g}", "unit": _MPA, "role": "given"},
+        {"symbol": "d", "name": "Bolt diameter", "value": f"{d:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "d_0", "name": "Hole diameter", "value": f"{d0:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "t", "name": "Plate thickness", "value": f"{t:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "e_1", "name": "End distance", "value": f"{e1:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "e_2", "name": "Edge distance", "value": f"{e2:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "p_1", "name": "Pitch along the load", "value": f"{p1:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "f_u", "name": "Plate ultimate strength", "value": f"{fu:g}", "unit": _MPA, "role": "derived" if model.stress_unit == "kPa" else "given"},
         {"symbol": sym_v, "name": "Shear resistance per bolt", "value": f"{f_v:.1f}", "unit": _KN, "role": "derived"},
         {"symbol": sym_b, "name": "Bearing resistance per bolt", "value": f"{f_b:.1f}", "unit": _KN, "role": "derived"},
         {"symbol": sym_g, "name": "Connection resistance", "value": f"{f_rd:.1f}", "unit": _KN, "role": "derived"},
     ]
     if member_rd is not None:
-        parameters.append({"symbol": "N_{t,Rd}", "name": "Member tension resistance", "value": f"{member_rd:.1f}", "unit": _KN, "role": "given"})
+        parameters.append({"symbol": "N_{t,Rd}", "name": "Member tension resistance", "value": f"{member_rd:.1f}", "unit": _KN, "role": "derived" if (model.upstream is None and model.force_unit == "N") else "given"})
 
     assumptions = [
         "one bolt group, load shared equally between the bolts — true only for a compact, well-fitted joint",

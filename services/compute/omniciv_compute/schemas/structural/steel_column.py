@@ -92,28 +92,36 @@ class SteelColumnInput(BaseModel):
 
     # ── Effective lengths ────────────────────────────────────────────────────
     L_ex: float = Field(
-        description="Effective length about the major axis L_ex (mm) — L·K for the restraint about that axis",
+        description="Effective length about the major axis L_ex (mm) — L·K for the restraint about that axis; in the unit given by length_unit (default mm)",
         gt=0,
         le=1e6,
     )
     L_ey: float = Field(
-        description="Effective length about the minor axis L_ey (mm) — L·K for the restraint about that axis",
+        description="Effective length about the minor axis L_ey (mm) — L·K for the restraint about that axis; in the unit given by length_unit (default mm)",
         gt=0,
         le=1e6,
+    )
+    length_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit L_ex, L_ey, b_outstand, T, web_d and web_t are given in: 'mm' (default) or 'm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed. The section properties Ag, r_x, r_y stay in mm²/mm — they come from the published tables",
     )
 
     # ── Material ─────────────────────────────────────────────────────────────
     py: float = Field(
         default=275.0,
-        description="Design strength p_y (MPa) — BS 5950-1 Table 9 for the grade and thickness: S275 is 275 (t ≤ 16 mm) / 265 (16–40 mm); S355 is 355 / 345",
+        description="Design strength p_y (MPa) — BS 5950-1 Table 9 for the grade and thickness: S275 is 275 (t ≤ 16 mm) / 265 (16–40 mm); S355 is 355 / 345. In the unit given by stress_unit (default MPa); at most 2000 MPa in either unit",
         gt=0,
-        le=2000,
+        le=2_000_000,
     )
     E: float = Field(
         default=205000.0,
-        description="Modulus of elasticity E (MPa) — BS 5950 uses 205,000 N/mm²",
+        description="Modulus of elasticity E (MPa) — BS 5950 uses 205,000 N/mm². In the unit given by stress_unit (default MPa); at most 1,000,000 MPa in either unit",
         gt=0,
-        le=1e6,
+        le=1_000_000_000,
+    )
+    stress_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit py and E are given in: 'MPa' (default) or 'kPa' as the exam states them. Converted explicitly in the steps, never silently assumed",
     )
 
     # ── Strut curves (BS 5950-1 Table 23) ───────────────────────────────────
@@ -129,9 +137,13 @@ class SteelColumnInput(BaseModel):
     # ── Applied load (optional check) ────────────────────────────────────────
     axial_load: Optional[float] = Field(
         default=None,
-        description="Applied design axial load F_c (kN) — optional; when given, the utilisation F_c/P_c is reported",
+        description="Applied design axial load F_c (kN) — optional; when given, the utilisation F_c/P_c is reported. In the unit given by force_unit (default kN); at most 1,000,000 kN in either unit",
         gt=0,
-        le=1e6,
+        le=1_000_000_000,
+    )
+    force_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit axial_load is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
 
     # ── Section classification (BS 5950-1 Table 11 — optional) ──────────────
@@ -141,31 +153,41 @@ class SteelColumnInput(BaseModel):
     )
     b_outstand: Optional[float] = Field(
         default=None,
-        description="Outstand of the compression flange b (mm) — (B − t_w)/2 for a rolled I/H section, the larger (conservative) value ignoring the root fillet",
+        description="Outstand of the compression flange b (mm) — (B − t_w)/2 for a rolled I/H section, the larger (conservative) value ignoring the root fillet; in the unit given by length_unit",
         gt=0,
         le=1e4,
     )
     T: Optional[float] = Field(
         default=None,
-        description="Flange thickness T (mm) — with b_outstand, classifies the flange (Table 11)",
+        description="Flange thickness T (mm) — with b_outstand, classifies the flange (Table 11); in the unit given by length_unit",
         gt=0,
         le=1e4,
     )
     web_d: Optional[float] = Field(
         default=None,
-        description="Clear web depth d (mm) — D − 2·(T + r) for a rolled section; with web_t, classifies the web for the neutral axis at mid-depth (the bending case)",
+        description="Clear web depth d (mm) — D − 2·(T + r) for a rolled section; with web_t, classifies the web for the neutral axis at mid-depth (the bending case); in the unit given by length_unit",
         gt=0,
         le=1e4,
     )
     web_t: Optional[float] = Field(
         default=None,
-        description="Web thickness t (mm) — with web_d, classifies the web (Table 11)",
+        description="Web thickness t (mm) — with web_d, classifies the web (Table 11); in the unit given by length_unit",
         gt=0,
         le=1e4,
     )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SteelColumnInput":
+        # H13 — the strength/load caps are on the canonical MPa / kN values.
+        _k = 1000.0 if self.stress_unit == "kPa" else 1.0
+        if self.py / _k > 2000:
+            raise ValueError("the design strength is at most 2000 MPa (2,000,000 kPa)")
+        if self.E / _k > 1_000_000:
+            raise ValueError("the modulus of elasticity is at most 1,000,000 MPa (1,000,000,000 kPa)")
+        if self.axial_load is not None and (
+            self.axial_load / 1000.0 if self.force_unit == "N" else self.axial_load
+        ) > 1_000_000:
+            raise ValueError("the applied axial load is at most 1,000,000 kN (1,000,000,000 N)")
         if self.section is not None and (self.Ag is not None or self.r_x is not None or self.r_y is not None):
             raise ValueError("give the section designation OR the hand-typed properties (Ag, r_x, r_y), not both")
         if self.section is None and (self.Ag is None or self.r_x is None or self.r_y is None):

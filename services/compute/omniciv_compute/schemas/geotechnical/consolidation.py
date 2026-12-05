@@ -57,27 +57,35 @@ class ConsolidationInput(BaseModel):
 
     # ── Compressible layer & stress state ──────────────────────────────────────
     H0: Optional[float] = Field(
-        default=None, description="Thickness of the compressible layer H₀ (m)", gt=0, le=200,
+        default=None, description="Thickness of the compressible layer H₀ (m) — in the unit given by H0_unit (default m)", gt=0, le=200_000,
+    )
+    H0_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit H0 is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
+    )
+    stress_unit: Literal["kPa", "MPa"] = Field(
+        default="kPa",
+        description="H13 — the unit sigma0, delta_sigma, sigma_f and sigma_p are given in: 'kPa' (default) or 'MPa' as the exam states them. Converted explicitly in the steps, never silently assumed",
     )
     e0: Optional[float] = Field(
         default=None, description="Initial (in-situ) void ratio e₀", gt=0, le=10,
     )
     sigma0: Optional[float] = Field(
-        default=None, description="Initial effective vertical stress at mid-layer σ'₀ (kPa). Give this OR overburden, not both", gt=0, le=1_000_000,
+        default=None, description="Initial effective vertical stress at mid-layer σ'₀ (kPa) — in the unit given by stress_unit (default kPa). Give this OR overburden, not both", gt=0, le=1_000_000_000,
     )
     overburden: OverburdenInput | None = Field(
         default=None, description="H7 — derive σ'₀ from the soil layers instead (thicknesses and unit weights, the form exams give; depth_m is the mid-layer depth). Give this OR sigma0, not both",
     )
     delta_sigma: Optional[float] = Field(
-        default=None, description="Applied effective-stress increment Δσ (kPa) — give this or σ'f", gt=0, le=1_000_000,
+        default=None, description="Applied effective-stress increment Δσ (kPa) — in the unit given by stress_unit (default kPa); give this or σ'f", gt=0, le=1_000_000_000,
     )
     sigma_f: Optional[float] = Field(
-        default=None, description="Final effective stress σ'f (kPa) — alternative to Δσ", gt=0, le=1_000_000,
+        default=None, description="Final effective stress σ'f (kPa) — in the unit given by stress_unit (default kPa); alternative to Δσ", gt=0, le=1_000_000_000,
     )
     sigma_p: Optional[float] = Field(
         default=None,
-        description="Preconsolidation pressure σ'p (kPa); omit or ≤ σ'₀ = normally consolidated, > σ'₀ = over-consolidated",
-        gt=0, le=1_000_000,
+        description="Preconsolidation pressure σ'p (kPa) — in the unit given by stress_unit (default kPa); omit or ≤ σ'₀ = normally consolidated, > σ'₀ = over-consolidated",
+        gt=0, le=1_000_000_000,
     )
 
     # ── Compressibility: index method ──────────────────────────────────────────
@@ -114,7 +122,11 @@ class ConsolidationInput(BaseModel):
 
     # ── cv back-calculation from an oedometer test ─────────────────────────────
     spec_height: Optional[float] = Field(
-        default=None, description="Oedometer specimen total height (mm) — for solve_for = cv", gt=0, le=200,
+        default=None, description="Oedometer specimen total height (mm) — in the unit given by spec_height_unit (default mm); for solve_for = cv", gt=0, le=200_000,
+    )
+    spec_height_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit spec_height is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
     spec_drainage: Literal["double", "single"] = Field(
         default="double", description="Drainage of the oedometer specimen (double for porous stones both faces)",
@@ -128,6 +140,23 @@ class ConsolidationInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "ConsolidationInput":
+        # H13 — caps are on the canonical values: H₀ at most 200 m, the
+        # stresses at most 1,000,000 kPa, the oedometer specimen at most
+        # 200 mm.
+        if self.H0 is not None:
+            canon = self.H0 / 1000.0 if self.H0_unit == "mm" else self.H0
+            if canon > 200:
+                raise ValueError("the compressible layer thickness H₀ is at most 200 m (200,000 mm)")
+        for name in ("sigma0", "delta_sigma", "sigma_f", "sigma_p"):
+            v = getattr(self, name)
+            if v is not None:
+                canon = v * 1000.0 if self.stress_unit == "MPa" else v
+                if canon > 1_000_000:
+                    raise ValueError(f"{name} is at most 1,000,000 kPa (1000 MPa)")
+        if self.spec_height is not None:
+            canon = self.spec_height * 1000.0 if self.spec_height_unit == "m" else self.spec_height
+            if canon > 200:
+                raise ValueError("the oedometer specimen height is at most 200 mm (0.2 m)")
         need_final = self.delta_sigma is None and self.sigma_f is None
         if self.sigma0 is not None and self.overburden is not None:
             raise ValueError("give the initial effective stress σ'₀ OR derive it from the soil layers (overburden), not both")

@@ -36,6 +36,7 @@ itself.
 from __future__ import annotations
 
 from ...core import provenance, registry
+from ...core.derivations import stress_to_mpa
 from ...core.validation import Checks
 from ...schemas.hydraulics.hydrostatic_pressure import HydrostaticPressureInput
 
@@ -65,6 +66,40 @@ def run(model: HydrostaticPressureInput, standard_citation: str | None = None) -
     steps: list[dict] = []
 
     cite = standard_citation
+
+    # H13 — depths and the atmospheric pressure in the units the exam gave
+    # them, converted explicitly to the module's canonical m / kPa.
+    converted: dict[str, bool] = {"depth": False, "top_depth": False, "gate_height": False, "gate_width": False, "p_atm": False}
+    for field, label, symbol, formula in (
+        ("depth", "Depth", "h", "unit-depth-mm-m"),
+        ("top_depth", "Gate top depth", "h_{top}", "unit-top-depth-mm-m"),
+        ("gate_height", "Gate height", "h_{gate}", "unit-gate-height-mm-m"),
+        ("gate_width", "Gate width", "b_{gate}", "unit-gate-width-mm-m"),
+    ):
+        if getattr(model, f"{field}_unit") == "mm":
+            given = getattr(model, field)
+            v_m = given / 1000.0
+            model = model.model_copy(update={field: v_m})
+            converted[field] = True
+            steps.append(_step(
+                f"{label} in metres",
+                rf"{symbol} = {symbol}_{{mm}} / 1000",
+                f"{label.lower()} = {given:g} mm ÷ 1000 = {v_m:g} m",
+                round(v_m, 3), _M, formula, cite,
+                note="The exam drawing gives the dimension in mm; the calculation works in metres — the conversion is shown, not assumed.",
+            ))
+    if model.p_atm_unit == "MPa":
+        p_mpa, p_note = stress_to_mpa(model.p_atm, "MPa")
+        p_kpa = p_mpa * 1000.0
+        model = model.model_copy(update={"p_atm": p_kpa})
+        converted["p_atm"] = True
+        steps.append(_step(
+            "Atmospheric pressure in kPa",
+            r"p_{atm} = p_{atm,MPa} \times 1000",
+            f"p_atm = {p_note} × 1000 = {p_kpa:g} kPa",
+            round(p_kpa, 3), _KPA, "unit-pressure-mpa-kpa", cite,
+            note="The exam states the atmospheric pressure in MPa; the calculation works in kPa — the conversion is shown, not assumed.",
+        ))
 
     rho = model.rho
     g = model.g
@@ -144,13 +179,13 @@ def run(model: HydrostaticPressureInput, standard_citation: str | None = None) -
     parameters: list[dict] = [
         {"symbol": "\\rho", "name": "Fluid density", "value": f"{rho:g}", "unit": "kg/m³", "role": "given"},
         {"symbol": "g", "name": "Gravity", "value": f"{g:g}", "unit": "m/s²", "role": "given"},
-        {"symbol": "h", "name": "Depth below the surface", "value": f"{h:g}", "unit": _M, "role": "given"},
+        {"symbol": "h", "name": "Depth below the surface", "value": f"{h:g}", "unit": _M, "role": "derived" if converted["depth"] else "given"},
         {"symbol": "h_c", "name": "Centroid depth of the gate", "value": f"{h_c:g}", "unit": _M, "role": "derived"},
         {"symbol": "A", "name": "Gate area", "value": f"{area:g}", "unit": "m²", "role": "derived"},
         {"symbol": "p", "name": "Gauge pressure at the reported depth", "value": f"{p_gauge}", "unit": _KPA, "role": "derived"},
         {"symbol": "p_c", "name": "Pressure at the gate centroid", "value": f"{p_c}", "unit": _KPA, "role": "derived"},
         {"symbol": "F", "name": "Total hydrostatic force on the gate", "value": f"{F}", "unit": _KN, "role": "derived"},
-        {"symbol": "p_{atm}", "name": "Atmospheric pressure", "value": f"{p_atm}", "unit": _KPA, "role": "given"},
+        {"symbol": "p_{atm}", "name": "Atmospheric pressure", "value": f"{p_atm}", "unit": _KPA, "role": "derived" if converted["p_atm"] else "given"},
     ]
 
     assumptions = [

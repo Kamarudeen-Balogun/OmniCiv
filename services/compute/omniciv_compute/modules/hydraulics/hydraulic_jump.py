@@ -73,6 +73,26 @@ def run(model: HydraulicJumpInput, standard_citation: str | None = None) -> dict
     checks = Checks()
     steps: list[dict] = []
 
+    # H13 — the upstream depth in the unit the exam gave it, converted
+    # explicitly to the module's canonical metres.
+    y1_converted = False
+    if model.y1_unit == "mm":
+        y1_m = model.y1 / 1000.0
+        model = model.model_copy(update={"y1": y1_m})
+        y1_converted = True
+        steps.append(
+            {
+                "label": "Upstream depth in metres",
+                "expression": r"y_1 = y_{1,mm} / 1000",
+                "substituted": f"y₁ = {model.y1 * 1000:g} mm ÷ 1000 = {y1_m:g} m",
+                "value": round(y1_m, 3),
+                "unit": _M,
+                "formula_id": "unit-depth-mm-m",
+                "citation": standard_citation,
+                "note": "The exam drawing gives the depth in mm; the calculation works in metres — the conversion is shown, not assumed.",
+            }
+        )
+
     y1, q, g = model.y1, model.q, model.g
 
     # 1. Upstream mean velocity (continuity, unit width).
@@ -270,7 +290,7 @@ def run(model: HydraulicJumpInput, standard_citation: str | None = None) -> dict
     ]
 
     parameters = [
-        {"symbol": "y_1", "name": "Upstream (supercritical) depth", "value": f"{y1:g}", "unit": _M, "role": "given"},
+        {"symbol": "y_1", "name": "Upstream (supercritical) depth", "value": f"{y1:g}", "unit": _M, "role": "derived" if y1_converted else "given"},
         {"symbol": "q", "name": "Unit discharge", "value": f"{q:g}", "unit": "m²/s", "role": "given"},
         {"symbol": "g", "name": "Gravitational acceleration", "value": f"{g:g}", "unit": _MS + "²", "role": "given"},
         {"symbol": "V_1", "name": "Upstream velocity", "value": f"{V1:.3f}", "unit": _MS, "role": "derived"},

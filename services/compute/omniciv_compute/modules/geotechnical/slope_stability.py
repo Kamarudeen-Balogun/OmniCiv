@@ -422,6 +422,46 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
     method_name = {"infinite": "Infinite slope", "planar": "Culmann wedge",
                    "slices": "Method of slices (Fellenius & Bishop)"}[method]
 
+    # H13 — lengths and stresses in the units the exam gave them, converted
+    # explicitly to the module's canonical m / kPa before any use. One
+    # shared unit field per family: the slope geometry is stated in one
+    # length unit, the soil stresses in one stress unit.
+    length_converted = model.length_unit == "mm"
+    stress_converted = model.stress_unit == "MPa"
+    if length_converted:
+        updates: dict = {}
+        parts = []
+        for name, sym in (("H", "H"), ("z", "z"), ("circle_x", "x_c"), ("circle_y", "y_c"), ("circle_R", "R")):
+            v = getattr(model, name)
+            if v is not None:
+                updates[name] = v / 1000.0
+                parts.append(f"{sym}: {v:g} mm ÷ 1000 = {v / 1000.0:g} m")
+        model = model.model_copy(update=updates)
+        steps.append(_step(
+            "Slope geometry in metres",
+            r"L = L_{mm} / 1000",
+            "; ".join(parts),
+            round(model.H, 3) if model.H is not None else round(model.z, 3), _M, "unit-length-mm-m", cite,
+            note="The drawing gives the slope geometry in mm while the calculation works in metres — converted here, not assumed.",
+        ))
+    if stress_converted:
+        updates = {}
+        parts = []
+        for name, sym in (("c", "c'"), ("surcharge", "q")):
+            v = getattr(model, name)
+            if v:
+                updates[name] = v * 1000.0
+                parts.append(f"{sym}: {v:g} MPa × 1000 = {v * 1000.0:g} kPa")
+        if updates:
+            model = model.model_copy(update=updates)
+            steps.append(_step(
+                "Soil stresses in kPa",
+                r"\sigma = \sigma_{MPa} \times 1000",
+                "; ".join(parts),
+                round(model.c, 3), _KPA, "unit-stress-mpa-kpa", cite,
+                note="The exam gives the soil stresses in MPa while the calculation works in kPa (1 MPa = 1000 kPa) — converted here, not assumed.",
+            ))
+
     results: list[dict] = []
     plot: dict = {"kind": "slope_stability", "format": "svg", "storage_path": None,
                   "method": method, "mode": model.solve_for,
@@ -658,15 +698,15 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
         {"symbol": r"\varphi'", "name": "Friction angle", "value": f"{model.phi:g}", "unit": _DEG, "role": "given"},
     ]
     if model.c > 0:
-        parameters.append({"symbol": "c'", "name": "Cohesion", "value": f"{model.c:g}", "unit": _KPA, "role": "given"})
+        parameters.append({"symbol": "c'", "name": "Cohesion", "value": f"{model.c:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"})
     if method == "infinite":
-        parameters.append({"symbol": "z", "name": "Slip depth", "value": f"{model.z:g}", "unit": _M, "role": "given"})
+        parameters.append({"symbol": "z", "name": "Slip depth", "value": f"{model.z:g}", "unit": _M, "role": "derived" if length_converted else "given"})
     else:
-        parameters.append({"symbol": "H", "name": "Slope height", "value": f"{model.H:g}", "unit": _M, "role": "given"})
+        parameters.append({"symbol": "H", "name": "Slope height", "value": f"{model.H:g}", "unit": _M, "role": "derived" if length_converted else "given"})
     if model.r_u > 0:
         parameters.append({"symbol": "r_u", "name": "Pore-pressure ratio", "value": f"{model.r_u:g}", "unit": "", "role": "given"})
     if method == "slices":
-        parameters.append({"symbol": "R", "name": "Circle radius", "value": f"{model.circle_R:g}", "unit": _M, "role": "given"})
+        parameters.append({"symbol": "R", "name": "Circle radius", "value": f"{model.circle_R:g}", "unit": _M, "role": "derived" if length_converted else "given"})
 
     # Headline derived value for the nomenclature block.
     head = next((r for r in results if r["key"] in ("FS", "FS_bishop")), None)

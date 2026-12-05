@@ -14,6 +14,8 @@ Stations and elevations share one length unit (metres by default). ``g1`` and
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -33,7 +35,11 @@ class VerticalCurveInput(BaseModel):
     length: float = Field(
         description="Curve length L (horizontal distance BVC→EVC), same unit as the stations",
         gt=0.0,
-        le=100_000.0,
+        le=100_000_000.0,
+    )
+    lengths_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit the curve length, stations and elevations are given in: 'm' (default) or 'mm'. Converted explicitly in the steps, never silently assumed; the display label length_unit is reset to 'm' when converted",
     )
     pvi_station: float = Field(
         default=0.0,
@@ -48,6 +54,13 @@ class VerticalCurveInput(BaseModel):
         max_length=8,
         description="Length-unit label for stations and elevations (display only)",
     )
+
+    @model_validator(mode="after")
+    def _h13_cap(self) -> "VerticalCurveInput":
+        # H13 — the length cap is 100,000 m in the canonical unit.
+        if (self.length / 1000.0 if self.lengths_unit == "mm" else self.length) > 100_000:
+            raise ValueError("the curve length is at most 100,000 m (100,000,000 mm)")
+        return self
 
     @model_validator(mode="after")
     def _grades_must_differ(self) -> "VerticalCurveInput":

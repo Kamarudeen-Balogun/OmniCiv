@@ -19,16 +19,22 @@ validation error.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class HydraulicJumpInput(BaseModel):
     """One hydraulic jump in a wide rectangular channel."""
 
     y1: float = Field(
-        description="Upstream (supercritical) flow depth y₁ before the jump (m)",
+        description="Upstream (supercritical) flow depth y₁ before the jump — in the unit given by y1_unit (default m); at most 100 m in either unit",
         gt=0.0,
-        le=100.0,
+        le=100_000.0,
+    )
+    y1_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit y1 is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
     )
     q: float = Field(
         description="Unit discharge q = Q/width (discharge per unit width, m²/s)",
@@ -41,3 +47,11 @@ class HydraulicJumpInput(BaseModel):
         gt=0.0,
         le=30.0,
     )
+
+    @model_validator(mode="after")
+    def _depth_cap(self) -> "HydraulicJumpInput":
+        # H13 — the depth cap is 100 m in the canonical unit.
+        y1_m = self.y1 / 1000.0 if self.y1_unit == "mm" else self.y1
+        if y1_m > 100:
+            raise ValueError("the upstream depth is at most 100 m (100,000 mm)")
+        return self

@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
-from ...core.derivations import seismic_r_lookup
+from ...core.derivations import force_to_kn, seismic_r_lookup
 from ...core.validation import Checks
 from ...schemas.structural.seismic_base_shear import SeismicBaseShearInput
 
@@ -158,6 +158,38 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
     steps: list[dict] = []
     limitations: list[str] = []
     cite = standard_citation
+
+    # H13 — the seismic weight and the heights in the units the exam gave
+    # them, converted explicitly to the module's canonical kN / m.
+    if model.force_unit == "N" and model.W is not None:
+        W_kn, _note = force_to_kn(model.W, "N")
+        model = model.model_copy(update={"W": W_kn})
+        steps.append(_step(
+            "Effective seismic weight in kN",
+            r"W = W_{N} / 1000",
+            f"W = {_note}",
+            round(W_kn, 3), _KN, "unit-weight-n-kn", cite,
+            note="The exam gives the seismic weight in newtons; the calculation works in kN — the conversion is shown, not assumed.",
+        ))
+    if model.length_unit == "mm":
+        conv = {}
+        notes = []
+        for f in ("hn", "height"):
+            v = getattr(model, f)
+            if v is not None:
+                conv[f] = v / 1000.0
+                notes.append(f"{f} = {v:g} mm ÷ 1000 = {v / 1000.0:g} m")
+        if model.storeys is not None:
+            conv["storeys"] = [s.model_copy(update={"height": s.height / 1000.0}) for s in model.storeys]
+            notes.append(f"storey heights = {[s.height for s in model.storeys]} mm ÷ 1000")
+        model = model.model_copy(update=conv)
+        steps.append(_step(
+            "Heights in metres",
+            r"h_n, H, h_i = h_{mm} / 1000",
+            "; ".join(notes),
+            round(conv.get("hn", conv.get("height", 0.0)), 3), "m", "unit-heights-mm-m", cite,
+            note="The exam drawing gives the heights in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
 
     if not model.regular_in_elevation:
         steps.append(_step(
@@ -383,7 +415,7 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             {"symbol": "I_e", "name": "Seismic importance factor", "value": f"{float(model.Ie):g}", "unit": "", "role": "given"},
             {"symbol": "T", "name": "Fundamental period", "value": f"{T:.4f}", "unit": "s", "role": "given" if model.T is not None and not t_capped else "derived"},
             {"symbol": "C_s", "name": "Seismic response coefficient", "value": f"{Cs:.4f}", "unit": "", "role": "derived"},
-            {"symbol": "W", "name": "Effective seismic weight", "value": f"{total:g}", "unit": _KN, "role": "derived" if (model.code == "ASCE7" and model.W is None) else "given"},
+            {"symbol": "W", "name": "Effective seismic weight", "value": f"{total:g}", "unit": _KN, "role": "derived" if (model.code == "ASCE7" and (model.W is None or model.force_unit == "N")) else "given"},
             {"symbol": "V", "name": "Seismic base shear", "value": f"{V:.1f}", "unit": _KN, "role": "derived"},
         ]
         limitations.append(

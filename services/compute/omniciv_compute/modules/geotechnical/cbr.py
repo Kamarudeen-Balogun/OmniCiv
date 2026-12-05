@@ -121,6 +121,23 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
     std_name = "ASTM D1883" if model.standard == "ASTM" else "BS 1377-4"
     std_2_5, std_5_0 = _STD_LOADS[model.standard]
 
+    # H13 — both plunger loads in the unit the exam gave them, converted
+    # explicitly to the module's canonical kN. One shared unit field: the
+    # two loads come off the same proving ring.
+    load_converted = model.load_unit == "N"
+    if load_converted:
+        l25_kn = model.load_2_5 / 1000.0
+        l50_kn = model.load_5_0 / 1000.0
+        model = model.model_copy(update={"load_2_5": l25_kn, "load_5_0": l50_kn})
+        steps.append(_step(
+            "Plunger loads in kN",
+            r"P = P_N / 1000",
+            f"P_2.5: {model.load_2_5 * 1000:g} N ÷ 1000 = {l25_kn:g} kN;  "
+            f"P_5.0: {model.load_5_0 * 1000:g} N ÷ 1000 = {l50_kn:g} kN",
+            round(l25_kn, 3), _KN, "unit-force-n-kn", cite,
+            note="The exam gives the plunger loads in N while the standard loads are in kN (1 kN = 1000 N) — converted here, not assumed.",
+        ))
+
     cbr_2_5 = model.load_2_5 / std_2_5 * 100.0
     cbr_5_0 = model.load_5_0 / std_5_0 * 100.0
 
@@ -217,8 +234,8 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
         results.append({"key": "Mr", "symbol": "M_r", "value": round(mr, 1), "unit": _MPA, "classification": "result"})
 
     parameters: list[dict] = [
-        {"symbol": "P_{2.5}", "name": "Plunger load at 2.5 mm penetration", "value": f"{model.load_2_5:g}", "unit": _KN, "role": "given"},
-        {"symbol": "P_{5.0}", "name": "Plunger load at 5.0 mm penetration", "value": f"{model.load_5_0:g}", "unit": _KN, "role": "given"},
+        {"symbol": "P_{2.5}", "name": "Plunger load at 2.5 mm penetration", "value": f"{model.load_2_5:g}", "unit": _KN, "role": "derived" if load_converted else "given"},
+        {"symbol": "P_{5.0}", "name": "Plunger load at 5.0 mm penetration", "value": f"{model.load_5_0:g}", "unit": _KN, "role": "derived" if load_converted else "given"},
         {"symbol": "CBR", "name": f"Governing CBR — {description}", "value": f"{governing:.2f}", "unit": _PCT, "role": "derived"},
     ]
     if model.dry_density is not None:

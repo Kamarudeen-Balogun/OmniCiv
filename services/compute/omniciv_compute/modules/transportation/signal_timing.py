@@ -46,6 +46,20 @@ def run(model: SignalTimingInput, standard_citation: str | None = None) -> dict:
     limitations: list[str] = []
     cite = standard_citation
 
+    # H13 — the pedestrian crossing distance in the unit the exam gave
+    # it, converted explicitly to the module's canonical m.
+    crossing_alt = model.pedestrian_crossing_distance is not None and model.crossing_unit == "mm"
+    if crossing_alt:
+        v = model.pedestrian_crossing_distance / 1000.0  # type: ignore[operator]
+        model = model.model_copy(update={"pedestrian_crossing_distance": v})
+        steps.append(_step(
+            "Pedestrian crossing distance in metres",
+            r"d = d_{mm} / 1000",
+            f"d = {model.pedestrian_crossing_distance * 1000:g} mm ÷ 1000 = {v:g} m",
+            round(v, 3), "m", "unit-length-mm-m", cite,
+            note="The exam states the crossing distance in mm; the timing works in m — the conversion is shown, not assumed.",
+        ))
+
     L = model.lost_time_total
     phases = model.phases
 

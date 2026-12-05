@@ -63,23 +63,27 @@ class ColumnBucklingInput(BaseModel):
         gt=0,
         le=1e7,
     )
+    length_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit width_b, height_h, D, t and L are given in: 'mm' (default) or 'm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed. I and A stay in mm⁴/mm² — they come from the section tables",
+    )
     width_b: Optional[float] = Field(
-        default=None, description="Rectangle width b (mm) — required for shape='rectangular'", gt=0, le=1e4
+        default=None, description="Rectangle width b (mm) — required for shape='rectangular'; in the unit given by length_unit", gt=0, le=1e4
     )
     height_h: Optional[float] = Field(
-        default=None, description="Rectangle depth h (mm) — required for shape='rectangular'", gt=0, le=1e4
+        default=None, description="Rectangle depth h (mm) — required for shape='rectangular'; in the unit given by length_unit", gt=0, le=1e4
     )
     D: Optional[float] = Field(
-        default=None, description="Outer diameter D (mm) — required for circular shapes", gt=0, le=1e4
+        default=None, description="Outer diameter D (mm) — required for circular shapes; in the unit given by length_unit", gt=0, le=1e4
     )
     t: Optional[float] = Field(
-        default=None, description="Wall thickness t (mm) — required for shape='hollow_circular' (t < D/2)", gt=0, le=1e4
+        default=None, description="Wall thickness t (mm) — required for shape='hollow_circular' (t < D/2); in the unit given by length_unit", gt=0, le=1e4
     )
 
     # --- Length & restraint --------------------------------------------------
     L: Optional[float] = Field(
         default=None,
-        description="Unbraced column length L (mm) — required except when solve_for='max_length' (then it is the unknown)",
+        description="Unbraced column length L (mm) — required except when solve_for='max_length' (then it is the unknown); in the unit given by length_unit",
         gt=0,
         le=1e6,
     )
@@ -106,10 +110,15 @@ class ColumnBucklingInput(BaseModel):
         description=(
             "Yield (or 0.2% proof) strength f_y / F_y (MPa). Required for method "
             "'ec3'/'aisc'. For 'euler' it is optional and drives the short-column "
-            "check (whether σ_cr ≤ f_y so elastic buckling governs)."
+            "check (whether σ_cr ≤ f_y so elastic buckling governs). "
+            "In the unit given by stress_unit (default MPa); at most 2000 MPa in either unit."
         ),
         gt=0,
-        le=2_000,
+        le=2_000_000,
+    )
+    stress_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit yield_strength is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
     buckling_curve: Literal["a0", "a", "b", "c", "d"] = Field(
         default="c",
@@ -136,19 +145,33 @@ class ColumnBucklingInput(BaseModel):
     )
     axial_load: Optional[float] = Field(
         default=None,
-        description="Applied design axial load N_Ed / P_u (kN) — optional; when given in capacity mode a utilisation check is reported",
+        description="Applied design axial load N_Ed / P_u (kN) — optional; when given in capacity mode a utilisation check is reported. In the unit given by force_unit (default kN); at most 1,000,000 kN in either unit",
         gt=0,
-        le=1e6,
+        le=1_000_000_000,
     )
     target_load: Optional[float] = Field(
         default=None,
-        description="Target axial load the column must carry (kN) — required when solve_for='max_length'",
+        description="Target axial load the column must carry (kN) — required when solve_for='max_length'. In the unit given by force_unit (default kN); at most 1,000,000 kN in either unit",
         gt=0,
-        le=1e6,
+        le=1_000_000_000,
+    )
+    force_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit axial_load and target_load are given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
 
     @model_validator(mode="after")
     def _check_mode_inputs(self) -> "ColumnBucklingInput":
+        # H13 — the strength/load caps are on the canonical MPa / kN values.
+        if self.yield_strength is not None and (
+            self.yield_strength / 1000.0 if self.stress_unit == "kPa" else self.yield_strength
+        ) > 2000:
+            raise ValueError("the yield strength is at most 2000 MPa (2,000,000 kPa)")
+        for _load in (self.axial_load, self.target_load):
+            if _load is not None and (
+                _load / 1000.0 if self.force_unit == "N" else _load
+            ) > 1_000_000:
+                raise ValueError("the axial load is at most 1,000,000 kN (1,000,000,000 N)")
         # Section inputs must match the chosen shape.
         if self.shape == "custom":
             if self.I is None or self.A is None:

@@ -70,8 +70,12 @@ import math
 from ...core import provenance, registry
 from ...core.derivations import (
     compute_load_buildup,
+    length_to_mm,
     lookup_steel_section,
+    moment_to_knm,
     steel_self_weight_kn_m,
+    stress_to_mpa,
+    udl_to_kn_m,
 )
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
@@ -298,6 +302,64 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
     support = model.support
     cite = standard_citation
 
+    # H13 — the span, the loads, the direct moment and the steel strengths
+    # in the units the exam gave them, converted explicitly to the
+    # module's canonical mm / kN/m / kN·m / MPa.
+    if model.length_unit == "m":
+        L_mm, _L_note = length_to_mm(model.L, "m")
+        Lb_mm, _Lb_note = length_to_mm(model.L_b, "m")
+        model = model.model_copy(update={"L": L_mm, "L_b": Lb_mm})
+        steps.append(_step(
+            "Span in mm",
+            r"L = L_{m} \times 1000, \quad L_b = L_{b,m} \times 1000",
+            f"L = {_L_note}; L_b = {_Lb_note}",
+            round(L_mm, 3), _MM, "unit-span-m-mm", cite,
+            note="The exam drawing gives the span in metres; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
+    if model.udl_unit == "N/m":
+        conv = {}
+        notes = []
+        for f in ("w_Ed", "w_SLS"):
+            v = getattr(model, f)
+            if v is not None:
+                v_knm, _note = udl_to_kn_m(v, "N/m")
+                conv[f] = v_knm
+                notes.append(f"{f} = {_note}")
+        model = model.model_copy(update=conv)
+        steps.append(_step(
+            "Loads in kN/m",
+            r"w = w_{N/m} / 1000",
+            "; ".join(notes),
+            round(next(iter(conv.values())), 3), "kN/m", "unit-udl-nm-knm", cite,
+            note="The exam gives the loads in N/m; the calculation works in kN/m — the conversion is shown, not assumed.",
+        ))
+    if model.moment_unit == "N·m" and model.M_Ed is not None:
+        M_knm, _note = moment_to_knm(model.M_Ed, "N·m")
+        model = model.model_copy(update={"M_Ed": M_knm})
+        steps.append(_step(
+            "Design moment in kN·m",
+            r"M_{Ed} = M_{Ed,N\cdot m} / 1000",
+            f"M_Ed = {_note}",
+            round(M_knm, 3), _KNM, "unit-moment-nm-knm", cite,
+            note="The exam gives the moment in N·m; the calculation works in kN·m — the conversion is shown, not assumed.",
+        ))
+    if model.stress_unit == "kPa":
+        fy_mpa, _fy_note = stress_to_mpa(model.fy, "kPa")
+        conv = {"fy": fy_mpa}
+        notes = [f"f_y = {_fy_note}"]
+        if model.E is not None:
+            E_mpa, _E_note = stress_to_mpa(model.E, "kPa")
+            conv["E"] = E_mpa
+            notes.append(f"E = {_E_note}")
+        model = model.model_copy(update=conv)
+        steps.append(_step(
+            "Steel strengths in MPa",
+            r"f_y = f_{y,kPa} / 1000, \quad E = E_{kPa} / 1000",
+            "; ".join(notes),
+            round(fy_mpa, 3), _MPA, "unit-strengths-kpa-mpa", cite,
+            note="The exam gives the strengths in kPa; 1 MPa = 1000 kPa — the conversion is shown, not assumed.",
+        ))
+
     L_mm = model.L
     L_m = L_mm / 1000.0
     L_b = model.L_b  # mm (schema defaults it to L)
@@ -492,9 +554,9 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
         parameters: list[dict] = [
             {"symbol": "code", "name": "Design code", "value": ("BS 5950-1" if code == "BS5950" else "BS EN 1993-1-1" if code == "EC3" else "AISC 360"), "unit": "", "role": "given"},
             {"symbol": "support", "name": "Support condition", "value": _SUPPORT_LABEL[support], "unit": "", "role": "given"},
-            {"symbol": "L", "name": "Span", "value": f"{L_mm:g}", "unit": _MM, "role": "given"},
-            *([{"symbol": "w_{Ed}", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m", "role": "given"}] if w is not None else []),
-            *([{"symbol": "M_{Ed}", "name": "Design moment (given directly)", "value": f"{m_ed:g}", "unit": _KNM, "role": "given"}] if model.M_Ed is not None else []),
+            {"symbol": "L", "name": "Span", "value": f"{L_mm:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+            *([{"symbol": "w_{Ed}", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m", "role": "derived" if model.udl_unit == "N/m" else "given"}] if w is not None else []),
+            *([{"symbol": "M_{Ed}", "name": "Design moment (given directly)", "value": f"{m_ed:g}", "unit": _KNM, "role": "derived" if model.moment_unit == "N·m" else "given"}] if model.M_Ed is not None else []),
             {"symbol": "S_{req}", "name": "Required plastic section modulus", "value": f"{s_req:.0f}", "unit": _MM3, "role": "derived"},
             {"symbol": "I_{req}", "name": "Required second moment of area", "value": f"{i_req:.0f}", "unit": _MM4, "role": "derived"},
         ]
@@ -1084,9 +1146,9 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
     parameters: list[dict] = [
         {"symbol": "code", "name": "Design code", "value": ("BS 5950-1" if code == "BS5950" else "BS EN 1993-1-1" if code == "EC3" else "AISC 360"), "unit": "", "role": "given"},
         {"symbol": "support", "name": "Support condition", "value": _SUPPORT_LABEL[support], "unit": "", "role": "given"},
-        {"symbol": "L", "name": "Span", "value": f"{L_mm:g}", "unit": _MM, "role": "given"},
-        {"symbol": "L_b", "name": "Unrestrained length (LTB)", "value": f"{L_b:g}", "unit": _MM, "role": "given"},
-        {"symbol": "w_{Ed}", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m", "role": "given"},
+        {"symbol": "L", "name": "Span", "value": f"{L_mm:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "L_b", "name": "Unrestrained length (LTB)", "value": f"{L_b:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "w_{Ed}", "name": "Total design load (incl. self-weight)", "value": f"{w:g}", "unit": "kN/m", "role": "derived" if model.udl_unit == "N/m" else "given"},
         {"symbol": "section", "name": "Section", "value": f"{D:g} × {bf:g} mm, t_f {tf:g}, t_w {tw:g} ({class_label})", "unit": "", "role": "given"},
         {"symbol": "S_x", "name": "Plastic section modulus", "value": f"{Sx:.0f}", "unit": _MM3, "role": "given"},
         {"symbol": "Z_x", "name": "Elastic section modulus", "value": f"{Zx:.0f}", "unit": _MM3, "role": "given"},

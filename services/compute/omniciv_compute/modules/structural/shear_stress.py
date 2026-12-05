@@ -38,7 +38,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
-from ...core.derivations import single_span_effect
+from ...core.derivations import force_to_kn, length_to_mm, single_span_effect
 from ...core.validation import Checks
 from ...schemas.structural.shear_stress import ShearStressInput
 
@@ -78,6 +78,30 @@ def run(model: ShearStressInput, standard_citation: str | None = None) -> dict:
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — the shear and the section dimensions in the units the exam
+    # gave them, converted explicitly to the module's canonical kN / mm.
+    if model.force_unit == "N" and model.shear_kn is not None:
+        V_kn, _note = force_to_kn(model.shear_kn, "N")
+        model = model.model_copy(update={"shear_kn": V_kn})
+        steps.append(_step(
+            "Shear force in kN",
+            r"V = V_{N} / 1000",
+            f"V = {_note}",
+            round(V_kn, 3), "kN", "unit-shear-n-kn", cite,
+            note="The exam gives the shear in newtons; the calculation works in kN — the conversion is shown, not assumed.",
+        ))
+    if model.length_unit == "m":
+        b_mm, _b_note = length_to_mm(model.width_mm, "m")
+        d_mm, _d_note = length_to_mm(model.depth_mm, "m")
+        model = model.model_copy(update={"width_mm": b_mm, "depth_mm": d_mm})
+        steps.append(_step(
+            "Section dimensions in mm",
+            r"b = b_{m} \times 1000, \quad d = d_{m} \times 1000",
+            f"b = {_b_note}; d = {_d_note}",
+            round(b_mm, 3), "mm", "unit-section-m-mm", cite,
+            note="The exam drawing gives the section in metres; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
 
     # ── H8: the shear from the span load when given ──────────────────────────
     if model.span_load is not None:
@@ -172,9 +196,9 @@ def run(model: ShearStressInput, standard_citation: str | None = None) -> dict:
     ]
 
     parameters: list[dict] = [
-        {"symbol": "V", "name": "Shear force", "value": f"{V_kn:g}", "unit": "kN", "role": "derived" if model.span_load is not None else "given"},
-        {"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": "mm", "role": "given"},
-        {"symbol": "d", "name": "Section depth", "value": f"{d:g}", "unit": "mm", "role": "given"},
+        {"symbol": "V", "name": "Shear force", "value": f"{V_kn:g}", "unit": "kN", "role": "derived" if (model.span_load is not None or model.force_unit == "N") else "given"},
+        {"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": "mm", "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "d", "name": "Section depth", "value": f"{d:g}", "unit": "mm", "role": "derived" if model.length_unit == "m" else "given"},
         {"symbol": "Q", "name": "First moment of area above the neutral axis", "value": f"{Q}", "unit": _MM3, "role": "derived"},
         {"symbol": "I", "name": "Second moment of area", "value": f"{I}", "unit": _MM4, "role": "derived"},
         {"symbol": r"\tau_{avg}", "name": "Average shear stress", "value": f"{tau_avg}", "unit": _MPA, "role": "derived"},

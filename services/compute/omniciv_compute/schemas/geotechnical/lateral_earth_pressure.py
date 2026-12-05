@@ -74,10 +74,20 @@ class LateralEarthPressureInput(BaseModel):
     )
 
     # ── Geometry & soil ─────────────────────────────────────────────────────────
-    H: float = Field(description="Retained height of the wall H (m)", gt=0, le=100)
+    H: float = Field(description="Retained height of the wall H (m) — in the unit given by length_unit (default m); at most 100 m in either unit", gt=0, le=100_000)
     gamma: float = Field(description="Bulk (moist) unit weight of the backfill γ (kN/m³)", gt=0, le=30)
     phi: float = Field(default=0.0, description="Angle of shearing resistance φ (degrees)", ge=0, le=50)
-    c: float = Field(default=0.0, description="Cohesion c (kPa); active tension crack z_c = 2c/(γ√K_a)", ge=0, le=100000)
+    c: float = Field(default=0.0, description="Cohesion c (kPa) — in the unit given by stress_unit (default kPa); active tension crack z_c = 2c/(γ√K_a)", ge=0, le=100_000_000)
+
+    # ── H13 units ───────────────────────────────────────────────────────────────
+    length_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit H, water_table_depth, base_width, passive_toe_depth and foundation_depth are given in: 'm' (default) or 'mm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed",
+    )
+    stress_unit: Literal["kPa", "MPa"] = Field(
+        default="kPa",
+        description="H13 — the unit c, surcharge, base_adhesion and foundation_c are given in: 'kPa' (default) or 'MPa' as the exam states them. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── General-configuration angles (degrees) ───────────────────────────────────
     beta_deg: float = Field(
@@ -91,10 +101,10 @@ class LateralEarthPressureInput(BaseModel):
     )
 
     # ── Surcharge & water table ───────────────────────────────────────────────────
-    surcharge: float = Field(default=0.0, description="Uniform vertical surcharge on the backfill surface q (kPa)", ge=0, le=100000)
+    surcharge: float = Field(default=0.0, description="Uniform vertical surcharge on the backfill surface q (kPa) — in the unit given by stress_unit (default kPa)", ge=0, le=100_000_000)
     gamma_w: float = Field(default=9.81, description="Unit weight of water γ_w (kN/m³)", gt=0, le=15)
     water_table_depth: Optional[float] = Field(
-        default=None, description="Depth of the water table below the top of the retained soil d_w (m); omit if none", ge=0, le=1000,
+        default=None, description="Depth of the water table below the top of the retained soil d_w (m) — in the unit given by length_unit (default m); omit if none", ge=0, le=1_000_000,
     )
     gamma_sat: Optional[float] = Field(
         default=None, description="Saturated unit weight below the water table γ_sat (kN/m³); defaults to γ", gt=0, le=30,
@@ -105,20 +115,38 @@ class LateralEarthPressureInput(BaseModel):
     K0_override: Optional[float] = Field(default=None, description="Explicit at-rest coefficient K_0 (overrides the Jaky estimate)", gt=0, le=5)
 
     # ── Gravity-wall stability (solve_for = wall_stability) ───────────────────────
-    base_width: Optional[float] = Field(default=None, description="Base width of the gravity wall B (m)", gt=0, le=100)
+    base_width: Optional[float] = Field(default=None, description="Base width of the gravity wall B (m) — in the unit given by length_unit (default m)", gt=0, le=100_000)
     wall_unit_weight: float = Field(default=24.0, description="Unit weight of the wall stem/base γ_wall (kN/m³; ~24 for concrete)", gt=0, le=30)
     base_friction_deg: Optional[float] = Field(
         default=None, description="Friction angle along the wall base δ_b (degrees) for sliding; defaults to φ", ge=0, le=50,
     )
-    base_adhesion: float = Field(default=0.0, description="Adhesion along the wall base c_b (kPa) for sliding resistance", ge=0, le=100000)
-    passive_toe_depth: float = Field(default=0.0, description="Depth of soil in front of the wall D_p (m) providing passive resistance to sliding", ge=0, le=50)
+    base_adhesion: float = Field(default=0.0, description="Adhesion along the wall base c_b (kPa) for sliding resistance — in the unit given by stress_unit (default kPa)", ge=0, le=100_000_000)
+    passive_toe_depth: float = Field(default=0.0, description="Depth of soil in front of the wall D_p (m) providing passive resistance to sliding — in the unit given by length_unit (default m)", ge=0, le=50_000)
     foundation_phi: Optional[float] = Field(default=None, description="Friction angle of the foundation soil φ_f (degrees) — for the bearing check; all four foundation inputs must be supplied together", ge=0, le=90)
-    foundation_c: Optional[float] = Field(default=None, description="Cohesion of the foundation soil c_f (kPa) — for the bearing check; all four foundation inputs must be supplied together", ge=0, le=100000)
+    foundation_c: Optional[float] = Field(default=None, description="Cohesion of the foundation soil c_f (kPa) — in the unit given by stress_unit (default kPa); for the bearing check; all four foundation inputs must be supplied together", ge=0, le=100_000_000)
     foundation_gamma: Optional[float] = Field(default=None, description="Unit weight of the foundation soil γ_f (kN/m³) — for the bearing check; all four foundation inputs must be supplied together", gt=0, le=100)
-    foundation_depth: Optional[float] = Field(default=None, description="Foundation (embedment) depth D_f (m) — depth of the wall base below the ground surface in front of the wall; for the bearing check; all four foundation inputs must be supplied together", ge=0, le=50)
+    foundation_depth: Optional[float] = Field(default=None, description="Foundation (embedment) depth D_f (m) — in the unit given by length_unit (default m); depth of the wall base below the ground surface in front of the wall; for the bearing check; all four foundation inputs must be supplied together", ge=0, le=50_000)
 
     @model_validator(mode="after")
     def _well_posed(self) -> "LateralEarthPressureInput":
+        # H13 — caps are on the canonical values: lengths at most their
+        # pre-H13 maxima in m, stresses at most 100,000 kPa.
+        _len_cap = {
+            "H": 100.0, "water_table_depth": 1000.0, "base_width": 100.0,
+            "passive_toe_depth": 50.0, "foundation_depth": 50.0,
+        }
+        for name, cap in _len_cap.items():
+            v = getattr(self, name)
+            if v is not None:
+                canon = v / 1000.0 if self.length_unit == "mm" else v
+                if canon > cap:
+                    raise ValueError(f"{name} is at most {cap:g} m ({cap * 1000:g} mm)")
+        for name in ("c", "surcharge", "base_adhesion", "foundation_c"):
+            v = getattr(self, name)
+            if v is not None:
+                canon = v * 1000.0 if self.stress_unit == "MPa" else v
+                if canon > 100_000:
+                    raise ValueError(f"{name} is at most 100,000 kPa (100 MPa)")
         # 1) Strength must be meaningful for the state requested.
         if self.condition == "at_rest":
             if self.K0_override is None and self.phi <= 0:

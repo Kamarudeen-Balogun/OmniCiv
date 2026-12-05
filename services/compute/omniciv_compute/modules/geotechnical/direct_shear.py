@@ -27,6 +27,7 @@ import math
 import numpy as np
 
 from ...core import provenance, registry
+from ...core.derivations import length_to_mm
 from ...core.validation import Checks
 from ...schemas.geotechnical.direct_shear import DirectShearInput
 
@@ -40,6 +41,48 @@ _N = "N"
 def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
+
+    # H13 — the box side and the normal loads in the units the exam gave
+    # them, converted explicitly to the module's canonical mm / N.
+    box_converted = model.box_side_unit == "m"
+    load_converted = model.normal_load_unit == "kN"
+    if box_converted:
+        L_mm, box_note = length_to_mm(model.box_side, "m")
+        model = model.model_copy(update={"box_side": L_mm})
+        steps.append(
+            {
+                "label": "Shear-box side in millimetres",
+                "expression": r"L = L_m \times 1000",
+                "substituted": box_note,
+                "value": round(L_mm, 3),
+                "unit": "mm",
+                "formula_id": "unit-length-m-mm",
+                "citation": standard_citation,
+                "note": "The exam gives the box side in m while the bench works in mm — converted here, not assumed.",
+            }
+        )
+    if load_converted:
+        # No kN→N converter exists in derivations (converters target the
+        # canonical kN); 1 kN = 1000 N, stated in the step.
+        new_specimens = []
+        load_notes = []
+        for sp in model.specimens:
+            load_n = sp.normal_load * 1000.0
+            new_specimens.append(sp.model_copy(update={"normal_load": load_n}))
+            load_notes.append(f"{sp.normal_load:g} kN × 1000 = {load_n:g} N")
+        model = model.model_copy(update={"specimens": new_specimens})
+        steps.append(
+            {
+                "label": "Normal loads in newtons",
+                "expression": r"N = N_{kN} \times 1000",
+                "substituted": "; ".join(load_notes),
+                "value": round(model.specimens[0].normal_load, 3),
+                "unit": _N,
+                "formula_id": "unit-force-kn-n",
+                "citation": standard_citation,
+                "note": "The exam gives the normal loads in kN while the bench works in N (1 kN = 1000 N) — converted here, not assumed.",
+            }
+        )
 
     L = model.box_side          # mm
     C = model.proving_ring      # N per division
@@ -190,10 +233,10 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
     ]
 
     parameters = [
-        {"symbol": "L", "name": "Shear-box side length", "value": f"{L:g}", "unit": "mm", "role": "given"},
+        {"symbol": "L", "name": "Shear-box side length", "value": f"{L:g}", "unit": "mm", "role": "derived" if box_converted else "given"},
         {"symbol": "C", "name": "Proving-ring calibration", "value": f"{C:g}", "unit": "N/div", "role": "given"},
         {"symbol": "N", "name": "Normal load (per specimen)",
-         "value": ", ".join(f"{s.normal_load:g}" for s in model.specimens), "unit": _N, "role": "given"},
+         "value": ", ".join(f"{s.normal_load:g}" for s in model.specimens), "unit": _N, "role": "derived" if load_converted else "given"},
         {"symbol": "R", "name": "Proving-ring reading at failure (per specimen)",
          "value": ", ".join(f"{s.shear_ring_reading:g}" for s in model.specimens), "unit": "div", "role": "given"},
         {"symbol": "A", "name": "Shear-box plan area", "value": f"{area:.1f}", "unit": _MM2, "role": "derived"},

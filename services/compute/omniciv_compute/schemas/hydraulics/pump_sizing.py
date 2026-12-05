@@ -60,7 +60,14 @@ class PumpSizingInput(BaseModel):
     )
 
     # ── Duty ──────────────────────────────────────────────────────────────────
-    Q: float = Field(description="Discharge the pump must deliver Q (m³/s)", gt=0, le=1_000_000)
+    Q: float = Field(
+        description="Discharge the pump must deliver Q — in the unit given by Q_unit (default m³/s); at most 1,000,000 m³/s in either unit",
+        gt=0, le=1_000_000_000,
+    )
+    Q_unit: Literal["m3/s", "L/s"] = Field(
+        default="m3/s",
+        description="H13 — the unit Q is given in: 'm3/s' (default) or 'L/s' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     H_static: float = Field(
         description="Static lift H_static (m): elevation of the delivery point above the source surface",
         ge=0, le=10_000,
@@ -72,8 +79,22 @@ class PumpSizingInput(BaseModel):
     )
 
     # ── Delivery pipe ─────────────────────────────────────────────────────────
-    L: float = Field(description="Delivery-pipe length L (m)", gt=0, le=1_000_000)
-    D: float = Field(description="Delivery-pipe internal diameter D (m)", gt=0, le=10)
+    L: float = Field(
+        description="Delivery-pipe length L — in the unit given by L_unit (default m); at most 1,000,000 m in either unit",
+        gt=0, le=1_000_000_000,
+    )
+    L_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit L is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
+    )
+    D: float = Field(
+        description="Delivery-pipe internal diameter D — in the unit given by D_unit (default m); at most 10 m in either unit",
+        gt=0, le=10_000,
+    )
+    D_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit D is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Darcy: roughness & fluid ──────────────────────────────────────────────
     roughness: float = Field(
@@ -146,6 +167,16 @@ class PumpSizingInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "PumpSizingInput":
+        # H13 — the flow / length caps are in the canonical units.
+        q_si = self.Q / 1000.0 if self.Q_unit == "L/s" else self.Q
+        if q_si > 1_000_000:
+            raise ValueError("the discharge is at most 1,000,000 m³/s")
+        l_m = self.L / 1000.0 if self.L_unit == "mm" else self.L
+        if l_m > 1_000_000:
+            raise ValueError("the delivery-pipe length is at most 1,000,000 m (1,000,000,000 mm)")
+        d_m = self.D / 1000.0 if self.D_unit == "mm" else self.D
+        if d_m > 10:
+            raise ValueError("the delivery-pipe diameter is at most 10 m (10,000 mm)")
         if self.method == "hazen_williams" and self.hw_C is None:
             raise ValueError("the Hazen–Williams method requires the roughness coefficient hw_C")
         # H6 — one suction-loss path: a direct h_f_suction or the

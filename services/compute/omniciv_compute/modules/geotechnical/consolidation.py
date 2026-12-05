@@ -230,6 +230,52 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
     plot: dict = {"kind": "consolidation", "format": "svg", "storage_path": None, "mode": solve}
     fid = "cons_settlement_nc"
 
+    # H13 — the layer thickness, the stresses and the oedometer specimen
+    # height in the units the exam gave them, converted explicitly to the
+    # module's canonical m / kPa / mm. One shared stress unit field
+    # governs all four stresses; the two lengths have their own fields
+    # because their canonical units differ (m vs mm).
+    h0_converted = model.H0_unit == "mm"
+    stress_converted = model.stress_unit == "MPa"
+    spec_converted = model.spec_height_unit == "m"
+    if h0_converted and model.H0 is not None:
+        h0_m = model.H0 / 1000.0
+        model = model.model_copy(update={"H0": h0_m})
+        steps.append(_step(
+            "Layer thickness in metres",
+            r"H_0 = H_{0,mm} / 1000",
+            f"H₀ = {model.H0 * 1000:g} mm ÷ 1000 = {h0_m:g} m",
+            round(h0_m, 3), _M, "unit-length-mm-m", cite,
+            note="The exam gives the layer thickness in mm while the calculation works in metres — converted here, not assumed.",
+        ))
+    if stress_converted:
+        updates: dict = {}
+        parts = []
+        for name, sym in (("sigma0", "σ'₀"), ("delta_sigma", "Δσ"), ("sigma_f", "σ'f"), ("sigma_p", "σ'p")):
+            v = getattr(model, name)
+            if v is not None:
+                updates[name] = v * 1000.0
+                parts.append(f"{sym}: {v:g} MPa × 1000 = {v * 1000.0:g} kPa")
+        if updates:
+            model = model.model_copy(update=updates)
+            steps.append(_step(
+                "Stresses in kPa",
+                r"\sigma = \sigma_{MPa} \times 1000",
+                "; ".join(parts),
+                round(next(getattr(model, n) for n in ("sigma0", "delta_sigma", "sigma_f", "sigma_p") if getattr(model, n) is not None), 3), _KPA, "unit-stress-mpa-kpa", cite,
+                note="The exam gives the stresses in MPa while the calculation works in kPa (1 MPa = 1000 kPa) — converted here, not assumed.",
+            ))
+    if spec_converted and model.spec_height is not None:
+        spec_mm = model.spec_height * 1000.0
+        model = model.model_copy(update={"spec_height": spec_mm})
+        steps.append(_step(
+            "Oedometer specimen height in millimetres",
+            r"H = H_m \times 1000",
+            f"H = {model.spec_height / 1000:g} m × 1000 = {spec_mm:g} mm",
+            round(spec_mm, 3), _MM, "unit-length-m-mm", cite,
+            note="The exam gives the specimen height in m while the oedometer works in mm — converted here, not assumed.",
+        ))
+
     # ── H7: σ'₀ from the soil layers when given ─────────────────────────────
     sigma0_derived = model.overburden is not None
     if sigma0_derived:
@@ -278,8 +324,8 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
                          "sigma_f": round(sf, 2), "delta_sigma": round(ds, 2)})
             parameters = [
                 {"symbol": "m_v", "name": "Volume compressibility", "value": f"{model.mv:g}", "unit": "m²/MN", "role": "given"},
-                {"symbol": r"\Delta\sigma'", "name": "Stress increment", "value": f"{ds:g}", "unit": _KPA, "role": "given"},
-                {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "given"},
+                {"symbol": r"\Delta\sigma'", "name": "Stress increment", "value": f"{ds:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"},
+                {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "derived" if h0_converted else "given"},
                 {"symbol": "S_c", "name": "Settlement", "value": f"{Sc*1000:.0f}", "unit": _MM, "role": "derived"},
             ]
         else:  # index method
@@ -356,15 +402,15 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
                          "Cc": model.Cc, "Cr": round(Cr, 4), "e0": model.e0,
                          "Sc": round(Sc, 4), "case": case})
             parameters = [
-                {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "given"},
+                {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "derived" if h0_converted else "given"},
                 {"symbol": "e_0", "name": "Initial void ratio", "value": f"{model.e0:g}", "unit": "", "role": "given"},
-                {"symbol": r"\sigma'_0", "name": "Initial effective stress", "value": f"{model.sigma0:g}", "unit": _KPA, "role": "derived" if sigma0_derived else "given"},
-                {"symbol": r"\sigma'_f", "name": "Final effective stress", "value": f"{sf:g}", "unit": _KPA, "role": "given"},
+                {"symbol": r"\sigma'_0", "name": "Initial effective stress", "value": f"{model.sigma0:g}", "unit": _KPA, "role": "derived" if (sigma0_derived or stress_converted) else "given"},
+                {"symbol": r"\sigma'_f", "name": "Final effective stress", "value": f"{sf:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"},
                 {"symbol": "C_c", "name": "Compression index", "value": f"{model.Cc:g}", "unit": "", "role": "given"},
             ]
             if is_oc:
                 parameters.append({"symbol": "C_r", "name": "Recompression index", "value": f"{Cr:g}", "unit": "", "role": "given"})
-                parameters.append({"symbol": r"\sigma'_p", "name": "Preconsolidation pressure", "value": f"{model.sigma_p:g}", "unit": _KPA, "role": "given"})
+                parameters.append({"symbol": r"\sigma'_p", "name": "Preconsolidation pressure", "value": f"{model.sigma_p:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"})
             parameters.append({"symbol": "S_c", "name": "Settlement", "value": f"{Sc*1000:.0f}", "unit": _MM, "role": "derived"})
 
     # ── TIME TO REACH A TARGET DEGREE ────────────────────────────────────────
@@ -423,7 +469,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
                      "H_dr": round(H_dr, 3), "cv": model.cv})
         parameters = [
             {"symbol": "c_v", "name": "Coefficient of consolidation", "value": f"{model.cv:g}", "unit": _CV, "role": "given"},
-            {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "given"},
+            {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "derived" if h0_converted else "given"},
             {"symbol": "H_{dr}", "name": "Drainage path", "value": f"{H_dr:g}", "unit": _M, "role": "given"},
             {"symbol": "U", "name": "Target degree", "value": f"{model.target_U:g}", "unit": _PCT, "role": "given"},
             {"symbol": "t", "name": "Time", "value": f"{t:.3f}", "unit": _YR, "role": "derived"},
@@ -484,7 +530,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
                      "H_dr": round(H_dr, 3), "cv": model.cv})
         parameters = [
             {"symbol": "c_v", "name": "Coefficient of consolidation", "value": f"{model.cv:g}", "unit": _CV, "role": "given"},
-            {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "given"},
+            {"symbol": "H_0", "name": "Layer thickness", "value": f"{model.H0:g}", "unit": _M, "role": "derived" if h0_converted else "given"},
             {"symbol": "H_{dr}", "name": "Drainage path", "value": f"{H_dr:g}", "unit": _M, "role": "given"},
             {"symbol": "t", "name": "Elapsed time", "value": f"{model.time_t:g}", "unit": _YR, "role": "given"},
             {"symbol": "U", "name": "Degree", "value": f"{U*100:.1f}", "unit": _PCT, "role": "derived"},
@@ -532,7 +578,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
                      "operating": {"Tv": round(Tv_fit, 4), "U": float(model.fit_U), "t": round(model.fit_time, 3)},
                      "fit_U": model.fit_U})
         parameters = [
-            {"symbol": "H", "name": "Specimen height", "value": f"{model.spec_height:g}", "unit": _MM, "role": "given"},
+            {"symbol": "H", "name": "Specimen height", "value": f"{model.spec_height:g}", "unit": _MM, "role": "derived" if spec_converted else "given"},
             {"symbol": f"t_{{{model.fit_U}}}", "name": "Fitting time", "value": f"{model.fit_time:g}", "unit": "min", "role": "given"},
             {"symbol": "T_v", "name": "Time factor at fit", "value": f"{Tv_fit:g}", "unit": "", "role": "given"},
             {"symbol": "c_v", "name": "Coefficient of consolidation", "value": f"{cv:.3f}", "unit": _CV, "role": "derived"},

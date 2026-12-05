@@ -24,8 +24,9 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import force_to_kn, length_to_mm, stress_to_mpa
 from ...core.validation import Checks
-from ...schemas.materials.flexural_strength import FlexuralStrengthInput
+from ...schemas.materials.flexural_strength import FlexuralSpecimen, FlexuralStrengthInput
 
 VERSION = "0.1.0"
 _MPA = "MPa"
@@ -50,6 +51,97 @@ _LOADING_LABEL: dict[str, str] = {
 def run(model: FlexuralStrengthInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
+
+    # H13 — specimen dimensions, failure loads and the specified strength
+    # in the units the exam gave them, converted explicitly to mm / kN / MPa.
+    span_alt = model.span_unit == "m"
+    width_alt = model.width_unit == "m"
+    depth_alt = model.depth_unit == "m"
+    load_alt = model.load_unit == "N"
+    spec_alt = model.specified_strength is not None and model.specified_strength_unit == "kPa"
+    _conv: dict = {}
+    if span_alt:
+        v, note = length_to_mm(model.span, "m")
+        _conv["span"] = v
+        steps.append(
+            {
+                "label": "Span in millimetres",
+                "expression": r"L = L_{m} \times 1000",
+                "substituted": note,
+                "value": round(v, 3),
+                "unit": _MM,
+                "formula_id": "unit-length-m-mm",
+                "citation": standard_citation,
+                "note": "The exam states the span in m; the calculation works in mm — the conversion is shown, not assumed.",
+            }
+        )
+    if width_alt:
+        v, note = length_to_mm(model.width, "m")
+        _conv["width"] = v
+        steps.append(
+            {
+                "label": "Specimen width in millimetres",
+                "expression": r"b = b_{m} \times 1000",
+                "substituted": note,
+                "value": round(v, 3),
+                "unit": _MM,
+                "formula_id": "unit-length-m-mm",
+                "citation": standard_citation,
+                "note": "The exam states the width in m; the calculation works in mm — the conversion is shown, not assumed.",
+            }
+        )
+    if depth_alt:
+        v, note = length_to_mm(model.depth, "m")
+        _conv["depth"] = v
+        steps.append(
+            {
+                "label": "Specimen depth in millimetres",
+                "expression": r"d = d_{m} \times 1000",
+                "substituted": note,
+                "value": round(v, 3),
+                "unit": _MM,
+                "formula_id": "unit-length-m-mm",
+                "citation": standard_citation,
+                "note": "The exam states the depth in m; the calculation works in mm — the conversion is shown, not assumed.",
+            }
+        )
+    if load_alt:
+        converted = []
+        notes = []
+        for sp in model.specimens:
+            v, note = force_to_kn(sp.failure_load, "N")
+            converted.append(FlexuralSpecimen(failure_load=v))
+            notes.append(note)
+        _conv["specimens"] = converted
+        steps.append(
+            {
+                "label": "Failure loads in kN",
+                "expression": r"F = F_{N} / 1000",
+                "substituted": "; ".join(notes) + " kN",
+                "value": round(converted[0].failure_load, 3),
+                "unit": "kN",
+                "formula_id": "unit-load-n-kn",
+                "citation": standard_citation,
+                "note": "The exam states the failure loads in N; the calculation works in kN — the conversion is shown, not assumed.",
+            }
+        )
+    if spec_alt:
+        v, note = stress_to_mpa(model.specified_strength, "kPa")  # type: ignore[arg-type]
+        _conv["specified_strength"] = v
+        steps.append(
+            {
+                "label": "Specified strength in MPa",
+                "expression": r"f_{r} = f_{r,kPa} / 1000",
+                "substituted": note + " MPa",
+                "value": round(v, 3),
+                "unit": "MPa",
+                "formula_id": "unit-stress-kpa-mpa",
+                "citation": standard_citation,
+                "note": "The specification states the strength in kPa; the calculation works in MPa — the conversion is shown, not assumed.",
+            }
+        )
+    if _conv:
+        model = model.model_copy(update=_conv)
 
     b, d, L = model.width, model.depth, model.span
     k = model.fractile_k
@@ -221,11 +313,11 @@ def run(model: FlexuralStrengthInput, standard_citation: str | None = None) -> d
 
     parameters = [
         {"symbol": "loading", "name": "Loading configuration", "value": _LOADING_LABEL[model.loading], "unit": "", "role": "given"},
-        {"symbol": "L", "name": "Span between supports", "value": f"{L:g}", "unit": _MM, "role": "given"},
-        {"symbol": "b", "name": "Specimen width", "value": f"{b:g}", "unit": _MM, "role": "given"},
-        {"symbol": "d", "name": "Specimen depth", "value": f"{d:g}", "unit": _MM, "role": "given"},
+        {"symbol": "L", "name": "Span between supports", "value": f"{L:g}", "unit": _MM, "role": "derived" if span_alt else "given"},
+        {"symbol": "b", "name": "Specimen width", "value": f"{b:g}", "unit": _MM, "role": "derived" if width_alt else "given"},
+        {"symbol": "d", "name": "Specimen depth", "value": f"{d:g}", "unit": _MM, "role": "derived" if depth_alt else "given"},
         {"symbol": "F", "name": "Failure load (per specimen)",
-         "value": ", ".join(f"{sp.failure_load:g}" for sp in model.specimens), "unit": "kN", "role": "given"},
+         "value": ", ".join(f"{sp.failure_load:g}" for sp in model.specimens), "unit": "kN", "role": "derived" if load_alt else "given"},
         {"symbol": "k", "name": "Lower-fractile factor", "value": f"{k:g}", "unit": "", "role": "given"},
         {"symbol": "Z", "name": "Section modulus", "value": f"{Z:.2f}", "unit": _MM3, "role": "derived"},
         {"symbol": "f_{r,i}", "name": "Modulus of rupture (per specimen)",
@@ -240,7 +332,7 @@ def run(model: FlexuralStrengthInput, standard_citation: str | None = None) -> d
         )
     if model.specified_strength is not None:
         parameters.append(
-            {"symbol": "f_{r,spec}", "name": "Specified minimum modulus of rupture", "value": f"{model.specified_strength:g}", "unit": _MPA, "role": "given"}
+            {"symbol": "f_{r,spec}", "name": "Specified minimum modulus of rupture", "value": f"{model.specified_strength:g}", "unit": _MPA, "role": "derived" if spec_alt else "given"}
         )
 
     status = "ok" if checks.all_passed else "anomaly"

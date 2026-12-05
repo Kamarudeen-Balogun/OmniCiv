@@ -64,7 +64,11 @@ class PavementTrafficInput(BaseModel):
     truck_factor: float | None = Field(default=None, description="Truck factor TF — ESALs per heavy vehicle (80 kN standard axles). Give this OR axles, not both", gt=0, le=100)
     axles: list[AxleLoad] | None = Field(
         default=None,
-        description="H9 — the truck's axle loads (single/tandem/tridem, kN): the truck factor is derived from them by the AASHTO 4th-power rule instead of being given. Give this OR truck_factor, not both",
+        description="H9 — the truck's axle loads (single/tandem/tridem, kN): the truck factor is derived from them by the AASHTO 4th-power rule instead of being given. Give this OR truck_factor, not both. In the unit given by axle_load_unit (default kN)",
+    )
+    axle_load_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit the axle loads are given in: 'kN' (default) or 'N'. Converted explicitly in the steps, never silently assumed",
     )
 
     @model_validator(mode="after")
@@ -73,6 +77,11 @@ class PavementTrafficInput(BaseModel):
             raise ValueError("give the truck factor truck_factor OR the axle loads (axles), not both and not neither")
         if self.axles is not None and len(self.axles) == 0:
             raise ValueError("the axle list must not be empty")
+        # H13 — the axle-load cap is 10,000 kN in the canonical unit.
+        if self.axles is not None and any(
+            (a.load_kn / 1000.0 if self.axle_load_unit == "N" else a.load_kn) > 10_000 for a in self.axles
+        ):
+            raise ValueError("each axle load is at most 10,000 kN (10,000,000 N)")
         return self
 
     # ── Growth and life ─────────────────────────────────────────────────────

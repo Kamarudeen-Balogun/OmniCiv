@@ -48,13 +48,29 @@ class RcSectionInput(BaseModel):
     )
 
     # ── Geometry (rectangular only in v0.1.0) ──────────────────────────────────
-    b: float = Field(description="Section width b (mm)", gt=0)
-    h: float = Field(description="Overall depth h (mm)", gt=0)
-    d: float = Field(description="Effective depth d to the tension-steel centroid (mm)", gt=0)
+    b: float = Field(description="Section width b (mm) — in the unit given by b_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    b_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit b is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    h: float = Field(description="Overall depth h (mm) — in the unit given by h_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    h_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit h is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    d: float = Field(description="Effective depth d to the tension-steel centroid (mm) — in the unit given by d_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    d_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     cover: float = Field(
         default=50.0,
-        description="Cover to the bar centroid (mm); compression steel sits at d' = cover",
-        gt=0,
+        description="Cover to the bar centroid (mm); compression steel sits at d' = cover — in the unit given by cover_unit (default mm); at most 1000 mm in either unit",
+        gt=0, le=1000
+    )
+    cover_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit cover is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
 
     # ── Longitudinal reinforcement ────────────────────────────────────────────
@@ -70,20 +86,44 @@ class RcSectionInput(BaseModel):
         description="Area of shear reinforcement per set A_sw / A_v (mm²) — all legs; required so the shear part can run in capacity mode",
         gt=0,
     )
-    s: float = Field(description="Link / stirrup spacing s along the member (mm)", gt=0)
+    s: float = Field(description="Link / stirrup spacing s along the member (mm) — in the unit given by s_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    s_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit s is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Material strengths ────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa) — in the unit given by fck_unit (default MPa); at most 90 MPa in either unit", gt=0, le=90000)
+    fck_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fck is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     fyk: float = Field(
-        description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa) — used for longitudinal AND link steel",
+        description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa) — used for longitudinal AND link steel — in the unit given by fyk_unit (default MPa); at most 1000 MPa in either unit",
         gt=0,
-        le=1000,
+        le=1000000,
+    )
+    fyk_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fyk is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
 
     # ── Factored demands (0 = not checked) ────────────────────────────────────
-    N_Ed: float = Field(default=0.0, description="Factored axial load N_Ed (kN, + compression)")
-    M_Ed: float = Field(default=0.0, description="Factored moment demand M_Ed (kN·m); 0 = not checked")
-    V_Ed: float = Field(default=0.0, description="Factored shear demand V_Ed (kN); 0 = not checked")
+    N_Ed: float = Field(default=0.0, description="Factored axial load N_Ed (kN, + compression) — in the unit given by N_Ed_unit (default kN); at most 1e+06 kN in either unit", le=1000000000)
+    N_Ed_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit N_Ed is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_Ed: float = Field(default=0.0, description="Factored moment demand M_Ed (kN·m); 0 = not checked — in the unit given by M_Ed_unit (default kN·m); at most 1e+06 kN·m in either unit", le=1000000000)
+    M_Ed_unit: Literal["kN·m", "N·m"] = Field(
+        default="kN·m",
+        description="H13 — the unit M_Ed is given in: 'kN·m' (default) or 'N·m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    V_Ed: float = Field(default=0.0, description="Factored shear demand V_Ed (kN); 0 = not checked — in the unit given by V_Ed_unit (default kN); at most 1e+06 kN in either unit", le=1000000000)
+    V_Ed_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit V_Ed is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── EC2 partial / combination factors — defaults are the recommended values ─
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
@@ -92,12 +132,30 @@ class RcSectionInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSectionInput":
-        if not self.d < self.h:
+        # H13 — canonical-value caps: a value given in the alternate unit
+        # must still fit the canonical bound (e.g. b at most 100 000 mm = 100 m).
+        for _n, _v, _u, _dflt, _f, _cap, _un in [
+            ("b", self.b, self.b_unit, "mm", 1000.0, 100000, "mm"),
+            ("h", self.h, self.h_unit, "mm", 1000.0, 100000, "mm"),
+            ("d", self.d, self.d_unit, "mm", 1000.0, 100000, "mm"),
+            ("cover", self.cover, self.cover_unit, "mm", 1000.0, 1000, "mm"),
+            ("s", self.s, self.s_unit, "mm", 1000.0, 100000, "mm"),
+            ("N_Ed", self.N_Ed, self.N_Ed_unit, "kN", 0.001, 1000000, "kN"),
+            ("M_Ed", self.M_Ed, self.M_Ed_unit, "kN·m", 0.001, 1000000, "kN·m"),
+            ("V_Ed", self.V_Ed, self.V_Ed_unit, "kN", 0.001, 1000000, "kN"),
+            ("fck", self.fck, self.fck_unit, "MPa", 0.001, 90, "MPa"),
+            ("fyk", self.fyk, self.fyk_unit, "MPa", 0.001, 1000, "MPa"),
+        ]:
+            if _v is not None:
+                _cv = _v * _f if _u != _dflt else _v
+                if _cv > _cap:
+                    raise ValueError(f"{_n} is at most {_cap:g} {_un} in the canonical unit")
+        if not (self.d * 1000.0 if self.d_unit == "m" else self.d) < (self.h * 1000.0 if self.h_unit == "m" else self.h):
             raise ValueError("effective depth d must be less than the overall depth h")
-        if not self.cover * 2 < self.h:
+        if not (self.cover * 1000.0 if self.cover_unit == "m" else self.cover) * 2 < (self.h * 1000.0 if self.h_unit == "m" else self.h):
             raise ValueError("cover is too large for the section depth (2·cover ≥ h leaves no lever arm)")
         # The flexure part needs d' < d whenever compression steel is present.
-        if self.As2 > 0 and not self.cover < self.d:
+        if self.As2 > 0 and not (self.cover * 1000.0 if self.cover_unit == "m" else self.cover) < (self.d * 1000.0 if self.d_unit == "m" else self.d):
             raise ValueError("compression steel at d' = cover requires cover < d")
         for name, value in (
             ("b", self.b), ("h", self.h), ("d", self.d), ("cover", self.cover),

@@ -43,6 +43,7 @@ rather than hidden. The LLM must never reproduce this math itself.
 from __future__ import annotations
 
 from ...core import provenance, registry
+from ...core.derivations import length_to_mm, stress_to_mpa
 from ...core.validation import Checks
 from ...schemas.structural.steel_tension import SteelTensionInput
 
@@ -87,6 +88,36 @@ def run(model: SteelTensionInput, standard_citation: str | None = None) -> dict:
 
     code = model.code
     cite = standard_citation
+
+    # H13 — the bar dimensions and the steel strengths in the units the
+    # exam gave them, converted explicitly to the module's canonical mm / MPa.
+    if model.length_unit == "m":
+        b_mm, _b_note = length_to_mm(model.b, "m")
+        t_mm, _t_note = length_to_mm(model.t, "m")
+        d0_mm = None
+        d0_note = None
+        if model.d0 is not None:
+            d0_mm, d0_note = length_to_mm(model.d0, "m")
+        model = model.model_copy(update={"b": b_mm, "t": t_mm, "d0": d0_mm})
+        steps.append(_step(
+            "Bar dimensions in mm",
+            r"b = b_{m} \times 1000, \quad t = t_{m} \times 1000, \quad d_0 = d_{0,m} \times 1000",
+            f"b = {_b_note}; t = {_t_note}" + (f"; d₀ = {d0_note}" if d0_note is not None else ""),
+            round(b_mm, 3), _MM, "unit-dimensions-m-mm", cite,
+            note="The exam drawing gives the bar in metres; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
+    if model.stress_unit == "kPa":
+        fy_mpa, _fy_note = stress_to_mpa(model.fy, "kPa")
+        fu_mpa, _fu_note = stress_to_mpa(model.fu, "kPa")
+        model = model.model_copy(update={"fy": fy_mpa, "fu": fu_mpa})
+        steps.append(_step(
+            "Steel strengths in MPa",
+            r"f_y = f_{y,kPa} / 1000, \quad f_u = f_{u,kPa} / 1000",
+            f"f_y = {_fy_note}; f_u = {_fu_note}",
+            round(fy_mpa, 3), _MPA, "unit-strengths-kpa-mpa", cite,
+            note="The exam gives the strengths in kPa; 1 MPa = 1000 kPa — the conversion is shown, not assumed.",
+        ))
+
     b = model.b
     t = model.t
     n = model.n_holes
@@ -270,12 +301,12 @@ def run(model: SteelTensionInput, standard_citation: str | None = None) -> dict:
 
     parameters: list[dict] = [
         {"symbol": "code", "name": "Design code", "value": ("BS 5950-1" if code == "BS5950" else "BS EN 1993-1-1" if code == "EC3" else "AISC 360"), "unit": "", "role": "given"},
-        {"symbol": "b", "name": "Bar width", "value": f"{b:g}", "unit": _MM, "role": "given"},
-        {"symbol": "t", "name": "Bar thickness", "value": f"{t:g}", "unit": _MM, "role": "given"},
+        {"symbol": "b", "name": "Bar width", "value": f"{b:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "t", "name": "Bar thickness", "value": f"{t:g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
         {"symbol": "n", "name": "Holes across the section", "value": f"{n:g}", "unit": "", "role": "given"},
-        {"symbol": "d_0", "name": "Hole diameter", "value": f"{d0:g}" if n > 0 else "—", "unit": _MM if n > 0 else "", "role": "given"},
-        {"symbol": "f_y", "name": "Yield strength", "value": f"{fy:g}", "unit": _MPA, "role": "given"},
-        {"symbol": "f_u", "name": "Ultimate tensile strength", "value": f"{fu:g}", "unit": _MPA, "role": "given"},
+        {"symbol": "d_0", "name": "Hole diameter", "value": f"{d0:g}" if n > 0 else "—", "unit": _MM if n > 0 else "", "role": "derived" if (n > 0 and model.length_unit == "m") else "given"},
+        {"symbol": "f_y", "name": "Yield strength", "value": f"{fy:g}", "unit": _MPA, "role": "derived" if model.stress_unit == "kPa" else "given"},
+        {"symbol": "f_u", "name": "Ultimate tensile strength", "value": f"{fu:g}", "unit": _MPA, "role": "derived" if model.stress_unit == "kPa" else "given"},
         {"symbol": "A", "name": "Gross area", "value": f"{A:.1f}", "unit": _MM2, "role": "derived"},
         {"symbol": "A_{net}", "name": "Net area at the holes", "value": f"{A_net:.1f}", "unit": _MM2, "role": "derived"},
         {"symbol": "A_e", "name": "Effective net area", "value": f"{A_eff:.1f}", "unit": _MM2, "role": "derived"},

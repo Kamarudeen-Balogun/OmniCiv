@@ -38,6 +38,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import force_to_kn, length_to_mm, stress_to_mpa
 from ...core.validation import Checks
 from ...schemas.materials.steel_tensile import SteelTensileInput
 
@@ -93,6 +94,60 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
     limitations: list[str] = []
+
+    # H13 — coupon dimensions, loads and specified minima in the units the
+    # exam gave them, converted explicitly to mm / kN / MPa. (The elastic
+    # readings stay in kN/mm — see the module limitations.)
+    diameter_alt = model.diameter_mm is not None and model.diameter_unit == "m"
+    width_alt = model.width_mm is not None and model.width_unit == "m"
+    thickness_alt = model.thickness_mm is not None and model.thickness_unit == "m"
+    gauge_alt = model.gauge_length_unit == "m"
+    yield_alt = model.yield_load_unit == "N"
+    max_alt = model.max_load_unit == "N"
+    final_alt = model.final_length_unit == "m"
+    min_yield_alt = model.min_yield_mpa is not None and model.min_yield_unit == "kPa"
+    min_ultimate_alt = model.min_ultimate_mpa is not None and model.min_ultimate_unit == "kPa"
+    _conv: dict = {}
+    for _field, _unit_field, _label, _expr, _fid, _unit in (
+        ("diameter_mm", "diameter_unit", "Bar diameter in millimetres", r"d = d_{m} \times 1000", "unit-length-m-mm", _MM),
+        ("width_mm", "width_unit", "Flat width in millimetres", r"b = b_{m} \times 1000", "unit-length-m-mm", _MM),
+        ("thickness_mm", "thickness_unit", "Flat thickness in millimetres", r"t = t_{m} \times 1000", "unit-length-m-mm", _MM),
+        ("gauge_length_mm", "gauge_length_unit", "Gauge length in millimetres", r"L_0 = L_{0,m} \times 1000", "unit-length-m-mm", _MM),
+        ("final_length_mm", "final_length_unit", "Final gauge length in millimetres", r"L_u = L_{u,m} \times 1000", "unit-length-m-mm", _MM),
+    ):
+        _val = getattr(model, _field)
+        if _val is not None and getattr(model, _unit_field) == "m":
+            v, note = length_to_mm(_val, "m")
+            _conv[_field] = v
+            steps.append(_step(
+                _label, _expr, note, round(v, 3), _unit, _fid, standard_citation,
+                note="The exam states this length in m; the calculation works in mm — the conversion is shown, not assumed.",
+            ))
+    for _field, _unit_field, _label, _expr, _fid, _unit in (
+        ("yield_load_kN", "yield_load_unit", "Yield load in kN", r"P_y = P_{y,N} / 1000", "unit-load-n-kn", "kN"),
+        ("max_load_kN", "max_load_unit", "Maximum load in kN", r"P_{max} = P_{max,N} / 1000", "unit-load-n-kn", "kN"),
+    ):
+        if getattr(model, _unit_field) == "N":
+            v, note = force_to_kn(getattr(model, _field), "N")
+            _conv[_field] = v
+            steps.append(_step(
+                _label, _expr, note + " kN", round(v, 3), _unit, _fid, standard_citation,
+                note="The exam states this load in N; the calculation works in kN — the conversion is shown, not assumed.",
+            ))
+    for _field, _unit_field, _label, _expr, _fid in (
+        ("min_yield_mpa", "min_yield_unit", "Specified minimum yield strength in MPa", r"f_{y,min} = f_{y,min,kPa} / 1000", "unit-stress-kpa-mpa"),
+        ("min_ultimate_mpa", "min_ultimate_unit", "Specified minimum ultimate strength in MPa", r"f_{u,min} = f_{u,min,kPa} / 1000", "unit-stress-kpa-mpa"),
+    ):
+        _val = getattr(model, _field)
+        if _val is not None and getattr(model, _unit_field) == "kPa":
+            v, note = stress_to_mpa(_val, "kPa")
+            _conv[_field] = v
+            steps.append(_step(
+                _label, _expr, note + " MPa", round(v, 3), _MPA, _fid, standard_citation,
+                note="The specification states this strength in kPa; the calculation works in MPa — the conversion is shown, not assumed.",
+            ))
+    if _conv:
+        model = model.model_copy(update=_conv)
 
     L0 = model.gauge_length_mm
     Py = model.yield_load_kN
@@ -318,15 +373,15 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
         {"symbol": "shape", "name": "Coupon shape", "value": model.shape, "unit": "", "role": "given"},
     ]
     if model.shape == "round":
-        parameters.append({"symbol": "d", "name": "Bar diameter", "value": f"{model.diameter_mm:g}", "unit": _MM, "role": "given"})
+        parameters.append({"symbol": "d", "name": "Bar diameter", "value": f"{model.diameter_mm:g}", "unit": _MM, "role": "derived" if diameter_alt else "given"})
     else:
-        parameters.append({"symbol": "b", "name": "Flat width", "value": f"{model.width_mm:g}", "unit": _MM, "role": "given"})
-        parameters.append({"symbol": "t", "name": "Flat thickness", "value": f"{model.thickness_mm:g}", "unit": _MM, "role": "given"})
+        parameters.append({"symbol": "b", "name": "Flat width", "value": f"{model.width_mm:g}", "unit": _MM, "role": "derived" if width_alt else "given"})
+        parameters.append({"symbol": "t", "name": "Flat thickness", "value": f"{model.thickness_mm:g}", "unit": _MM, "role": "derived" if thickness_alt else "given"})
     parameters.extend([
-        {"symbol": "L_0", "name": "Original gauge length", "value": f"{L0:g}", "unit": _MM, "role": "given"},
-        {"symbol": "P_y", "name": "Yield load", "value": f"{Py:g}", "unit": "kN", "role": "given"},
-        {"symbol": "P_{max}", "name": "Maximum load", "value": f"{Pmax:g}", "unit": "kN", "role": "given"},
-        {"symbol": "L_u", "name": "Gauge length after fracture", "value": f"{Lu:g}", "unit": _MM, "role": "given"},
+        {"symbol": "L_0", "name": "Original gauge length", "value": f"{L0:g}", "unit": _MM, "role": "derived" if gauge_alt else "given"},
+        {"symbol": "P_y", "name": "Yield load", "value": f"{Py:g}", "unit": "kN", "role": "derived" if yield_alt else "given"},
+        {"symbol": "P_{max}", "name": "Maximum load", "value": f"{Pmax:g}", "unit": "kN", "role": "derived" if max_alt else "given"},
+        {"symbol": "L_u", "name": "Gauge length after fracture", "value": f"{Lu:g}", "unit": _MM, "role": "derived" if final_alt else "given"},
         {"symbol": "A", "name": "Cross-sectional area", "value": f"{A:.2f}", "unit": _MM2, "role": "derived"},
         {"symbol": "f_y", "name": "Yield strength", "value": f"{fy:.2f}", "unit": _MPA, "role": "derived"},
         {"symbol": "f_u", "name": "Ultimate tensile strength", "value": f"{fu:.2f}", "unit": _MPA, "role": "derived"},
@@ -335,9 +390,9 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
     if E is not None:
         parameters.append({"symbol": "E", "name": "Modulus of elasticity", "value": f"{E:,.0f}", "unit": _MPA, "role": "derived"})
     if model.min_yield_mpa is not None:
-        parameters.append({"symbol": "f_{y,min}", "name": "Specified minimum yield strength", "value": f"{model.min_yield_mpa:g}", "unit": _MPA, "role": "given"})
+        parameters.append({"symbol": "f_{y,min}", "name": "Specified minimum yield strength", "value": f"{model.min_yield_mpa:g}", "unit": _MPA, "role": "derived" if min_yield_alt else "given"})
     if model.min_ultimate_mpa is not None:
-        parameters.append({"symbol": "f_{u,min}", "name": "Specified minimum ultimate strength", "value": f"{model.min_ultimate_mpa:g}", "unit": _MPA, "role": "given"})
+        parameters.append({"symbol": "f_{u,min}", "name": "Specified minimum ultimate strength", "value": f"{model.min_ultimate_mpa:g}", "unit": _MPA, "role": "derived" if min_ultimate_alt else "given"})
     if model.min_elongation_pct is not None:
         parameters.append({"symbol": "A_{min}", "name": "Specified minimum elongation", "value": f"{model.min_elongation_pct:g}", "unit": _PCT, "role": "given"})
 

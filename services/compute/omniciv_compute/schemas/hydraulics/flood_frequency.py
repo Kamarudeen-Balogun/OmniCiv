@@ -31,17 +31,28 @@ Inputs
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class FloodFrequencyInput(BaseModel):
     mean: float = Field(
-        description="Mean annual maximum flow Q̄ (m³/s)", gt=0, le=1_000_000
+        description="Mean annual maximum flow Q̄ — in the unit given by mean_unit (default m³/s); at most 1,000,000 m³/s in either unit",
+        gt=0, le=1_000_000_000,
+    )
+    mean_unit: Literal["m3/s", "L/s"] = Field(
+        default="m3/s",
+        description="H13 — the unit mean is given in: 'm3/s' (default) or 'L/s' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
     std_dev: float = Field(
-        description="Standard deviation of the annual maxima s (m³/s)",
+        description="Standard deviation of the annual maxima s — in the unit given by std_dev_unit (default m³/s); at most 1,000,000 m³/s in either unit",
         gt=0,
-        le=1_000_000,
+        le=1_000_000_000,
+    )
+    std_dev_unit: Literal["m3/s", "L/s"] = Field(
+        default="m3/s",
+        description="H13 — the unit std_dev is given in: 'm3/s' (default) or 'L/s' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
     return_period: float = Field(
         description="Return period T (years) — greater than 1", gt=1, le=10_000
@@ -51,3 +62,14 @@ class FloodFrequencyInput(BaseModel):
         ge=2,
         le=10_000,
     )
+
+    @model_validator(mode="after")
+    def _flow_caps(self) -> "FloodFrequencyInput":
+        # H13 — the flow caps are 1,000,000 m³/s in the canonical unit.
+        mean_si = self.mean / 1000.0 if self.mean_unit == "L/s" else self.mean
+        if mean_si > 1_000_000:
+            raise ValueError("the mean annual maximum is at most 1,000,000 m³/s")
+        sd_si = self.std_dev / 1000.0 if self.std_dev_unit == "L/s" else self.std_dev
+        if sd_si > 1_000_000:
+            raise ValueError("the standard deviation is at most 1,000,000 m³/s")
+        return self

@@ -80,6 +80,56 @@ def run(model: PileGroupInput, standard_citation: str | None = None) -> dict:
 
     cite = standard_citation
 
+    # H13 — the grid geometry, the single-pile capacity and the unit
+    # resistances in the units the exam gave them, converted explicitly to
+    # the module's canonical m / kN / kPa. The unit fields govern DIRECT
+    # values only: carried-forward (upstream) values are already kN/kPa
+    # and are resolved after this block, so they are never converted.
+    length_converted = model.length_unit == "mm"
+    capacity_converted = model.single_capacity_unit == "N" and model.single_capacity is not None
+    stress_converted = model.stress_unit == "MPa" and (
+        model.shaft_friction is not None or model.base_pressure is not None)
+    if length_converted:
+        s_mm = model.spacing / 1000.0
+        d_mm = model.diameter / 1000.0
+        l_mm = model.length / 1000.0
+        model = model.model_copy(update={"spacing": s_mm, "diameter": d_mm, "length": l_mm})
+        steps.append(_step(
+            "Pile-group geometry in metres",
+            r"L = L_{mm} / 1000",
+            f"s: {model.spacing * 1000:g} mm ÷ 1000 = {s_mm:g} m;  "
+            f"D: {model.diameter * 1000:g} mm ÷ 1000 = {d_mm:g} m;  "
+            f"L: {model.length * 1000:g} mm ÷ 1000 = {l_mm:g} m",
+            round(s_mm, 3), _M, "unit-length-mm-m", cite,
+            note="The drawing gives the group geometry in mm while the calculation works in metres — converted here, not assumed.",
+        ))
+    if capacity_converted:
+        qu_kn = model.single_capacity / 1000.0
+        model = model.model_copy(update={"single_capacity": qu_kn})
+        steps.append(_step(
+            "Single-pile capacity in kN",
+            r"Q_u = Q_{u,N} / 1000",
+            f"Q_u = {model.single_capacity * 1000:g} N ÷ 1000 = {qu_kn:g} kN",
+            round(qu_kn, 3), _KN, "unit-force-n-kn", cite,
+            note="The exam gives the single-pile capacity in N while the calculation works in kN (1 kN = 1000 N) — converted here, not assumed.",
+        ))
+    if stress_converted:
+        updates: dict = {}
+        parts = []
+        for name, sym in (("shaft_friction", "f_s"), ("base_pressure", "q_b")):
+            v = getattr(model, name)
+            if v is not None:
+                updates[name] = v * 1000.0
+                parts.append(f"{sym}: {v:g} MPa × 1000 = {v * 1000.0:g} kPa")
+        model = model.model_copy(update=updates)
+        steps.append(_step(
+            "Unit resistances in kPa",
+            r"\sigma = \sigma_{MPa} \times 1000",
+            "; ".join(parts),
+            round(model.shaft_friction, 3) if model.shaft_friction is not None else round(model.base_pressure, 3), _KPA, "unit-stress-mpa-kpa", cite,
+            note="The exam gives the unit resistances in MPa while the calculation works in kPa (1 MPa = 1000 kPa) — converted here, not assumed.",
+        ))
+
     rows, cols = model.rows, model.cols
     n = rows * cols
     s, D, L = model.spacing, model.diameter, model.length
@@ -175,12 +225,12 @@ def run(model: PileGroupInput, standard_citation: str | None = None) -> dict:
 
     parameters: list[dict] = [
         {"symbol": "n", "name": "Number of piles", "value": f"{n}", "unit": "", "role": "given"},
-        {"symbol": "s", "name": "Pile spacing", "value": f"{s:g}", "unit": _M, "role": "given"},
-        {"symbol": "D", "name": "Pile diameter", "value": f"{D:g}", "unit": _M, "role": "given"},
-        {"symbol": "L", "name": "Pile length", "value": f"{L:g}", "unit": _M, "role": "given"},
-        {"symbol": "Q_u", "name": "Single-pile ultimate capacity", "value": f"{qu_single:g}", "unit": _KN, "role": "given"},
-        {"symbol": "f_s", "name": "Unit shaft friction", "value": f"{fs:g}", "unit": _KPA, "role": "given"},
-        {"symbol": "q_b", "name": "End-bearing pressure", "value": f"{qb:g}", "unit": _KPA, "role": "given"},
+        {"symbol": "s", "name": "Pile spacing", "value": f"{s:g}", "unit": _M, "role": "derived" if length_converted else "given"},
+        {"symbol": "D", "name": "Pile diameter", "value": f"{D:g}", "unit": _M, "role": "derived" if length_converted else "given"},
+        {"symbol": "L", "name": "Pile length", "value": f"{L:g}", "unit": _M, "role": "derived" if length_converted else "given"},
+        {"symbol": "Q_u", "name": "Single-pile ultimate capacity", "value": f"{qu_single:g}", "unit": _KN, "role": "derived" if capacity_converted else "given"},
+        {"symbol": "f_s", "name": "Unit shaft friction", "value": f"{fs:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"},
+        {"symbol": "q_b", "name": "End-bearing pressure", "value": f"{qb:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"},
         {"symbol": "B_x", "name": "Block width", "value": f"{round(bx, 2):g}", "unit": _M, "role": "derived"},
         {"symbol": "B_y", "name": "Block length", "value": f"{round(by, 2):g}", "unit": _M, "role": "derived"},
         {"symbol": "P", "name": "Block perimeter", "value": f"{perimeter:g}", "unit": _M, "role": "derived"},

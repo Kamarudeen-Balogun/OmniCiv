@@ -208,6 +208,47 @@ def run(model: FrameInput, standard_citation: str | None = None) -> dict:
     kN = 1000.0 if Fu == "N" else 1.0  # internal kN -> reported force unit
     Mu = f"{Fu}·m"
 
+    # H13 — coordinates and member-load positions in mm, converted
+    # explicitly to the solver's canonical metres. Joint couples are in
+    # force_unit·length_unit (÷1000 → force_unit·m) and UDL intensities in
+    # force_unit/length_unit (×1000 → force_unit/m); the force_unit itself
+    # is handled at the existing use sites (÷ kN).
+    if model.length_unit == "mm":
+        joints_mm = [(jt.x, jt.y) for jt in model.joints]
+        model = model.model_copy(update={
+            "joints": [jt.model_copy(update={"x": jt.x / 1000.0, "y": jt.y / 1000.0}) for jt in model.joints],
+            "joint_loads": [ld.model_copy(update={"mz": ld.mz / 1000.0}) for ld in model.joint_loads],
+            "member_udls": [
+                udl.model_copy(update={
+                    "w_start": udl.w_start * 1000.0,
+                    "w_end": udl.w_end * 1000.0 if udl.w_end is not None else None,
+                    "x_start": udl.x_start / 1000.0 if udl.x_start is not None else None,
+                    "x_end": udl.x_end / 1000.0 if udl.x_end is not None else None,
+                })
+                for udl in model.member_udls
+            ],
+            "member_point_loads": [
+                pl.model_copy(update={"position": pl.position / 1000.0}) for pl in model.member_point_loads
+            ],
+        })
+        steps.append(
+            {
+                "label": "Coordinates in metres",
+                "expression": r"x, y = x_{mm} / 1000, \quad y_{mm} / 1000",
+                "substituted": (
+                    f"joints {[(f'{x:g}', f'{y:g}') for x, y in joints_mm]} mm ÷ 1000 → metres; "
+                    f"joint couples ÷ 1000 (force_unit·mm → force_unit·m); "
+                    f"UDL intensities × 1000 (force_unit/mm → force_unit/m); "
+                    f"member-load positions ÷ 1000"
+                ),
+                "value": round(model.joints[0].x, 3),
+                "unit": "m",
+                "formula_id": "unit-coords-mm-m",
+                "citation": standard_citation,
+                "note": "The exam drawing gives the frame in mm; the stiffness solver works in metres — the conversion is shown, not assumed.",
+            }
+        )
+
     joints = model.joints
     members = model.members
     jnames = [jt.name for jt in joints]

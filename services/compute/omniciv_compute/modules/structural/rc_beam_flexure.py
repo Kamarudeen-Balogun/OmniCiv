@@ -51,9 +51,12 @@ from ...core.derivations import (
     bar_area,
     compute_load_buildup,
     effective_depth,
+    length_to_mm,
+    moment_to_knm,
     parse_bar_spec,
     propose_bars,
     single_span_effect,
+    stress_to_mpa,
 )
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
@@ -273,6 +276,74 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
     solve_for = model.solve_for
     cite = standard_citation
 
+    # H13 — units the exam gave, converted explicitly to the module's
+    # canonical mm / kN / MPa / kN·m / kPa before any use. A default unit
+    # adds no step and changes nothing.
+    _h13_updates: dict = {}
+    _h13_converted: set[str] = set()
+    _h13_parts: dict[str, list[str]] = {}
+    _h13_first: dict[str, float] = {}
+    for _f, _sym, _label, _kind in [
+        ('b', "b", 'Section width b', 'len'),
+        ('d', "d", 'Effective depth d', 'len'),
+        ('h', "h", 'Overall depth h', 'len'),
+        ('bf', "b_f", 'Flange width b_f', 'len'),
+        ('hf', "h_f", 'Flange thickness h_f', 'len'),
+        ('bw', "b_w", 'Web width b_w', 'len'),
+        ('d_prime', "d'", "Compression-steel depth d'", 'len'),
+        ('M_Ed', "M_{Ed}", 'Design moment M_Ed', 'moment'),
+        ('fck', ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), 'Concrete strength f_ck', 'stress'),
+        ('fyk', ("f_{yk}" if code == "EC2" else "f_y"), 'Steel yield f_yk', 'stress'),
+    ]:
+        _v = getattr(model, _f, None)
+        if _v is None:
+            continue
+        if _f == "q_allow" and getattr(model, "upstream", None) is not None:
+            continue  # carried forward (H6) — already in kPa, no unit applies
+        _u = getattr(model, f"{_f}_unit")
+        _cv = None
+        _note = None
+        if _kind == "len" and _u == "m":
+            _cv, _note = length_to_mm(_v, "m")
+        elif _kind == "force" and _u == "N":
+            _cv, _note = force_to_kn(_v, "N")
+        elif _kind == "moment" and _u == "N·m":
+            _cv, _note = moment_to_knm(_v, "N·m")
+        elif _kind == "stress" and _u == "kPa":
+            _cv, _note = stress_to_mpa(_v, "kPa")
+        elif _kind == "press" and _u == "MPa":
+            _cv = _v * 1000.0
+            _note = f"{_v:g} MPa × 1000 = {_cv:g} kPa"
+        elif _kind == "press2" and _u == "N/m²":
+            _cv = _v / 1000.0
+            _note = f"{_v:g} N/m² ÷ 1000 = {_cv:g} kN/m²"
+        elif _kind == "mompm" and _u == "N·m/m":
+            _cv = _v / 1000.0
+            _note = f"{_v:g} N·m/m ÷ 1000 = {_cv:g} kN·m/m"
+        elif _kind == "udl" and _u == "N/m":
+            _cv, _note = udl_to_kn_m(_v, "N/m")
+        if _cv is None:
+            continue
+        _h13_updates[_f] = _cv
+        _h13_converted.add(_sym)
+        _h13_parts.setdefault(_kind, []).append(f"{_label}: {_note}")
+        _h13_first.setdefault(_kind, _cv)
+    if _h13_updates:
+        model = model.model_copy(update=_h13_updates)
+    for _kind, _meta in {
+        'len': ('Lengths in millimetres', 'l = l_{m} \\times 1000', 'mm', 'unit-length-m-mm', 'The exam gives these lengths in metres; the calculation works in millimetres — converted here, not assumed.'),
+        'force': ('Forces in kilonewtons', 'F = F_{N} / 1000', 'kN', 'unit-force-n-kn', 'The exam gives these forces in newtons; the calculation works in kilonewtons — converted here, not assumed.'),
+        'moment': ('Moments in kilonewton-metres', 'M = M_{N\\cdot m} / 1000', 'kN·m', 'unit-moment-nm-knm', 'The exam gives these moments in newton-metres; the calculation works in kilonewton-metres — converted here, not assumed.'),
+        'stress': ('Strengths in megapascals', 'f = f_{kPa} / 1000', 'MPa', 'unit-stress-kpa-mpa', 'The exam gives these strengths in kilopascals; the calculation works in megapascals — converted here, not assumed.'),
+        'press': ('Pressures in kilopascals', 'q = q_{MPa} \\times 1000', 'kPa', 'unit-pressure-mpa-kpa', 'The exam gives this pressure in megapascals; the calculation works in kilopascals — converted here, not assumed.'),
+        'press2': ('Pressures in kilonewtons per square metre', 'w = w_{N/m^2} / 1000', 'kN/m²', 'unit-pressure-nm2-knm2', 'The exam gives these pressures in newtons per square metre; the calculation works in kilonewtons per square metre — converted here, not assumed.'),
+        'mompm': ('Moments per metre in kilonewton-metres per metre', 'm = m_{N\\cdot m/m} / 1000', 'kN·m/m', 'unit-moment-per-m-nm-knm', 'The exam gives these moments in newton-metres per metre; the calculation works in kilonewton-metres per metre — converted here, not assumed.'),
+        'udl': ('Line loads in kilonewtons per metre', 'w = w_{N/m} / 1000', 'kN/m', 'unit-udl-nm-knm', 'The exam gives this line load in newtons per metre; the calculation works in kilonewtons per metre — converted here, not assumed.'),
+    }.items():
+        _ps = _h13_parts.get(_kind)
+        if _ps:
+            _label, _expr, _unit, _fid, _note = _meta
+            steps.append(_step(_label, _expr, "; ".join(_ps), round(_h13_first[_kind], 3), _unit, _fid, cite, note=_note))
     b = model.b
     bf = model.bf
     hf = model.hf
@@ -974,6 +1045,10 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
 
     a_block = beta * x
     status = "ok" if checks.all_passed else "anomaly"
+    # H13 — parameters converted from an alternate unit are "derived", not "given".
+    for _p in parameters:
+        if _p.get("symbol") in _h13_converted:
+            _p["role"] = "derived"
     return {
         "status": status,
         "results": results,

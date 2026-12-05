@@ -29,12 +29,31 @@ as supplied.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class ConcreteMixDesignInput(BaseModel):
-    fck: float = Field(description="Specified characteristic (cylinder) strength f'_c (MPa)", gt=0, le=100)
-    std_dev: float = Field(description="Standard deviation s of past strength results (MPa) — from at least 30 prior tests; without test data, run the module with a conservative s agreed with the engineer", gt=0, le=20)
+    fck: float = Field(description="Specified characteristic (cylinder) strength f'_c — in the unit given by fck_unit (default MPa)", gt=0, le=100_000)
+    fck_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fck is given in: 'MPa' (default) or 'kPa'. Converted explicitly in the steps, never silently assumed",
+    )
+    std_dev: float = Field(description="Standard deviation s of past strength results — from at least 30 prior tests; without test data, run the module with a conservative s agreed with the engineer. In the unit given by std_dev_unit (default MPa)", gt=0, le=20_000)
+    std_dev_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit std_dev is given in: 'MPa' (default) or 'kPa'. Converted explicitly in the steps, never silently assumed",
+    )
+
+    @model_validator(mode="after")
+    def _h13_caps(self) -> "ConcreteMixDesignInput":
+        # H13 — caps are on the canonical values (MPa).
+        if (self.fck / 1000.0 if self.fck_unit == "kPa" else self.fck) > 100:
+            raise ValueError("the characteristic strength is at most 100 MPa (100,000 kPa)")
+        if (self.std_dev / 1000.0 if self.std_dev_unit == "kPa" else self.std_dev) > 20:
+            raise ValueError("the standard deviation is at most 20 MPa (20,000 kPa)")
+        return self
     wc_ratio: float = Field(description="Water–cement ratio w/c, chosen by the engineer for the target strength and exposure", gt=0.05, le=1.0)
     water_kg_m3: float = Field(description="Mixing water per m³ of concrete (kg/m³), chosen for the required slump and maximum aggregate size", gt=50, le=300)
     air_pct: float = Field(description="Air content (% of 1 m³) — entrapped air, or entrained air where specified", ge=0, le=10)

@@ -76,14 +76,18 @@ class WindLoadInput(BaseModel):
         le=120,
     )
     height: float = Field(
-        description="Building (roof) height H (m) — the reference height at which q_h / q_p(z) is evaluated, and the face height",
+        description="Building (roof) height H (m) — the reference height at which q_h / q_p(z) is evaluated, and the face height. In the unit given by length_unit (default m); at most 300 m in either unit",
         gt=0,
-        le=300,
+        le=300_000,
     )
     width: float = Field(
-        description="Face width B across the wind (m) — the loaded face area is A = B·H",
+        description="Face width B across the wind (m) — the loaded face area is A = B·H. In the unit given by length_unit (default m); at most 1000 m in either unit",
         gt=0,
-        le=1000,
+        le=1_000_000,
+    )
+    length_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit height and width are given in: 'm' (default) or 'mm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed. The wind speed stays in m/s",
     )
 
     # ── ASCE 7-16 ───────────────────────────────────────────────────────────
@@ -154,4 +158,10 @@ class WindLoadInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "WindLoadInput":
+        # H13 — the caps are on the canonical metre values.
+        if self.length_unit == "mm":
+            if self.height / 1000.0 > 300:
+                raise ValueError("the building height is at most 300 m (300,000 mm)")
+            if self.width / 1000.0 > 1000:
+                raise ValueError("the face width is at most 1000 m (1,000,000 mm)")
         return self

@@ -101,27 +101,95 @@ class RcSlabTwoWayInput(BaseModel):
         default="interior",
         description="Edge condition (BS 8110-1 Table 3.14 panel type; simply_supported uses Table 3.13): interior (four edges continuous), one_short_edge_discontinuous, one_long_edge_discontinuous, two_adjacent_edges_discontinuous, two_short_edges_discontinuous, two_long_edges_discontinuous, three_edges_discontinuous_one_long_continuous, three_edges_discontinuous_one_short_continuous, four_edges_discontinuous",
     )
-    lx: float = Field(description="Effective span in the short direction l_x (mm) — the SHORTER span", gt=0, le=100000)
-    ly: float = Field(description="Effective span in the long direction l_y (mm) — the LONGER span; ly/lx must not exceed 2.0", gt=0, le=100000)
-    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Give this OR load_buildup OR the four moments, not more than one", gt=0, le=10000)
+    lx: float = Field(description="Effective span in the short direction l_x (mm) — the SHORTER span — in the unit given by lx_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    lx_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit lx is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    ly: float = Field(description="Effective span in the long direction l_y (mm) — the LONGER span; ly/lx must not exceed 2.0 — in the unit given by ly_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    ly_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit ly is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Give this OR load_buildup OR the four moments, not more than one — in the unit given by w_Ed_unit (default kN/m²); at most 10000 kN/m² in either unit", gt=0, le=10000000)
+    w_Ed_unit: Literal["kN/m²", "N/m²"] = Field(
+        default="kN/m²",
+        description="H13 — the unit w_Ed is given in: 'kN/m²' (default) or 'N/m²' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) the exam gives — self-weight, finishes, partitions, imposed — combined into the design load w_Ed as the first worked steps. Give this OR w_Ed OR the four moments, not more than one")
-    M_sx_sup: Optional[float] = Field(default=None, description="H11 — design support moment, short span (kN·m/m, hogging) given directly, with the other three moments: the steel is sized for these four moments instead of deriving them from the load and the Table 3.13/3.14 coefficients. Shear is then not checked (it needs the load) — stated as a limitation. Give all four moments OR w_Ed OR load_buildup, not more than one (0 is allowed — a simply supported edge has no support moment)", ge=0, le=1000000)
-    M_sx_span: Optional[float] = Field(default=None, description="H11 — design span moment, short span (kN·m/m, sagging) given directly, with the other three moments (see M_sx_sup)", ge=0, le=1000000)
-    M_sy_sup: Optional[float] = Field(default=None, description="H11 — design support moment, long span (kN·m/m, hogging) given directly, with the other three moments (see M_sx_sup; 0 is allowed)", ge=0, le=1000000)
-    M_sy_span: Optional[float] = Field(default=None, description="H11 — design span moment, long span (kN·m/m, sagging) given directly, with the other three moments (see M_sx_sup)", ge=0, le=1000000)
+    M_sx_sup: Optional[float] = Field(default=None, description="H11 — design support moment, short span (kN·m/m, hogging) given directly, with the other three moments: the steel is sized for these four moments instead of deriving them from the load and the Table 3.13/3.14 coefficients. Shear is then not checked (it needs the load) — stated as a limitation. Give all four moments OR w_Ed OR load_buildup, not more than one (0 is allowed — a simply supported edge has no support moment) — in the unit given by M_sx_sup_unit (default kN·m/m); at most 1e+06 kN·m/m in either unit", ge=0, le=1000000000)
+    M_sx_sup_unit: Literal["kN·m/m", "N·m/m"] = Field(
+        default="kN·m/m",
+        description="H13 — the unit M_sx_sup is given in: 'kN·m/m' (default) or 'N·m/m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_sx_span: Optional[float] = Field(default=None, description="H11 — design span moment, short span (kN·m/m, sagging) given directly, with the other three moments (see M_sx_sup) — in the unit given by M_sx_span_unit (default kN·m/m); at most 1e+06 kN·m/m in either unit", ge=0, le=1000000000)
+    M_sx_span_unit: Literal["kN·m/m", "N·m/m"] = Field(
+        default="kN·m/m",
+        description="H13 — the unit M_sx_span is given in: 'kN·m/m' (default) or 'N·m/m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_sy_sup: Optional[float] = Field(default=None, description="H11 — design support moment, long span (kN·m/m, hogging) given directly, with the other three moments (see M_sx_sup; 0 is allowed) — in the unit given by M_sy_sup_unit (default kN·m/m); at most 1e+06 kN·m/m in either unit", ge=0, le=1000000000)
+    M_sy_sup_unit: Literal["kN·m/m", "N·m/m"] = Field(
+        default="kN·m/m",
+        description="H13 — the unit M_sy_sup is given in: 'kN·m/m' (default) or 'N·m/m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_sy_span: Optional[float] = Field(default=None, description="H11 — design span moment, long span (kN·m/m, sagging) given directly, with the other three moments (see M_sx_sup) — in the unit given by M_sy_span_unit (default kN·m/m); at most 1e+06 kN·m/m in either unit", ge=0, le=1000000000)
+    M_sy_span_unit: Literal["kN·m/m", "N·m/m"] = Field(
+        default="kN·m/m",
+        description="H13 — the unit M_sy_span is given in: 'kN·m/m' (default) or 'N·m/m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: Optional[float] = Field(default=None, description="Effective depth d to the short-span (outer-layer) steel (mm). Give this OR d_from, not both", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the short-span (outer-layer) steel (mm). Give this OR d_from, not both — in the unit given by d_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    d_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
-    dy: Optional[float] = Field(default=None, description="Effective depth d_y to the long-span (inner-layer) steel (mm) — defaults to d, or to d minus one bar diameter when d_from gives the diameter; supply it (usually d minus one bar diameter) when the long direction governs", gt=0, le=100000)
-    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — the BS 8110 Table 3.25 minimum steel is on the gross area and runs only when h is supplied", gt=0, le=100000)
+    dy: Optional[float] = Field(default=None, description="Effective depth d_y to the long-span (inner-layer) steel (mm) — defaults to d, or to d minus one bar diameter when d_from gives the diameter; supply it (usually d minus one bar diameter) when the long direction governs — in the unit given by dy_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    dy_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit dy is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — the BS 8110 Table 3.25 minimum steel is on the gross area and runs only when h is supplied — in the unit given by h_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    h_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit h is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Material strengths ────────────────────────────────────────────────────
-    fcu: float = Field(description="Concrete cube strength f_cu (MPa)", gt=0, le=90)
-    fy: float = Field(description="Steel yield strength f_y (MPa)", gt=0, le=1000)
+    fcu: float = Field(description="Concrete cube strength f_cu (MPa) — in the unit given by fcu_unit (default MPa); at most 90 MPa in either unit", gt=0, le=90000)
+    fcu_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fcu is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    fy: float = Field(description="Steel yield strength f_y (MPa) — in the unit given by fy_unit (default MPa); at most 1000 MPa in either unit", gt=0, le=1000000)
+    fy_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fy is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSlabTwoWayInput":
+        # H13 — canonical-value caps: a value given in the alternate unit
+        # must still fit the canonical bound (e.g. b at most 100 000 mm = 100 m).
+        for _n, _v, _u, _dflt, _f, _cap, _un in [
+            ("lx", self.lx, self.lx_unit, "mm", 1000.0, 100000, "mm"),
+            ("ly", self.ly, self.ly_unit, "mm", 1000.0, 100000, "mm"),
+            ("w_Ed", self.w_Ed, self.w_Ed_unit, "kN/m²", 0.001, 10000, "kN/m²"),
+            ("M_sx_sup", self.M_sx_sup, self.M_sx_sup_unit, "kN·m/m", 0.001, 1000000, "kN·m/m"),
+            ("M_sx_span", self.M_sx_span, self.M_sx_span_unit, "kN·m/m", 0.001, 1000000, "kN·m/m"),
+            ("M_sy_sup", self.M_sy_sup, self.M_sy_sup_unit, "kN·m/m", 0.001, 1000000, "kN·m/m"),
+            ("M_sy_span", self.M_sy_span, self.M_sy_span_unit, "kN·m/m", 0.001, 1000000, "kN·m/m"),
+            ("d", self.d, self.d_unit, "mm", 1000.0, 100000, "mm"),
+            ("dy", self.dy, self.dy_unit, "mm", 1000.0, 100000, "mm"),
+            ("h", self.h, self.h_unit, "mm", 1000.0, 100000, "mm"),
+            ("fcu", self.fcu, self.fcu_unit, "MPa", 0.001, 90, "MPa"),
+            ("fy", self.fy, self.fy_unit, "MPa", 0.001, 1000, "MPa"),
+        ]:
+            if _v is not None:
+                _cv = _v * _f if _u != _dflt else _v
+                if _cv > _cap:
+                    raise ValueError(f"{_n} is at most {_cap:g} {_un} in the canonical unit")
         # H11 — one demand path: a direct w_Ed, the component build-up, or
         # the four design moments given directly as a set.
         moments_given = [self.M_sx_sup, self.M_sx_span, self.M_sy_sup, self.M_sy_span]
@@ -135,18 +203,18 @@ class RcSlabTwoWayInput(BaseModel):
             raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
         if self.load_buildup is not None and self.load_buildup.effect != "none":
             raise ValueError("the two-way slab converts the factored load into moments itself — load_buildup.effect must be 'none' (no span and no effect conversion)")
-        if self.lx > self.ly:
+        if (self.lx * 1000.0 if self.lx_unit == "m" else self.lx) > (self.ly * 1000.0 if self.ly_unit == "m" else self.ly):
             raise ValueError("lx is the shorter span — swap lx and ly so that lx <= ly")
-        ratio = self.ly / self.lx
+        ratio = (self.ly * 1000.0 if self.ly_unit == "m" else self.ly) / (self.lx * 1000.0 if self.lx_unit == "m" else self.lx)
         if ratio > 2.0:
             raise ValueError(
                 f"ly/lx = {ratio:.3f} exceeds 2.0 — the slab is one-way, not two-way; "
                 "use struct.rc_slab (one-way strip) instead"
             )
-        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
-        if self.h is not None and self.h <= d_eff:
+        d_eff = (self.d * 1000.0 if self.d_unit == "m" else self.d) if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if self.h is not None and (self.h * 1000.0 if self.h_unit == "m" else self.h) <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
-        if self.dy is not None and self.dy > d_eff:
+        if self.dy is not None and (self.dy * 1000.0 if self.dy_unit == "m" else self.dy) > d_eff:
             raise ValueError("the long-span depth dy (inner layer) must not exceed d (outer layer)")
         if self.dy is None:
             # Inner layer sits one bar diameter below the outer layer when the

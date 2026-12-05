@@ -33,6 +33,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import flow_to_m3_s
 from ...core.validation import Checks
 from ...schemas.hydraulics.pipe_flow import PipeFlowInput
 
@@ -348,6 +349,56 @@ def run(model: PipeFlowInput, standard_citation: str | None = None) -> dict:
     steps: list[dict] = []
     limitations: list[str] = []
 
+    # H13 — lengths, discharge and available head in the units the exam
+    # gave them, converted explicitly to the module's canonical m / m³/s.
+    # (A diameter or a discharge that is the unknown is not converted —
+    # it is solved in m / m³/s.)
+    converted: dict[str, bool] = {"L": False, "D": False, "Q": False, "hf_available": False}
+    if model.L_unit == "mm":
+        l_m = model.L / 1000.0
+        model = model.model_copy(update={"L": l_m})
+        converted["L"] = True
+        steps.append(_step(
+            "Pipe length in metres",
+            r"L = L_{mm} / 1000",
+            f"L = {model.L * 1000:g} mm ÷ 1000 = {l_m:g} m",
+            round(l_m, 3), _M, "unit-length-mm-m", standard_citation,
+            note="The exam drawing gives the length in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+    if model.D is not None and model.D_unit == "mm":
+        d_m = model.D / 1000.0
+        model = model.model_copy(update={"D": d_m})
+        converted["D"] = True
+        steps.append(_step(
+            "Pipe diameter in metres",
+            r"D = D_{mm} / 1000",
+            f"D = {model.D * 1000:g} mm ÷ 1000 = {d_m:g} m",
+            round(d_m, 3), _M, "unit-diameter-mm-m", standard_citation,
+            note="The exam drawing gives the diameter in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+    if model.Q is not None and model.Q_unit != "m3/s":
+        q_si, q_note = flow_to_m3_s(model.Q, model.Q_unit)
+        model = model.model_copy(update={"Q": q_si})
+        converted["Q"] = True
+        steps.append(_step(
+            "Discharge in m³/s",
+            r"Q = Q_{given} \times \text{conversion}",
+            f"Q = {q_note}",
+            round(q_si, 6), _M3S, "unit-flow-to-m3s", standard_citation,
+            note="The exam states the discharge in L/s; the calculation works in m³/s — the conversion is shown, not assumed.",
+        ))
+    if model.hf_available is not None and model.hf_available_unit == "mm":
+        h_m = model.hf_available / 1000.0
+        model = model.model_copy(update={"hf_available": h_m})
+        converted["hf_available"] = True
+        steps.append(_step(
+            "Available head in metres",
+            r"h_f = h_{f,mm} / 1000",
+            f"h_f = {model.hf_available * 1000:g} mm ÷ 1000 = {h_m:g} m",
+            round(h_m, 3), _M, "unit-head-mm-m", standard_citation,
+            note="The exam states the available head in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+
     method = model.method
     solve_for = model.solve_for
     fmodel = model.friction_model
@@ -365,12 +416,12 @@ def run(model: PipeFlowInput, standard_citation: str | None = None) -> dict:
     if solve_for == "flow":
         Q, s, ok, detail = _solve_flow(method, L, D, eps_m, nu, C, K, fmodel, target_h, standard_citation)
         if not ok:
-            return _anomaly(detail, model, s, standard_citation)
+            return _anomaly(detail, model, steps + s, standard_citation)
         steps.extend(s)
     elif solve_for == "diameter":
         D, s, ok, detail = _solve_diameter(method, L, Q, eps_m, nu, C, K, fmodel, target_h, standard_citation)
         if not ok:
-            return _anomaly(detail, model, s, standard_citation)
+            return _anomaly(detail, model, steps + s, standard_citation)
         steps.extend(s)
 
     # ── 1. Cross-section & mean velocity (continuity) ─────────────────────────
@@ -544,10 +595,10 @@ def run(model: PipeFlowInput, standard_citation: str | None = None) -> dict:
     results = solved + headline
 
     # ── Parameters (nomenclature) ─────────────────────────────────────────────
-    d_role = "derived" if solve_for == "diameter" else "given"
-    q_role = "derived" if solve_for == "flow" else ("derived" if (model.Q is None and model.V is not None) else "given")
+    d_role = "derived" if solve_for == "diameter" or converted["D"] else "given"
+    q_role = "derived" if solve_for == "flow" or converted["Q"] else ("derived" if (model.Q is None and model.V is not None) else "given")
     parameters = [
-        {"symbol": "L", "name": "Pipe length", "value": f"{L:g}", "unit": _M, "role": "given"},
+        {"symbol": "L", "name": "Pipe length", "value": f"{L:g}", "unit": _M, "role": "derived" if converted["L"] else "given"},
         {"symbol": "D", "name": "Diameter", "value": f"{D:g}" if d_role == "given" else f"{D:.4f}", "unit": _M, "role": d_role},
         {"symbol": "Q", "name": "Discharge", "value": f"{Q:g}" if q_role == "given" else f"{Q:.4f}", "unit": _M3S, "role": q_role},
         {"symbol": "A", "name": "Flow area", "value": f"{area:.5f}", "unit": _M2, "role": "derived"},
@@ -564,7 +615,7 @@ def run(model: PipeFlowInput, standard_citation: str | None = None) -> dict:
     if K > 0.0:
         parameters.append({"symbol": "ΣK", "name": "Minor-loss coefficient", "value": f"{K:g}", "unit": "", "role": "given"})
     if solve_for in ("flow", "diameter"):
-        parameters.append({"symbol": "h*", "name": "Available head", "value": f"{target_h:g}", "unit": _M, "role": "given"})
+        parameters.append({"symbol": "h*", "name": "Available head", "value": f"{target_h:g}", "unit": _M, "role": "derived" if converted["hf_available"] else "given"})
     parameters.extend([
         {"symbol": "h_f", "name": "Friction head loss", "value": f"{hf:.4f}", "unit": _M, "role": "derived"},
         {"symbol": "h", "name": "Total head loss", "value": f"{h_total:.4f}", "unit": _M, "role": "derived"},

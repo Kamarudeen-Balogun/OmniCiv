@@ -53,14 +53,33 @@ class PipeFlowInput(BaseModel):
     )
 
     # ── Geometry ───────────────────────────────────────────────────────────────
-    L: float = Field(description="Pipe length L (m)", gt=0, le=1_000_000)
+    L: float = Field(
+        description="Pipe length L — in the unit given by L_unit (default m); at most 1,000,000 m in either unit",
+        gt=0, le=1_000_000_000,
+    )
+    L_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit L is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
+    )
     D: Optional[float] = Field(
-        default=None, description="Internal diameter D (m); the unknown when solving for diameter", gt=0, le=10,
+        default=None,
+        description="Internal diameter D — the unknown when solving for diameter. In the unit given by D_unit (default m); at most 10 m in either unit",
+        gt=0, le=10_000,
+    )
+    D_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit D is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed. Only applies to a given D; a solved diameter is in m",
     )
 
     # ── Flow (give discharge Q or mean velocity V for head_loss) ───────────────
     Q: Optional[float] = Field(
-        default=None, description="Discharge Q (m³/s)", gt=0, le=1_000_000,
+        default=None,
+        description="Discharge Q — in the unit given by Q_unit (default m³/s); at most 1,000,000 m³/s in either unit",
+        gt=0, le=1_000_000_000,
+    )
+    Q_unit: Literal["m3/s", "L/s"] = Field(
+        default="m3/s",
+        description="H13 — the unit Q is given in: 'm3/s' (default) or 'L/s' as the exam states it. Converted explicitly in the steps, never silently assumed. Only applies to a given Q; a solved flow is in m³/s",
     )
     V: Optional[float] = Field(
         default=None, description="Mean velocity V (m/s) — an alternative to Q for the head_loss solve", gt=0, le=100,
@@ -95,12 +114,32 @@ class PipeFlowInput(BaseModel):
     # ── Available head for the flow / diameter solves ──────────────────────────
     hf_available: Optional[float] = Field(
         default=None,
-        description="Available (target) total head loss (m) — required when solving for flow or diameter",
-        gt=0, le=1_000_000,
+        description="Available (target) total head loss — required when solving for flow or diameter. In the unit given by hf_available_unit (default m); at most 1,000,000 m in either unit",
+        gt=0, le=1_000_000_000,
+    )
+    hf_available_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit hf_available is given in: 'm' (default) or 'mm' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "PipeFlowInput":
+        # H13 — the length / flow caps are in the canonical units.
+        l_m = self.L / 1000.0 if self.L_unit == "mm" else self.L
+        if l_m > 1_000_000:
+            raise ValueError("the pipe length is at most 1,000,000 m (1,000,000,000 mm)")
+        if self.D is not None:
+            d_m = self.D / 1000.0 if self.D_unit == "mm" else self.D
+            if d_m > 10:
+                raise ValueError("the pipe diameter is at most 10 m (10,000 mm)")
+        if self.Q is not None:
+            q_si = self.Q / 1000.0 if self.Q_unit == "L/s" else self.Q
+            if q_si > 1_000_000:
+                raise ValueError("the discharge is at most 1,000,000 m³/s")
+        if self.hf_available is not None:
+            h_m = self.hf_available / 1000.0 if self.hf_available_unit == "mm" else self.hf_available
+            if h_m > 1_000_000:
+                raise ValueError("the available head is at most 1,000,000 m (1,000,000,000 mm)")
         hw = self.method == "hazen_williams"
         if hw and self.hw_C is None:
             raise ValueError("the Hazen–Williams method requires the roughness coefficient hw_C")

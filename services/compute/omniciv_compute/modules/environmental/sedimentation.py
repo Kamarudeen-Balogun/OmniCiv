@@ -29,6 +29,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import flow_to_m3_s, length_to_mm
 from ...core.validation import Checks
 from ...schemas.environmental.sedimentation import SedimentationInput
 
@@ -373,6 +374,35 @@ def run(model: SedimentationInput, standard_citation: str | None = None) -> dict
     steps: list[dict] = []
     limitations: list[str] = []
 
+    # H13 — the particle diameter and the design flow in the units the exam
+    # gave them, converted explicitly to the module's canonical mm / m³/d.
+    # (A diameter or a flow that is the unknown is not converted.)
+    diameter_converted = False
+    flow_converted = False
+    if model.diameter is not None and model.diameter_unit == "m":
+        d_mm, d_note = length_to_mm(model.diameter, "m")
+        model = model.model_copy(update={"diameter": d_mm})
+        diameter_converted = True
+        steps.append(_step(
+            "Particle diameter in millimetres",
+            r"d = d_{m} \times 1000",
+            f"d = {d_note}",
+            round(d_mm, 6), "mm", "unit-diameter-m-mm", standard_citation,
+            note="The exam states the diameter in m; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
+    if model.flow is not None and model.flow_unit != "m3/day":
+        q_m3s, q_note = flow_to_m3_s(model.flow, model.flow_unit)
+        q_m3d = q_m3s * 86400.0
+        model = model.model_copy(update={"flow": q_m3d})
+        flow_converted = True
+        steps.append(_step(
+            "Design flow in m³/day",
+            r"Q = Q_{given} \times \text{conversion}",
+            f"Q = {q_note} = {q_m3d:g} m³/d",
+            round(q_m3d, 3), "m³/d", "unit-flow-to-m3day", standard_citation,
+            note="The exam states the flow in L/s or m³/s; the calculation works in m³/day — the conversion is shown, not assumed.",
+        ))
+
     solve_for = model.solve_for
     drag_law = model.drag_law
 
@@ -546,7 +576,7 @@ def run(model: SedimentationInput, standard_citation: str | None = None) -> dict
     if solve_for == "diameter":
         parameters.append({"symbol": "d*", "name": "Critical particle diameter", "value": f"{d_mm:.4f}", "unit": "mm", "role": "derived"})
     else:
-        parameters.append({"symbol": "d", "name": "Particle diameter", "value": f"{model.diameter:g}", "unit": "mm", "role": "given"})
+        parameters.append({"symbol": "d", "name": "Particle diameter", "value": f"{model.diameter:g}", "unit": "mm", "role": "derived" if diameter_converted else "given"})
     parameters.append({"symbol": "ρ_p", "name": "Particle density", "value": f"{rho_p:g}", "unit": "kg/m³", "role": "given"})
     if fluid_from_T:
         parameters.append({"symbol": "T", "name": "Temperature", "value": f"{model.temperature:g}", "unit": "°C", "role": "given"})
@@ -558,7 +588,7 @@ def run(model: SedimentationInput, standard_citation: str | None = None) -> dict
     parameters.append({"symbol": "C_D", "name": "Drag coefficient", "value": f"{cd:.4g}", "unit": "", "role": "derived"})
     if solve_for != "velocity":
         Q = model.flow
-        parameters.append({"symbol": "Q", "name": "Design flow", "value": f"{Q:g}", "unit": "m³/d", "role": "given"})
+        parameters.append({"symbol": "Q", "name": "Design flow", "value": f"{Q:g}", "unit": "m³/d", "role": "derived" if flow_converted else "given"})
         a_role = "derived" if solve_for == "area" else "given"
         a_val = A_req if solve_for == "area" else area
         parameters.append({"symbol": "A", "name": "Surface area", "value": f"{a_val:.3f}" if a_role == "derived" else f"{a_val:g}", "unit": "m²", "role": a_role})

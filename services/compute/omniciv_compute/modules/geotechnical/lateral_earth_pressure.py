@@ -171,6 +171,53 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
     limitations: list[str] = []
     cite = standard_citation
 
+    # H13 — lengths and stresses in the units the exam gave them, converted
+    # explicitly to the module's canonical m / kPa. One shared unit field
+    # per family: the wall geometry is stated in one length unit, the
+    # soil stresses in one stress unit.
+    length_converted = model.length_unit == "mm"
+    stress_converted = model.stress_unit == "MPa"
+    if length_converted:
+        updates: dict = {"H": model.H / 1000.0}
+        parts = [f"H: {model.H:g} mm ÷ 1000 = {model.H / 1000.0:g} m"]
+        if model.water_table_depth is not None:
+            updates["water_table_depth"] = model.water_table_depth / 1000.0
+            parts.append(f"d_w: {model.water_table_depth:g} mm ÷ 1000 = {model.water_table_depth / 1000.0:g} m")
+        if model.base_width is not None:
+            updates["base_width"] = model.base_width / 1000.0
+            parts.append(f"B: {model.base_width:g} mm ÷ 1000 = {model.base_width / 1000.0:g} m")
+        if model.passive_toe_depth:
+            updates["passive_toe_depth"] = model.passive_toe_depth / 1000.0
+            parts.append(f"D_p: {model.passive_toe_depth:g} mm ÷ 1000 = {model.passive_toe_depth / 1000.0:g} m")
+        if model.foundation_depth is not None:
+            updates["foundation_depth"] = model.foundation_depth / 1000.0
+            parts.append(f"D_f: {model.foundation_depth:g} mm ÷ 1000 = {model.foundation_depth / 1000.0:g} m")
+        model = model.model_copy(update=updates)
+        steps.append(_step(
+            "Wall lengths in metres",
+            r"L = L_{mm} / 1000",
+            "; ".join(parts),
+            round(model.H, 3), _M, "unit-length-mm-m", cite,
+            note="The drawing gives the wall geometry in mm while the calculation works in metres — converted here, not assumed.",
+        ))
+    if stress_converted:
+        updates = {}
+        parts = []
+        for name, sym in (("c", "c"), ("surcharge", "q"), ("base_adhesion", "c_b"), ("foundation_c", "c_f")):
+            v = getattr(model, name)
+            if v:
+                updates[name] = v * 1000.0
+                parts.append(f"{sym}: {v:g} MPa × 1000 = {v * 1000.0:g} kPa")
+        if updates:
+            model = model.model_copy(update=updates)
+            steps.append(_step(
+                "Soil stresses in kPa",
+                r"\sigma = \sigma_{MPa} \times 1000",
+                "; ".join(parts),
+                round(model.c, 3), _KPA, "unit-stress-mpa-kpa", cite,
+                note="The exam gives the soil stresses in MPa while the calculation works in kPa (1 MPa = 1000 kPa) — converted here, not assumed.",
+            ))
+
     H = model.H
     gamma = model.gamma
     q = model.surcharge
@@ -606,12 +653,12 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
     parameters: list[dict] = [
         {"symbol": "method", "name": "Method", "value": method_name, "unit": "", "role": "given"},
         {"symbol": "state", "name": "Wall state", "value": cond_name, "unit": "", "role": "given"},
-        {"symbol": "H", "name": "Retained height", "value": f"{H:g}", "unit": _M, "role": "given"},
+        {"symbol": "H", "name": "Retained height", "value": f"{H:g}", "unit": _M, "role": "derived" if length_converted else "given"},
         {"symbol": r"\gamma", "name": "Unit weight", "value": f"{gamma:g}", "unit": _UW, "role": "given"},
         {"symbol": r"\varphi", "name": "Friction angle", "value": f"{model.phi:g}", "unit": _DEG, "role": "given"},
     ]
     if c > 0:
-        parameters.append({"symbol": "c", "name": "Cohesion", "value": f"{c:g}", "unit": _KPA, "role": "given"})
+        parameters.append({"symbol": "c", "name": "Cohesion", "value": f"{c:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"})
     if model.beta_deg > 0:
         parameters.append({"symbol": r"\beta", "name": "Backfill slope", "value": f"{model.beta_deg:g}", "unit": _DEG, "role": "given"})
     if method == "coulomb":
@@ -619,16 +666,16 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
         if model.wall_batter_deg != 0:
             parameters.append({"symbol": r"\theta", "name": "Wall batter", "value": f"{model.wall_batter_deg:g}", "unit": _DEG, "role": "given"})
     if q > 0:
-        parameters.append({"symbol": "q", "name": "Surcharge", "value": f"{q:g}", "unit": _KPA, "role": "given"})
+        parameters.append({"symbol": "q", "name": "Surcharge", "value": f"{q:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"})
     if dw is not None:
-        parameters.append({"symbol": "d_w", "name": "Water-table depth", "value": f"{dw:g}", "unit": _M, "role": "given"})
+        parameters.append({"symbol": "d_w", "name": "Water-table depth", "value": f"{dw:g}", "unit": _M, "role": "derived" if length_converted else "given"})
     if model.solve_for == "wall_stability":
-        parameters.append({"symbol": "B", "name": "Wall base width", "value": f"{model.base_width:g}", "unit": _M, "role": "given"})
+        parameters.append({"symbol": "B", "name": "Wall base width", "value": f"{model.base_width:g}", "unit": _M, "role": "derived" if length_converted else "given"})
         if model.foundation_phi is not None:
             parameters.append({"symbol": r"\varphi_f", "name": "Foundation friction angle", "value": f"{model.foundation_phi:g}", "unit": _DEG, "role": "given"})
-            parameters.append({"symbol": "c_f", "name": "Foundation cohesion", "value": f"{model.foundation_c:g}", "unit": _KPA, "role": "given"})
+            parameters.append({"symbol": "c_f", "name": "Foundation cohesion", "value": f"{model.foundation_c:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"})
             parameters.append({"symbol": r"\gamma_f", "name": "Foundation unit weight", "value": f"{model.foundation_gamma:g}", "unit": _UW, "role": "given"})
-            parameters.append({"symbol": "D_f", "name": "Foundation depth", "value": f"{model.foundation_depth:g}", "unit": _M, "role": "given"})
+            parameters.append({"symbol": "D_f", "name": "Foundation depth", "value": f"{model.foundation_depth:g}", "unit": _M, "role": "derived" if length_converted else "given"})
     parameters.extend([
         {"symbol": ("K_0" if condition == "at_rest" else ("K_a" if condition == "active" else "K_p")),
          "name": "Earth-pressure coefficient", "value": f"{K:.4f}", "unit": "", "role": "derived"},

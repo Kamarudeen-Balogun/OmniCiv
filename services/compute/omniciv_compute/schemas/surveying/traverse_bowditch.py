@@ -28,7 +28,7 @@ universal tolerance is built in; the project supplies its own limit.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -46,7 +46,7 @@ class TraverseLeg(BaseModel):
     length: float = Field(
         description="Horizontal length of the leg (same unit as the coordinates)",
         gt=0,
-        le=1_000_000,
+        le=1_000_000_000,
     )
 
 
@@ -69,6 +69,10 @@ class TraverseBowditchInput(BaseModel):
         default="m",
         max_length=8,
         description="Length-unit label for lengths, coordinates and misclosure (display only)",
+    )
+    lengths_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit the leg lengths and start coordinates are given in: 'm' (default) or 'mm' as the exam states them. Converted explicitly in the steps, never silently assumed; the display label length_unit is reset to 'm' when converted",
     )
     min_precision: Optional[float] = Field(
         default=None,
@@ -95,4 +99,10 @@ class TraverseBowditchInput(BaseModel):
             Q_(1, self.length_unit).to("m")
         except Exception as exc:
             raise ValueError("length_unit must be a supported length unit") from exc
+        # H13 — caps are on the canonical values (m).
+        if any((leg.length / 1000.0 if self.lengths_unit == "mm" else leg.length) > 1_000_000 for leg in self.legs):
+            raise ValueError("each traverse leg is at most 1,000,000 m (1,000,000,000 mm)")
+        for val, name in ((self.start_e, "start easting"), (self.start_n, "start northing")):
+            if abs(val / 1000.0 if self.lengths_unit == "mm" else val) > 100_000_000:
+                raise ValueError(f"the {name} is at most 100,000,000 m in magnitude")
         return self

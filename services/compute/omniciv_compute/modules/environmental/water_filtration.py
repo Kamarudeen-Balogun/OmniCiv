@@ -48,6 +48,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import flow_to_m3_s
 from ...core.units import magnitude, quantity
 from ...core.validation import Checks
 from ...schemas.environmental.water_filtration import WaterFiltrationInput
@@ -80,6 +81,22 @@ def run(model: WaterFiltrationInput, standard_citation: str | None = None) -> di
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — the design flow in the unit the exam gave it, converted
+    # explicitly to the module's canonical m³/day.
+    flow_converted = False
+    if model.flow_unit != "m3/day":
+        q_m3s, q_note = flow_to_m3_s(model.flow_m3_day, model.flow_unit)
+        q_m3d = q_m3s * 86400.0
+        model = model.model_copy(update={"flow_m3_day": q_m3d})
+        flow_converted = True
+        steps.append(_step(
+            "Design flow in m³/day",
+            r"Q = Q_{given} \times \text{conversion}",
+            f"Q = {q_note} = {q_m3d:g} m³/day",
+            round(q_m3d, 3), _M3_DAY, "unit-flow-to-m3day", cite,
+            note="The exam states the flow in L/s or m³/s; the calculation works in m³/day — the conversion is shown, not assumed.",
+        ))
 
     Q = model.flow_m3_day
     v = model.filtration_rate
@@ -212,7 +229,7 @@ def run(model: WaterFiltrationInput, standard_citation: str | None = None) -> di
 
     parameters: list[dict] = [
         {"symbol": "solve\\_for", "name": "Mode", "value": model.solve_for, "unit": "", "role": "given"},
-        {"symbol": "Q", "name": "Design flow", "value": f"{Q:,.0f}", "unit": _M3_DAY, "role": "given"},
+        {"symbol": "Q", "name": "Design flow", "value": f"{Q:,.0f}", "unit": _M3_DAY, "role": "derived" if flow_converted else "given"},
         {"symbol": "v", "name": "Filtration rate", "value": f"{v:g}", "unit": _M_H, "role": "given"},
         {"symbol": "n", "name": "Number of filter beds", "value": f"{n}", "unit": "", "role": "given"},
         {"symbol": "v_{bw}", "name": "Backwash rate", "value": f"{model.backwash_rate:g}", "unit": _M_H, "role": "given"},

@@ -49,6 +49,12 @@ from pydantic import ValidationError
 
 from ...core import provenance, registry
 from ...core.validation import Checks
+from ...core.derivations import (
+    force_to_kn,
+    length_to_mm,
+    moment_to_knm,
+    stress_to_mpa,
+)
 from ...schemas.structural.rc_beam_flexure import RcBeamFlexureInput
 from ...schemas.structural.rc_beam_shear import RcBeamShearInput
 from ...schemas.structural.rc_column import RcColumnInput
@@ -66,6 +72,23 @@ _MPA = "MPa"
 _DEG = "°"
 
 _PARTS = (("flexure", "Flexure"), ("shear", "Shear"), ("column", "Column"))
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    # H13 — same step shape as the single-purpose modules (this module
+    # otherwise only re-labels its sub-modules' steps).
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
 
 
 def _vals(out: dict) -> dict:
@@ -163,6 +186,75 @@ def run(model: RcSectionInput, standard_citation: str | None = None) -> dict:
     code = model.code
     cite_prov = "BS EN 1992-1-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"
     cite = standard_citation or cite_prov
+    _h13_steps: list[dict] = []
+    # H13 — units the exam gave, converted explicitly to the module's
+    # canonical mm / kN / MPa / kN·m / kPa before any use. A default unit
+    # adds no step and changes nothing.
+    _h13_updates: dict = {}
+    _h13_converted: set[str] = set()
+    _h13_parts: dict[str, list[str]] = {}
+    _h13_first: dict[str, float] = {}
+    for _f, _sym, _label, _kind in [
+        ('b', "b", 'Section width b', 'len'),
+        ('h', "h", 'Overall depth h', 'len'),
+        ('d', "d", 'Effective depth d', 'len'),
+        ('cover', "cover", 'Cover to bar centroid', 'len'),
+        ('s', "s", 'Link spacing s', 'len'),
+        ('N_Ed', "N_{Ed}", 'Factored axial load N_Ed', 'force'),
+        ('M_Ed', "M_{Ed}", 'Factored moment M_Ed', 'moment'),
+        ('V_Ed', "V_{Ed}", 'Factored shear V_Ed', 'force'),
+        ('fck', ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), 'Concrete strength f_ck', 'stress'),
+        ('fyk', ("f_{yk}" if code == "EC2" else "f_y"), 'Steel yield f_yk', 'stress'),
+    ]:
+        _v = getattr(model, _f, None)
+        if _v is None:
+            continue
+        if _f == "q_allow" and getattr(model, "upstream", None) is not None:
+            continue  # carried forward (H6) — already in kPa, no unit applies
+        _u = getattr(model, f"{_f}_unit")
+        _cv = None
+        _note = None
+        if _kind == "len" and _u == "m":
+            _cv, _note = length_to_mm(_v, "m")
+        elif _kind == "force" and _u == "N":
+            _cv, _note = force_to_kn(_v, "N")
+        elif _kind == "moment" and _u == "N·m":
+            _cv, _note = moment_to_knm(_v, "N·m")
+        elif _kind == "stress" and _u == "kPa":
+            _cv, _note = stress_to_mpa(_v, "kPa")
+        elif _kind == "press" and _u == "MPa":
+            _cv = _v * 1000.0
+            _note = f"{_v:g} MPa × 1000 = {_cv:g} kPa"
+        elif _kind == "press2" and _u == "N/m²":
+            _cv = _v / 1000.0
+            _note = f"{_v:g} N/m² ÷ 1000 = {_cv:g} kN/m²"
+        elif _kind == "mompm" and _u == "N·m/m":
+            _cv = _v / 1000.0
+            _note = f"{_v:g} N·m/m ÷ 1000 = {_cv:g} kN·m/m"
+        elif _kind == "udl" and _u == "N/m":
+            _cv, _note = udl_to_kn_m(_v, "N/m")
+        if _cv is None:
+            continue
+        _h13_updates[_f] = _cv
+        _h13_converted.add(_sym)
+        _h13_parts.setdefault(_kind, []).append(f"{_label}: {_note}")
+        _h13_first.setdefault(_kind, _cv)
+    if _h13_updates:
+        model = model.model_copy(update=_h13_updates)
+    for _kind, _meta in {
+        'len': ('Lengths in millimetres', 'l = l_{m} \\times 1000', 'mm', 'unit-length-m-mm', 'The exam gives these lengths in metres; the calculation works in millimetres — converted here, not assumed.'),
+        'force': ('Forces in kilonewtons', 'F = F_{N} / 1000', 'kN', 'unit-force-n-kn', 'The exam gives these forces in newtons; the calculation works in kilonewtons — converted here, not assumed.'),
+        'moment': ('Moments in kilonewton-metres', 'M = M_{N\\cdot m} / 1000', 'kN·m', 'unit-moment-nm-knm', 'The exam gives these moments in newton-metres; the calculation works in kilonewton-metres — converted here, not assumed.'),
+        'stress': ('Strengths in megapascals', 'f = f_{kPa} / 1000', 'MPa', 'unit-stress-kpa-mpa', 'The exam gives these strengths in kilopascals; the calculation works in megapascals — converted here, not assumed.'),
+        'press': ('Pressures in kilopascals', 'q = q_{MPa} \\times 1000', 'kPa', 'unit-pressure-mpa-kpa', 'The exam gives this pressure in megapascals; the calculation works in kilopascals — converted here, not assumed.'),
+        'press2': ('Pressures in kilonewtons per square metre', 'w = w_{N/m^2} / 1000', 'kN/m²', 'unit-pressure-nm2-knm2', 'The exam gives these pressures in newtons per square metre; the calculation works in kilonewtons per square metre — converted here, not assumed.'),
+        'mompm': ('Moments per metre in kilonewton-metres per metre', 'm = m_{N\\cdot m/m} / 1000', 'kN·m/m', 'unit-moment-per-m-nm-knm', 'The exam gives these moments in newton-metres per metre; the calculation works in kilonewton-metres per metre — converted here, not assumed.'),
+        'udl': ('Line loads in kilonewtons per metre', 'w = w_{N/m} / 1000', 'kN/m', 'unit-udl-nm-knm', 'The exam gives this line load in newtons per metre; the calculation works in kilonewtons per metre — converted here, not assumed.'),
+    }.items():
+        _ps = _h13_parts.get(_kind)
+        if _ps:
+            _label, _expr, _unit, _fid, _note = _meta
+            _h13_steps.append(_step(_label, _expr, "; ".join(_ps), round(_h13_first[_kind], 3), _unit, _fid, cite, note=_note))
     title = (
         f"RC section analysis ({code}) — rectangular {model.b:g}×{model.h:g} mm"
     )
@@ -209,6 +301,7 @@ def run(model: RcSectionInput, standard_citation: str | None = None) -> dict:
     outs = {"flexure": flex_out, "shear": shear_out, "column": col_out}
 
     steps: list[dict] = []
+    steps.extend(_h13_steps)
     for part, label in _PARTS:
         steps.extend(_prefixed_steps(label, outs[part]))
     checks_items: list[dict] = []
@@ -349,6 +442,10 @@ def run(model: RcSectionInput, standard_citation: str | None = None) -> dict:
         )
 
     status = "ok" if verdict == 1 else "anomaly"
+    # H13 — parameters converted from an alternate unit are "derived", not "given".
+    for _p in parameters:
+        if _p.get("symbol") in _h13_converted:
+            _p["role"] = "derived"
     return {
         "title": title,
         "summary": summary,

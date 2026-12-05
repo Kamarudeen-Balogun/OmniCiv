@@ -37,7 +37,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
-from ...core.derivations import single_span_effect
+from ...core.derivations import length_to_mm, moment_to_knm, single_span_effect
 from ...core.validation import Checks
 from ...schemas.structural.bending_stress import BendingStressInput
 
@@ -77,6 +77,30 @@ def run(model: BendingStressInput, standard_citation: str | None = None) -> dict
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — the moment and the section dimensions in the units the exam
+    # gave them, converted explicitly to the module's canonical kN·m / mm.
+    if model.moment_unit == "N·m" and model.moment_knm is not None:
+        M_knm, _note = moment_to_knm(model.moment_knm, "N·m")
+        model = model.model_copy(update={"moment_knm": M_knm})
+        steps.append(_step(
+            "Bending moment in kN·m",
+            r"M = M_{N\cdot m} / 1000",
+            f"M = {_note}",
+            round(M_knm, 3), "kN·m", "unit-moment-nm-knm", cite,
+            note="The exam gives the moment in N·m; the calculation works in kN·m — the conversion is shown, not assumed.",
+        ))
+    if model.length_unit == "m":
+        b_mm, _b_note = length_to_mm(model.width_mm, "m")
+        d_mm, _d_note = length_to_mm(model.depth_mm, "m")
+        model = model.model_copy(update={"width_mm": b_mm, "depth_mm": d_mm})
+        steps.append(_step(
+            "Section dimensions in mm",
+            r"b = b_{m} \times 1000, \quad d = d_{m} \times 1000",
+            f"b = {_b_note}; d = {_d_note}",
+            round(b_mm, 3), "mm", "unit-section-m-mm", cite,
+            note="The exam drawing gives the section in metres; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
 
     # ── H8: the moment from the span load when given ─────────────────────────
     if model.span_load is not None:
@@ -170,9 +194,9 @@ def run(model: BendingStressInput, standard_citation: str | None = None) -> dict
     ]
 
     parameters: list[dict] = [
-        {"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": "mm", "role": "given"},
-        {"symbol": "d", "name": "Section depth", "value": f"{d:g}", "unit": "mm", "role": "given"},
-        {"symbol": "M", "name": "Bending moment", "value": f"{M_knm:g}", "unit": "kN·m", "role": "derived" if model.span_load is not None else "given"},
+        {"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": "mm", "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "d", "name": "Section depth", "value": f"{d:g}", "unit": "mm", "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "M", "name": "Bending moment", "value": f"{M_knm:g}", "unit": "kN·m", "role": "derived" if (model.span_load is not None or model.moment_unit == "N·m") else "given"},
         {"symbol": "I", "name": "Second moment of area", "value": f"{I}", "unit": _MM4, "role": "derived"},
         {"symbol": "Z", "name": "Section modulus", "value": f"{Z}", "unit": _MM3, "role": "derived"},
         {"symbol": r"\sigma_{max}", "name": "Maximum fibre stress", "value": f"{sigma}", "unit": _MPA, "role": "derived"},

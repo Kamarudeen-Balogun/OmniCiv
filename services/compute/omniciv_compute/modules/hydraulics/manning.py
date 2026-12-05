@@ -39,6 +39,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import flow_to_m3_s
 from ...core.validation import Checks
 from ...schemas.hydraulics.manning import ManningChannelInput
 
@@ -250,6 +251,54 @@ def run(model: ManningChannelInput, standard_citation: str | None = None) -> dic
     steps: list[dict] = []
     limitations: list[str] = []
 
+    # H13 — lengths and the target discharge in the units the exam gave
+    # them, converted explicitly to the module's canonical m / m³/s.
+    converted: dict[str, bool] = {"b": False, "diameter": False, "y": False, "target_Q": False}
+    if model.b_unit == "mm" and model.b > 0:
+        b_m = model.b / 1000.0
+        model = model.model_copy(update={"b": b_m})
+        converted["b"] = True
+        steps.append(_step(
+            "Bottom width in metres",
+            r"b = b_{mm} / 1000",
+            f"b = {model.b * 1000:g} mm ÷ 1000 = {b_m:g} m",
+            round(b_m, 3), _M, "unit-width-mm-m", standard_citation,
+            note="The exam drawing gives the width in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+    if model.diameter is not None and model.diameter_unit == "mm":
+        d_m = model.diameter / 1000.0
+        model = model.model_copy(update={"diameter": d_m})
+        converted["diameter"] = True
+        steps.append(_step(
+            "Pipe diameter in metres",
+            r"D = D_{mm} / 1000",
+            f"D = {model.diameter * 1000:g} mm ÷ 1000 = {d_m:g} m",
+            round(d_m, 3), _M, "unit-diameter-mm-m", standard_citation,
+            note="The exam drawing gives the diameter in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+    if model.y is not None and model.y_unit == "mm":
+        y_m = model.y / 1000.0
+        model = model.model_copy(update={"y": y_m})
+        converted["y"] = True
+        steps.append(_step(
+            "Flow depth in metres",
+            r"y = y_{mm} / 1000",
+            f"y = {model.y * 1000:g} mm ÷ 1000 = {y_m:g} m",
+            round(y_m, 3), _M, "unit-depth-mm-m", standard_citation,
+            note="The exam drawing gives the depth in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+    if model.target_Q is not None and model.target_Q_unit != "m3/s":
+        q_si, q_note = flow_to_m3_s(model.target_Q, model.target_Q_unit)
+        model = model.model_copy(update={"target_Q": q_si})
+        converted["target_Q"] = True
+        steps.append(_step(
+            "Target discharge in m³/s",
+            r"Q = Q_{given} \times \text{conversion}",
+            f"Q = {q_note}",
+            round(q_si, 6), _M3S, "unit-flow-to-m3s", standard_citation,
+            note="The exam states the discharge in L/s; the calculation works in m³/s — the conversion is shown, not assumed.",
+        ))
+
     shape = model.shape
     b = model.b
     z = model.side_slope
@@ -266,7 +315,7 @@ def run(model: ManningChannelInput, standard_citation: str | None = None) -> dic
     if solve_for == "normal_depth":
         y, nd_steps, ok, detail = _solve_normal_depth(shape, b, z, D, n, S, target_Q, standard_citation)
         if not ok:
-            return _anomaly(detail, model, nd_steps, standard_citation)
+            return _anomaly(detail, model, steps + nd_steps, standard_citation)
         steps.extend(nd_steps)
 
     # ── 1-2. Section geometry at the (now known) depth y ──────────────────────
@@ -431,21 +480,21 @@ def run(model: ManningChannelInput, standard_citation: str | None = None) -> dic
     results = solved + headline
 
     # ── Parameters (nomenclature) ─────────────────────────────────────────────
-    y_role = "derived" if solve_for == "normal_depth" else "given"
+    y_role = "derived" if solve_for == "normal_depth" or converted["y"] else "given"
     n_role = "derived" if solve_for == "roughness" else "given"
     s_role = "derived" if solve_for == "slope" else "given"
     parameters = []
     if shape == "circular":
-        parameters.append({"symbol": "D", "name": "Pipe diameter", "value": f"{D:g}", "unit": _M, "role": "given"})
+        parameters.append({"symbol": "D", "name": "Pipe diameter", "value": f"{D:g}", "unit": _M, "role": "derived" if converted["diameter"] else "given"})
         parameters.append({"symbol": "θ", "name": "Fill (subtended) angle", "value": f"{theta:.4f}", "unit": "rad", "role": "derived"})
     else:
-        parameters.append({"symbol": "b", "name": "Bottom width", "value": f"{b:g}", "unit": _M, "role": "given"})
+        parameters.append({"symbol": "b", "name": "Bottom width", "value": f"{b:g}", "unit": _M, "role": "derived" if converted["b"] else "given"})
         parameters.append({"symbol": "z", "name": "Side slope (z H : 1 V)", "value": f"{z:g}", "unit": "", "role": "given"})
     parameters.append({"symbol": "y", "name": "Flow (normal) depth", "value": f"{y:g}" if y_role == "given" else f"{y:.3f}", "unit": _M, "role": y_role})
     parameters.append({"symbol": "n", "name": "Manning roughness", "value": f"{n:g}" if n_role == "given" else f"{n:.4f}", "unit": "s·m^{-1/3}", "role": n_role})
     parameters.append({"symbol": "S", "name": "Bed slope", "value": f"{S:g}" if s_role == "given" else f"{S:.6g}", "unit": "m/m", "role": s_role})
     if solve_for != "Q":
-        parameters.append({"symbol": "Q*", "name": "Target discharge", "value": f"{target_Q:g}", "unit": _M3S, "role": "given"})
+        parameters.append({"symbol": "Q*", "name": "Target discharge", "value": f"{target_Q:g}", "unit": _M3S, "role": "derived" if converted["target_Q"] else "given"})
     parameters.extend([
         {"symbol": "A", "name": "Flow area", "value": f"{area:.3f}", "unit": _M2, "role": "derived"},
         {"symbol": "P", "name": "Wetted perimeter", "value": f"{perim:.3f}", "unit": _M, "role": "derived"},

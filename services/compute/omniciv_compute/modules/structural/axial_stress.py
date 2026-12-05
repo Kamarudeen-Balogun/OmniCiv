@@ -38,7 +38,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
-from ...core.derivations import circle_section_props, rect_section_props
+from ...core.derivations import circle_section_props, force_to_kn, rect_section_props, stress_to_mpa
 from ...core.validation import Checks
 from ...schemas.structural.axial_stress import AxialStressInput
 
@@ -77,6 +77,39 @@ def run(model: AxialStressInput, standard_citation: str | None = None) -> dict:
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — the load, length and yield strength in the units the exam gave
+    # them, converted explicitly to the module's canonical kN / m / MPa.
+    if model.force_unit == "N":
+        P_kn, _note = force_to_kn(model.load_kn, "N")
+        model = model.model_copy(update={"load_kn": P_kn})
+        steps.append(_step(
+            "Axial load in kN",
+            r"P = P_{N} / 1000",
+            f"P = {_note}",
+            round(P_kn, 3), "kN", "unit-load-n-kn", cite,
+            note="The exam gives the load in newtons; the calculation works in kN — the conversion is shown, not assumed.",
+        ))
+    if model.length_unit == "mm":
+        L_m = model.length_m / 1000.0
+        model = model.model_copy(update={"length_m": L_m})
+        steps.append(_step(
+            "Bar length in metres",
+            r"L = L_{mm} / 1000",
+            f"L = {model.length_m * 1000:g} mm ÷ 1000 = {L_m:g} m",
+            round(L_m, 3), "m", "unit-length-mm-m", cite,
+            note="The exam drawing gives the length in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+    if model.stress_unit == "kPa":
+        f_y, _note = stress_to_mpa(model.yield_mpa, "kPa")
+        model = model.model_copy(update={"yield_mpa": f_y})
+        steps.append(_step(
+            "Yield strength in MPa",
+            r"f_y = f_{y,kPa} / 1000",
+            f"f_y = {_note}",
+            round(f_y, 3), _MPA, "unit-yield-kpa-mpa", cite,
+            note="The exam gives the yield strength in kPa; 1 MPa = 1000 kPa — the conversion is shown, not assumed.",
+        ))
 
     P_kn = model.load_kn
     # ── H12: A from the section dimensions when given ───────────────────────
@@ -183,11 +216,11 @@ def run(model: AxialStressInput, standard_citation: str | None = None) -> dict:
     ]
 
     parameters: list[dict] = [
-        {"symbol": "P", "name": "Axial load", "value": f"{P_kn:g}", "unit": "kN", "role": "given"},
+        {"symbol": "P", "name": "Axial load", "value": f"{P_kn:g}", "unit": "kN", "role": "derived" if model.force_unit == "N" else "given"},
         {"symbol": "A", "name": "Cross-sectional area", "value": f"{A:g}", "unit": "mm²", "role": "derived" if model.section is not None else "given"},
         {"symbol": "E", "name": "Modulus of elasticity", "value": f"{E_gpa:g}", "unit": "GPa", "role": "given"},
-        {"symbol": "L", "name": "Bar length", "value": f"{L_m:g}", "unit": "m", "role": "given"},
-        {"symbol": "f_y", "name": "Yield strength", "value": f"{f_y:g}", "unit": "MPa", "role": "given"},
+        {"symbol": "L", "name": "Bar length", "value": f"{L_m:g}", "unit": "m", "role": "derived" if model.length_unit == "mm" else "given"},
+        {"symbol": "f_y", "name": "Yield strength", "value": f"{f_y:g}", "unit": "MPa", "role": "derived" if model.stress_unit == "kPa" else "given"},
         {"symbol": r"\sigma", "name": "Axial stress", "value": f"{sigma}", "unit": _MPA, "role": "derived"},
         {"symbol": r"\epsilon", "name": "Axial strain", "value": f"{eps}", "unit": "", "role": "derived"},
         {"symbol": r"\delta", "name": "Extension", "value": f"{delta}", "unit": _MM, "role": "derived"},

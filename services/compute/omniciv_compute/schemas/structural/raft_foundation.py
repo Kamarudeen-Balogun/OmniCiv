@@ -106,15 +106,31 @@ class RaftFoundationInput(BaseModel):
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    N_total: Optional[float] = Field(default=None, description="Total vertical load on the raft N_total (kN) — the sum of all column loads; self-weight not included. Give this OR load_buildup OR columns, not more than one", gt=0, le=1000000)
+    N_total: Optional[float] = Field(default=None, description="Total vertical load on the raft N_total (kN) — the sum of all column loads; self-weight not included. Give this OR load_buildup OR columns, not more than one — in the unit given by N_total_unit (default kN); at most 1e+06 kN in either unit", gt=0, le=1000000000)
+    N_total_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit N_total is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     columns: list[RaftColumnLoad] | None = Field(
         default=None,
         description="H10 — the column loads with their plan positions (N, x, y from the stated datum): N_total, M_x and M_y are derived from them (N_total = ΣN, M_x = ΣN·y, M_y = ΣN·x) instead of being given. Give this OR N_total OR load_buildup, not more than one — and do not also give M_x or M_y",
     )
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component column loads (kN) the exam gives — the dead and imposed loads summed over all columns — combined into the total load N_total as the first worked steps. Give this OR N_total, not both")
-    M_x: float = Field(default=0.0, description="Total moment about the plan x-axis M_x (kN·m) — bends the raft along L; default 0 (concentric); in design mode a supplied moment enlarges the plan until q_max ≤ q_allow and q_min ≥ 0. Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
-    M_y: float = Field(default=0.0, description="Total moment about the plan y-axis M_y (kN·m) — bends the raft along B; default 0 (concentric); in design mode a supplied moment enlarges the plan until q_max ≤ q_allow and q_min ≥ 0. Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
-    q_allow: Optional[float] = Field(default=None, description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user. Give this OR upstream, not both", gt=0, le=100000)
+    M_x: float = Field(default=0.0, description="Total moment about the plan x-axis M_x (kN·m) — bends the raft along L; default 0 (concentric); in design mode a supplied moment enlarges the plan until q_max ≤ q_allow and q_min ≥ 0. Only the magnitude matters: the maxima add, so the sign is ignored — in the unit given by M_x_unit (default kN·m); at most 1e+06 kN·m in either unit", gt=-1000000, le=1000000000)
+    M_x_unit: Literal["kN·m", "N·m"] = Field(
+        default="kN·m",
+        description="H13 — the unit M_x is given in: 'kN·m' (default) or 'N·m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_y: float = Field(default=0.0, description="Total moment about the plan y-axis M_y (kN·m) — bends the raft along B; default 0 (concentric); in design mode a supplied moment enlarges the plan until q_max ≤ q_allow and q_min ≥ 0. Only the magnitude matters: the maxima add, so the sign is ignored — in the unit given by M_y_unit (default kN·m); at most 1e+06 kN·m in either unit", gt=-1000000, le=1000000000)
+    M_y_unit: Literal["kN·m", "N·m"] = Field(
+        default="kN·m",
+        description="H13 — the unit M_y is given in: 'kN·m' (default) or 'N·m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    q_allow: Optional[float] = Field(default=None, description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user. Give this OR upstream, not both — in the unit given by q_allow_unit (default kPa); at most 100000 kPa in either unit", gt=0, le=100000)
+    q_allow_unit: Literal["kPa", "MPa"] = Field(
+        default="kPa",
+        description="H13 — the unit q_allow is given in: 'kPa' (default) or 'MPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     upstream: UpstreamResult | None = Field(
         default=None,
         description="H6 — the allowable bearing pressure carried forward from geotech.bearing_capacity (output_key 'q_allow', in kPa): the geotechnical design feeds this footing instead of being re-typed. Give this OR q_allow, not both",
@@ -122,30 +138,74 @@ class RaftFoundationInput(BaseModel):
 
     # ── Raft plan ─────────────────────────────────────────────────────────────
     aspect_ratio: float = Field(default=1.0, description="Aspect ratio r = L/B of the sized plan — design mode only", gt=0, le=10)
-    B: Optional[float] = Field(default=None, description="Raft width B (mm) — check mode only", gt=0, le=100000)
-    L: Optional[float] = Field(default=None, description="Raft length L (mm) — check mode only", gt=0, le=100000)
+    B: Optional[float] = Field(default=None, description="Raft width B (mm) — check mode only — in the unit given by B_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    B_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit B is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    L: Optional[float] = Field(default=None, description="Raft length L (mm) — check mode only — in the unit given by L_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    L_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit L is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Governing column (punching) ───────────────────────────────────────────
-    N_col: float = Field(description="Governing column load N_col (kN) — the largest single column load; drives the punching and face-shear checks", gt=0, le=100000)
-    bc: float = Field(description="Governing column width b_c (mm)", gt=0, le=100000)
-    hc: Optional[float] = Field(default=None, description="Governing column depth h_c (mm); defaults to b_c (square column)", gt=0, le=100000)
+    N_col: float = Field(description="Governing column load N_col (kN) — the largest single column load; drives the punching and face-shear checks — in the unit given by N_col_unit (default kN); at most 100000 kN in either unit", gt=0, le=100000000)
+    N_col_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit N_col is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    bc: float = Field(description="Governing column width b_c (mm) — in the unit given by bc_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    bc_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit bc is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    hc: Optional[float] = Field(default=None, description="Governing column depth h_c (mm); defaults to b_c (square column) — in the unit given by hc_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    hc_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit hc is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Edge strip (governing column to raft edge) ────────────────────────────
-    edge_B: float = Field(description="Distance from the governing column face to the raft edge along B, edge_B (mm) — the B-direction cantilever of the edge strip", gt=0, le=100000)
-    edge_L: float = Field(description="Distance from the governing column face to the raft edge along L, edge_L (mm) — the L-direction cantilever of the edge strip", gt=0, le=100000)
+    edge_B: float = Field(description="Distance from the governing column face to the raft edge along B, edge_B (mm) — the B-direction cantilever of the edge strip — in the unit given by edge_B_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    edge_B_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit edge_B is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    edge_L: float = Field(description="Distance from the governing column face to the raft edge along L, edge_L (mm) — the L-direction cantilever of the edge strip — in the unit given by edge_L_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    edge_L_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit edge_L is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: Optional[float] = Field(default=None, description="Effective depth d to the bottom-steel centroid (mm). Give this OR d_from, not both", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the bottom-steel centroid (mm). Give this OR d_from, not both — in the unit given by d_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    d_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
-    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI Table 24.4.3.2 minima are on the gross area and run only when h is supplied", gt=0, le=100000)
+    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI Table 24.4.3.2 minima are on the gross area and run only when h is supplied — in the unit given by h_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    h_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit h is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     bars: Optional[BarSpec] = Field(default=None, description="Provided bottom steel as bars, e.g. \"T12 @ 200\" — the spacing form (per metre). Check mode: give this OR As_prov, not both")
 
     # ── Provided steel (check mode only: per metre of strip, both directions) ─
     As_prov: Optional[float] = Field(default=None, description="Provided bottom steel As_prov (mm²/m) — check mode only, the same per metre in both directions", gt=0, le=100000)
 
     # ── Material strengths ────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
-    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa)", gt=0, le=1000)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa) — in the unit given by fck_unit (default MPa); at most 90 MPa in either unit", gt=0, le=90000)
+    fck_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fck is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa) — in the unit given by fyk_unit (default MPa); at most 1000 MPa in either unit", gt=0, le=1000000)
+    fyk_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fyk is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── EC2 partial / combination factors — defaults are the recommended values ─
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
@@ -154,6 +214,29 @@ class RaftFoundationInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RaftFoundationInput":
+        # H13 — canonical-value caps: a value given in the alternate unit
+        # must still fit the canonical bound (e.g. b at most 100 000 mm = 100 m).
+        for _n, _v, _u, _dflt, _f, _cap, _un in [
+            ("N_total", self.N_total, self.N_total_unit, "kN", 0.001, 1000000, "kN"),
+            ("M_x", self.M_x, self.M_x_unit, "kN·m", 0.001, 1000000, "kN·m"),
+            ("M_y", self.M_y, self.M_y_unit, "kN·m", 0.001, 1000000, "kN·m"),
+            ("q_allow", self.q_allow, self.q_allow_unit, "kPa", 1000.0, 100000, "kPa"),
+            ("B", self.B, self.B_unit, "mm", 1000.0, 100000, "mm"),
+            ("L", self.L, self.L_unit, "mm", 1000.0, 100000, "mm"),
+            ("N_col", self.N_col, self.N_col_unit, "kN", 0.001, 100000, "kN"),
+            ("bc", self.bc, self.bc_unit, "mm", 1000.0, 100000, "mm"),
+            ("hc", self.hc, self.hc_unit, "mm", 1000.0, 100000, "mm"),
+            ("edge_B", self.edge_B, self.edge_B_unit, "mm", 1000.0, 100000, "mm"),
+            ("edge_L", self.edge_L, self.edge_L_unit, "mm", 1000.0, 100000, "mm"),
+            ("d", self.d, self.d_unit, "mm", 1000.0, 100000, "mm"),
+            ("h", self.h, self.h_unit, "mm", 1000.0, 100000, "mm"),
+            ("fck", self.fck, self.fck_unit, "MPa", 0.001, 90, "MPa"),
+            ("fyk", self.fyk, self.fyk_unit, "MPa", 0.001, 1000, "MPa"),
+        ]:
+            if _v is not None:
+                _cv = _v * _f if _u != _dflt else _v
+                if _cv > _cap:
+                    raise ValueError(f"{_n} is at most {_cap:g} {_un} in the canonical unit")
         # H6 — one bearing-pressure path: a direct q_allow or the
         # carried-forward bearing-capacity result.
         if (self.q_allow is None) == (self.upstream is None):
@@ -163,6 +246,7 @@ class RaftFoundationInput(BaseModel):
         # Defaults that depend on other fields.
         if self.hc is None:
             self.hc = self.bc
+            self.hc_unit = self.bc_unit
         # H1/H10 — one demand path: a direct N_total, the component loads,
         # or the column list (from which N_total, M_x and M_y are derived).
         columns = self.columns is not None
@@ -175,16 +259,16 @@ class RaftFoundationInput(BaseModel):
             if len(self.columns) == 0:
                 raise ValueError("the column list must not be empty")
             n_total = sum(float(c.N_kN) for c in self.columns)
-            if self.N_col > n_total:
+            if (self.N_col * 0.001 if self.N_col_unit == "N" else self.N_col) > n_total:
                 raise ValueError("the governing column load N_col cannot exceed the total load N_total")
         if self.load_buildup is not None and self.load_buildup.effect != "none":
             raise ValueError("the raft sizes itself from the factored load — load_buildup.effect must be 'none' (no span and no effect conversion)")
         if (self.d is None) == (self.d_from is None):
             raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
-        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
-        if self.h is not None and self.h <= d_eff:
+        d_eff = (self.d * 1000.0 if self.d_unit == "m" else self.d) if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if self.h is not None and (self.h * 1000.0 if self.h_unit == "m" else self.h) <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
-        if self.N_col > (self.N_total if self.N_total is not None else float("inf")):
+        if (self.N_col * 0.001 if self.N_col_unit == "N" else self.N_col) > ((self.N_total * 0.001 if self.N_total_unit == "N" else self.N_total) if self.N_total is not None else float("inf")):
             raise ValueError("the governing column load N_col cannot exceed the total load N_total")
 
         if self.solve_for == "design":
@@ -201,7 +285,7 @@ class RaftFoundationInput(BaseModel):
                 raise ValueError("check (solve_for='check') requires the raft length L")
             if (self.As_prov is None) == (self.bars is None):
                 raise ValueError("check (solve_for='check') requires the provided bottom steel As_prov OR the bar spacing (bars), not both and not neither")
-            if self.B <= self.bc or self.L <= self.hc:
+            if (self.B * 1000.0 if self.B_unit == "m" else self.B) <= (self.bc * 1000.0 if self.bc_unit == "m" else self.bc) or (self.L * 1000.0 if self.L_unit == "m" else self.L) <= (self.hc * 1000.0 if self.hc_unit == "m" else self.hc):
                 raise ValueError("the raft must project beyond the governing column (B > b_c and L > h_c)")
 
         return self

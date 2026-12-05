@@ -39,8 +39,9 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import length_to_mm
 from ...core.validation import Checks
-from ...schemas.materials.aggregate_grading import AggregateGradingInput
+from ...schemas.materials.aggregate_grading import AggregateGradingInput, AggregateSieveReading, EnvelopeBand
 
 VERSION = "0.1.0"
 _PCT = "%"
@@ -98,6 +99,37 @@ def run(model: AggregateGradingInput, standard_citation: str | None = None) -> d
     checks = Checks()
     steps: list[dict] = []
     limitations: list[str] = []
+
+    # H13 — sieve apertures in the units the exam gave them, converted
+    # explicitly to the module's canonical mm (stack and envelope alike).
+    sieve_alt = model.sieve_unit == "m"
+    if sieve_alt:
+        converted = []
+        notes = []
+        for s in model.sieves:
+            v, note = length_to_mm(s.size_mm, "m")
+            converted.append(AggregateSieveReading(size_mm=v, mass_retained_g=s.mass_retained_g))
+            notes.append(note)
+        _conv: dict = {"sieves": converted}
+        if model.envelope is not None:
+            _conv["envelope"] = [
+                EnvelopeBand(size_mm=length_to_mm(b.size_mm, "m")[0],
+                             min_passing_pct=b.min_passing_pct, max_passing_pct=b.max_passing_pct)
+                for b in model.envelope
+            ]
+        model = model.model_copy(update=_conv)
+        steps.append(
+            {
+                "label": "Sieve apertures in millimetres",
+                "expression": r"d = d_{m} \times 1000",
+                "substituted": "; ".join(notes),
+                "value": round(converted[0].size_mm, 3),
+                "unit": "mm",
+                "formula_id": "unit-length-m-mm",
+                "citation": standard_citation,
+                "note": "The exam states the sieve apertures in m; the grading works in mm — the conversion is shown, not assumed.",
+            }
+        )
 
     # Sort the stack coarse → fine (descending aperture); the pan sits below all.
     sieves = sorted(model.sieves, key=lambda s: s.size_mm, reverse=True)
@@ -384,7 +416,7 @@ def run(model: AggregateGradingInput, standard_citation: str | None = None) -> d
 
     parameters = [
         {"symbol": "type", "name": "Aggregate type", "value": model.aggregate_type, "unit": "", "role": "given"},
-        {"symbol": "s", "name": "Sieve apertures (coarse→fine)", "value": ", ".join(f"{s:g}" for s in sizes), "unit": _MM, "role": "given"},
+        {"symbol": "s", "name": "Sieve apertures (coarse→fine)", "value": ", ".join(f"{s:g}" for s in sizes), "unit": _MM, "role": "derived" if sieve_alt else "given"},
         {"symbol": "m", "name": "Mass retained (per sieve)", "value": ", ".join(f"{m:g}" for m in retained), "unit": "g", "role": "given"},
         {"symbol": "m_{pan}", "name": "Mass in pan (finer than finest sieve)", "value": f"{pan:g}", "unit": "g", "role": "given"},
         {"symbol": "M", "name": "Total dry mass", "value": f"{total:g}", "unit": "g", "role": "derived"},

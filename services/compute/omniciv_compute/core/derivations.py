@@ -931,7 +931,30 @@ def stress_to_mpa(value: float, unit: str) -> tuple[float, str]:
         return value / 1000.0, f"{value:g} kPa ÷ 1000 = {value / 1000.0:g} MPa"
     if u in ("pa",):
         return value / 1_000_000.0, f"{value:g} Pa ÷ 10⁶ = {value / 1_000_000.0:g} MPa"
+    if u in ("kn/m2", "kn/m²", "kn/m^2"):
+        # 1 kN/m² = 1 kPa — exams state surcharges and pressures this way.
+        return value / 1000.0, f"{value:g} kN/m² ÷ 1000 = {value / 1000.0:g} MPa"
     raise ValueError(f"unknown stress unit {unit!r} (MPa, kPa, N/mm², Pa)")
+
+
+def moment_to_knm(value: float, unit: str) -> tuple[float, str]:
+    """A bending moment in kN·m / N·m → kN·m, with the conversion stated."""
+    u = unit.strip().lower().replace(" ", "")
+    if u in ("kn·m", "knm", "knm.", "kn-m"):
+        return value, f"{value:g} kN·m"
+    if u in ("n·m", "nm", "n-m"):
+        return value / 1000.0, f"{value:g} N·m ÷ 1000 = {value / 1000.0:g} kN·m"
+    raise ValueError(f"unknown moment unit {unit!r} (kN·m, N·m)")
+
+
+def udl_to_kn_m(value: float, unit: str) -> tuple[float, str]:
+    """A uniformly distributed load in kN/m / N/m → kN/m, stated."""
+    u = unit.strip().lower().replace(" ", "")
+    if u in ("kn/m",):
+        return value, f"{value:g} kN/m"
+    if u in ("n/m",):
+        return value / 1000.0, f"{value:g} N/m ÷ 1000 = {value / 1000.0:g} kN/m"
+    raise ValueError(f"unknown distributed-load unit {unit!r} (kN/m, N/m)")
 
 
 def flow_to_m3_s(value: float, unit: str) -> tuple[float, str]:

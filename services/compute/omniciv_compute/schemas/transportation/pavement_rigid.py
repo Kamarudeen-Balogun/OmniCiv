@@ -41,7 +41,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class PavementRigidInput(BaseModel):
@@ -52,12 +52,47 @@ class PavementRigidInput(BaseModel):
     )
 
     # ── Slab and subgrade ───────────────────────────────────────────────────
-    E: float = Field(default=30000.0, description="Concrete elastic modulus E (MPa)", gt=0, le=100000)
-    h: float = Field(description="Slab thickness h (mm)", gt=0, le=1000)
+    E: float = Field(default=30000.0, description="Concrete elastic modulus E — in the unit given by E_unit (default MPa)", gt=0, le=100_000_000)
+    E_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit E is given in: 'MPa' (default) or 'kPa'. Converted explicitly in the steps, never silently assumed",
+    )
+    h: float = Field(description="Slab thickness h — in the unit given by h_unit (default mm)", gt=0, le=1_000_000)
+    h_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit h is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
+    )
     k: float = Field(description="Modulus of subgrade reaction k (MPa/mm) — textbook value ≈ 0.05 MPa/mm for a CBR 7.5% subgrade", gt=0, le=10)
     mu: float = Field(default=0.15, description="Poisson's ratio of the concrete μ", ge=0, lt=0.5)
 
     # ── Load and strength ───────────────────────────────────────────────────
-    P: float = Field(description="Wheel load P (kN)", gt=0, le=10000)
-    a: float = Field(default=150.0, description="Contact radius of the wheel load a (mm)", gt=0, le=1000)
-    f_r: float = Field(description="Concrete flexural strength f_r, modulus of rupture (MPa)", gt=0, le=100)
+    P: float = Field(description="Wheel load P — in the unit given by P_unit (default kN)", gt=0, le=10_000_000)
+    P_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit P is given in: 'kN' (default) or 'N'. Converted explicitly in the steps, never silently assumed",
+    )
+    a: float = Field(default=150.0, description="Contact radius of the wheel load a — in the unit given by a_unit (default mm)", gt=0, le=1_000_000)
+    a_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit a is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
+    )
+    f_r: float = Field(description="Concrete flexural strength f_r, modulus of rupture — in the unit given by f_r_unit (default MPa)", gt=0, le=100_000)
+    f_r_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit f_r is given in: 'MPa' (default) or 'kPa'. Converted explicitly in the steps, never silently assumed",
+    )
+
+    @model_validator(mode="after")
+    def _h13_caps(self) -> "PavementRigidInput":
+        # H13 — caps are on the canonical values (MPa / mm / kN).
+        if (self.E / 1000.0 if self.E_unit == "kPa" else self.E) > 100_000:
+            raise ValueError("the elastic modulus is at most 100,000 MPa (100,000,000 kPa)")
+        if (self.h * 1000.0 if self.h_unit == "m" else self.h) > 1000:
+            raise ValueError("the slab thickness is at most 1000 mm (1 m)")
+        if (self.P / 1000.0 if self.P_unit == "N" else self.P) > 10_000:
+            raise ValueError("the wheel load is at most 10,000 kN (10,000,000 N)")
+        if (self.a * 1000.0 if self.a_unit == "m" else self.a) > 1000:
+            raise ValueError("the contact radius is at most 1000 mm (1 m)")
+        if (self.f_r / 1000.0 if self.f_r_unit == "kPa" else self.f_r) > 100:
+            raise ValueError("the flexural strength is at most 100 MPa (100,000 kPa)")
+        return self

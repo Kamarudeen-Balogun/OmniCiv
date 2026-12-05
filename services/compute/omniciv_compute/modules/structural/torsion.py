@@ -42,6 +42,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import length_to_mm, moment_to_knm
 from ...core.validation import Checks
 from ...schemas.structural.torsion import TorsionInput
 
@@ -81,6 +82,39 @@ def run(model: TorsionInput, standard_citation: str | None = None) -> dict:
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — the torque, diameter and length in the units the exam gave
+    # them, converted explicitly to the module's canonical kN·m / mm / m.
+    if model.moment_unit == "N·m":
+        T_knm, _note = moment_to_knm(model.torque_knm, "N·m")
+        model = model.model_copy(update={"torque_knm": T_knm})
+        steps.append(_step(
+            "Torque in kN·m",
+            r"T = T_{N\cdot m} / 1000",
+            f"T = {_note}",
+            round(T_knm, 3), "kN·m", "unit-torque-nm-knm", cite,
+            note="The exam gives the torque in N·m; the calculation works in kN·m — the conversion is shown, not assumed.",
+        ))
+    if model.diameter_unit == "m":
+        d_mm, _note = length_to_mm(model.diameter_mm, "m")
+        model = model.model_copy(update={"diameter_mm": d_mm})
+        steps.append(_step(
+            "Shaft diameter in mm",
+            r"d = d_{m} \times 1000",
+            f"d = {_note}",
+            round(d_mm, 3), "mm", "unit-diameter-m-mm", cite,
+            note="The exam drawing gives the diameter in metres; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
+    if model.length_unit == "mm":
+        L_m = model.length_m / 1000.0
+        model = model.model_copy(update={"length_m": L_m})
+        steps.append(_step(
+            "Shaft length in metres",
+            r"L = L_{mm} / 1000",
+            f"L = {model.length_m * 1000:g} mm ÷ 1000 = {L_m:g} m",
+            round(L_m, 3), "m", "unit-length-mm-m", cite,
+            note="The exam drawing gives the length in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
 
     T_knm = model.torque_knm
     d = model.diameter_mm
@@ -172,10 +206,10 @@ def run(model: TorsionInput, standard_citation: str | None = None) -> dict:
     ]
 
     parameters: list[dict] = [
-        {"symbol": "T", "name": "Applied torque", "value": f"{T_knm:g}", "unit": "kN·m", "role": "given"},
-        {"symbol": "d", "name": "Shaft diameter", "value": f"{d:g}", "unit": "mm", "role": "given"},
+        {"symbol": "T", "name": "Applied torque", "value": f"{T_knm:g}", "unit": "kN·m", "role": "derived" if model.moment_unit == "N·m" else "given"},
+        {"symbol": "d", "name": "Shaft diameter", "value": f"{d:g}", "unit": "mm", "role": "derived" if model.diameter_unit == "m" else "given"},
         {"symbol": "G", "name": "Shear modulus", "value": f"{G_gpa:g}", "unit": "GPa", "role": "given"},
-        {"symbol": "L", "name": "Shaft length", "value": f"{L_m:g}", "unit": "m", "role": "given"},
+        {"symbol": "L", "name": "Shaft length", "value": f"{L_m:g}", "unit": "m", "role": "derived" if model.length_unit == "mm" else "given"},
         {"symbol": "J", "name": "Polar second moment of area", "value": f"{J}", "unit": _MM4, "role": "derived"},
         {"symbol": r"\tau_{max}", "name": "Maximum shear stress", "value": f"{tau_max}", "unit": _MPA, "role": "derived"},
         {"symbol": r"\phi", "name": "Angle of twist", "value": f"{phi_deg}", "unit": "°", "role": "derived"},

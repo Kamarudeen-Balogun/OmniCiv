@@ -78,29 +78,69 @@ class RcBeamFlexureInput(BaseModel):
     )
 
     # ── Geometry ──────────────────────────────────────────────────────────────
-    b: float = Field(description="Section width b (mm) — rectangular sections", gt=0, le=100000)
-    d: Optional[float] = Field(default=None, description="Effective depth d to the tension-steel centroid (mm). Supply this OR d_from, not both", gt=0, le=100000)
+    b: float = Field(description="Section width b (mm) — rectangular sections — in the unit given by b_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    b_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit b is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    d: Optional[float] = Field(default=None, description="Effective depth d to the tension-steel centroid (mm). Supply this OR d_from, not both — in the unit given by d_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    d_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the stated section — overall depth h, nominal cover and main bar diameter. Supply this OR d, not both")
-    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 only: the minimum/maximum steel checks (Table 3.25, §3.12.6) are on the gross area A_c = b·h and run only when h is supplied. When d_from is given and h is omitted, h is taken from d_from", gt=0, le=100000)
-    bf: Optional[float] = Field(default=None, description="Effective flange width b_f (mm) — T/L sections", gt=0, le=100000)
-    hf: Optional[float] = Field(default=None, description="Flange thickness h_f (mm) — T/L sections", gt=0, le=100000)
-    bw: Optional[float] = Field(default=None, description="Web width b_w (mm) — T/L sections", gt=0, le=100000)
+    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 only: the minimum/maximum steel checks (Table 3.25, §3.12.6) are on the gross area A_c = b·h and run only when h is supplied. When d_from is given and h is omitted, h is taken from d_from — in the unit given by h_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    h_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit h is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    bf: Optional[float] = Field(default=None, description="Effective flange width b_f (mm) — T/L sections — in the unit given by bf_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    bf_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit bf is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    hf: Optional[float] = Field(default=None, description="Flange thickness h_f (mm) — T/L sections — in the unit given by hf_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    hf_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit hf is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    bw: Optional[float] = Field(default=None, description="Web width b_w (mm) — T/L sections — in the unit given by bw_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    bw_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit bw is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Reinforcement (the unknown one is optional, per solve_for) ─────────────
     As: Optional[float] = Field(default=None, description="Area of tension reinforcement A_s (mm²) — analysis mode only. Supply this OR bars, not both", gt=0, le=1000000)
     bars: Optional[BarSpec] = Field(default=None, description="Tension steel as bars, e.g. '4T20' — analysis mode only; converted to A_s (4T20 = 1,256 mm²). Supply this OR As, not both")
     propose_bars: bool = Field(default=False, description="Design mode only: propose a bar arrangement for the required steel (e.g. '4T20') — a suggestion the student can change")
     As_prime: Optional[float] = Field(default=None, description="Area of compression reinforcement A_s' (mm²) — doubly-reinforced", ge=0, le=1000000)
-    d_prime: Optional[float] = Field(default=None, description="Depth d' to the compression-steel centroid (mm)", gt=0, le=100000)
+    d_prime: Optional[float] = Field(default=None, description="Depth d' to the compression-steel centroid (mm) — in the unit given by d_prime_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    d_prime_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d_prime is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Design demand (design mode) ────────────────────────────────────────────
-    M_Ed: Optional[float] = Field(default=None, description="Design bending moment M_Ed / M_u (kN·m) — required when solving for steel. Supply this OR load_buildup OR span_load, not more than one", gt=0, le=1000000)
+    M_Ed: Optional[float] = Field(default=None, description="Design bending moment M_Ed / M_u (kN·m) — required when solving for steel. Supply this OR load_buildup OR span_load, not more than one — in the unit given by M_Ed_unit (default kN·m); at most 1e+06 kN·m in either unit", gt=0, le=1000000000)
+    M_Ed_unit: Literal["kN·m", "N·m"] = Field(
+        default="kN·m",
+        description="H13 — the unit M_Ed is given in: 'kN·m' (default) or 'N·m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m) to combine into the design moment — self-weight + finishes + partitions + imposed, as the question gives them, with the span and support. Supply this OR M_Ed OR span_load, not more than one")
     span_load: Optional[SpanLoadInput] = Field(default=None, description="H8 — derive the design moment from a uniform line load instead (w, span, support — the form exams give; effect must be 'moment'). Supply this OR M_Ed OR load_buildup, not more than one")
 
     # ── Material strengths ─────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
-    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa)", gt=0, le=1000)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa) — in the unit given by fck_unit (default MPa); at most 90 MPa in either unit", gt=0, le=90000)
+    fck_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fck is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa) — in the unit given by fyk_unit (default MPa); at most 1000 MPa in either unit", gt=0, le=1000000)
+    fyk_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fyk is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── EC2 partial / combination factors — defaults are the recommended values ─
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
@@ -109,17 +149,35 @@ class RcBeamFlexureInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcBeamFlexureInput":
+        # H13 — canonical-value caps: a value given in the alternate unit
+        # must still fit the canonical bound (e.g. b at most 100 000 mm = 100 m).
+        for _n, _v, _u, _dflt, _f, _cap, _un in [
+            ("b", self.b, self.b_unit, "mm", 1000.0, 100000, "mm"),
+            ("d", self.d, self.d_unit, "mm", 1000.0, 100000, "mm"),
+            ("h", self.h, self.h_unit, "mm", 1000.0, 100000, "mm"),
+            ("bf", self.bf, self.bf_unit, "mm", 1000.0, 100000, "mm"),
+            ("hf", self.hf, self.hf_unit, "mm", 1000.0, 100000, "mm"),
+            ("bw", self.bw, self.bw_unit, "mm", 1000.0, 100000, "mm"),
+            ("d_prime", self.d_prime, self.d_prime_unit, "mm", 1000.0, 100000, "mm"),
+            ("M_Ed", self.M_Ed, self.M_Ed_unit, "kN·m", 0.001, 1000000, "kN·m"),
+            ("fck", self.fck, self.fck_unit, "MPa", 0.001, 90, "MPa"),
+            ("fyk", self.fyk, self.fyk_unit, "MPa", 0.001, 1000, "MPa"),
+        ]:
+            if _v is not None:
+                _cv = _v * _f if _u != _dflt else _v
+                if _cv > _cap:
+                    raise ValueError(f"{_n} is at most {_cap:g} {_un} in the canonical unit")
         # H2 — one depth path: a direct d or the derivation from h/cover/Ø.
         if (self.d is None) == (self.d_from is None):
             raise ValueError("supply exactly one of d (direct effective depth) or d_from (h + cover + bar diameter)")
-        d_eff = self.d if self.d is not None else effective_depth(
+        d_eff = (self.d * 1000.0 if self.d_unit == "m" else self.d) if self.d is not None else effective_depth(
             self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers
         )["d"]
         # 0) The overall depth, when supplied (BS 8110 min/max steel), must
         #    exceed the effective depth.
-        if self.h is not None and self.h <= d_eff:
+        if self.h is not None and (self.h * 1000.0 if self.h_unit == "m" else self.h) <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
-        if self.d_from is not None and self.h is not None and self.h != self.d_from.h:
+        if self.d_from is not None and self.h is not None and (self.h * 1000.0 if self.h_unit == "m" else self.h) != self.d_from.h:
             raise ValueError("h and d_from.h disagree — supply one overall depth")
 
         # 1) Geometry must be complete for the chosen shape.
@@ -127,9 +185,9 @@ class RcBeamFlexureInput(BaseModel):
             missing = [nm for nm, v in (("flange width bf", self.bf), ("flange thickness hf", self.hf), ("web width bw", self.bw)) if v is None]
             if missing:
                 raise ValueError(f"{self.shape}-section requires " + ", ".join(missing))
-            if self.hf is not None and self.hf >= d_eff:
+            if self.hf is not None and (self.hf * 1000.0 if self.hf_unit == "m" else self.hf) >= d_eff:
                 raise ValueError("flange thickness hf must be less than the effective depth d")
-            if self.bf is not None and self.bw is not None and self.bf < self.bw:
+            if self.bf is not None and self.bw is not None and (self.bf * 1000.0 if self.bf_unit == "m" else self.bf) < (self.bw * 1000.0 if self.bw_unit == "m" else self.bw):
                 raise ValueError("effective flange width bf cannot be smaller than the web width bw")
 
         # 2) Compression steel needs its depth; d' must sit above the tension steel.

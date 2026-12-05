@@ -27,8 +27,8 @@ refused — with an explanation, never guessed — is a mechanism (fewer than
 three in-plane restraints, or a singular stiffness system), an unconnected
 joint, or a member with no stiffness.
 
-Units (v0.1): coordinates in **metres**, loads in **kN** (or N, converted
-internally); ``E`` in GPa, ``A`` in m², ``I`` in m⁴. The solver runs in a
+Units (v0.1): coordinates in **metres** (or mm, converted internally —
+``length_unit``); loads in **kN** (or N, converted internally); ``E`` in GPa, ``A`` in m², ``I`` in m⁴. The solver runs in a
 consistent (m, kN) system and reports deflections in mm.
 """
 from __future__ import annotations
@@ -48,8 +48,8 @@ class FrameJoint(BaseModel):
         min_length=1,
         max_length=16,
     )
-    x: float = Field(description="x-coordinate (horizontal), in metres", ge=-1e6, le=1e6)
-    y: float = Field(description="y-coordinate (vertical, up +), in metres", ge=-1e6, le=1e6)
+    x: float = Field(description="x-coordinate (horizontal), in length_unit", ge=-1e6, le=1e6)
+    y: float = Field(description="y-coordinate (vertical, up +), in length_unit", ge=-1e6, le=1e6)
     support: Literal["free", "pin", "roller", "fixed"] = Field(
         default="free",
         description="free = no support · pin = restrains x & y · roller = 1 in-plane reaction along its normal · fixed = restrains x, y & rotation",
@@ -139,12 +139,12 @@ class FrameMemberUDL(BaseModel):
     x_start: Optional[float] = Field(
         default=None,
         ge=0,
-        description="distance from the member start where the load begins (m); 0 when omitted",
+        description="distance from the member start where the load begins (in length_unit); 0 when omitted",
     )
     x_end: Optional[float] = Field(
         default=None,
         ge=0,
-        description="distance from the member start where the load ends (m); the member end when omitted",
+        description="distance from the member start where the load ends (in length_unit); the member end when omitted",
     )
 
 
@@ -156,7 +156,7 @@ class FrameMemberPointLoad(BaseModel):
         description="[start, end] joint names of the member the point load acts on",
     )
     magnitude: float = Field(ge=-1e7, le=1e7, description="load magnitude (+ = in the +direction), in force_unit")
-    position: float = Field(ge=0, description="distance from the member start (m)")
+    position: float = Field(ge=0, description="distance from the member start (in length_unit)")
     direction: Literal["Fy", "Fx"] = Field(
         default="Fy",
         description="Fy = transverse (vertical in the frame plane) · Fx = axial (along the member)",
@@ -184,9 +184,9 @@ class FrameInput(BaseModel):
         default_factory=list,
         description="Concentrated loads on members.",
     )
-    length_unit: Literal["m"] = Field(
+    length_unit: Literal["m", "mm"] = Field(
         default="m",
-        description="Coordinates are in metres in this version.",
+        description="H13 — the unit all coordinates and member-load positions are given in: 'm' (default) or 'mm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed. Joint couples are in force_unit·length_unit and UDL intensities in force_unit/length_unit, so they convert with it. Member A (m²), I (m⁴) and E (GPa) stay as stated",
     )
     force_unit: Literal["kN", "N"] = Field(
         default="kN",

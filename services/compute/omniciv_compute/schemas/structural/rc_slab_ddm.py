@@ -69,7 +69,7 @@ under ACI 318 §5.3.1), but the module does not recompute qu from them.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -82,30 +82,93 @@ from omniciv_compute.schemas.shared_derivations import (
 
 class RcSlabDdmInput(BaseModel):
     # ── Floor geometry (one direction per run) ───────────────────────────────
-    l1: float = Field(description="Span in the direction of the moments l_1, centre-to-centre of supports (mm)", gt=0, le=100000)
-    l2: float = Field(description="Span transverse to the moments l_2, centre-to-centre of supports — the width of the design strip (mm)", gt=0, le=100000)
-    c1: float = Field(description="Column dimension in the l_1 direction c_1 (mm)", gt=0, le=10000)
-    c2: float = Field(description="Column dimension in the l_2 direction c_2 (mm)", gt=0, le=10000)
+    l1: float = Field(description="Span in the direction of the moments l_1, centre-to-centre of supports (mm) — in the unit given by l1_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    l1_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit l1 is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    l2: float = Field(description="Span transverse to the moments l_2, centre-to-centre of supports — the width of the design strip (mm) — in the unit given by l2_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    l2_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit l2 is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    c1: float = Field(description="Column dimension in the l_1 direction c_1 (mm) — in the unit given by c1_unit (default mm); at most 10000 mm in either unit", gt=0, le=10000)
+    c1_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit c1 is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    c2: float = Field(description="Column dimension in the l_2 direction c_2 (mm) — in the unit given by c2_unit (default mm); at most 10000 mm in either unit", gt=0, le=10000)
+    c2_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit c2 is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     spans_1: int = Field(default=3, description="Number of continuous spans in the l_1 direction — DDM needs at least 3 (§8.10.2.1)", ge=3, le=100)
     spans_2: int = Field(default=3, description="Number of continuous spans in the l_2 direction — DDM needs at least 3 (§8.10.2.1)", ge=3, le=100)
 
     # ── Loads ────────────────────────────────────────────────────────────────
-    qu: Optional[float] = Field(default=None, description="Total factored uniformly distributed load q_u (kN/m²). Give this OR load_buildup, not both", gt=0, le=10000)
+    qu: Optional[float] = Field(default=None, description="Total factored uniformly distributed load q_u (kN/m²). Give this OR load_buildup, not both — in the unit given by qu_unit (default kN/m²); at most 10000 kN/m² in either unit", gt=0, le=10000000)
+    qu_unit: Literal["kN/m²", "N/m²"] = Field(
+        default="kN/m²",
+        description="H13 — the unit qu is given in: 'kN/m²' (default) or 'N/m²' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) the exam gives — self-weight, finishes, partitions, imposed — combined into the factored load q_u as the first worked steps, and the unfactored dead and live loads D and L for the §8.10.2.6 limit. Give this OR qu, not both")
-    D: Optional[float] = Field(default=None, description="Unfactored dead load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given; optional with a direct q_u — when absent the L/D limit is not checked (stated as a limitation)", ge=0, le=10000)
-    L: Optional[float] = Field(default=None, description="Unfactored live load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given; optional with a direct q_u — when absent the L/D limit is not checked (stated as a limitation)", ge=0, le=10000)
+    D: Optional[float] = Field(default=None, description="Unfactored dead load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given; optional with a direct q_u — when absent the L/D limit is not checked (stated as a limitation) — in the unit given by D_unit (default kN/m²); at most 10000 kN/m² in either unit", ge=0, le=10000000)
+    D_unit: Literal["kN/m²", "N/m²"] = Field(
+        default="kN/m²",
+        description="H13 — the unit D is given in: 'kN/m²' (default) or 'N/m²' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    L: Optional[float] = Field(default=None, description="Unfactored live load (kN/m²) — for the §8.10.2.6 limit L/D ≤ 2 only; derived from the component loads when load_buildup is given; optional with a direct q_u — when absent the L/D limit is not checked (stated as a limitation) — in the unit given by L_unit (default kN/m²); at most 10000 kN/m² in either unit", ge=0, le=10000000)
+    L_unit: Literal["kN/m²", "N/m²"] = Field(
+        default="kN/m²",
+        description="H13 — the unit L is given in: 'kN/m²' (default) or 'N/m²' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Section ──────────────────────────────────────────────────────────────
-    h: float = Field(description="Overall slab thickness h (mm)", gt=0, le=100000)
-    d: Optional[float] = Field(default=None, description="Effective depth d (mm) — the depth to the steel in the direction being designed. Give this OR d_from, not both", gt=0, le=100000)
+    h: float = Field(description="Overall slab thickness h (mm) — in the unit given by h_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    h_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit h is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    d: Optional[float] = Field(default=None, description="Effective depth d (mm) — the depth to the steel in the direction being designed. Give this OR d_from, not both — in the unit given by d_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    d_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the overall depth h, the cover and the bar diameter (the form exams give). Give this OR d, not both")
 
     # ── Materials ────────────────────────────────────────────────────────────
-    fc: float = Field(description="Concrete cylinder strength f'_c (MPa)", gt=0, le=70)
-    fy: float = Field(description="Steel yield strength f_y (MPa)", gt=0, le=700)
+    fc: float = Field(description="Concrete cylinder strength f'_c (MPa) — in the unit given by fc_unit (default MPa); at most 70 MPa in either unit", gt=0, le=70000)
+    fc_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fc is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    fy: float = Field(description="Steel yield strength f_y (MPa) — in the unit given by fy_unit (default MPa); at most 700 MPa in either unit", gt=0, le=700000)
+    fy_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fy is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSlabDdmInput":
+        # H13 — canonical-value caps: a value given in the alternate unit
+        # must still fit the canonical bound (e.g. b at most 100 000 mm = 100 m).
+        for _n, _v, _u, _dflt, _f, _cap, _un in [
+            ("l1", self.l1, self.l1_unit, "mm", 1000.0, 100000, "mm"),
+            ("l2", self.l2, self.l2_unit, "mm", 1000.0, 100000, "mm"),
+            ("c1", self.c1, self.c1_unit, "mm", 1000.0, 10000, "mm"),
+            ("c2", self.c2, self.c2_unit, "mm", 1000.0, 10000, "mm"),
+            ("qu", self.qu, self.qu_unit, "kN/m²", 0.001, 10000, "kN/m²"),
+            ("D", self.D, self.D_unit, "kN/m²", 0.001, 10000, "kN/m²"),
+            ("L", self.L, self.L_unit, "kN/m²", 0.001, 10000, "kN/m²"),
+            ("h", self.h, self.h_unit, "mm", 1000.0, 100000, "mm"),
+            ("d", self.d, self.d_unit, "mm", 1000.0, 100000, "mm"),
+            ("fc", self.fc, self.fc_unit, "MPa", 0.001, 70, "MPa"),
+            ("fy", self.fy, self.fy_unit, "MPa", 0.001, 700, "MPa"),
+        ]:
+            if _v is not None:
+                _cv = _v * _f if _u != _dflt else _v
+                if _cv > _cap:
+                    raise ValueError(f"{_n} is at most {_cap:g} {_un} in the canonical unit")
         if (self.qu is None) == (self.load_buildup is None):
             raise ValueError("give the factored load q_u OR the component loads (load_buildup), not both and not neither")
         if self.load_buildup is not None:
@@ -122,18 +185,18 @@ class RcSlabDdmInput(BaseModel):
             raise ValueError("give both D and L, or neither — one without the other cannot drive the §8.10.2.6 L/D ≤ 2 limit")
         if (self.d is None) == (self.d_from is None):
             raise ValueError("give the effective depth d OR derive it from h, cover and bar diameter (d_from), not both and not neither")
-        if self.c1 >= self.l1:
+        if (self.c1 * 1000.0 if self.c1_unit == "m" else self.c1) >= (self.l1 * 1000.0 if self.l1_unit == "m" else self.l1):
             raise ValueError("column dimension c_1 must be smaller than the span l_1")
-        if self.c2 >= self.l2:
+        if (self.c2 * 1000.0 if self.c2_unit == "m" else self.c2) >= (self.l2 * 1000.0 if self.l2_unit == "m" else self.l2):
             raise ValueError("column dimension c_2 must be smaller than the span l_2")
-        ratio = max(self.l1, self.l2) / min(self.l1, self.l2)
+        ratio = max((self.l1 * 1000.0 if self.l1_unit == "m" else self.l1), (self.l2 * 1000.0 if self.l2_unit == "m" else self.l2)) / min((self.l1 * 1000.0 if self.l1_unit == "m" else self.l1), (self.l2 * 1000.0 if self.l2_unit == "m" else self.l2))
         if ratio > 2.0:
             raise ValueError(
                 f"longer/shorter span ratio = {ratio:.3f} exceeds 2.0 — the DDM "
                 "needs rectangular panels with a ratio not over 2 (§8.10.2.3)"
             )
-        d_eff = self.d if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
-        if self.h <= d_eff:
+        d_eff = (self.d * 1000.0 if self.d_unit == "m" else self.d) if self.d is not None else effective_depth(self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers)["d"]
+        if (self.h * 1000.0 if self.h_unit == "m" else self.h) <= d_eff:
             raise ValueError("overall thickness h must exceed the effective depth d")
         # The D/L checks run here only for a direct q_u; with a build-up the
         # derived D and L are checked in the module after the build-up.
@@ -142,7 +205,7 @@ class RcSlabDdmInput(BaseModel):
                 raise ValueError("D and L cannot both be zero — the factored load qu must come from dead and live load")
             if self.D <= 0 and self.L > 0:
                 raise ValueError("unfactored dead load D must be positive when there is live load — L/D ≤ 2 cannot be checked against D = 0")
-            if self.L > 2.0 * self.D:
+            if (self.L * 0.001 if self.L_unit == "N/m²" else self.L) > 2.0 * (self.D * 0.001 if self.D_unit == "N/m²" else self.D):
                 raise ValueError(
                 f"unfactored L/D = {self.L / self.D:.3f} exceeds 2.0 — the Direct "
                 "Design Method does not apply (§8.10.2.6)"

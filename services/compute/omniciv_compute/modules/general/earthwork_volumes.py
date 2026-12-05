@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from ...core import provenance, registry
 from ...core.validation import Checks
-from ...schemas.general.earthwork_volumes import EarthworkVolumesInput
+from ...schemas.general.earthwork_volumes import EarthworkSegment, EarthworkVolumesInput
 
 VERSION = "0.1.0"
 _M = "m"
@@ -74,6 +74,31 @@ def run(model: EarthworkVolumesInput, standard_citation: str | None = None) -> d
     steps: list[dict] = []
     limitations: list[str] = []
     cite = standard_citation
+
+    # H13 — segment lengths in the units the exam gave them, converted
+    # explicitly to the module's canonical m. (Areas stay in m² and volumes
+    # in m³ — no exam-plausible alternate unit for them.)
+    length_alt = model.length_unit == "mm"
+    if length_alt:
+        converted = []
+        notes = []
+        for seg in model.segments:
+            converted.append(EarthworkSegment(
+                length_m=seg.length_m / 1000.0,
+                area1_cut_m2=seg.area1_cut_m2, area2_cut_m2=seg.area2_cut_m2,
+                area_mid_cut_m2=seg.area_mid_cut_m2,
+                area1_fill_m2=seg.area1_fill_m2, area2_fill_m2=seg.area2_fill_m2,
+                area_mid_fill_m2=seg.area_mid_fill_m2,
+            ))
+            notes.append(f"segment {len(notes) + 1}: {seg.length_m:g} mm ÷ 1000 = {seg.length_m / 1000.0:g} m")
+        model = model.model_copy(update={"segments": converted})
+        steps.append(_step(
+            "Segment lengths in metres",
+            r"L = L_{mm} / 1000",
+            "; ".join(notes),
+            round(sum(s.length_m for s in converted), 3), "m", "unit-length-mm-m", cite,
+            note="The exam states the chainage distances in mm; the volumes work in m — the conversion is shown, not assumed.",
+        ))
 
     cut_ea = fill_ea = 0.0
     cut_pr = fill_pr = 0.0

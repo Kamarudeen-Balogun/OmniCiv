@@ -33,9 +33,13 @@ class ManningChannelInput(BaseModel):
     )
     b: float = Field(
         default=0.0,
-        description="Bottom width b (m) — trapezoidal/rectangular sections",
+        description="Bottom width b — trapezoidal/rectangular sections. In the unit given by b_unit (default m); at most 1000 m in either unit",
         ge=0,
-        le=1000,
+        le=1_000_000,
+    )
+    b_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit b is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
     )
     side_slope: float = Field(
         default=0.0,
@@ -45,14 +49,24 @@ class ManningChannelInput(BaseModel):
     )
     diameter: Optional[float] = Field(
         default=None,
-        description="Pipe diameter D (m) — circular sections only",
+        description="Pipe diameter D — circular sections only. In the unit given by diameter_unit (default m); at most 100 m in either unit",
         gt=0,
-        le=100,
+        le=100_000,
+    )
+    diameter_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit diameter is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
     )
 
     # ── Flow parameters (the unknown one is optional, per solve_for) ───────────
     y: Optional[float] = Field(
-        default=None, description="Flow (normal) depth y (m)", gt=0, le=100
+        default=None,
+        description="Flow (normal) depth y — in the unit given by y_unit (default m); at most 100 m in either unit",
+        gt=0, le=100_000,
+    )
+    y_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit y is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
     )
     n: Optional[float] = Field(
         default=None, description="Manning roughness coefficient n (s·m^(-1/3))", gt=0, le=0.2
@@ -68,18 +82,38 @@ class ManningChannelInput(BaseModel):
     )
     target_Q: Optional[float] = Field(
         default=None,
-        description="Target discharge Q (m³/s) — required when solving for normal_depth/slope/roughness",
+        description="Target discharge Q — required when solving for normal_depth/slope/roughness. In the unit given by target_Q_unit (default m³/s); at most 100,000 m³/s in either unit",
         gt=0,
-        le=100000,
+        le=100_000_000,
+    )
+    target_Q_unit: Literal["m3/s", "L/s"] = Field(
+        default="m3/s",
+        description="H13 — the unit target_Q is given in: 'm3/s' (default) or 'L/s' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "ManningChannelInput":
+        # H13 — the length / flow caps are in the canonical units.
+        b_m = self.b / 1000.0 if self.b_unit == "mm" else self.b
+        if b_m > 1000:
+            raise ValueError("the bottom width is at most 1000 m (1,000,000 mm)")
+        if self.diameter is not None:
+            d_m = self.diameter / 1000.0 if self.diameter_unit == "mm" else self.diameter
+            if d_m > 100:
+                raise ValueError("the pipe diameter is at most 100 m (100,000 mm)")
+        if self.y is not None:
+            y_m = self.y / 1000.0 if self.y_unit == "mm" else self.y
+            if y_m > 100:
+                raise ValueError("the flow depth is at most 100 m (100,000 mm)")
+        if self.target_Q is not None:
+            q_si = self.target_Q / 1000.0 if self.target_Q_unit == "L/s" else self.target_Q
+            if q_si > 100_000:
+                raise ValueError("the target discharge is at most 100,000 m³/s")
         # 1) The section geometry must be well-posed for the chosen shape.
         if self.shape == "circular":
             if self.diameter is None or self.diameter <= 0:
                 raise ValueError("circular section requires a positive diameter D")
-            if self.y is not None and self.y > self.diameter:
+            if self.y is not None and y_m > d_m:
                 raise ValueError("flow depth y cannot exceed the pipe diameter D")
         elif self.shape == "triangular":
             if self.side_slope <= 0:

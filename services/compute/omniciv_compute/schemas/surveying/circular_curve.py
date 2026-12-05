@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import math
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -40,24 +42,41 @@ class CircularCurveInput(BaseModel):
     radius: float = Field(
         description="Radius R of the circular curve (same unit as the chainages)",
         gt=0,
-        le=1_000_000,
+        le=1_000_000_000,
     )
     pi_station: float = Field(
         description="Through-chainage of the point of intersection (PI), same unit as the radius",
         ge=0,
-        le=100_000_000,
+        le=100_000_000_000,
     )
     peg_interval: float = Field(
         default=20.0,
         description="Chainage interval for setting-out pegs between PC and PT (same length unit)",
         gt=0,
-        le=100_000,
+        le=100_000_000,
     )
     length_unit: str = Field(
         default="m",
         max_length=8,
         description="Length-unit label for the radius, chainages and offsets (display only)",
     )
+    lengths_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit the radius, chainages and peg interval are given in: 'm' (default) or 'mm'. Converted explicitly in the steps, never silently assumed; the display label length_unit is reset to 'm' when converted",
+    )
+
+    @model_validator(mode="after")
+    def _h13_caps(self) -> "CircularCurveInput":
+        # H13 — caps are on the canonical values (m).
+        def _m(v):
+            return v / 1000.0 if self.lengths_unit == "mm" else v
+        if _m(self.radius) > 1_000_000:
+            raise ValueError("the curve radius is at most 1,000,000 m (1,000,000,000 mm)")
+        if _m(self.pi_station) > 100_000_000:
+            raise ValueError("the PI chainage is at most 100,000,000 m")
+        if _m(self.peg_interval) > 100_000:
+            raise ValueError("the peg interval is at most 100,000 m (100,000,000 mm)")
+        return self
 
     @model_validator(mode="after")
     def _pc_non_negative(self) -> "CircularCurveInput":

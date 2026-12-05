@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class CbrInput(BaseModel):
@@ -46,10 +46,14 @@ class CbrInput(BaseModel):
         description="Test standard: BS = BS 1377-4; ASTM = ASTM D1883",
     )
     load_2_5: float = Field(
-        description="Plunger load at 2.5 mm penetration (kN) — standard load 13.2 kN (BS 1377-4) / 13.34 kN (ASTM D1883)", gt=0, le=100000
+        description="Plunger load at 2.5 mm penetration (kN) — in the unit given by load_unit (default kN); standard load 13.2 kN (BS 1377-4) / 13.34 kN (ASTM D1883)", gt=0, le=100_000_000
     )
     load_5_0: float = Field(
-        description="Plunger load at 5.0 mm penetration (kN) — standard load 20.0 kN (BS 1377-4) / 20.02 kN (ASTM D1883)", gt=0, le=100000
+        description="Plunger load at 5.0 mm penetration (kN) — in the unit given by load_unit (default kN); standard load 20.0 kN (BS 1377-4) / 20.02 kN (ASTM D1883)", gt=0, le=100_000_000
+    )
+    load_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit load_2_5 and load_5_0 are given in: 'kN' (default) or 'N' as the exam states them. Converted explicitly in the steps, never silently assumed",
     )
     repeat_confirmed: bool = Field(
         default=False,
@@ -65,3 +69,13 @@ class CbrInput(BaseModel):
         description="Moisture content of the compacted specimen (%) — optional, carried into the design summary",
         gt=0, le=100,
     )
+
+    @model_validator(mode="after")
+    def _h13_caps(self) -> "CbrInput":
+        # H13 — the plunger-load cap is 100,000 kN in the canonical unit.
+        for name in ("load_2_5", "load_5_0"):
+            v = getattr(self, name)
+            canon = v / 1000.0 if self.load_unit == "N" else v
+            if canon > 100_000:
+                raise ValueError(f"{name} is at most 100,000 kN (100,000,000 N)")
+        return self

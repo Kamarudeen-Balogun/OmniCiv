@@ -52,6 +52,8 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -74,7 +76,11 @@ class SignalTimingInput(BaseModel):
         default=None, description="Name of the phase whose green must also serve pedestrians (must match a phase name)",
     )
     pedestrian_crossing_distance: Optional[float] = Field(
-        default=None, description="Pedestrian crossing distance (m) for the pedestrian phase", gt=0, le=200,
+        default=None, description="Pedestrian crossing distance — in the unit given by crossing_unit (default m); for the pedestrian phase", gt=0, le=200_000,
+    )
+    crossing_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit pedestrian_crossing_distance is given in: 'm' (default) or 'mm'. Converted explicitly in the steps, never silently assumed",
     )
     pedestrian_walk_speed: float = Field(
         default=1.2,
@@ -97,4 +103,9 @@ class SignalTimingInput(BaseModel):
             raise ValueError("a pedestrian crossing distance needs pedestrian_phase to say which phase serves it")
         if self.pedestrian_phase is not None and self.pedestrian_phase not in names:
             raise ValueError(f"pedestrian_phase '{self.pedestrian_phase}' does not match any phase name")
+        # H13 — the crossing-distance cap is 200 m in the canonical unit.
+        if self.pedestrian_crossing_distance is not None and (
+            self.pedestrian_crossing_distance / 1000.0 if self.crossing_unit == "mm" else self.pedestrian_crossing_distance
+        ) > 200:
+            raise ValueError("the pedestrian crossing distance is at most 200 m (200,000 mm)")
         return self

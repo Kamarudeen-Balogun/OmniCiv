@@ -37,8 +37,9 @@ itself.
 from __future__ import annotations
 
 from ...core import provenance, registry
-from ...core.derivations import truck_factor_from_axles
+from ...core.derivations import force_to_kn, truck_factor_from_axles
 from ...core.validation import Checks
+from ...schemas.shared_derivations import AxleLoad
 from ...schemas.transportation.pavement_traffic import PavementTrafficInput
 
 VERSION = "0.1.0"
@@ -68,6 +69,25 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — axle loads in the units the exam gave them, converted
+    # explicitly to the module's canonical kN.
+    axle_alt = model.axles is not None and model.axle_load_unit == "N"
+    if axle_alt:
+        converted = []
+        notes = []
+        for a in model.axles:  # type: ignore[union-attr]
+            v, note = force_to_kn(a.load_kn, "N")
+            converted.append(AxleLoad(kind=a.kind, load_kn=v))
+            notes.append(f"{a.kind} {note}")
+        model = model.model_copy(update={"axles": converted})
+        steps.append(_step(
+            "Axle loads in kN",
+            r"P = P_{N} / 1000",
+            "; ".join(notes) + " kN",
+            round(converted[0].load_kn, 3), "kN", "unit-load-n-kn", cite,
+            note="The exam states the axle loads in N; the truck factor works in kN — the conversion is shown, not assumed.",
+        ))
 
     aadt = model.AADT
     pct_hv = model.pct_heavy / 100.0
@@ -179,6 +199,7 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
         {"symbol": "DD", "name": "Directional distribution", "value": f"{dd:g}", "unit": "", "role": "given"},
         {"symbol": "LDF", "name": "Lane distribution factor", "value": f"{ldf:g}", "unit": "", "role": "given"},
         {"symbol": "TF", "name": "Truck factor", "value": f"{tf:g}", "unit": "ESALs/HV", "role": "derived" if model.axles is not None else "given"},
+        {"symbol": "P_{axle}", "name": "Axle loads", "value": ", ".join(f"{a.load_kn:g}" for a in model.axles) if model.axles is not None else "— (truck factor supplied)", "unit": "kN", "role": "derived" if axle_alt else "given"},
         {"symbol": "r", "name": "Traffic growth rate", "value": f"{model.growth_rate:g}", "unit": "%/year", "role": "given"},
         {"symbol": "n", "name": "Design life", "value": f"{n:g}", "unit": "years", "role": "given"},
         {"symbol": "ESAL_{day}", "name": "Daily ESALs in the design lane", "value": f"{esal_day:.2f}", "unit": _ESAL_DAY, "role": "derived"},

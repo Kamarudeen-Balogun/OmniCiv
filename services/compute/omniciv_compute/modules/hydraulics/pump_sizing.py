@@ -32,7 +32,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
-from ...core.derivations import upstream_step
+from ...core.derivations import flow_to_m3_s, upstream_step
 from ...core.validation import Checks
 from ...schemas.hydraulics.pump_sizing import PumpSizingInput
 from .pipe_flow import _evaluate
@@ -86,6 +86,43 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
         up = model.upstream
         model = model.model_copy(update={"h_f_suction": float(up.value)})
         steps.append(upstream_step(up.module_key, up.output_key, float(up.value), "m", up.label))
+
+    # H13 — discharge and delivery-pipe dimensions in the units the exam
+    # gave them, converted explicitly to the module's canonical m³/s / m.
+    converted: dict[str, bool] = {"Q": False, "L": False, "D": False}
+    if model.Q_unit != "m3/s":
+        q_si, q_note = flow_to_m3_s(model.Q, model.Q_unit)
+        model = model.model_copy(update={"Q": q_si})
+        converted["Q"] = True
+        steps.append(_step(
+            "Discharge in m³/s",
+            r"Q = Q_{given} \times \text{conversion}",
+            f"Q = {q_note}",
+            round(q_si, 6), _M3S, "unit-flow-to-m3s", standard_citation,
+            note="The exam states the discharge in L/s; the calculation works in m³/s — the conversion is shown, not assumed.",
+        ))
+    if model.L_unit == "mm":
+        l_m = model.L / 1000.0
+        model = model.model_copy(update={"L": l_m})
+        converted["L"] = True
+        steps.append(_step(
+            "Delivery-pipe length in metres",
+            r"L = L_{mm} / 1000",
+            f"L = {model.L * 1000:g} mm ÷ 1000 = {l_m:g} m",
+            round(l_m, 3), _M, "unit-length-mm-m", standard_citation,
+            note="The exam drawing gives the length in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
+    if model.D_unit == "mm":
+        d_m = model.D / 1000.0
+        model = model.model_copy(update={"D": d_m})
+        converted["D"] = True
+        steps.append(_step(
+            "Delivery-pipe diameter in metres",
+            r"D = D_{mm} / 1000",
+            f"D = {model.D * 1000:g} mm ÷ 1000 = {d_m:g} m",
+            round(d_m, 3), _M, "unit-diameter-mm-m", standard_citation,
+            note="The exam drawing gives the diameter in mm; the calculation works in metres — the conversion is shown, not assumed.",
+        ))
 
     method = model.method
     fmodel = model.friction_model
@@ -353,11 +390,11 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
 
     # ── Parameters (nomenclature) ─────────────────────────────────────────────
     parameters: list[dict] = [
-        {"symbol": "Q", "name": "Duty discharge", "value": f"{Q:g}", "unit": _M3S, "role": "given"},
+        {"symbol": "Q", "name": "Duty discharge", "value": f"{Q:g}", "unit": _M3S, "role": "derived" if converted["Q"] else "given"},
         {"symbol": "H_{static}", "name": "Static lift", "value": f"{H_static:g}", "unit": _M, "role": "given"},
         {"symbol": "H_{residual}", "name": "Residual pressure head at delivery", "value": f"{H_residual:g}", "unit": _M, "role": "given"},
-        {"symbol": "L", "name": "Delivery-pipe length", "value": f"{L:g}", "unit": _M, "role": "given"},
-        {"symbol": "D", "name": "Delivery-pipe diameter", "value": f"{D:g}", "unit": _M, "role": "given"},
+        {"symbol": "L", "name": "Delivery-pipe length", "value": f"{L:g}", "unit": _M, "role": "derived" if converted["L"] else "given"},
+        {"symbol": "D", "name": "Delivery-pipe diameter", "value": f"{D:g}", "unit": _M, "role": "derived" if converted["D"] else "given"},
         {"symbol": "A", "name": "Flow area", "value": f"{area:.5f}", "unit": _M2, "role": "derived"},
         {"symbol": "V", "name": "Mean velocity", "value": f"{V:.4f}", "unit": _MS, "role": "derived"},
     ]

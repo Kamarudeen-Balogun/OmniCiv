@@ -59,8 +59,12 @@ class SedimentationInput(BaseModel):
     # ── Particle ─────────────────────────────────────────────────────────────────
     diameter: Optional[float] = Field(
         default=None,
-        description="Particle diameter d (mm); the unknown when solving for diameter. Typical: silt 0.004–0.06, fine sand 0.06–0.2, grit ≈ 0.2, coarse sand 0.2–2",
-        gt=0, le=100,
+        description="Particle diameter d — the unknown when solving for diameter. In the unit given by diameter_unit (default mm); at most 100 mm in either unit. Typical: silt 0.004–0.06, fine sand 0.06–0.2, grit ≈ 0.2, coarse sand 0.2–2",
+        gt=0, le=100_000,
+    )
+    diameter_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit diameter is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
     particle_density: float = Field(
         description="Particle (grain) density ρp (kg/m³); sand / grit ≈ 2650, organic floc ≈ 1010–1400",
@@ -87,8 +91,12 @@ class SedimentationInput(BaseModel):
     # ── Basin & flow (efficiency / area / diameter) ──────────────────────────────
     flow: Optional[float] = Field(
         default=None,
-        description="Design flow Q (m³/d) through the basin — required for efficiency / area / diameter",
-        gt=0, le=1e9,
+        description="Design flow Q through the basin — required for efficiency / area / diameter. In the unit given by flow_unit (default m³/d); at most 1,000,000,000 m³/d in any unit",
+        gt=0, le=86_400_000_000_000,
+    )
+    flow_unit: Literal["m3/day", "L/s", "m3/s"] = Field(
+        default="m3/day",
+        description="H13 — the unit flow is given in: 'm3/day' (default), 'L/s' or 'm3/s' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
     surface_area: Optional[float] = Field(
         default=None,
@@ -109,6 +117,21 @@ class SedimentationInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SedimentationInput":
+        # H13 — the diameter cap is 100 mm and the flow cap 1,000,000,000
+        # m³/d, in the canonical units.
+        if self.diameter is not None:
+            d_mm = self.diameter * 1000.0 if self.diameter_unit == "m" else self.diameter
+            if d_mm > 100:
+                raise ValueError("the particle diameter is at most 100 mm (0.1 m)")
+        if self.flow is not None:
+            if self.flow_unit == "m3/day":
+                q_m3d = self.flow
+            elif self.flow_unit == "L/s":
+                q_m3d = self.flow * 86.4
+            else:
+                q_m3d = self.flow * 86400.0
+            if q_m3d > 1e9:
+                raise ValueError("the design flow is at most 1,000,000,000 m³/d")
         # A particle is needed to compute a settling velocity (everything but the
         # diameter solve, where it is the unknown).
         if self.solve_for in ("efficiency", "velocity", "area") and self.diameter is None:

@@ -45,7 +45,7 @@ import math
 from statistics import NormalDist
 
 from ...core import provenance, registry
-from ...core.derivations import upstream_step
+from ...core.derivations import length_to_mm, upstream_step
 from ...core.validation import Checks
 from ...schemas.transportation.pavement_flexible import PavementFlexibleInput
 
@@ -93,6 +93,31 @@ def run(model: PavementFlexibleInput, standard_citation: str | None = None) -> d
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — layer thicknesses in the units the exam gave them, converted
+    # explicitly to the module's canonical mm.
+    d1_alt = model.D1_unit == "m"
+    d2_alt = model.D2_mm is not None and model.D2_unit == "m"
+    d3_alt = model.D3_mm is not None and model.D3_unit == "m"
+    _conv: dict = {}
+    for _field, _unit_field, _label in (
+        ("D1_mm", "D1_unit", "Surface thickness in millimetres"),
+        ("D2_mm", "D2_unit", "Base thickness in millimetres"),
+        ("D3_mm", "D3_unit", "Subbase thickness in millimetres"),
+    ):
+        _val = getattr(model, _field)
+        if _val is not None and getattr(model, _unit_field) == "m":
+            v, note = length_to_mm(_val, "m")
+            _conv[_field] = v
+            steps.append(_step(
+                _label,
+                r"D = D_{m} \times 1000",
+                note,
+                round(v, 3), "mm", "unit-length-m-mm", cite,
+                note="The exam states this layer thickness in m; the design works in mm — the conversion is shown, not assumed.",
+            ))
+    if _conv:
+        model = model.model_copy(update=_conv)
 
     if model.upstream is not None:
         # H6 — the design ESALs carried forward from the traffic run.

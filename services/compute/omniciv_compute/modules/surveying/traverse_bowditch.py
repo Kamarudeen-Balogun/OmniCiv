@@ -46,7 +46,7 @@ import math
 
 from ...core import provenance, registry
 from ...core.validation import Checks
-from ...schemas.surveying.traverse_bowditch import TraverseBowditchInput
+from ...schemas.surveying.traverse_bowditch import TraverseBowditchInput, TraverseLeg
 
 VERSION = "0.2.0"
 
@@ -121,6 +121,38 @@ def run(model: TraverseBowditchInput, standard_citation: str | None = None) -> d
     steps: list[dict] = []
     u = model.length_unit
     n = len(model.legs)
+
+    # H13 — leg lengths and start coordinates in the units the exam gave
+    # them, converted explicitly to the module's canonical m.
+    lengths_alt = model.lengths_unit == "mm"
+    if lengths_alt:
+        _orig_legs = [(leg.bearing, leg.length) for leg in model.legs]
+        _orig_e, _orig_n = model.start_e, model.start_n
+        converted = [
+            TraverseLeg(bearing=leg.bearing, length=leg.length / 1000.0) for leg in model.legs
+        ]
+        model = model.model_copy(update={
+            "legs": converted,
+            "start_e": model.start_e / 1000.0,
+            "start_n": model.start_n / 1000.0,
+            "length_unit": "m",
+        })
+        u = "m"
+        steps.append(
+            {
+                "label": "Traverse lengths in metres",
+                "expression": r"L = L_{mm} / 1000",
+                "substituted": "; ".join(
+                    f"leg {i}: {length:g} mm ÷ 1000 = {length / 1000.0:g} m"
+                    for i, (_bearing, length) in enumerate(_orig_legs, start=1)
+                ) + f"; start E {_orig_e:g} mm ÷ 1000 = {_orig_e / 1000.0:g} m, start N {_orig_n:g} mm ÷ 1000 = {_orig_n / 1000.0:g} m",
+                "value": round(sum(leg.length for leg in model.legs), 3),
+                "unit": "m",
+                "formula_id": "unit-length-mm-m",
+                "citation": standard_citation,
+                "note": "The exam states the traverse in mm; the calculation works in m — the conversion is shown, not assumed.",
+            }
+        )
     limitations = [
         "Not a least-squares network adjustment — the compass rule is an approximate distribution of the misclosure.",
         "A gross error (a blunder in one leg) is distributed across all legs, not detected; judge the relative precision and investigate a poor close before trusting the coordinates.",
@@ -467,8 +499,8 @@ def run(model: TraverseBowditchInput, standard_citation: str | None = None) -> d
     parameters = [
         {"symbol": "n", "name": "Number of legs", "value": f"{n}", "unit": "", "role": "given"},
         {"symbol": "\\theta", "name": "Leg bearings", "value": ", ".join(f"{leg.bearing:g}" for leg in model.legs), "unit": "deg", "role": "given"},
-        {"symbol": "L", "name": "Leg lengths", "value": ", ".join(f"{leg.length:g}" for leg in model.legs), "unit": u, "role": "given"},
-        {"symbol": "E_0,N_0", "name": "Start coordinates", "value": f"{model.start_e:g}, {model.start_n:g}", "unit": u, "role": "given"},
+        {"symbol": "L", "name": "Leg lengths", "value": ", ".join(f"{leg.length:g}" for leg in model.legs), "unit": u, "role": "derived" if lengths_alt else "given"},
+        {"symbol": "E_0,N_0", "name": "Start coordinates", "value": f"{model.start_e:g}, {model.start_n:g}", "unit": u, "role": "derived" if lengths_alt else "given"},
         {"symbol": "1:X_min", "name": "Minimum relative precision (project)", "value": f"1:{model.min_precision:g}" if model.min_precision is not None else "— (not supplied)", "unit": "", "role": "given"},
         {"symbol": "acceptance", "name": "Closure acceptance (raw)", "value": acceptance_text, "unit": "", "role": "derived"},
         {"symbol": "P", "name": "Perimeter (ΣL)", "value": f"{perimeter:g}", "unit": u, "role": "derived"},

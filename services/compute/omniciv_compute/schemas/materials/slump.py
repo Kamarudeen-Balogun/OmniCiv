@@ -30,15 +30,26 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class SlumpInput(BaseModel):
     slump_mm: float = Field(
-        description="Measured slump — the drop of the concrete cone after the mould is lifted (mm)",
+        description="Measured slump — the drop of the concrete cone after the mould is lifted; in the unit given by slump_unit (default mm)",
         ge=0,
-        le=300,
+        le=300_000,
     )
+    slump_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit slump_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
+    )
+
+    @model_validator(mode="after")
+    def _h13_cap(self) -> "SlumpInput":
+        # H13 — the cap is 300 mm in the canonical unit.
+        if (self.slump_mm * 1000.0 if self.slump_unit == "m" else self.slump_mm) > 300:
+            raise ValueError("the slump is at most 300 mm (0.3 m)")
+        return self
     slump_type: Literal["true", "shear", "collapse"] = Field(
         default="true",
         description=(

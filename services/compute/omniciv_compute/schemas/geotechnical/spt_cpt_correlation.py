@@ -67,8 +67,8 @@ class SptCptCorrelationInput(BaseModel):
     )
     sigma_v_eff: Optional[float] = Field(
         default=None,
-        description="Effective vertical stress σ'v at the test depth (kPa) — overburden correction for SPT, normalising stress for CPT",
-        gt=0, le=100000,
+        description="Effective vertical stress σ'v at the test depth (kPa) — in the unit given by stress_unit (default kPa); overburden correction for SPT, normalising stress for CPT",
+        gt=0, le=100_000_000,
     )
     energy_ratio: float = Field(
         default=60.0,
@@ -77,8 +77,12 @@ class SptCptCorrelationInput(BaseModel):
     )
     rod_length: float = Field(
         default=10.0,
-        description="Drill-rod length from the anvil to the sampler (m) — sets the Skempton (1986) rod-length correction CR",
-        gt=0, le=100,
+        description="Drill-rod length from the anvil to the sampler (m) — in the unit given by rod_length_unit (default m); sets the Skempton (1986) rod-length correction CR",
+        gt=0, le=100_000,
+    )
+    rod_length_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit rod_length is given in: 'm' (default) or 'mm' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
     sampler_liners: bool = Field(
         default=True,
@@ -86,20 +90,28 @@ class SptCptCorrelationInput(BaseModel):
     )
     borehole_diameter: float = Field(
         default=100.0,
-        description="Borehole diameter (mm) — sets the Skempton (1986) borehole-diameter correction CB",
-        gt=0, le=300,
+        description="Borehole diameter (mm) — in the unit given by borehole_diameter_unit (default mm); sets the Skempton (1986) borehole-diameter correction CB",
+        gt=0, le=300_000,
+    )
+    borehole_diameter_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit borehole_diameter is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    stress_unit: Literal["kPa", "MPa"] = Field(
+        default="kPa",
+        description="H13 — the unit sigma_v_eff, sigma_v, qc, fs and u2 are given in: 'kPa' (default) or 'MPa' as the exam states them. Overburden-derived stresses are already kPa. Converted explicitly in the steps, never silently assumed",
     )
 
     # ── CPT ─────────────────────────────────────────────────────────────────
     qc: Optional[float] = Field(
         default=None,
-        description="Measured cone resistance qc (kPa) — cpt mode only",
-        gt=0, le=1000000,
+        description="Measured cone resistance qc (kPa) — in the unit given by stress_unit (default kPa); cpt mode only",
+        gt=0, le=1_000_000_000,
     )
     sigma_v: Optional[float] = Field(
         default=None,
-        description="Total vertical stress σv at the test depth (kPa) — cpt mode only",
-        gt=0, le=100000,
+        description="Total vertical stress σv at the test depth (kPa) — in the unit given by stress_unit (default kPa); cpt mode only",
+        gt=0, le=100_000_000,
     )
     soil: Optional[Literal["sand", "clay"]] = Field(
         default=None,
@@ -112,13 +124,13 @@ class SptCptCorrelationInput(BaseModel):
     )
     fs: Optional[float] = Field(
         default=None,
-        description="Sleeve friction fs (kPa) — optional; with fs the Robertson (1990) soil behaviour type index Ic and zone are reported",
-        gt=0, le=100000,
+        description="Sleeve friction fs (kPa) — in the unit given by stress_unit (default kPa); optional; with fs the Robertson (1990) soil behaviour type index Ic and zone are reported",
+        gt=0, le=100_000_000,
     )
     u2: Optional[float] = Field(
         default=None,
-        description="Pore pressure measured behind the cone u2 (kPa) — optional; with u2 the corrected total cone resistance qt = qc + u2·(1 − a) is used",
-        gt=0, le=100000,
+        description="Pore pressure measured behind the cone u2 (kPa) — in the unit given by stress_unit (default kPa); optional; with u2 the corrected total cone resistance qt = qc + u2·(1 − a) is used",
+        gt=0, le=100_000_000,
     )
     area_ratio: float = Field(
         default=0.8,
@@ -134,6 +146,21 @@ class SptCptCorrelationInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SptCptCorrelationInput":
+        # H13 — caps are on the canonical values: rod length at most 100 m,
+        # borehole diameter at most 300 mm, σ'v/σv/fs/u2 at most 100,000 kPa,
+        # qc at most 1,000,000 kPa.
+        canon_rod = self.rod_length / 1000.0 if self.rod_length_unit == "mm" else self.rod_length
+        if canon_rod > 100:
+            raise ValueError("the drill-rod length is at most 100 m (100,000 mm)")
+        canon_bore = self.borehole_diameter * 1000.0 if self.borehole_diameter_unit == "m" else self.borehole_diameter
+        if canon_bore > 300:
+            raise ValueError("the borehole diameter is at most 300 mm (0.3 m)")
+        for name, cap in (("sigma_v_eff", 100_000), ("sigma_v", 100_000), ("fs", 100_000), ("u2", 100_000), ("qc", 1_000_000)):
+            v = getattr(self, name)
+            if v is not None:
+                canon = v * 1000.0 if self.stress_unit == "MPa" else v
+                if canon > cap:
+                    raise ValueError(f"{name} is at most {cap:,} kPa")
         if self.overburden is not None and (self.sigma_v_eff is not None or self.sigma_v is not None):
             raise ValueError("give the stresses at the test depth directly OR derive them from the soil layers (overburden), not both")
         if self.mode == "spt":

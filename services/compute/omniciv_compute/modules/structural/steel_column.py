@@ -45,7 +45,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
-from ...core.derivations import lookup_steel_section
+from ...core.derivations import force_to_kn, length_to_mm, lookup_steel_section, stress_to_mpa
 from ...core.validation import Checks
 from ...schemas.structural.steel_column import SteelColumnInput
 
@@ -139,6 +139,59 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
     steps: list[dict] = []
     limitations: list[str] = []
     cite = standard_citation
+
+    # H13 — the effective lengths, the classification dimensions, the
+    # material strengths and the applied load in the units the exam gave
+    # them, converted explicitly to the module's canonical mm / MPa / kN.
+    if model.length_unit == "m":
+        conv = {}
+        notes = []
+        for f in ("L_ex", "L_ey", "b_outstand", "T", "web_d", "web_t"):
+            v = getattr(model, f)
+            if v is not None:
+                v_mm, _note = length_to_mm(v, "m")
+                conv[f] = v_mm
+                notes.append(f"{f} = {_note}")
+        model = model.model_copy(update=conv)
+        steps.append(_step(
+            "Lengths in mm",
+            r"L_{ex}, L_{ey}, b, T, d, t \text{ in mm}",
+            "; ".join(notes),
+            round(conv["L_ex"], 3), _MM, "unit-lengths-m-mm", cite,
+            note="The exam drawing gives the column in metres; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
+    if model.stress_unit == "kPa":
+        # Only values the user actually typed are in kPa — the schema
+        # defaults (p_y 275, E 205000) are MPa and stay as they are.
+        conv = {}
+        notes = []
+        if "py" in model.model_fields_set:
+            py_mpa, _py_note = stress_to_mpa(model.py, "kPa")
+            conv["py"] = py_mpa
+            notes.append(f"p_y = {_py_note}")
+        if "E" in model.model_fields_set:
+            E_mpa, _E_note = stress_to_mpa(model.E, "kPa")
+            conv["E"] = E_mpa
+            notes.append(f"E = {_E_note}")
+        if conv:
+            model = model.model_copy(update=conv)
+            steps.append(_step(
+                "Material strengths in MPa",
+                r"p_y = p_{y,kPa} / 1000, \quad E = E_{kPa} / 1000",
+                "; ".join(notes),
+                round(conv.get("py", model.py), 3), _MPA, "unit-strengths-kpa-mpa", cite,
+                note="The exam gives the strengths in kPa; 1 MPa = 1000 kPa — the conversion is shown, not assumed.",
+            ))
+    if model.force_unit == "N" and model.axial_load is not None:
+        Fc, _note = force_to_kn(model.axial_load, "N")
+        model = model.model_copy(update={"axial_load": Fc})
+        steps.append(_step(
+            "Applied axial load in kN",
+            r"F_c = F_{c,N} / 1000",
+            f"F_c = {_note}",
+            round(Fc, 3), _KN, "unit-load-n-kn", cite,
+            note="The exam gives the load in newtons; the calculation works in kN — the conversion is shown, not assumed.",
+        ))
 
     py = float(model.py)
     E = float(model.E)
@@ -299,10 +352,10 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
         {"symbol": "A_g", "name": "Gross cross-sectional area", "value": f"{Ag:g}", "unit": _MM2, "role": "given"},
         {"symbol": "r_x", "name": "Radius of gyration, major axis", "value": f"{float(model.r_x):g}", "unit": _MM, "role": "given"},
         {"symbol": "r_y", "name": "Radius of gyration, minor axis", "value": f"{float(model.r_y):g}", "unit": _MM, "role": "given"},
-        {"symbol": "L_{ex}", "name": "Effective length, major axis", "value": f"{float(model.L_ex):g}", "unit": _MM, "role": "given"},
-        {"symbol": "L_{ey}", "name": "Effective length, minor axis", "value": f"{float(model.L_ey):g}", "unit": _MM, "role": "given"},
-        {"symbol": "p_y", "name": "Design strength", "value": f"{py:g}", "unit": _MPA, "role": "given"},
-        {"symbol": "E", "name": "Modulus of elasticity", "value": f"{E:g}", "unit": _MPA, "role": "given"},
+        {"symbol": "L_{ex}", "name": "Effective length, major axis", "value": f"{float(model.L_ex):g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "L_{ey}", "name": "Effective length, minor axis", "value": f"{float(model.L_ey):g}", "unit": _MM, "role": "derived" if model.length_unit == "m" else "given"},
+        {"symbol": "p_y", "name": "Design strength", "value": f"{py:g}", "unit": _MPA, "role": "derived" if model.stress_unit == "kPa" else "given"},
+        {"symbol": "E", "name": "Modulus of elasticity", "value": f"{E:g}", "unit": _MPA, "role": "derived" if model.stress_unit == "kPa" else "given"},
         {"symbol": r"\lambda_x", "name": "Slenderness, major axis", "value": f"{lam_by_axis['x']:.2f}", "unit": "", "role": "derived"},
         {"symbol": r"\lambda_y", "name": "Slenderness, minor axis", "value": f"{lam_by_axis['y']:.2f}", "unit": "", "role": "derived"},
         {"symbol": "p_c", "name": f"Compressive strength (governing, {gov_axis}–{gov_axis} axis, curve {model.curve_x if gov_axis == 'x' else model.curve_y})", "value": f"{pc_gov:.1f}", "unit": _MPA, "role": "derived"},

@@ -39,6 +39,35 @@ def run(model: VerticalCurveInput, standard_citation: str | None = None) -> dict
     m1, m2 = g1 / 100.0, g2 / 100.0
     sta_pvi, elev_pvi = model.pvi_station, model.pvi_elevation
 
+    # H13 — curve length, stations and elevations in the units the exam
+    # gave them, converted explicitly to the module's canonical m.
+    lengths_alt = model.lengths_unit == "mm"
+    if lengths_alt:
+        model = model.model_copy(update={
+            "length": L / 1000.0,
+            "pvi_station": sta_pvi / 1000.0,
+            "pvi_elevation": elev_pvi / 1000.0,
+            "length_unit": "m",
+        })
+        u = "m"
+        steps.append(
+            {
+                "label": "Curve lengths in metres",
+                "expression": r"L = L_{mm} / 1000",
+                "substituted": (
+                    f"L = {L:g} mm ÷ 1000 = {L / 1000.0:g} m; "
+                    f"PVI station = {sta_pvi:g} mm ÷ 1000 = {sta_pvi / 1000.0:g} m; "
+                    f"PVI elevation = {elev_pvi:g} mm ÷ 1000 = {elev_pvi / 1000.0:g} m"
+                ),
+                "value": round(L / 1000.0, 3),
+                "unit": "m",
+                "formula_id": "unit-length-mm-m",
+                "citation": standard_citation,
+                "note": "The exam states the curve in mm; the design works in m — the conversion is shown, not assumed.",
+            }
+        )
+        L, sta_pvi, elev_pvi = model.length, model.pvi_station, model.pvi_elevation
+
     # 1. Algebraic difference in grades.
     A = abs(g2 - g1)
     checks.assert_true("grades_differ", A > 0.0, "grades must differ (A > 0) for a vertical curve")
@@ -201,9 +230,9 @@ def run(model: VerticalCurveInput, standard_citation: str | None = None) -> dict
     parameters = [
         {"symbol": "g_1", "name": "Incoming grade", "value": f"{g1:g}", "unit": "%", "role": "given"},
         {"symbol": "g_2", "name": "Outgoing grade", "value": f"{g2:g}", "unit": "%", "role": "given"},
-        {"symbol": "L", "name": "Curve length", "value": f"{L:g}", "unit": u, "role": "given"},
-        {"symbol": "\\text{sta}_{PVI}", "name": "PVI station", "value": f"{sta_pvi:g}", "unit": u, "role": "given"},
-        {"symbol": "y_{PVI}", "name": "PVI elevation", "value": f"{elev_pvi:g}", "unit": u, "role": "given"},
+        {"symbol": "L", "name": "Curve length", "value": f"{L:g}", "unit": u, "role": "derived" if lengths_alt else "given"},
+        {"symbol": "\\text{sta}_{PVI}", "name": "PVI station", "value": f"{sta_pvi:g}", "unit": u, "role": "derived" if lengths_alt else "given"},
+        {"symbol": "y_{PVI}", "name": "PVI elevation", "value": f"{elev_pvi:g}", "unit": u, "role": "derived" if lengths_alt else "given"},
         {"symbol": "A", "name": "Algebraic grade difference", "value": f"{A:.3f}", "unit": "%", "role": "derived"},
         {"symbol": "K", "name": "Rate of vertical curvature", "value": f"{K:.3f}", "unit": f"{u}/%", "role": "derived"},
         {"symbol": "r", "name": "Grade-change rate", "value": f"{r * 100:.5f}", "unit": f"%/{u}", "role": "derived"},

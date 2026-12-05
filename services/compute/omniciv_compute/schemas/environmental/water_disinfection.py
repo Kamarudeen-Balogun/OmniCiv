@@ -49,12 +49,21 @@ Inputs
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 
 class WaterDisinfectionInput(BaseModel):
     # ── Plant and demand ────────────────────────────────────────────────────
-    flow_m3_day: float = Field(description="Design flow Q (m³/day)", gt=0, le=1_000_000)
+    flow_m3_day: float = Field(
+        description="Design flow Q — in the unit given by flow_unit (default m³/day); at most 1,000,000 m³/day in any unit",
+        gt=0, le=86_400_000_000,
+    )
+    flow_unit: Literal["m3/day", "L/s", "m3/s"] = Field(
+        default="m3/day",
+        description="H13 — the unit flow_m3_day is given in: 'm3/day' (default), 'L/s' or 'm3/s' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     chlorine_demand: float = Field(
         description="Chlorine demand — what the water itself consumes (mg/L)", ge=0, le=20
     )
@@ -100,6 +109,15 @@ class WaterDisinfectionInput(BaseModel):
 
     @model_validator(mode="after")
     def _requirement_source(self) -> "WaterDisinfectionInput":
+        # H13 — the flow cap is 1,000,000 m³/day in the canonical unit.
+        if self.flow_unit == "m3/day":
+            q_m3d = self.flow_m3_day
+        elif self.flow_unit == "L/s":
+            q_m3d = self.flow_m3_day * 86.4
+        else:
+            q_m3d = self.flow_m3_day * 86400.0
+        if q_m3d > 1_000_000:
+            raise ValueError("the design flow is at most 1,000,000 m³/day")
         if self.ct_required is not None:
             # A given CT_req wins; the lookup conditions, if also supplied,
             # are simply not used.

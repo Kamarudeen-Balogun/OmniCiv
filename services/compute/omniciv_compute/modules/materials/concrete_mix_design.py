@@ -35,6 +35,7 @@ itself.
 from __future__ import annotations
 
 from ...core import provenance, registry
+from ...core.derivations import stress_to_mpa
 from ...core.validation import Checks
 from ...schemas.materials.concrete_mix_design import ConcreteMixDesignInput
 
@@ -73,6 +74,31 @@ def run(model: ConcreteMixDesignInput, standard_citation: str | None = None) -> 
     steps: list[dict] = []
     limitations: list[str] = []
     cite = standard_citation
+
+    # H13 — strengths in the units the exam gave them, converted explicitly
+    # to the module's canonical MPa.
+    fck_alt = model.fck_unit == "kPa"
+    s_alt = model.std_dev_unit == "kPa"
+    if fck_alt:
+        v, note = stress_to_mpa(model.fck, "kPa")
+        model = model.model_copy(update={"fck": v})
+        steps.append(_step(
+            "Characteristic strength in MPa",
+            r"f'_c = f'_{c,kPa} / 1000",
+            note + " MPa",
+            round(v, 3), _MPA, "unit-stress-kpa-mpa", cite,
+            note="The specification states the strength in kPa; the calculation works in MPa — the conversion is shown, not assumed.",
+        ))
+    if s_alt:
+        v, note = stress_to_mpa(model.std_dev, "kPa")
+        model = model.model_copy(update={"std_dev": v})
+        steps.append(_step(
+            "Standard deviation in MPa",
+            r"s = s_{kPa} / 1000",
+            note + " MPa",
+            round(v, 3), _MPA, "unit-stress-kpa-mpa", cite,
+            note="The past results state the deviation in kPa; the calculation works in MPa — the conversion is shown, not assumed.",
+        ))
 
     fck = model.fck
     s = model.std_dev
@@ -224,8 +250,8 @@ def run(model: ConcreteMixDesignInput, standard_citation: str | None = None) -> 
     ]
 
     parameters: list[dict] = [
-        {"symbol": "f'_c", "name": "Specified characteristic strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"},
-        {"symbol": "s", "name": "Standard deviation of past results", "value": f"{s:g}", "unit": _MPA, "role": "given"},
+        {"symbol": "f'_c", "name": "Specified characteristic strength", "value": f"{fck:g}", "unit": _MPA, "role": "derived" if fck_alt else "given"},
+        {"symbol": "s", "name": "Standard deviation of past results", "value": f"{s:g}", "unit": _MPA, "role": "derived" if s_alt else "given"},
         {"symbol": "f_{cr}", "name": "Target mean strength", "value": f"{round(fcr, 2):g}", "unit": _MPA, "role": "derived"},
         {"symbol": "w/c", "name": "Water–cement ratio (supplied)", "value": f"{wc:g}", "unit": "", "role": "given"},
         {"symbol": "W", "name": "Mixing water (supplied)", "value": f"{water:g}", "unit": _KG_M3, "role": "given"},

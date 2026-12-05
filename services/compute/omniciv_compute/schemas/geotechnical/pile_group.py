@@ -24,6 +24,8 @@ group, and lateral loading — none is computed here.
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 from ..shared_derivations import UpstreamResult
@@ -32,12 +34,24 @@ from ..shared_derivations import UpstreamResult
 class PileGroupInput(BaseModel):
     rows: int = Field(description="Piles along one side of the grid", ge=1, le=100)
     cols: int = Field(description="Piles along the other side of the grid", ge=1, le=100)
-    spacing: float = Field(description="Centre-to-centre pile spacing s (m)", gt=0, le=100)
-    diameter: float = Field(description="Pile diameter D (m)", gt=0, le=10)
-    length: float = Field(description="Pile length L (m)", gt=0, le=200)
-    single_capacity: float | None = Field(default=None, description="Ultimate capacity Q_u of one pile (kN) — given from the single-pile calculation. Give this OR carry 'Qult' forward in upstream, not both", gt=0, le=1e9)
-    shaft_friction: float | None = Field(default=None, description="Unit shaft friction f_s (kPa) — given from the single-pile soil. Give this OR carry 'fs' forward in upstream, not both", ge=0, le=1e6)
-    base_pressure: float | None = Field(default=None, description="End-bearing pressure q_b (kPa) — given from the single-pile soil. Give this OR carry 'qb' forward in upstream, not both", ge=0, le=1e6)
+    spacing: float = Field(description="Centre-to-centre pile spacing s (m) — in the unit given by length_unit (default m)", gt=0, le=100_000)
+    diameter: float = Field(description="Pile diameter D (m) — in the unit given by length_unit (default m)", gt=0, le=10_000)
+    length: float = Field(description="Pile length L (m) — in the unit given by length_unit (default m)", gt=0, le=200_000)
+    length_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit spacing, diameter and length are given in: 'm' (default) or 'mm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed",
+    )
+    single_capacity: float | None = Field(default=None, description="Ultimate capacity Q_u of one pile (kN) — in the unit given by single_capacity_unit (default kN); given from the single-pile calculation. Give this OR carry 'Qult' forward in upstream, not both", gt=0, le=1e12)
+    single_capacity_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit a directly given single_capacity is in: 'kN' (default) or 'N' as the exam states it. Carried-forward values are already kN. Converted explicitly in the steps, never silently assumed",
+    )
+    shaft_friction: float | None = Field(default=None, description="Unit shaft friction f_s (kPa) — in the unit given by stress_unit (default kPa); given from the single-pile soil. Give this OR carry 'fs' forward in upstream, not both", ge=0, le=1e9)
+    base_pressure: float | None = Field(default=None, description="End-bearing pressure q_b (kPa) — in the unit given by stress_unit (default kPa); given from the single-pile soil. Give this OR carry 'qb' forward in upstream, not both", ge=0, le=1e9)
+    stress_unit: Literal["kPa", "MPa"] = Field(
+        default="kPa",
+        description="H13 — the unit directly given shaft_friction and base_pressure are in: 'kPa' (default) or 'MPa' as the exam states them. Carried-forward values are already kPa. Converted explicitly in the steps, never silently assumed",
+    )
     upstream: list[UpstreamResult] | None = Field(
         default=None,
         description="H6 — the single-pile values carried forward from geotech.pile_capacity: 'Qult' (kN) → single_capacity, 'fs' (kPa) → shaft_friction, 'qb' (kPa) → base_pressure. Each of the three is given directly OR carried forward, not both; unknown keys are refused",
@@ -45,6 +59,24 @@ class PileGroupInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "PileGroupInput":
+        # H13 — caps are on the canonical values (m / kN / kPa); they apply
+        # only to directly given values — carried-forward values are
+        # already canonical.
+        for name, cap in (("spacing", 100.0), ("diameter", 10.0), ("length", 200.0)):
+            v = getattr(self, name)
+            canon = v / 1000.0 if self.length_unit == "mm" else v
+            if canon > cap:
+                raise ValueError(f"{name} is at most {cap:g} m ({cap * 1000:g} mm)")
+        if self.single_capacity is not None:
+            canon = self.single_capacity / 1000.0 if self.single_capacity_unit == "N" else self.single_capacity
+            if canon > 1e9:
+                raise ValueError("the single-pile capacity is at most 1,000,000,000 kN")
+        for name in ("shaft_friction", "base_pressure"):
+            v = getattr(self, name)
+            if v is not None:
+                canon = v * 1000.0 if self.stress_unit == "MPa" else v
+                if canon > 1e6:
+                    raise ValueError(f"{name} is at most 1,000,000 kPa (1000 MPa)")
         # H6 — each of the three single-pile values comes directly or from
         # the carried-forward pile-capacity run.
         carried = {}

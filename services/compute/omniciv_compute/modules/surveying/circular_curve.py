@@ -64,6 +64,35 @@ def run(model: CircularCurveInput, standard_citation: str | None = None) -> dict
     ch_pi = model.pi_station
     interval = model.peg_interval
 
+    # H13 — radius, chainages and peg interval in the units the exam gave
+    # them, converted explicitly to the module's canonical m.
+    lengths_alt = model.lengths_unit == "mm"
+    if lengths_alt:
+        model = model.model_copy(update={
+            "radius": R / 1000.0,
+            "pi_station": ch_pi / 1000.0,
+            "peg_interval": interval / 1000.0,
+            "length_unit": "m",
+        })
+        u = "m"
+        steps.append(
+            {
+                "label": "Curve lengths in metres",
+                "expression": r"L = L_{mm} / 1000",
+                "substituted": (
+                    f"R = {R:g} mm ÷ 1000 = {R / 1000.0:g} m; "
+                    f"PI chainage = {ch_pi:g} mm ÷ 1000 = {ch_pi / 1000.0:g} m; "
+                    f"peg interval = {interval:g} mm ÷ 1000 = {interval / 1000.0:g} m"
+                ),
+                "value": round(R / 1000.0, 3),
+                "unit": "m",
+                "formula_id": "unit-length-mm-m",
+                "citation": standard_citation,
+                "note": "The exam states the curve in mm; the setting-out works in m — the conversion is shown, not assumed.",
+            }
+        )
+        R, ch_pi, interval = model.radius, model.pi_station, model.peg_interval
+
     half = delta / 2.0
     half_rad = math.radians(half)
     delta_rad = math.radians(delta)
@@ -261,9 +290,9 @@ def run(model: CircularCurveInput, standard_citation: str | None = None) -> dict
 
     parameters = [
         {"symbol": "\\Delta", "name": "Deflection angle", "value": f"{delta:g}", "unit": "deg", "role": "given"},
-        {"symbol": "R", "name": "Curve radius", "value": f"{R:g}", "unit": u, "role": "given"},
-        {"symbol": "\\text{ch}_{PI}", "name": "PI chainage", "value": f"{ch_pi:g}", "unit": u, "role": "given"},
-        {"symbol": "i", "name": "Peg interval", "value": f"{interval:g}", "unit": u, "role": "given"},
+        {"symbol": "R", "name": "Curve radius", "value": f"{R:g}", "unit": u, "role": "derived" if lengths_alt else "given"},
+        {"symbol": "\\text{ch}_{PI}", "name": "PI chainage", "value": f"{ch_pi:g}", "unit": u, "role": "derived" if lengths_alt else "given"},
+        {"symbol": "i", "name": "Peg interval", "value": f"{interval:g}", "unit": u, "role": "derived" if lengths_alt else "given"},
         {"symbol": "\\Delta/2", "name": "Half deflection angle", "value": f"{half:g}", "unit": "deg", "role": "derived"},
         {"symbol": "\\text{ch}_{MC}", "name": "Mid-curve chainage", "value": f"{ch_mc:.3f}", "unit": u, "role": "derived"},
     ]

@@ -35,6 +35,7 @@ from omniciv_compute.core.derivations import (
     lookup_steel_section,
     lookup_ub_uc,
     lump_udl_to_joints,
+    moment_to_knm,
     normalize_designation,
     overburden_stress,
     parse_bar_spec,
@@ -47,6 +48,7 @@ from omniciv_compute.core.derivations import (
     steel_self_weight_kn_m,
     stress_to_mpa,
     truck_factor_from_axles,
+    udl_to_kn_m,
     upstream_step,
 )
 
@@ -301,8 +303,23 @@ def test_stress_to_mpa():
     assert stress_to_mpa(30, "MPa") == (30, "30 MPa")
     assert stress_to_mpa(30_000, "kPa") == (30, "30000 kPa ÷ 1000 = 30 MPa")
     assert stress_to_mpa(30, "N/mm²") == (30, "30 MPa")
+    assert stress_to_mpa(30, "kN/m²") == (0.03, "30 kN/m² ÷ 1000 = 0.03 MPa")
     with pytest.raises(ValueError):
         stress_to_mpa(30, "psi")
+
+
+def test_moment_to_knm():
+    assert moment_to_knm(180, "kN·m") == (180, "180 kN·m")
+    assert moment_to_knm(180_000, "N·m") == (180, "180000 N·m ÷ 1000 = 180 kN·m")
+    with pytest.raises(ValueError):
+        moment_to_knm(180, "kN·ft")
+
+
+def test_udl_to_kn_m():
+    assert udl_to_kn_m(12, "kN/m") == (12, "12 kN/m")
+    assert udl_to_kn_m(12_000, "N/m") == (12, "12000 N/m ÷ 1000 = 12 kN/m")
+    with pytest.raises(ValueError):
+        udl_to_kn_m(12, "kN/m²")
 
 
 def test_flow_to_m3_s():

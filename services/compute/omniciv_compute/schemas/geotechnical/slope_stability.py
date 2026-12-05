@@ -66,22 +66,32 @@ class SlopeStabilityInput(BaseModel):
 
     # ── Soil strength & weight ────────────────────────────────────────────────
     gamma: float = Field(description="Bulk (moist) unit weight of the soil γ (kN/m³)", gt=0, le=30)
-    c: float = Field(default=0.0, description="Effective cohesion c' (kPa)", ge=0, le=100000)
+    c: float = Field(default=0.0, description="Effective cohesion c' (kPa) — in the unit given by stress_unit (default kPa)", ge=0, le=100_000_000)
     phi: float = Field(default=0.0, description="Effective angle of shearing resistance φ' (degrees)", ge=0, le=50)
     gamma_sat: Optional[float] = Field(
         default=None, description="Saturated unit weight γ_sat (kN/m³); used for seepage/submerged cases, defaults to γ", gt=0, le=30,
     )
     gamma_w: float = Field(default=9.81, description="Unit weight of water γ_w (kN/m³)", gt=0, le=15)
 
+    # ── H13 units ───────────────────────────────────────────────────────────────
+    length_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit H, z, circle_x, circle_y and circle_R are given in: 'm' (default) or 'mm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed",
+    )
+    stress_unit: Literal["kPa", "MPa"] = Field(
+        default="kPa",
+        description="H13 — the unit c and surcharge are given in: 'kPa' (default) or 'MPa' as the exam states them. Converted explicitly in the steps, never silently assumed",
+    )
+
     # ── Slope geometry ────────────────────────────────────────────────────────
     slope_angle_deg: float = Field(
         description="Slope inclination from horizontal β (degrees) — the failure-plane face for the planar method", gt=0, lt=90,
     )
     H: Optional[float] = Field(
-        default=None, description="Slope height H (m) — required for the planar and slices methods", gt=0, le=500,
+        default=None, description="Slope height H (m) — in the unit given by length_unit (default m); required for the planar and slices methods", gt=0, le=500_000,
     )
     z: Optional[float] = Field(
-        default=None, description="Vertical depth to the slip plane z (m) — required for the infinite-slope method", gt=0, le=500,
+        default=None, description="Vertical depth to the slip plane z (m) — in the unit given by length_unit (default m); required for the infinite-slope method", gt=0, le=500_000,
     )
 
     # ── Pore water ────────────────────────────────────────────────────────────
@@ -93,12 +103,12 @@ class SlopeStabilityInput(BaseModel):
     )
 
     # ── Planar (Culmann) extras ───────────────────────────────────────────────
-    surcharge: float = Field(default=0.0, description="Uniform surcharge on the crest q (kPa) — planar method", ge=0, le=100000)
+    surcharge: float = Field(default=0.0, description="Uniform surcharge on the crest q (kPa) — planar method; in the unit given by stress_unit (default kPa)", ge=0, le=100_000_000)
 
     # ── Slices: trial circle ──────────────────────────────────────────────────
-    circle_x: Optional[float] = Field(default=None, description="Slip-circle centre x-coordinate (m); toe of the slope at the origin")
-    circle_y: Optional[float] = Field(default=None, description="Slip-circle centre y-coordinate (m); ground at the toe is y = 0")
-    circle_R: Optional[float] = Field(default=None, description="Slip-circle radius R (m)", gt=0, le=1000)
+    circle_x: Optional[float] = Field(default=None, description="Slip-circle centre x-coordinate (m) — in the unit given by length_unit (default m); toe of the slope at the origin", le=1_000_000)
+    circle_y: Optional[float] = Field(default=None, description="Slip-circle centre y-coordinate (m) — in the unit given by length_unit (default m); ground at the toe is y = 0", le=1_000_000)
+    circle_R: Optional[float] = Field(default=None, description="Slip-circle radius R (m) — in the unit given by length_unit (default m)", gt=0, le=1_000_000)
     n_slices: int = Field(default=30, description="Number of vertical slices for the method of slices", ge=4, le=200)
 
     # ── Critical-height target ────────────────────────────────────────────────
@@ -117,6 +127,29 @@ class SlopeStabilityInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SlopeStabilityInput":
+        # H13 — caps are on the canonical values: H/z at most 500 m, the
+        # trial circle within 1000 m, c/surcharge at most 100,000 kPa.
+        for name, cap in (("H", 500.0), ("z", 500.0)):
+            v = getattr(self, name)
+            if v is not None:
+                canon = v / 1000.0 if self.length_unit == "mm" else v
+                if canon > cap:
+                    raise ValueError(f"{name} is at most {cap:g} m ({cap * 1000:g} mm)")
+        for name in ("circle_x", "circle_y"):
+            v = getattr(self, name)
+            if v is not None:
+                canon = v / 1000.0 if self.length_unit == "mm" else v
+                if abs(canon) > 1000:
+                    raise ValueError(f"{name} is at most 1000 m from the toe in either direction")
+        if self.circle_R is not None:
+            canon = self.circle_R / 1000.0 if self.length_unit == "mm" else self.circle_R
+            if canon > 1000:
+                raise ValueError("the slip-circle radius is at most 1000 m (1,000,000 mm)")
+        for name in ("c", "surcharge"):
+            v = getattr(self, name)
+            canon = v * 1000.0 if self.stress_unit == "MPa" else v
+            if canon > 100_000:
+                raise ValueError(f"{name} is at most 100,000 kPa (100 MPa)")
         # 1) Some shear strength must exist.
         if self.phi <= 0 and self.c <= 0:
             raise ValueError("a slope needs shear strength: give φ' > 0 and/or c' > 0")

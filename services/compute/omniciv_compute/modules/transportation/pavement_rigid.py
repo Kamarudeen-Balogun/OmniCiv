@@ -52,6 +52,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import force_to_kn, length_to_mm, stress_to_mpa
 from ...core.validation import Checks
 from ...schemas.transportation.pavement_rigid import PavementRigidInput
 
@@ -83,6 +84,65 @@ def run(model: PavementRigidInput, standard_citation: str | None = None) -> dict
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — modulus, thicknesses, load and strength in the units the exam
+    # gave them, converted explicitly to MPa / mm / kN. (k stays MPa/mm —
+    # no converter covers a stress-per-length; see the limitations.)
+    e_alt = model.E_unit == "kPa"
+    h_alt = model.h_unit == "m"
+    p_alt = model.P_unit == "N"
+    a_alt = model.a_unit == "m"
+    fr_alt = model.f_r_unit == "kPa"
+    if e_alt:
+        v, note = stress_to_mpa(model.E, "kPa")
+        model = model.model_copy(update={"E": v})
+        steps.append(_step(
+            "Elastic modulus in MPa",
+            r"E = E_{kPa} / 1000",
+            note + " MPa",
+            round(v, 3), _MPA, "unit-stress-kpa-mpa", cite,
+            note="The exam states the modulus in kPa; the calculation works in MPa — the conversion is shown, not assumed.",
+        ))
+    if h_alt:
+        v, note = length_to_mm(model.h, "m")
+        model = model.model_copy(update={"h": v})
+        steps.append(_step(
+            "Slab thickness in millimetres",
+            r"h = h_{m} \times 1000",
+            note,
+            round(v, 3), _MM, "unit-length-m-mm", cite,
+            note="The exam states the thickness in m; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
+    if p_alt:
+        v, note = force_to_kn(model.P, "N")
+        model = model.model_copy(update={"P": v})
+        steps.append(_step(
+            "Wheel load in kN",
+            r"P = P_{N} / 1000",
+            note + " kN",
+            round(v, 3), "kN", "unit-load-n-kn", cite,
+            note="The exam states the wheel load in N; the calculation works in kN — the conversion is shown, not assumed.",
+        ))
+    if a_alt:
+        v, note = length_to_mm(model.a, "m")
+        model = model.model_copy(update={"a": v})
+        steps.append(_step(
+            "Contact radius in millimetres",
+            r"a = a_{m} \times 1000",
+            note,
+            round(v, 3), _MM, "unit-length-m-mm", cite,
+            note="The exam states the contact radius in m; the calculation works in mm — the conversion is shown, not assumed.",
+        ))
+    if fr_alt:
+        v, note = stress_to_mpa(model.f_r, "kPa")
+        model = model.model_copy(update={"f_r": v})
+        steps.append(_step(
+            "Flexural strength in MPa",
+            r"f_r = f_{r,kPa} / 1000",
+            note + " MPa",
+            round(v, 3), _MPA, "unit-stress-kpa-mpa", cite,
+            note="The exam states the flexural strength in kPa; the calculation works in MPa — the conversion is shown, not assumed.",
+        ))
 
     E = model.E
     h = model.h
@@ -214,13 +274,13 @@ def run(model: PavementRigidInput, standard_citation: str | None = None) -> dict
 
     parameters: list[dict] = [
         {"symbol": "code", "name": "Design standard", "value": "AASHTO 1993", "unit": "", "role": "given"},
-        {"symbol": "E", "name": "Concrete elastic modulus", "value": f"{E:g}", "unit": _MPA, "role": "given"},
-        {"symbol": "h", "name": "Slab thickness", "value": f"{h:g}", "unit": _MM, "role": "given"},
+        {"symbol": "E", "name": "Concrete elastic modulus", "value": f"{E:g}", "unit": _MPA, "role": "derived" if e_alt else "given"},
+        {"symbol": "h", "name": "Slab thickness", "value": f"{h:g}", "unit": _MM, "role": "derived" if h_alt else "given"},
         {"symbol": "k", "name": "Modulus of subgrade reaction", "value": f"{k:g}", "unit": "MPa/mm", "role": "given"},
         {"symbol": "\\mu", "name": "Poisson's ratio of the concrete", "value": f"{mu:g}", "unit": "", "role": "given"},
-        {"symbol": "P", "name": "Wheel load", "value": f"{P:g}", "unit": "kN", "role": "given"},
-        {"symbol": "a", "name": "Contact radius of the wheel load", "value": f"{a:g}", "unit": _MM, "role": "given"},
-        {"symbol": "f_r", "name": "Concrete flexural strength", "value": f"{f_r:g}", "unit": _MPA, "role": "given"},
+        {"symbol": "P", "name": "Wheel load", "value": f"{P:g}", "unit": "kN", "role": "derived" if p_alt else "given"},
+        {"symbol": "a", "name": "Contact radius of the wheel load", "value": f"{a:g}", "unit": _MM, "role": "derived" if a_alt else "given"},
+        {"symbol": "f_r", "name": "Concrete flexural strength", "value": f"{f_r:g}", "unit": _MPA, "role": "derived" if fr_alt else "given"},
         {"symbol": "l", "name": "Radius of relative stiffness", "value": f"{l:.2f}", "unit": _MM, "role": "derived"},
         {"symbol": "b", "name": "Equivalent radius of resisting section", "value": f"{b:.2f}", "unit": _MM, "role": "derived"},
         {"symbol": "\\sigma_i", "name": "Interior load stress", "value": f"{sigma_i:.3f}", "unit": _MPA, "role": "derived"},

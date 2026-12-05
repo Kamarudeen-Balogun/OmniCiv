@@ -193,6 +193,52 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
     ]
     formula_id = "spt_n1_60" if model.mode == "spt" else "cpt_su"
 
+    # H13 — the rod length, the borehole diameter and the stresses in the
+    # units the exam gave them, converted explicitly to the module's
+    # canonical m / mm / kPa before any use. The stress unit field governs
+    # DIRECT stresses only: overburden-derived stresses are already kPa
+    # and are resolved after this block, so they are never converted.
+    rod_converted = model.rod_length_unit == "mm"
+    bore_converted = model.borehole_diameter_unit == "m"
+    stress_converted = model.stress_unit == "MPa"
+    if rod_converted:
+        rod_m = model.rod_length / 1000.0
+        model = model.model_copy(update={"rod_length": rod_m})
+        steps.append(_step(
+            "Drill-rod length in metres",
+            r"L = L_{mm} / 1000",
+            f"L = {model.rod_length * 1000:g} mm ÷ 1000 = {rod_m:g} m",
+            round(rod_m, 3), "m", "unit-length-mm-m", cite,
+            note="The log gives the rod length in mm while the correction tables work in m — converted here, not assumed.",
+        ))
+    if bore_converted:
+        bore_mm = model.borehole_diameter * 1000.0
+        model = model.model_copy(update={"borehole_diameter": bore_mm})
+        steps.append(_step(
+            "Borehole diameter in millimetres",
+            r"D = D_m \times 1000",
+            f"D = {model.borehole_diameter / 1000:g} m × 1000 = {bore_mm:g} mm",
+            round(bore_mm, 3), "mm", "unit-length-m-mm", cite,
+            note="The log gives the borehole diameter in m while the correction tables work in mm — converted here, not assumed.",
+        ))
+    if stress_converted:
+        updates: dict = {}
+        parts = []
+        for name, sym in (("sigma_v_eff", "σ'v"), ("sigma_v", "σv"), ("qc", "qc"), ("fs", "fs"), ("u2", "u2")):
+            v = getattr(model, name)
+            if v is not None:
+                updates[name] = v * 1000.0
+                parts.append(f"{sym}: {v:g} MPa × 1000 = {v * 1000.0:g} kPa")
+        if updates:
+            model = model.model_copy(update=updates)
+            steps.append(_step(
+                "Stresses in kPa",
+                r"\sigma = \sigma_{MPa} \times 1000",
+                "; ".join(parts),
+                round(next(getattr(model, n) for n in ("sigma_v_eff", "sigma_v", "qc", "fs", "u2") if getattr(model, n) is not None), 3), _KPA, "unit-stress-mpa-kpa", cite,
+                note="The log gives the stresses in MPa while the corrections work in kPa (1 MPa = 1000 kPa) — converted here, not assumed.",
+            ))
+
     # ── H7: stresses at the test depth from the soil layers when given ──────
     stresses_derived = model.overburden is not None
     if stresses_derived:
@@ -313,7 +359,7 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
 
         parameters.extend([
             {"symbol": "N", "name": "Raw SPT blow count", "value": f"{n:g}", "unit": "blows/300 mm", "role": "given"},
-            {"symbol": r"\sigma'_v", "name": "Effective vertical stress at test depth", "value": f"{sig_eff:g}", "unit": _KPA, "role": "given"},
+            {"symbol": r"\sigma'_v", "name": "Effective vertical stress at test depth", "value": f"{sig_eff:g}", "unit": _KPA, "role": "derived" if (stresses_derived or stress_converted) else "given"},
             {"symbol": "ER", "name": "Hammer energy ratio", "value": f"{model.energy_ratio:g}", "unit": _PCT, "role": "given"},
             {"symbol": "C_n", "name": "Overburden correction (Liao & Whitman 1986)", "value": f"{cn:.4f}", "unit": "", "role": "derived"},
             {"symbol": "N_{60}", "name": "Energy-corrected blow count", "value": f"{n60:.2f}", "unit": "", "role": "derived"},
@@ -448,15 +494,15 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             formula_id = "cpt_ic" if model.soil == "clay" and model.fs is not None else formula_id
 
         parameters.extend([
-            {"symbol": "q_c", "name": "Measured cone resistance", "value": f"{qc:g}", "unit": _KPA, "role": "given"},
+            {"symbol": "q_c", "name": "Measured cone resistance", "value": f"{qc:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"},
             {"symbol": "q_t", "name": "Corrected total cone resistance", "value": f"{qt:.1f}", "unit": _KPA, "role": "derived"},
-            {"symbol": r"\sigma_v", "name": "Total vertical stress at test depth", "value": f"{sig_v:g}", "unit": _KPA, "role": "derived" if stresses_derived else "given"},
-            {"symbol": r"\sigma'_v", "name": "Effective vertical stress at test depth", "value": f"{sig_eff:g}", "unit": _KPA, "role": "derived" if stresses_derived else "given"},
+            {"symbol": r"\sigma_v", "name": "Total vertical stress at test depth", "value": f"{sig_v:g}", "unit": _KPA, "role": "derived" if (stresses_derived or stress_converted) else "given"},
+            {"symbol": r"\sigma'_v", "name": "Effective vertical stress at test depth", "value": f"{sig_eff:g}", "unit": _KPA, "role": "derived" if (stresses_derived or stress_converted) else "given"},
         ])
         if model.soil == "clay":
             parameters.append({"symbol": "N_k", "name": "Cone factor for su", "value": f"{model.cone_factor:g}", "unit": "", "role": "given"})
         if model.fs is not None:
-            parameters.append({"symbol": "f_s", "name": "Sleeve friction", "value": f"{model.fs:g}", "unit": _KPA, "role": "given"})
+            parameters.append({"symbol": "f_s", "name": "Sleeve friction", "value": f"{model.fs:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"})
         assumptions.extend([
             "the cone sounding is a single reading at one depth — a profile needs a sounding, not a point",
             "qt = qc where no pore pressure u2 was supplied; the correction is applied only when u2 is given",

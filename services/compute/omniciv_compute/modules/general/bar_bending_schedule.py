@@ -34,8 +34,9 @@ itself.
 from __future__ import annotations
 
 from ...core import provenance, registry
+from ...core.derivations import length_to_mm
 from ...core.validation import Checks
-from ...schemas.general.bar_bending_schedule import BarBendingScheduleInput
+from ...schemas.general.bar_bending_schedule import BarBendingScheduleInput, BarRow
 
 VERSION = "0.1.0"
 _MM = "mm"
@@ -73,6 +74,33 @@ def run(model: BarBendingScheduleInput, standard_citation: str | None = None) ->
     steps: list[dict] = []
     limitations: list[str] = []
     cite = standard_citation
+
+    # H13 — bar segment lengths and hook allowances in the units the exam
+    # gave them, converted explicitly to the module's canonical mm. (Bar
+    # diameters stay in mm — exams state them that way.)
+    segment_alt = model.segment_unit == "m"
+    if segment_alt:
+        converted = []
+        notes = []
+        for bar in model.bars:
+            segs = [length_to_mm(s, "m")[0] for s in bar.segments_mm]
+            hook, hook_note = length_to_mm(bar.hook_allowance_mm, "m")
+            converted.append(BarRow(
+                mark=bar.mark, diameter_mm=bar.diameter_mm, shape_code=bar.shape_code,
+                segments_mm=segs, hook_allowance_mm=hook, count=bar.count,
+            ))
+            notes.append(
+                f"{bar.mark}: segments " + ", ".join(length_to_mm(s, "m")[1] for s in bar.segments_mm)
+                + (f"; hook {hook_note}" if bar.hook_allowance_mm else "")
+            )
+        model = model.model_copy(update={"bars": converted})
+        steps.append(_step(
+            "Bar lengths in millimetres",
+            r"L = L_{m} \times 1000",
+            "; ".join(notes),
+            round(sum(sum(b.segments_mm) for b in converted), 1), "mm", "unit-length-m-mm", cite,
+            note="The exam states the bar lengths in m; the schedule works in mm — the conversion is shown, not assumed.",
+        ))
 
     total_weight = 0.0
     total_length_m = 0.0

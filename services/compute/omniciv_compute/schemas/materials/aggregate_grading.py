@@ -33,21 +33,27 @@ For a FINE aggregate the FM is also checked against the ASTM C33 window
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 
 class AggregateSieveReading(BaseModel):
-    size_mm: float = Field(description="Sieve aperture size (mm)", gt=0, le=1000.0)
+    size_mm: float = Field(description="Sieve aperture size — in the unit given by sieve_unit (default mm)", gt=0, le=1_000_000.0)
     mass_retained_g: float = Field(description="Dry mass retained on this sieve (g)", ge=0)
 
 
 class EnvelopeBand(BaseModel):
-    size_mm: float = Field(description="Sieve aperture this band applies to (mm)", gt=0, le=1000.0)
+    size_mm: float = Field(description="Sieve aperture this band applies to — in the unit given by sieve_unit (default mm)", gt=0, le=1_000_000.0)
     min_passing_pct: float = Field(description="Specified minimum percent passing at this sieve (%)", ge=0, le=100)
     max_passing_pct: float = Field(description="Specified maximum percent passing at this sieve (%)", ge=0, le=100)
 
 
 class AggregateGradingInput(BaseModel):
+    sieve_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit the sieve apertures (sieves and envelope) are given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
+    )
     aggregate_type: str = Field(
         default="fine",
         description="Aggregate type — 'fine' (sand, passes 4.75 mm) or 'coarse' (retained on 4.75 mm)",
@@ -97,4 +103,11 @@ class AggregateGradingInput(BaseModel):
                     )
         if self.fm_min is not None and self.fm_max is not None and self.fm_min > self.fm_max:
             raise ValueError("fm_min must not exceed fm_max")
+        # H13 — the aperture cap is 1000 mm in the canonical unit.
+        if any((s.size_mm * 1000.0 if self.sieve_unit == "m" else s.size_mm) > 1000.0 for s in self.sieves):
+            raise ValueError("each sieve aperture is at most 1000 mm (1 m)")
+        if self.envelope is not None and any(
+            (b.size_mm * 1000.0 if self.sieve_unit == "m" else b.size_mm) > 1000.0 for b in self.envelope
+        ):
+            raise ValueError("each envelope sieve aperture is at most 1000 mm (1 m)")
         return self

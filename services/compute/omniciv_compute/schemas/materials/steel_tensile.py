@@ -45,31 +45,59 @@ class SteelTensileInput(BaseModel):
         description="Coupon shape — 'round' (bar diameter) or 'rectangular' (flat: width × thickness)",
     )
     diameter_mm: float | None = Field(
-        default=None, description="Bar diameter d (mm) — round coupons only", gt=0, le=1000
+        default=None, description="Bar diameter d — in the unit given by diameter_unit (default mm); round coupons only", gt=0, le=1_000_000
+    )
+    diameter_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit diameter_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
     )
     width_mm: float | None = Field(
-        default=None, description="Flat width b (mm) — rectangular coupons only", gt=0, le=1000
+        default=None, description="Flat width b — in the unit given by width_unit (default mm); rectangular coupons only", gt=0, le=1_000_000
+    )
+    width_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit width_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
     )
     thickness_mm: float | None = Field(
-        default=None, description="Flat thickness t (mm) — rectangular coupons only", gt=0, le=1000
+        default=None, description="Flat thickness t — in the unit given by thickness_unit (default mm); rectangular coupons only", gt=0, le=1_000_000
+    )
+    thickness_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit thickness_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
     )
     gauge_length_mm: float = Field(
-        description="Original gauge length L_0 (mm) — the length the elongation is measured over",
+        description="Original gauge length L_0 — in the unit given by gauge_length_unit (default mm); the length the elongation is measured over",
         gt=0,
-        le=10000,
+        le=10_000_000,
+    )
+    gauge_length_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit gauge_length_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
     )
     yield_load_kN: float = Field(
-        description="Yield load P_y (kN) — upper yield R_eH, or 0.2% proof load R_p0.2, as read off the test",
+        description="Yield load P_y — in the unit given by yield_load_unit (default kN); upper yield R_eH, or 0.2% proof load R_p0.2, as read off the test",
         gt=0,
-        le=100_000,
+        le=100_000_000,
+    )
+    yield_load_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit yield_load_kN is given in: 'kN' (default) or 'N'. Converted explicitly in the steps, never silently assumed",
     )
     max_load_kN: float = Field(
-        description="Maximum load P_max (kN) carried before fracture", gt=0, le=100_000
+        description="Maximum load P_max carried before fracture — in the unit given by max_load_unit (default kN)", gt=0, le=100_000_000
+    )
+    max_load_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit max_load_kN is given in: 'kN' (default) or 'N'. Converted explicitly in the steps, never silently assumed",
     )
     final_length_mm: float = Field(
-        description="Gauge length after fracture L_u (mm) — the two broken pieces fitted back together",
+        description="Gauge length after fracture L_u — in the unit given by final_length_unit (default mm); the two broken pieces fitted back together",
         gt=0,
-        le=10000,
+        le=10_000_000,
+    )
+    final_length_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit final_length_mm is given in: 'mm' (default) or 'm'. Converted explicitly in the steps, never silently assumed",
     )
     elastic_readings: list[ElasticReading] | None = Field(
         default=None,
@@ -80,15 +108,23 @@ class SteelTensileInput(BaseModel):
     )
     min_yield_mpa: float | None = Field(
         default=None,
-        description="Specified minimum yield strength (MPa) — from the product standard / job specification for the grade",
+        description="Specified minimum yield strength — in the unit given by min_yield_unit (default MPa); from the product standard / job specification for the grade",
         gt=0,
-        le=5000,
+        le=5_000_000,
+    )
+    min_yield_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit min_yield_mpa is given in: 'MPa' (default) or 'kPa'. Converted explicitly in the steps, never silently assumed",
     )
     min_ultimate_mpa: float | None = Field(
         default=None,
-        description="Specified minimum ultimate tensile strength (MPa) — from the product standard / job specification for the grade",
+        description="Specified minimum ultimate tensile strength — in the unit given by min_ultimate_unit (default MPa); from the product standard / job specification for the grade",
         gt=0,
-        le=5000,
+        le=5_000_000,
+    )
+    min_ultimate_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit min_ultimate_mpa is given in: 'MPa' (default) or 'kPa'. Converted explicitly in the steps, never silently assumed",
     )
     min_elongation_pct: float | None = Field(
         default=None,
@@ -111,4 +147,28 @@ class SteelTensileInput(BaseModel):
                 raise ValueError("rectangular coupons take width_mm and thickness_mm only — do not also supply diameter_mm")
         if self.elastic_readings is not None and len(self.elastic_readings) < 2:
             raise ValueError("a modulus needs at least 2 elastic readings — supply ≥2 or omit elastic_readings")
+        # H13 — caps are on the canonical values (mm / kN / MPa).
+        def _mm(v, u):
+            return v * 1000.0 if u == "m" else v
+        for val, unit, cap, name in (
+            (self.diameter_mm, self.diameter_unit, 1000, "bar diameter"),
+            (self.width_mm, self.width_unit, 1000, "flat width"),
+            (self.thickness_mm, self.thickness_unit, 1000, "flat thickness"),
+            (self.gauge_length_mm, self.gauge_length_unit, 10000, "gauge length"),
+            (self.final_length_mm, self.final_length_unit, 10000, "final gauge length"),
+        ):
+            if val is not None and _mm(val, unit) > cap:
+                raise ValueError(f"the {name} is at most {cap:g} mm ({cap / 1000:g} m)")
+        for val, unit, cap, name in (
+            (self.yield_load_kN, self.yield_load_unit, 100_000, "yield load"),
+            (self.max_load_kN, self.max_load_unit, 100_000, "maximum load"),
+        ):
+            if (val / 1000.0 if unit == "N" else val) > cap:
+                raise ValueError(f"the {name} is at most {cap:g} kN ({cap * 1000:g} N)")
+        for val, unit, name in (
+            (self.min_yield_mpa, self.min_yield_unit, "minimum yield strength"),
+            (self.min_ultimate_mpa, self.min_ultimate_unit, "minimum ultimate strength"),
+        ):
+            if val is not None and (val / 1000.0 if unit == "kPa" else val) > 5000:
+                raise ValueError(f"the {name} is at most 5000 MPa (5,000,000 kPa)")
         return self

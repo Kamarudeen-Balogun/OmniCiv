@@ -111,16 +111,40 @@ class RcSlabInput(BaseModel):
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    L: float = Field(description="Effective span L (mm)", gt=0, le=100000)
-    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Supply this OR load_buildup OR the moments (M_span + M_sup), not more than one", gt=0, le=10000)
-    M_span: Optional[float] = Field(default=None, description="H11 — design span moment M_span (kN·m/m, sagging) given directly, with M_sup: the steel is sized for these moments instead of deriving them from the load. One-way shear and punching are then not checked (they need the load) — stated as limitations. Supply both moments OR w_Ed OR load_buildup, not more than one (0 is allowed — a simply supported slab has no support moment)", ge=0, le=1000000)
-    M_sup: Optional[float] = Field(default=None, description="H11 — design support moment M_sup (kN·m/m, hogging) given directly, with M_span (see M_span; 0 is allowed — a cantilever has no span moment)", ge=0, le=1000000)
+    L: float = Field(description="Effective span L (mm) — in the unit given by L_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    L_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit L is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    w_Ed: Optional[float] = Field(default=None, description="Total design uniformly distributed load w_Ed (kN/m²) — including the slab self-weight; the module does not add it. Supply this OR load_buildup OR the moments (M_span + M_sup), not more than one — in the unit given by w_Ed_unit (default kN/m²); at most 10000 kN/m² in either unit", gt=0, le=10000000)
+    w_Ed_unit: Literal["kN/m²", "N/m²"] = Field(
+        default="kN/m²",
+        description="H13 — the unit w_Ed is given in: 'kN/m²' (default) or 'N/m²' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_span: Optional[float] = Field(default=None, description="H11 — design span moment M_span (kN·m/m, sagging) given directly, with M_sup: the steel is sized for these moments instead of deriving them from the load. One-way shear and punching are then not checked (they need the load) — stated as limitations. Supply both moments OR w_Ed OR load_buildup, not more than one (0 is allowed — a simply supported slab has no support moment) — in the unit given by M_span_unit (default kN·m/m); at most 1e+06 kN·m/m in either unit", ge=0, le=1000000000)
+    M_span_unit: Literal["kN·m/m", "N·m/m"] = Field(
+        default="kN·m/m",
+        description="H13 — the unit M_span is given in: 'kN·m/m' (default) or 'N·m/m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_sup: Optional[float] = Field(default=None, description="H11 — design support moment M_sup (kN·m/m, hogging) given directly, with M_span (see M_span; 0 is allowed — a cantilever has no span moment) — in the unit given by M_sup_unit (default kN·m/m); at most 1e+06 kN·m/m in either unit", ge=0, le=1000000000)
+    M_sup_unit: Literal["kN·m/m", "N·m/m"] = Field(
+        default="kN·m/m",
+        description="H13 — the unit M_sup is given in: 'kN·m/m' (default) or 'N·m/m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component loads (kN/m²) to combine into the design load — self-weight + finishes + partitions + imposed, as the question gives them. Supply this OR w_Ed, not both; the slab converts the design load into moments itself, so leave effect 'none' and span_mm unset")
 
     # ── Depths ────────────────────────────────────────────────────────────────
-    d: Optional[float] = Field(default=None, description="Effective depth d to the main-steel centroid (mm). Supply this OR d_from, not both", gt=0, le=100000)
+    d: Optional[float] = Field(default=None, description="Effective depth d to the main-steel centroid (mm). Supply this OR d_from, not both — in the unit given by d_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    d_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     d_from: Optional[EffectiveDepthInput] = Field(default=None, description="Derive d from the stated section — overall depth h, nominal cover and main bar diameter. Supply this OR d, not both")
-    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI §7.6.1.1 minima are on the gross area and run only when h is supplied; the ACI Table 7.3.1.1 thickness check also needs h. When d_from is given and h is omitted, h is taken from d_from", gt=0, le=100000)
+    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI §7.6.1.1 minima are on the gross area and run only when h is supplied; the ACI Table 7.3.1.1 thickness check also needs h. When d_from is given and h is omitted, h is taken from d_from — in the unit given by h_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    h_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit h is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Provided steel (check mode only: per metre of strip) ──────────────────
     As_prov: Optional[float] = Field(default=None, description="Provided main steel per metre of strip (mm²/m) — check mode only. Supply this OR bars, not both", gt=0, le=100000)
@@ -129,13 +153,33 @@ class RcSlabInput(BaseModel):
     As_prov_trans: Optional[float] = Field(default=None, description="Provided transverse (distribution) steel per metre of strip (mm²/m) — check mode only; used for the punching steel ratio, defaults to the code distribution requirement", gt=0, le=100000)
 
     # ── Punching (optional: internal slab–column connection only) ─────────────
-    N_Ed: Optional[float] = Field(default=None, description="Design column load N_Ed (kN) for the punching check — internal column only; omit to skip punching", gt=0, le=100000)
-    bc: Optional[float] = Field(default=None, description="Column width b_c (mm) — required when N_Ed is supplied", gt=0, le=100000)
-    hc: Optional[float] = Field(default=None, description="Column depth h_c (mm); defaults to b_c (square column)", gt=0, le=100000)
+    N_Ed: Optional[float] = Field(default=None, description="Design column load N_Ed (kN) for the punching check — internal column only; omit to skip punching — in the unit given by N_Ed_unit (default kN); at most 100000 kN in either unit", gt=0, le=100000000)
+    N_Ed_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit N_Ed is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    bc: Optional[float] = Field(default=None, description="Column width b_c (mm) — required when N_Ed is supplied — in the unit given by bc_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    bc_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit bc is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    hc: Optional[float] = Field(default=None, description="Column depth h_c (mm); defaults to b_c (square column) — in the unit given by hc_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    hc_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit hc is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Material strengths ────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
-    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa)", gt=0, le=1000)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa) — in the unit given by fck_unit (default MPa); at most 90 MPa in either unit", gt=0, le=90000)
+    fck_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fck is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa) — in the unit given by fyk_unit (default MPa); at most 1000 MPa in either unit", gt=0, le=1000000)
+    fyk_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fyk is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── EC2 partial / combination factors — defaults are the recommended values ─
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
@@ -144,6 +188,25 @@ class RcSlabInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcSlabInput":
+        # H13 — canonical-value caps: a value given in the alternate unit
+        # must still fit the canonical bound (e.g. b at most 100 000 mm = 100 m).
+        for _n, _v, _u, _dflt, _f, _cap, _un in [
+            ("L", self.L, self.L_unit, "mm", 1000.0, 100000, "mm"),
+            ("w_Ed", self.w_Ed, self.w_Ed_unit, "kN/m²", 0.001, 10000, "kN/m²"),
+            ("M_span", self.M_span, self.M_span_unit, "kN·m/m", 0.001, 1000000, "kN·m/m"),
+            ("M_sup", self.M_sup, self.M_sup_unit, "kN·m/m", 0.001, 1000000, "kN·m/m"),
+            ("d", self.d, self.d_unit, "mm", 1000.0, 100000, "mm"),
+            ("h", self.h, self.h_unit, "mm", 1000.0, 100000, "mm"),
+            ("N_Ed", self.N_Ed, self.N_Ed_unit, "kN", 0.001, 100000, "kN"),
+            ("bc", self.bc, self.bc_unit, "mm", 1000.0, 100000, "mm"),
+            ("hc", self.hc, self.hc_unit, "mm", 1000.0, 100000, "mm"),
+            ("fck", self.fck, self.fck_unit, "MPa", 0.001, 90, "MPa"),
+            ("fyk", self.fyk, self.fyk_unit, "MPa", 0.001, 1000, "MPa"),
+        ]:
+            if _v is not None:
+                _cv = _v * _f if _u != _dflt else _v
+                if _cv > _cap:
+                    raise ValueError(f"{_n} is at most {_cap:g} {_un} in the canonical unit")
         # H1/H11 — one demand path: a direct w_Ed, the component build-up,
         # or the two design moments given directly.
         moments = self.M_span is not None or self.M_sup is not None
@@ -155,17 +218,17 @@ class RcSlabInput(BaseModel):
         if self.load_buildup is not None:
             if self.load_buildup.effect != "none":
                 raise ValueError("the slab module converts the design load into moments itself — send the component loads only (effect 'none')")
-            if self.load_buildup.span_mm is not None and self.load_buildup.span_mm != self.L:
+            if self.load_buildup.span_mm is not None and self.load_buildup.span_mm != (self.L * 1000.0 if self.L_unit == "m" else self.L):
                 raise ValueError("the load build-up span must equal the slab span L")
         # H2 — one depth path: a direct d or the derivation from h/cover/Ø.
         if (self.d is None) == (self.d_from is None):
             raise ValueError("supply exactly one of d (direct effective depth) or d_from (h + cover + bar diameter)")
-        d_eff = self.d if self.d is not None else effective_depth(
+        d_eff = (self.d * 1000.0 if self.d_unit == "m" else self.d) if self.d is not None else effective_depth(
             self.d_from.h, self.d_from.cover, self.d_from.bar_dia, self.d_from.layers
         )["d"]
-        if self.h is not None and self.h <= d_eff:
+        if self.h is not None and (self.h * 1000.0 if self.h_unit == "m" else self.h) <= d_eff:
             raise ValueError("overall depth h must exceed the effective depth d")
-        if self.d_from is not None and self.h is not None and self.h != self.d_from.h:
+        if self.d_from is not None and self.h is not None and (self.h * 1000.0 if self.h_unit == "m" else self.h) != self.d_from.h:
             raise ValueError("h and d_from.h disagree — supply one overall depth")
 
         if self.solve_for == "design":
@@ -186,5 +249,6 @@ class RcSlabInput(BaseModel):
             raise ValueError("punching needs both a column load N_Ed and a column size bc — supply both or neither")
         if self.hc is None and self.bc is not None:
             self.hc = self.bc
+            self.hc_unit = self.bc_unit
 
         return self

@@ -50,6 +50,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import flow_to_m3_s
 from ...core.units import magnitude, quantity
 from ...core.validation import Checks
 from ...schemas.environmental.water_disinfection import WaterDisinfectionInput
@@ -296,6 +297,22 @@ def run(model: WaterDisinfectionInput, standard_citation: str | None = None) -> 
 
     cite = standard_citation
 
+    # H13 — the design flow in the unit the exam gave it, converted
+    # explicitly to the module's canonical m³/day.
+    flow_converted = False
+    if model.flow_unit != "m3/day":
+        q_m3s, q_note = flow_to_m3_s(model.flow_m3_day, model.flow_unit)
+        q_m3d = q_m3s * 86400.0
+        model = model.model_copy(update={"flow_m3_day": q_m3d})
+        flow_converted = True
+        steps.append(_step(
+            "Design flow in m³/day",
+            r"Q = Q_{given} \times \text{conversion}",
+            f"Q = {q_note} = {q_m3d:g} m³/day",
+            round(q_m3d, 3), "m³/day", "unit-flow-to-m3day", cite,
+            note="The exam states the flow in L/s or m³/s; the calculation works in m³/day — the conversion is shown, not assumed.",
+        ))
+
     Q = model.flow_m3_day
     demand = model.chlorine_demand
     residual = model.residual_required
@@ -456,7 +473,7 @@ def run(model: WaterDisinfectionInput, standard_citation: str | None = None) -> 
     ]
 
     parameters: list[dict] = [
-        {"symbol": "Q", "name": "Design flow", "value": f"{Q:,.0f}", "unit": "m³/day", "role": "given"},
+        {"symbol": "Q", "name": "Design flow", "value": f"{Q:,.0f}", "unit": "m³/day", "role": "derived" if flow_converted else "given"},
         {"symbol": "demand", "name": "Chlorine demand", "value": f"{demand:g}", "unit": _MG_L, "role": "given"},
         {"symbol": "residual", "name": "Required residual", "value": f"{residual:g}", "unit": _MG_L, "role": "given"},
         {"symbol": "t", "name": "Contact time", "value": f"{t:g}", "unit": "min", "role": "given"},

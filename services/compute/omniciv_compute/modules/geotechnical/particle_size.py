@@ -27,6 +27,7 @@ from __future__ import annotations
 import numpy as np
 
 from ...core import provenance, registry
+from ...core.derivations import length_to_mm
 from ...core.validation import Checks
 from ...schemas.geotechnical.particle_size import ParticleSizeInput
 
@@ -38,6 +39,38 @@ _MM = "mm"
 def run(model: ParticleSizeInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
+
+    # H13 — every aperture and both grading boundaries in the unit the exam
+    # gave them, converted explicitly to the module's canonical mm. One
+    # shared unit field: a sieve stack is stated in one unit throughout.
+    aperture_converted = model.aperture_unit == "m"
+    if aperture_converted:
+        new_sieves = []
+        sieve_notes = []
+        for s in model.sieves:
+            size_mm, size_note = length_to_mm(s.size_mm, "m")
+            new_sieves.append(s.model_copy(update={"size_mm": size_mm}))
+            sieve_notes.append(size_note)
+        fines_mm, fines_note = length_to_mm(model.fines_boundary_mm, "m")
+        sg_mm, sg_note = length_to_mm(model.sand_gravel_boundary_mm, "m")
+        model = model.model_copy(update={
+            "sieves": new_sieves,
+            "fines_boundary_mm": fines_mm,
+            "sand_gravel_boundary_mm": sg_mm,
+        })
+        steps.append(
+            {
+                "label": "Sieve apertures and grading boundaries in millimetres",
+                "expression": r"L = L_m \times 1000",
+                "substituted": "apertures: " + "; ".join(sieve_notes)
+                + f";  sand/fines boundary: {fines_note};  sand/gravel boundary: {sg_note}",
+                "value": round(model.sieves[0].size_mm, 3),
+                "unit": "mm",
+                "formula_id": "unit-length-m-mm",
+                "citation": standard_citation,
+                "note": "The exam gives the sieve stack in m while the grading curve works in mm — converted here, not assumed.",
+            }
+        )
 
     # Sort the stack coarse → fine (descending aperture); the pan sits below all.
     sieves = sorted(model.sieves, key=lambda s: s.size_mm, reverse=True)
@@ -258,7 +291,7 @@ def run(model: ParticleSizeInput, standard_citation: str | None = None) -> dict:
 
     parameters = [
         {"symbol": "s", "name": "Sieve apertures (coarse→fine)",
-         "value": ", ".join(f"{s:g}" for s in sizes), "unit": _MM, "role": "given"},
+         "value": ", ".join(f"{s:g}" for s in sizes), "unit": _MM, "role": "derived" if aperture_converted else "given"},
         {"symbol": "m", "name": "Mass retained (per sieve)",
          "value": ", ".join(f"{m:g}" for m in retained), "unit": "g", "role": "given"},
         {"symbol": "m_{pan}", "name": "Mass in pan (finer than finest sieve)", "value": f"{pan:g}", "unit": "g", "role": "given"},

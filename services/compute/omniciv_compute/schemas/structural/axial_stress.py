@@ -27,6 +27,8 @@ Inputs
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from omniciv_compute.schemas.shared_derivations import SectionGeometry
@@ -34,9 +36,13 @@ from omniciv_compute.schemas.shared_derivations import SectionGeometry
 
 class AxialStressInput(BaseModel):
     load_kn: float = Field(
-        description="Axial load P (kN) — tension positive, compression negative, non-zero",
-        ge=-1_000_000,
-        le=1_000_000,
+        description="Axial load P (kN) — tension positive, compression negative, non-zero. In the unit given by force_unit (default kN); at most 1,000,000 kN in either unit",
+        ge=-1_000_000_000,
+        le=1_000_000_000,
+    )
+    force_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit load_kn is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )
 
     @field_validator("load_kn")
@@ -54,6 +60,13 @@ class AxialStressInput(BaseModel):
 
     @model_validator(mode="after")
     def _area_or_section(self) -> "AxialStressInput":
+        # H13 — the caps are on the canonical values.
+        if abs(self.load_kn / 1000.0 if self.force_unit == "N" else self.load_kn) > 1_000_000:
+            raise ValueError("the axial load is at most 1,000,000 kN (1,000,000,000 N)")
+        if (self.length_m / 1000.0 if self.length_unit == "mm" else self.length_m) > 1000:
+            raise ValueError("the bar length is at most 1000 m (1,000,000 mm)")
+        if (self.yield_mpa / 1000.0 if self.stress_unit == "kPa" else self.yield_mpa) > 10_000:
+            raise ValueError("the yield strength is at most 10,000 MPa (10,000,000 kPa)")
         if (self.area_mm2 is None) == (self.section is None):
             raise ValueError("give the cross-sectional area area_mm2 OR derive it from the section dimensions (section), not both and not neither")
         if self.section is not None:
@@ -65,9 +78,17 @@ class AxialStressInput(BaseModel):
     modulus_gpa: float = Field(
         description="Modulus of elasticity E (GPa)", gt=0, le=1000
     )
-    length_m: float = Field(description="Bar length L (m)", gt=0, le=1000)
+    length_m: float = Field(description="Bar length L (m) — in the unit given by length_unit (default m); at most 1000 m in either unit", gt=0, le=1_000_000)
+    length_unit: Literal["m", "mm"] = Field(
+        default="m",
+        description="H13 — the unit length_m is given in: 'm' (default) or 'mm' as the exam drawing states it. Converted explicitly in the steps, never silently assumed",
+    )
     yield_mpa: float = Field(
-        description="Yield strength f_y (MPa) — the elastic limit Hooke's law is checked against",
+        description="Yield strength f_y (MPa) — the elastic limit Hooke's law is checked against. In the unit given by stress_unit (default MPa); at most 10,000 MPa in either unit",
         gt=0,
-        le=10_000,
+        le=10_000_000,
+    )
+    stress_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit yield_mpa is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
     )

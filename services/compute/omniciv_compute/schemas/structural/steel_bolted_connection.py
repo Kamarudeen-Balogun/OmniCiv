@@ -82,8 +82,12 @@ class SteelBoltedConnectionInput(BaseModel):
         ge=1,
         le=2,
     )
-    d: float = Field(description="Bolt nominal diameter d (mm)", gt=0, le=1000)
-    d0: float = Field(description="Bolt-hole diameter d0 (mm) — must exceed the bolt diameter", gt=0, le=1000)
+    d: float = Field(description="Bolt nominal diameter d (mm) — in the unit given by length_unit (default mm)", gt=0, le=1000)
+    d0: float = Field(description="Bolt-hole diameter d0 (mm) — must exceed the bolt diameter; in the unit given by length_unit", gt=0, le=1000)
+    length_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit d, d0, t, b, e1, e2 and p1 are given in: 'mm' (default) or 'm' as the exam drawing states them. Converted explicitly in the steps, never silently assumed",
+    )
     A_s: Optional[float] = Field(
         default=None,
         description="Tensile stress area A_s (mm²) — required for EC3/BS5950 shear with the threads in the shear plane (245 mm² for M20)",
@@ -96,9 +100,13 @@ class SteelBoltedConnectionInput(BaseModel):
     )
     f_ub: Optional[float] = Field(
         default=None,
-        description="Bolt ultimate tensile strength f_ub (MPa) — required for EC3/BS5950 (800 MPa for grade 8.8); not used by AISC (bolt_type rules instead)",
+        description="Bolt ultimate tensile strength f_ub (MPa) — required for EC3/BS5950 (800 MPa for grade 8.8); not used by AISC (bolt_type rules instead). In the unit given by stress_unit (default MPa); at most 2000 MPa in either unit",
         gt=0,
-        le=2000,
+        le=2_000_000,
+    )
+    stress_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit f_ub, fu, plate_fy and p_s are given in: 'MPa' (default) or 'kPa' as the exam states them. Converted explicitly in the steps, never silently assumed",
     )
     bolt_type: Literal["A325", "A490"] = Field(
         default="A325",
@@ -110,32 +118,36 @@ class SteelBoltedConnectionInput(BaseModel):
     )
 
     # ── Plate + geometry ────────────────────────────────────────────────────
-    fu: float = Field(description="Plate ultimate tensile strength f_u (MPa)", gt=0, le=2000)
+    fu: float = Field(description="Plate ultimate tensile strength f_u (MPa) — in the unit given by stress_unit (default MPa); at most 2000 MPa in either unit", gt=0, le=2_000_000)
     plate_fy: Optional[float] = Field(
         default=None,
-        description="Plate yield strength f_y (MPa) — required for BS5950 (Table 32 bearing strength p_bs: 460 N/mm² S275, 550 S355, 670 S460)",
+        description="Plate yield strength f_y (MPa) — required for BS5950 (Table 32 bearing strength p_bs: 460 N/mm² S275, 550 S355, 670 S460). In the unit given by stress_unit (default MPa); at most 1000 MPa in either unit",
         gt=0,
-        le=1000,
+        le=1_000_000,
     )
-    t: float = Field(description="Plate thickness t (mm) — the ply checked for bearing", gt=0, le=1000)
-    b: float = Field(description="Plate width b (mm)", gt=0, le=100000)
-    e1: float = Field(description="End distance e1 (mm) — centre of the end bolt to the plate end, in the load direction", gt=0, le=100000)
-    e2: float = Field(description="Edge distance e2 (mm) — centre of a bolt to the plate edge, across the load", gt=0, le=100000)
-    p1: float = Field(description="Pitch p1 (mm) — bolt spacing along the load direction", gt=0, le=100000)
+    t: float = Field(description="Plate thickness t (mm) — the ply checked for bearing; in the unit given by length_unit", gt=0, le=1000)
+    b: float = Field(description="Plate width b (mm) — in the unit given by length_unit", gt=0, le=100000)
+    e1: float = Field(description="End distance e1 (mm) — centre of the end bolt to the plate end, in the load direction; in the unit given by length_unit", gt=0, le=100000)
+    e2: float = Field(description="Edge distance e2 (mm) — centre of a bolt to the plate edge, across the load; in the unit given by length_unit", gt=0, le=100000)
+    p1: float = Field(description="Pitch p1 (mm) — bolt spacing along the load direction; in the unit given by length_unit", gt=0, le=100000)
     gamma_M2: float = Field(default=1.25, description="Partial factor γ_M2 (EC3 only) — connections", gt=0, le=3)
     p_s: Optional[float] = Field(
         default=None,
-        description="Bolt shear strength p_s (MPa, BS 5950 Table 30) — defaults to 375 N/mm² for grade 8.8 with threads in the shear plane; type the Table 30 value for any other grade / thread position",
+        description="Bolt shear strength p_s (MPa, BS 5950 Table 30) — defaults to 375 N/mm² for grade 8.8 with threads in the shear plane; type the Table 30 value for any other grade / thread position. In the unit given by stress_unit (default MPa); at most 2000 MPa in either unit",
         gt=0,
-        le=2000,
+        le=2_000_000,
     )
 
     # ── Member (optional) ───────────────────────────────────────────────────
     member_resistance_kn: Optional[float] = Field(
         default=None,
-        description="Connected member's design tension resistance (kN) — e.g. the N_t,Rd of struct.steel_tension for the same bar; when supplied the module adds the connection-vs-member check. Give this OR upstream, not both",
+        description="Connected member's design tension resistance (kN) — e.g. the N_t,Rd of struct.steel_tension for the same bar; when supplied the module adds the connection-vs-member check. Give this OR upstream, not both. In the unit given by force_unit (default kN); at most 1,000,000 kN in either unit",
         gt=0,
-        le=1_000_000,
+        le=1_000_000_000,
+    )
+    force_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit member_resistance_kn is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed. The carried-forward upstream value is already in kN",
     )
     upstream: UpstreamResult | None = Field(
         default=None,
@@ -144,6 +156,21 @@ class SteelBoltedConnectionInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SteelBoltedConnectionInput":
+        # H13 — the strength checks and caps run on the canonical MPa / kN
+        # values; the BS 5950 p_s default is filled in the given unit.
+        _k = 1000.0 if self.stress_unit == "kPa" else 1.0
+        if self.f_ub is not None and self.f_ub / _k > 2000:
+            raise ValueError("the bolt ultimate strength is at most 2000 MPa (2,000,000 kPa)")
+        if self.fu / _k > 2000:
+            raise ValueError("the plate ultimate strength is at most 2000 MPa (2,000,000 kPa)")
+        if self.plate_fy is not None and self.plate_fy / _k > 1000:
+            raise ValueError("the plate yield strength is at most 1000 MPa (1,000,000 kPa)")
+        if self.p_s is not None and self.p_s / _k > 2000:
+            raise ValueError("the bolt shear strength is at most 2000 MPa (2,000,000 kPa)")
+        if self.member_resistance_kn is not None and (
+            self.member_resistance_kn / 1000.0 if self.force_unit == "N" else self.member_resistance_kn
+        ) > 1_000_000:
+            raise ValueError("the member resistance is at most 1,000,000 kN (1,000,000,000 N)")
         # H6 — one member-resistance path: a direct value or the
         # carried-forward tension result.
         if self.upstream is not None:
@@ -171,14 +198,14 @@ class SteelBoltedConnectionInput(BaseModel):
         if self.code == "BS5950":
             if self.plate_fy is None:
                 raise ValueError("BS 5950 bearing needs the plate yield strength plate_fy — Table 32 gives p_bs by grade (460 N/mm² S275, 550 S355, 670 S460)")
-            if self.plate_fy > 460.0:
+            if self.plate_fy / _k > 460.0:
                 raise ValueError(
                     "BS 5950-1 Table 32 tabulates the bearing strength p_bs "
                     "only for S275 (460 N/mm²), S355 (550 N/mm²) and S460 (670 N/mm²) — plate_fy above 460 MPa is not covered"
                 )
             if self.p_s is None:
                 if self.bolt_grade == "8.8" and self.threads_in_plane:
-                    self.p_s = 375.0
+                    self.p_s = 375.0 * _k
                 else:
                     raise ValueError(
                         "BS 5950 Table 30 shear strength p_s is verified here only "

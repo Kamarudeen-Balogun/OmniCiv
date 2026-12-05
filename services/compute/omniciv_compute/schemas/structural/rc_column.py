@@ -85,10 +85,26 @@ class RcColumnInput(BaseModel):
     )
 
     # ── Geometry ──────────────────────────────────────────────────────────────
-    b: Optional[float] = Field(default=None, description="Section width b (mm) — rectangular", gt=0, le=100000)
-    h: Optional[float] = Field(default=None, description="Section depth h in the bending plane (mm) — rectangular", gt=0, le=100000)
-    D: Optional[float] = Field(default=None, description="Section diameter D (mm) — circular", gt=0, le=100000)
-    cover: float = Field(default=40.0, description="Cover to the bar centroid from the nearest face (mm)", gt=0, le=1000)
+    b: Optional[float] = Field(default=None, description="Section width b (mm) — rectangular — in the unit given by b_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    b_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit b is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    h: Optional[float] = Field(default=None, description="Section depth h in the bending plane (mm) — rectangular — in the unit given by h_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    h_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit h is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    D: Optional[float] = Field(default=None, description="Section diameter D (mm) — circular — in the unit given by D_unit (default mm); at most 100000 mm in either unit", gt=0, le=100000)
+    D_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit D is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    cover: float = Field(default=40.0, description="Cover to the bar centroid from the nearest face (mm) — in the unit given by cover_unit (default mm); at most 1000 mm in either unit", gt=0, le=1000)
+    cover_unit: Literal["mm", "m"] = Field(
+        default="mm",
+        description="H13 — the unit cover is given in: 'mm' (default) or 'm' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Reinforcement ─────────────────────────────────────────────────────────
     # Rectangular: two symmetric layers (tension-side As1 at d, compression-side As2 at d2).
@@ -104,19 +120,43 @@ class RcColumnInput(BaseModel):
     )
 
     # ── Demand ────────────────────────────────────────────────────────────────
-    N_Ed: Optional[float] = Field(default=None, description="Factored axial load N_Ed / P_u (kN, + compression). Give this OR load_buildup OR tributary, not more than one", ge=-1000000, le=1000000)
+    N_Ed: Optional[float] = Field(default=None, description="Factored axial load N_Ed / P_u (kN, + compression). Give this OR load_buildup OR tributary, not more than one — in the unit given by N_Ed_unit (default kN); at most 1e+06 kN in either unit", ge=-1000000, le=1000000000)
+    N_Ed_unit: Literal["kN", "N"] = Field(
+        default="kN",
+        description="H13 — the unit N_Ed is given in: 'kN' (default) or 'N' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
     load_buildup: Optional[LoadBuildup] = Field(default=None, description="Component axial loads (kN) the exam gives — the dead and imposed loads from the floors above — combined into the design axial load N_Ed as the first worked steps. Give this OR N_Ed OR tributary, not more than one")
     tributary: TributaryColumnInput | None = Field(
         default=None,
         description="H10 — the tributary floor area per storey with the characteristic dead and imposed intensities (kN/m²) and the storey count: the design axial load N_Ed is derived from them (area × intensity × storeys, then the code combination) instead of being given. Give this OR N_Ed OR load_buildup, not more than one; the tributary code must match the column code",
     )
-    M_Ed: Optional[float] = Field(default=None, description="Factored moment M_Ed / M_u (kN·m) — required when solve_for='check'", ge=0, le=1000000)
-    M_Edx: Optional[float] = Field(default=None, description="Factored moment about the x-axis M_Edx (kN·m, bending in the h-direction) — required when solve_for='biaxial'", ge=0, le=1000000)
-    M_Edy: Optional[float] = Field(default=None, description="Factored moment about the y-axis M_Edy (kN·m, bending in the b-direction) — required when solve_for='biaxial'", ge=0, le=1000000)
+    M_Ed: Optional[float] = Field(default=None, description="Factored moment M_Ed / M_u (kN·m) — required when solve_for='check' — in the unit given by M_Ed_unit (default kN·m); at most 1e+06 kN·m in either unit", ge=0, le=1000000000)
+    M_Ed_unit: Literal["kN·m", "N·m"] = Field(
+        default="kN·m",
+        description="H13 — the unit M_Ed is given in: 'kN·m' (default) or 'N·m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_Edx: Optional[float] = Field(default=None, description="Factored moment about the x-axis M_Edx (kN·m, bending in the h-direction) — required when solve_for='biaxial' — in the unit given by M_Edx_unit (default kN·m); at most 1e+06 kN·m in either unit", ge=0, le=1000000000)
+    M_Edx_unit: Literal["kN·m", "N·m"] = Field(
+        default="kN·m",
+        description="H13 — the unit M_Edx is given in: 'kN·m' (default) or 'N·m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    M_Edy: Optional[float] = Field(default=None, description="Factored moment about the y-axis M_Edy (kN·m, bending in the b-direction) — required when solve_for='biaxial' — in the unit given by M_Edy_unit (default kN·m); at most 1e+06 kN·m in either unit", ge=0, le=1000000000)
+    M_Edy_unit: Literal["kN·m", "N·m"] = Field(
+        default="kN·m",
+        description="H13 — the unit M_Edy is given in: 'kN·m' (default) or 'N·m' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── Material strengths ─────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
-    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa)", gt=0, le=1000)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa) — in the unit given by fck_unit (default MPa); at most 90 MPa in either unit", gt=0, le=90000)
+    fck_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fck is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
+    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa) — in the unit given by fyk_unit (default MPa); at most 1000 MPa in either unit", gt=0, le=1000000)
+    fyk_unit: Literal["MPa", "kPa"] = Field(
+        default="MPa",
+        description="H13 — the unit fyk is given in: 'MPa' (default) or 'kPa' as the exam states it. Converted explicitly in the steps, never silently assumed",
+    )
 
     # ── EC2 partial / combination factors — defaults are the recommended values ─
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
@@ -125,6 +165,24 @@ class RcColumnInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcColumnInput":
+        # H13 — canonical-value caps: a value given in the alternate unit
+        # must still fit the canonical bound (e.g. b at most 100 000 mm = 100 m).
+        for _n, _v, _u, _dflt, _f, _cap, _un in [
+            ("b", self.b, self.b_unit, "mm", 1000.0, 100000, "mm"),
+            ("h", self.h, self.h_unit, "mm", 1000.0, 100000, "mm"),
+            ("D", self.D, self.D_unit, "mm", 1000.0, 100000, "mm"),
+            ("cover", self.cover, self.cover_unit, "mm", 1000.0, 1000, "mm"),
+            ("N_Ed", self.N_Ed, self.N_Ed_unit, "kN", 0.001, 1000000, "kN"),
+            ("M_Ed", self.M_Ed, self.M_Ed_unit, "kN·m", 0.001, 1000000, "kN·m"),
+            ("M_Edx", self.M_Edx, self.M_Edx_unit, "kN·m", 0.001, 1000000, "kN·m"),
+            ("M_Edy", self.M_Edy, self.M_Edy_unit, "kN·m", 0.001, 1000000, "kN·m"),
+            ("fck", self.fck, self.fck_unit, "MPa", 0.001, 90, "MPa"),
+            ("fyk", self.fyk, self.fyk_unit, "MPa", 0.001, 1000, "MPa"),
+        ]:
+            if _v is not None:
+                _cv = _v * _f if _u != _dflt else _v
+                if _cv > _cap:
+                    raise ValueError(f"{_n} is at most {_cap:g} {_un} in the canonical unit")
         # H1/H10 — one axial-load path: a direct N_Ed, the component loads,
         # or the tributary area.
         tributary = self.tributary is not None
@@ -144,7 +202,7 @@ class RcColumnInput(BaseModel):
             missing = [nm for nm, v in (("width b", self.b), ("depth h", self.h)) if v is None]
             if missing:
                 raise ValueError("rectangular section requires " + ", ".join(missing))
-            if self.b is not None and self.h is not None and self.cover * 2 >= self.h:
+            if self.b is not None and self.h is not None and (self.cover * 1000.0 if self.cover_unit == "m" else self.cover) * 2 >= (self.h * 1000.0 if self.h_unit == "m" else self.h):
                 raise ValueError("cover is too large for the section depth (2·cover ≥ h leaves no lever arm)")
         else:  # circular
             if self.bars is not None:
@@ -155,7 +213,7 @@ class RcColumnInput(BaseModel):
             missing = [nm for nm, v in (("diameter D", self.D),) if v is None]
             if missing:
                 raise ValueError("circular section requires " + ", ".join(missing))
-            if self.D is not None and self.cover * 2 >= self.D:
+            if self.D is not None and (self.cover * 1000.0 if self.cover_unit == "m" else self.cover) * 2 >= (self.D * 1000.0 if self.D_unit == "m" else self.D):
                 raise ValueError("cover is too large for the section diameter (2·cover ≥ D)")
 
         # 2) The inputs the chosen solve target depends on must be present.

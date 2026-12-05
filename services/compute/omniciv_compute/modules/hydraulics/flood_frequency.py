@@ -41,6 +41,7 @@ from __future__ import annotations
 import math
 
 from ...core import provenance, registry
+from ...core.derivations import flow_to_m3_s
 from ...core.validation import Checks
 from ...schemas.hydraulics.flood_frequency import FloodFrequencyInput
 
@@ -70,6 +71,33 @@ def run(model: FloodFrequencyInput, standard_citation: str | None = None) -> dic
     limitations: list[str] = []
 
     cite = standard_citation
+
+    # H13 — the record's flows in the units the exam gave them, converted
+    # explicitly to the module's canonical m³/s.
+    mean_converted = False
+    sd_converted = False
+    if model.mean_unit != "m3/s":
+        mean_si, mean_note = flow_to_m3_s(model.mean, model.mean_unit)
+        model = model.model_copy(update={"mean": mean_si})
+        mean_converted = True
+        steps.append(_step(
+            "Mean annual maximum in m³/s",
+            r"\bar{Q} = \bar{Q}_{given} \times \text{conversion}",
+            f"Q̄ = {mean_note}",
+            round(mean_si, 6), _M3_S, "unit-flow-to-m3s", cite,
+            note="The exam states the flow in L/s; the calculation works in m³/s — the conversion is shown, not assumed.",
+        ))
+    if model.std_dev_unit != "m3/s":
+        sd_si, sd_note = flow_to_m3_s(model.std_dev, model.std_dev_unit)
+        model = model.model_copy(update={"std_dev": sd_si})
+        sd_converted = True
+        steps.append(_step(
+            "Standard deviation in m³/s",
+            r"s = s_{given} \times \text{conversion}",
+            f"s = {sd_note}",
+            round(sd_si, 6), _M3_S, "unit-flow-to-m3s", cite,
+            note="The exam states the flow in L/s; the calculation works in m³/s — the conversion is shown, not assumed.",
+        ))
 
     mean = model.mean
     s = model.std_dev
@@ -155,8 +183,8 @@ def run(model: FloodFrequencyInput, standard_citation: str | None = None) -> dic
     ]
 
     parameters: list[dict] = [
-        {"symbol": "\\bar{Q}", "name": "Mean annual maximum", "value": f"{mean:g}", "unit": _M3_S, "role": "given"},
-        {"symbol": "s", "name": "Standard deviation", "value": f"{s:g}", "unit": _M3_S, "role": "given"},
+        {"symbol": "\\bar{Q}", "name": "Mean annual maximum", "value": f"{mean:g}", "unit": _M3_S, "role": "derived" if mean_converted else "given"},
+        {"symbol": "s", "name": "Standard deviation", "value": f"{s:g}", "unit": _M3_S, "role": "derived" if sd_converted else "given"},
         {"symbol": "n", "name": "Record length", "value": f"{n}", "unit": "years", "role": "given"},
         {"symbol": "T", "name": "Return period", "value": f"{T:g}", "unit": "years", "role": "given"},
         {"symbol": "\\beta", "name": "Gumbel scale parameter", "value": f"{beta}", "unit": _M3_S, "role": "derived"},

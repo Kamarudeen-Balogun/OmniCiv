@@ -30,6 +30,7 @@ import math
 import numpy as np
 
 from ...core import provenance, registry
+from ...core.derivations import length_to_mm
 from ...core.validation import Checks
 from ...schemas.geotechnical.triaxial import TriaxialInput
 
@@ -48,6 +49,58 @@ def _fit(s_vals: list[float], t_vals: list[float]) -> tuple[float, float, float,
 def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
+
+    # H13 — specimen dimensions and stresses in the units the exam gave
+    # them, converted explicitly to the module's canonical mm / kPa.
+    size_converted = model.specimen_size_unit == "m"
+    stress_converted = model.stress_unit == "MPa"
+    if size_converted:
+        D0_mm, d0_note = length_to_mm(model.initial_diameter, "m")
+        L0_mm, l0_note = length_to_mm(model.initial_length, "m")
+        new_specimens = []
+        dL_notes = []
+        for sp in model.specimens:
+            dL_mm, dL_note = length_to_mm(sp.axial_deformation, "m")
+            new_specimens.append(sp.model_copy(update={"axial_deformation": dL_mm}))
+            dL_notes.append(dL_note)
+        model = model.model_copy(update={
+            "initial_diameter": D0_mm,
+            "initial_length": L0_mm,
+            "specimens": new_specimens,
+        })
+        steps.append(
+            {
+                "label": "Specimen dimensions in millimetres",
+                "expression": r"L = L_m \times 1000",
+                "substituted": f"D₀: {d0_note};  L₀: {l0_note};  ΔL: " + "; ".join(dL_notes),
+                "value": round(D0_mm, 3),
+                "unit": "mm",
+                "formula_id": "unit-length-m-mm",
+                "citation": standard_citation,
+                "note": "The exam gives the specimen dimensions in m while the bench works in mm — converted here, not assumed.",
+            }
+        )
+    if stress_converted:
+        new_specimens = []
+        stress_notes = []
+        for sp in model.specimens:
+            s3_kpa = sp.cell_pressure * 1000.0
+            u_kpa = sp.pore_pressure * 1000.0
+            new_specimens.append(sp.model_copy(update={"cell_pressure": s3_kpa, "pore_pressure": u_kpa}))
+            stress_notes.append(f"σ₃: {sp.cell_pressure:g} MPa × 1000 = {s3_kpa:g} kPa; u: {sp.pore_pressure:g} MPa × 1000 = {u_kpa:g} kPa")
+        model = model.model_copy(update={"specimens": new_specimens})
+        steps.append(
+            {
+                "label": "Cell and pore pressures in kPa",
+                "expression": r"\sigma = \sigma_{MPa} \times 1000",
+                "substituted": "; ".join(stress_notes),
+                "value": round(model.specimens[0].cell_pressure, 3),
+                "unit": _U,
+                "formula_id": "unit-stress-mpa-kpa",
+                "citation": standard_citation,
+                "note": "The exam gives the pressures in MPa while the test works in kPa (1 MPa = 1000 kPa) — converted here, not assumed.",
+            }
+        )
 
     D0 = model.initial_diameter
     L0 = model.initial_length
@@ -324,17 +377,17 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
         # Nomenclature: every symbol used in the steps, raw (given) then derived,
         # so the Worked Calculation reads like a proper hand calc.
         "parameters": [
-            {"symbol": r"D_0", "name": "Initial specimen diameter", "value": f"{D0:g}", "unit": "mm", "role": "given"},
-            {"symbol": r"L_0", "name": "Initial specimen length", "value": f"{L0:g}", "unit": "mm", "role": "given"},
+            {"symbol": r"D_0", "name": "Initial specimen diameter", "value": f"{D0:g}", "unit": "mm", "role": "derived" if size_converted else "given"},
+            {"symbol": r"L_0", "name": "Initial specimen length", "value": f"{L0:g}", "unit": "mm", "role": "derived" if size_converted else "given"},
             {"symbol": "C", "name": "Proving-ring calibration", "value": f"{C:g}", "unit": "N/div", "role": "given"},
             {"symbol": r"\sigma_3", "name": "Cell (confining) pressure — total",
-             "value": _join(s3_list), "unit": _U, "role": "given"},
+             "value": _join(s3_list), "unit": _U, "role": "derived" if stress_converted else "given"},
             {"symbol": "R", "name": "Proving-ring reading at failure",
              "value": _join(R_list), "unit": "div", "role": "given"},
             {"symbol": r"\Delta L", "name": "Axial deformation at failure",
-             "value": _join(dL_list), "unit": "mm", "role": "given"},
+             "value": _join(dL_list), "unit": "mm", "role": "derived" if size_converted else "given"},
             {"symbol": "u", "name": "Pore-water pressure at failure",
-             "value": _join(u_list), "unit": _U, "role": "given"},
+             "value": _join(u_list), "unit": _U, "role": "derived" if stress_converted else "given"},
             {"symbol": r"A_0", "name": "Initial area, πD₀²/4", "value": f"{A0:.2f}", "unit": "mm²", "role": "derived"},
             {"symbol": r"\varepsilon_a", "name": "Axial strain at failure",
              "value": _join([e * 100 for e in eps_list], ".2f"), "unit": "%", "role": "derived"},
