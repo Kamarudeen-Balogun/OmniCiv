@@ -22326,3 +22326,126 @@ value by arithmetic; punching still agrees).
   note left in tables.ts; the Phase 2 pass-2 finding
   (S460 plate p_bs 550 vs Table 32's 670) belongs to
   the steel batch.
+
+## 2026-12-05 — Table links clickable fix (coordinator, pushed engine 0bc3c5e2 + web a147c433)
+
+The owner's three complaints all traced to real gaps,
+verified against real flexure/shear payloads — all fixed.
+
+### What was broken and fixed
+
+1. **Table refs not clickable** — the matcher worked, but
+   the mentions the engine emits never reached it: Table
+   3.25 lived inside a KaTeX expression (un-linkable by
+   construction), "(Table 3.7)" sat in mono `substituted`
+   text, and the matcher demanded "Fig." with a period
+   while the engine writes "Fig 3.3" (11×, 0 with a
+   period). Fixed: all 8 expression sites in 7 files
+   moved the reference into the step `note` (formula
+   unchanged, no number moved); `substituted` now routes
+   through a new `MonoTableLinks` (probe proved ClauseText
+   mangles mono lines — `0.5v_c` splits into an
+   equation); matcher extended to `Fig.?`. Correction to
+   the diagnosis: the 8th site is **not** strip_footing
+   (it has no punching check) — it's the second flexure
+   site.
+2. **Citations not clickable** — the narration "Sources:"
+   lines under result/report turns rendered
+   `citations.join(" · ")` as plain text, while follow-up
+   answer citations already linked. Fixed: narration
+   citations now resolve via `resolveCitationHrefs` (same
+   path as follow-ups) and render as links in `ChatThread`
+   and `NarrationCard`; old `string[]` threads degrade to
+   plain text, uncatalogued codes stay plain, never a
+   guessed slug. `step.citation` now carries a resolved
+   `citationHref` (proven synthetically: `BS 8110-1:1997,
+   §3.5.3` → `/knowledge/bs-8110-1`); in this
+   flexure/shear result all step citations are null, so
+   no line renders there. Standards-answer Sources
+   verified by code trace — already linking, no change.
+3. **No limitations or conditions** — limitations were
+   genuinely dropped (`WorkedExample` had no field,
+   `mapEngine` dropped them); now plumbed and rendered
+   via `ClauseText` on both surfaces. Conditions were in
+   the payload but buried in dense mono substituted
+   lines — now asserted rendering in both surfaces; and
+   the ductility number **x/d = 0.4415 rendered nowhere**
+   (intermediate result only) — the engine now states it
+   in the K/K′ step (`x/d = 0.4415 ≤ 0.5 → ductile`),
+   plus V_s = 126.4 kN surfaced in shear.
+
+### Verification (this batch, all green)
+
+- Render harness (real payloads through real
+  `ChatResultCard` + `WorkedCalculation`): **22 FAILURES
+  pre-fix → 134 PASS, 0 FAIL post-fix**
+- Shipped smoke: **18 RENDER FAILURES fail-before →
+  193 PASS, 0 FAIL**. Parent re-ran the smoke with the
+  documented invocation (`--tsconfig
+  ./scripts/smoke-tsconfig.json --import
+  ./scripts/smoke-render-register.mjs` — plain tsx
+  cannot run it, the components need the CSS/next-link
+  stubs): **all PASS**. Note: the parent's first attempt
+  with the old bare invocation crashed — the smoke's
+  header documents the loader invocation; read it
+  before running it bare.
+- Engine suite: **1,610 passed** (1,599 + 11 new),
+  S3/S4/S5 goldens unmoved. Parent re-ran the suite:
+  **1,610 passed**.
+- Regen `--check`: **88/88 verified** (went stale
+  mid-task when the web `citationHref` work landed after
+  the engine regen; fresh regen is 769,671 bytes with
+  `citationHref: null` on 697 steps — DB unreachable
+  locally, by design — and no key on the 6 steps whose
+  citation is null)
+- Typecheck: **exit 0** (twice, incl. after the final
+  edit); `next build`: **exit 0** (twice, sequential);
+  course smoke: **2,031/2,031**
+- Parent verified both manifests (engine 14 entries,
+  web 34 entries, NUL-separated, single trailing NUL,
+  all exist; web 1.9 MB, under the ~3 MB push limit)
+  before pushing. Remote HEAD at push time was 50d22dcc
+  ("[skip ci] Regenerate verified testing examples" —
+  the auto-publish workflow's commit-back after the
+  S3+S4+S5 push, not a conflicting change).
+- Evidence:
+  `~/workspace/omniciv-diagnosis/table-links-fix-evidence.md`.
+
+### Coordinator's own additions after the workers
+
+- Fixed the two example files worker W flagged as
+  out-of-scope (`combined-footing-example.ts`,
+  `raft-foundation-example.ts` — same stale punching
+  expression, tail removed + note added).
+- Found a 9th trapped mention by final tree-wide grep:
+  `FORMULA_LATEX.rc_col_biaxial_beta` carried
+  `\text{(Table 3.22)}` — tail stripped; the reference
+  stays linkable via the step label + substituted. Final
+  grep: zero trapped table mentions anywhere in
+  `services/`, `apps/web/src/`, `scripts/`, `infra/`.
+
+### Per-surface verdict
+
+Links now work in **both** chat and analysis page for:
+labels, notes, substituted (mono preserved), expression
+refs (via their notes), limitations (flexure Table 3.25
+links; shear's 2 entries render), narration Sources,
+and step.citations. Conditions render in both surfaces:
+z-cap, K vs K′, min-not-evaluated / min-max-do-not-govern,
+x/d ductility, and the shear ceiling/band/governing
+statements.
+
+### Flagged, not fixed
+
+- Shear example still uses `0.95·f_yv` while the engine
+  uses `0.87` (numbers self-consistent with 0.95, kept
+  per "don't change numbers") — engine-audit item.
+- Fallback-path citations stay plain when the engine is
+  unreachable (shared object must not be mutated) —
+  worker W proposed cloning the fallback before
+  attaching hrefs; **awaiting owner's yes/no**, not
+  built.
+- 390px live check still owed (no new layout
+  primitives; needs his phone).
+- Standards Sources verified by code trace only, no
+  live orchestrator call from this session.
