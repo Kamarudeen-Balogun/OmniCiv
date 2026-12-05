@@ -385,7 +385,7 @@ def compute(model: CustomFormulaInput, standard_citation: str | None) -> dict:
             {
                 "name": check.name,
                 "passed": outcome,
-                "detail": f"{_substitute(tree, env)} — {check.message}",
+                "detail": f"{'PASSED' if outcome else 'FAILED'}: {_substitute(tree, env)} — {check.message}",
             }
         )
 

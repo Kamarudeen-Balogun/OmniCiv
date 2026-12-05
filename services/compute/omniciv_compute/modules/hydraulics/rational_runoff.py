@@ -105,7 +105,14 @@ def run(model: RationalRunoffInput, standard_citation: str | None = None) -> dic
         r"Q_p = \frac{C\,i\,A}{3.6}",
         f"{C:g} × {i:g} × {A:g} ÷ 3.6 = {Qp} {_M3_S}",
         Qp, _M3_S, "rational-method", cite,
-        note="The 3.6 converts mm/hr over km² into m³/s. Only the C fraction of the rain becomes runoff — the rest infiltrates or ponds.",
+        note="The 3.6 converts mm/hr over km² into m³/s. Only the C fraction of the rain becomes runoff — the rest infiltrates or ponds. "
+             + (
+                 f"A = {A:g} km² > 5 km², so the rational method is stretched past its ~5 km² "
+                 "range — a hydrograph method is needed for a catchment this size (see the limitation)"
+                 if A > 5
+                 else f"A = {A:g} km² ≤ 5 km², so the rational method's small-catchment "
+                      "condition holds — the whole catchment sees the same storm"
+             ),
     ))
     checks.assert_true("qp_positive", Qp > 0, f"peak discharge Qp = {Qp} m³/s must be positive")
 

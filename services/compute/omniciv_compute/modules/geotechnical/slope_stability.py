@@ -304,6 +304,8 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
                 round(d["u"], 2), _KPA, "ss_porepressure", cite,
                 note=("steady seepage parallel to the slope, water table at the ground surface — "
                       "fully saturated slope; a deeper water table gives a smaller u and a higher FS"
+                      + (f"; r_u = {model.r_u:g} is also supplied but seepage governs, so r_u is not used"
+                         if model.r_u > 0 else "")
                       if model.seepage_parallel else None),
             ))
         steps.append(_step(
@@ -312,7 +314,14 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
             f"σ_n = {d['sigma_n']:.2f} kPa, τ = {d['tau']:.2f} kPa, τ_f = {d['tau_f']:.2f} kPa → FS = {fs:.3f}"
             if math.isfinite(fs) else "τ = 0 (level slope) → FS → ∞",
             round(fs, 3) if math.isfinite(fs) else None, "", "ss_infinite", cite,
-            note=("dry cohesionless slope: FS = tanφ'/tanβ" if model.c == 0 and model.r_u == 0 and not model.seepage_parallel else None),
+            note=("dry cohesionless slope: FS = tanφ'/tanβ" if model.c == 0 and model.r_u == 0 and not model.seepage_parallel else None)
+            if not math.isfinite(fs) else
+            (f"σ' = {d['sig_eff']:.2f} kPa is negative (u exceeds σ_n), so the frictional term is clamped to zero — only cohesion resists"
+             if d["sig_eff"] < 0 else
+             f"dry slope (r_u = 0, no seepage), so u = 0 and σ' = σ_n = {d['sigma_n']:.2f} kPa"
+             + (" — with no cohesion FS = tanφ'/tanβ" if model.c == 0 else "")
+             if model.r_u == 0 and not model.seepage_parallel else
+             f"u = {d['u']:.2f} kPa lowers σ' to {d['sig_eff']:.2f} kPa, so the frictional resistance is reduced"),
         ))
         checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
         results = [
@@ -336,18 +345,30 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
     elif method == "planar":
         H = float(model.H)
         fs, th, curve, detail = _fs_planar(model, phi, beta, H)
+        if detail["b_top"] > 0 and model.surcharge > 0:
+            _surcharge_note = (f"surcharge q = {model.surcharge:g} kPa acts over the crest width {detail['b_top']:.2f} m, "
+                               f"adding {detail['V'] - detail['W']:.2f} kN/m to the wedge weight (V = {detail['V']:.2f} kN/m)")
+        elif model.surcharge > 0:
+            _surcharge_note = "no crest width remains on the critical plane (b_top = 0), so the surcharge adds nothing to the wedge"
+        else:
+            _surcharge_note = "no surcharge on the crest, so the wedge weight is the soil alone"
+        if model.r_u > 0:
+            _surcharge_note += (f"; r_u = {model.r_u:g} is supplied but the Culmann wedge applies no pore pressure "
+                                "— the FS is computed dry")
         steps.append(_step(
             "Culmann wedge weight and forces on the trial plane",
             r"W=\tfrac12\gamma H^2\dfrac{\sin(\beta-\theta)}{\sin\theta\sin\beta},\quad N=V\cos\theta,\ T=V\sin\theta",
             f"critical θ = {math.degrees(th):.1f}°: W = {detail['W']:.2f} kN/m, L = {detail['L']:.2f} m, N = {detail['N']:.2f}, T = {detail['T']:.2f} kN/m",
             round(detail["W"], 2), _KNM, "ss_culmann", cite,
+            note=_surcharge_note,
         ))
         steps.append(_step(
             "Factor of safety on the critical plane (minimised over θ)",
             r"FS(\theta)=\dfrac{c'L+N\tan\varphi'}{T},\qquad \theta_{cr}\approx\tfrac{\beta+\varphi'}{2}",
             f"FS = ({model.c:g}·{detail['L']:.2f} + {detail['N']:.2f}·tan{model.phi:g}°)/{detail['T']:.2f} = {fs:.3f}",
             round(fs, 3) if math.isfinite(fs) else None, "", "ss_culmann", cite,
-            note="the reported plane is the one giving the lowest FS",
+            note=f"the reported plane is the one giving the lowest FS — θ_cr = {math.degrees(th):.1f}° "
+                 f"against the (β+φ')/2 ≈ {(model.slope_angle_deg + model.phi) / 2:.1f}° rule of thumb",
         ))
         checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
         results = [
@@ -391,7 +412,12 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
             r"FS=\dfrac{1}{\sum W_i\sin\alpha_i}\sum\dfrac{c'b_i+(W_i-u_ib_i)\tan\varphi'}{m_{\alpha,i}},\ \ m_{\alpha,i}=\cos\alpha_i+\dfrac{\sin\alpha_i\tan\varphi'}{FS}",
             f"FS_Bishop = {fs_bishop:.3f} (converged from FS_Fellenius = {fs_fell:.3f})",
             round(fs_bishop, 3), "", "ss_bishop", cite,
-            note="Bishop satisfies vertical equilibrium of each slice — the standard design value",
+            note="Bishop satisfies vertical equilibrium of each slice — the standard design value"
+                 + (f"; FS_Bishop = {fs_bishop:.3f} sits at/above FS_Fellenius = {fs_fell:.3f}, as usual — the inter-slice forces add resistance"
+                    if fs_bishop >= fs_fell else
+                    f"; FS_Bishop = {fs_bishop:.3f} sits below FS_Fellenius = {fs_fell:.3f} — unusual, check the trial circle")
+                 + ("; some slices reached the small-m_α floor (steep base near the toe at low FS), so the Bishop value there is sensitive"
+                    if sums["small_m"] else ""),
         ))
         if sums["small_m"]:
             limitations.append("some slices reached a small m_α (steep base near the toe at low FS); the Bishop value there is sensitive — verify with a flatter trial circle or a rigorous method")
@@ -415,21 +441,47 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
     # ── CRITICAL HEIGHT (infinite / planar) ──────────────────────────────────
     if model.solve_for == "critical_height":
         target = model.target_fs
+        hc: float | None = None
+        hc_note: str | None = None
         if model.c <= 0:
             limitations.append("for a cohesionless slope the factor of safety is independent of height — there is no finite critical height (only the slope angle matters)")
-            hc = None
+            # Say whether that height-independent FS sits above or below the target.
+            _fs_given = (_fs_infinite(model, phi, beta, float(model.z))[0] if method == "infinite"
+                         else _fs_planar(model, phi, beta, float(model.H))[0])
+            hc_note = (f"FS = {_fs_given:.3f} at the given size and FS does not change with height for a cohesionless slope — "
+                       f"the slope is unconditionally {'stable' if _fs_given > target else 'unsafe'} at this angle "
+                       f"(FS {'>' if _fs_given > target else '<'} the target {target:g})")
         elif method == "infinite":
-            hc = _bisect_height(lambda x: _fs_infinite(model, phi, beta, x)[0], target, 0.05, 500.0)
+            _fn = lambda x: _fs_infinite(model, phi, beta, x)[0]
+            if _fn(0.05) < target:
+                hc_note = ("FS is already below the target at the smallest size tried (0.05 m), "
+                           "so no critical height exists — the slope is unsafe at any height")
+            elif _fn(500.0) > target:
+                hc_note = ("FS is still above the target at the largest size tried (500 m), "
+                           "so no critical height exists within the search range")
+            else:
+                hc = _bisect_height(_fn, target, 0.05, 500.0)
         else:  # planar
-            hc = _bisect_height(lambda x: _fs_planar(model, phi, beta, x)[0], target, 0.05, 500.0)
+            _fn = lambda x: _fs_planar(model, phi, beta, x)[0]
+            if _fn(0.05) < target:
+                hc_note = ("FS is already below the target at the smallest size tried (0.05 m), "
+                           "so no critical height exists — the slope is unsafe at any height")
+            elif _fn(500.0) > target:
+                hc_note = ("FS is still above the target at the largest size tried (500 m), "
+                           "so no critical height exists within the search range")
+            else:
+                hc = _bisect_height(_fn, target, 0.05, 500.0)
+        if hc is not None and hc_note is None:
+            hc_note = (f"at H = {hc:.2f} m the FS falls to the target {target:g} — below this height the slope is safer, "
+                       "above it less safe")
         dim_name = "critical slip depth" if method == "infinite" else "critical height"
         steps.append(_step(
             f"{dim_name.capitalize()} for FS = {target:g}",
             r"\text{find }H:\ FS(H)=FS_{target}",
             (f"{dim_name} H = {hc:.2f} m at FS = {target:g}" if hc is not None
-             else "FS is independent of height for this slope (see note)"),
+             else "no critical height — FS does not fall to the target at any height (see note)"),
             round(hc, 2) if hc is not None else None, _M if hc is not None else "", "ss_critical_height", cite,
-            note=("the slope is unconditionally stable/unstable at this angle" if hc is None else None),
+            note=hc_note,
         ))
         given = float(model.z) if method == "infinite" else float(model.H)
         results.insert(0, {"key": "H_c", "symbol": ("z_c" if method == "infinite" else "H_c"),

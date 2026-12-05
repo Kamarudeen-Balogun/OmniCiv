@@ -374,6 +374,20 @@ def run(model: TrussInput, standard_citation: str | None = None) -> dict:
                 "formula_id": "truss_zero_force",
             }
         )
+    else:
+        steps.append(
+            {
+                "label": "Zero-force members",
+                "expression": r"\text{unloaded 2-member joint} \Rightarrow \text{both zero};\ \text{unloaded joint, 2 collinear} \Rightarrow \text{3rd zero}",
+                "substituted": (
+                    "No zero-force members in this load case — every member carries axial force. "
+                    "Other load cases can still leave members unloaded."
+                ),
+                "value": 0,
+                "unit": None,
+                "formula_id": "truss_zero_force",
+            }
+        )
 
     # ── 7. Method of sections (optional cross-check of one member) ──────────
     def _cut_members(side: set[int]) -> list[int]:

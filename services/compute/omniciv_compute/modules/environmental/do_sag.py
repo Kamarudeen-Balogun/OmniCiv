@@ -82,6 +82,15 @@ def run(model: DoSagInput, standard_citation: str | None = None) -> dict:
             "unit": "day",
             "formula_id": "critical_time",
             "citation": standard_citation,
+            "note": (
+                f"the bracket 1 − D0·(kr−kd)/(kd·L0) = {bracket:.4f} > 0, so the deficit first "
+                "rises to a peak downstream — an interior sag exists, and t_c is where the "
+                "deoxygenation and reaeration rates balance (dD/dt = 0)"
+                if has_interior
+                else f"the bracket 1 − D0·(kr−kd)/(kd·L0) = {bracket:.4f} ≤ 0, so the initial "
+                "deficit already exceeds any sag maximum — the deficit only falls from the "
+                "outfall, there is no interior peak, and t_c = 0"
+            ),
         }
     )
 
@@ -100,6 +109,13 @@ def run(model: DoSagInput, standard_citation: str | None = None) -> dict:
             "unit": "mg/L",
             "formula_id": "critical_deficit",
             "citation": standard_citation,
+            "note": (
+                "the peak deficit is reached at t_c downstream, not at the outfall — "
+                "the river first gets worse before it recovers"
+                if has_interior
+                else "no interior peak, so the largest deficit is the initial one at the "
+                "outfall — the river only improves downstream"
+            ),
         }
     )
 
@@ -143,6 +159,14 @@ def run(model: DoSagInput, standard_citation: str | None = None) -> dict:
             "unit": "mg/L",
             "formula_id": "do_minimum",
             "citation": standard_citation,
+            "note": (
+                f"D_c = {dc:.4f} mg/L ≥ DO_sat = {do_sat:g} mg/L, so the deficit swallows "
+                "all the oxygen — the reach goes anoxic at the bottom of the sag, and "
+                "DO_min is reported as 0 rather than a negative oxygen level"
+                if anoxic
+                else f"D_c = {dc:.4f} mg/L < DO_sat = {do_sat:g} mg/L, so the water stays "
+                "oxygenated through the sag — DO_min stays above zero"
+            ),
         }
     )
 

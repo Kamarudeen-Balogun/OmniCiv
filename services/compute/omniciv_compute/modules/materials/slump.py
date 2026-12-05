@@ -160,7 +160,11 @@ def run(model: SlumpInput, standard_citation: str | None = None) -> dict:
         {
             "label": "Consistence class (BS EN 206)",
             "expression": r"S1\ 10\text{–}40,\quad S2\ 50\text{–}90,\quad S3\ 100\text{–}150,\quad S4\ 160\text{–}210,\quad S5\ \ge 220\ \mathrm{mm}",
-            "substituted": f"reported {reported:.0f} mm → {label} ({desc})",
+            "substituted": (
+                f"reported {reported:.0f} mm lies in the {label} band ({band}) — {desc}"
+                if found is not None
+                else f"reported {reported:.0f} mm is below the S1 band (10–40 mm) — {desc}"
+            ),
             "value": class_no,
             "unit": "",
             "formula_id": "slump_class",
@@ -192,6 +196,13 @@ def run(model: SlumpInput, standard_citation: str | None = None) -> dict:
                 "unit": _MM,
                 "formula_id": "slump_specified_class",
                 "citation": standard_citation,
+                "note": (
+                    f"reported {reported:.0f} mm lies inside the specified {spec} range ({band}), "
+                    "so the mix meets the class it was ordered to"
+                    if within
+                    else f"reported {reported:.0f} mm lies outside the specified {spec} range "
+                    f"({band}), so the mix does NOT meet the class it was ordered to"
+                ),
             }
         )
 

@@ -163,6 +163,7 @@ def run(model: AggregateGradingInput, standard_citation: str | None = None) -> d
     fm: float | None = None
     if fm_terms:
         fm = sum(cr for _, cr in fm_terms) / 100.0
+        _fm_no_window = model.aggregate_type != "fine" and model.fm_min is None and model.fm_max is None
         steps.append(
             {
                 "label": "Fineness modulus",
@@ -177,6 +178,14 @@ def run(model: AggregateGradingInput, standard_citation: str | None = None) -> d
                 "unit": "",
                 "formula_id": "agg_fineness_modulus",
                 "citation": standard_citation,
+                "note": (
+                    f"{len(fm_terms)} FM-series sieves enter the sum; any sieve outside the "
+                    "standard doubling series does not count. Coarse aggregate with no "
+                    "user-supplied FM limits — the FM is reported, not judged against a window."
+                    if _fm_no_window
+                    else f"{len(fm_terms)} FM-series sieves enter the sum; any sieve outside "
+                    "the standard doubling series does not count."
+                ),
             }
         )
     else:
@@ -211,7 +220,11 @@ def run(model: AggregateGradingInput, standard_citation: str | None = None) -> d
                 {
                     "label": "Fineness modulus against the ASTM C33 window (fine aggregate)",
                     "expression": r"2.3 \le FM \le 3.1",
-                    "substituted": f"FM = {fm:.2f} → {'within' if lo <= fm <= hi else 'outside'} the 2.3–3.1 window",
+                    "substituted": (
+                        f"2.3 ≤ FM = {fm:.2f} ≤ 3.1 → within the window, so the fine aggregate passes"
+                        if lo <= fm <= hi
+                        else f"FM = {fm:.2f} lies outside 2.3–3.1 → the fine aggregate FAILS the ASTM C33 window"
+                    ),
                     "value": round(fm, 2),
                     "unit": "",
                     "formula_id": "agg_fineness_modulus",
@@ -230,7 +243,11 @@ def run(model: AggregateGradingInput, standard_citation: str | None = None) -> d
                 {
                     "label": "Fineness modulus against the specified range",
                     "expression": r"FM_{min} \le FM \le FM_{max}",
-                    "substituted": f"FM = {fm:.2f} → {'within' if lo <= fm <= hi else 'outside'} the specified {lo}–{hi} range",
+                    "substituted": (
+                        f"{lo} ≤ FM = {fm:.2f} ≤ {hi} → within the specified range, so the aggregate passes"
+                        if lo <= fm <= hi
+                        else f"FM = {fm:.2f} lies outside the specified {lo}–{hi} range → FAILS the specified range"
+                    ),
                     "value": round(fm, 2),
                     "unit": "",
                     "formula_id": "agg_fineness_modulus",
@@ -286,6 +303,24 @@ def run(model: AggregateGradingInput, standard_citation: str | None = None) -> d
                 "unit": _PCT,
                 "formula_id": "agg_envelope",
                 "citation": standard_citation,
+                "note": (
+                    f"worst margin {envelope_margin:.1f} percentage points ≥ 0, so the grading is "
+                    "within the specified envelope at every checked sieve"
+                    if envelope_margin is not None and envelope_margin >= 0
+                    else (
+                        f"worst margin {envelope_margin:.1f} percentage points < 0, so the grading is "
+                        "OUTSIDE the specified envelope at the worst sieve"
+                        if envelope_margin is not None
+                        else "no envelope band matched a sieve in the stack, so the envelope was "
+                        "not checked at all"
+                    )
+                )
+                + (
+                    f" — envelope bands for apertures not in the stack were not checked: "
+                    + ", ".join(f"{s:g} mm" for s in unmatched)
+                    if unmatched
+                    else ""
+                ),
             }
         )
         checks.assert_true(

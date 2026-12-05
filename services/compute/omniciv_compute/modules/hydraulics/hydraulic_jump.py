@@ -51,6 +51,24 @@ def _classify(fr1: float) -> str:
     return "strong jump"
 
 
+def _classify_note(fr1: float) -> str:
+    """State the USBR/Chow band the approach Froude number falls in."""
+    if fr1 <= 1.0:
+        return (
+            f"Fr₁ = {fr1:.3f} ≤ 1, so no jump forms at all — the USBR/Chow "
+            "classification needs a supercritical approach"
+        )
+    if fr1 < 1.7:
+        return f"1 < Fr₁ = {fr1:.3f} < 1.7, so an undular jump (USBR/Chow)"
+    if fr1 < 2.5:
+        return f"1.7 ≤ Fr₁ = {fr1:.3f} < 2.5, so a weak jump (USBR/Chow)"
+    if fr1 < 4.5:
+        return f"2.5 ≤ Fr₁ = {fr1:.3f} < 4.5, so an oscillating jump (USBR/Chow)"
+    if fr1 < 9.0:
+        return f"4.5 ≤ Fr₁ = {fr1:.3f} < 9, so a steady jump (USBR/Chow)"
+    return f"Fr₁ = {fr1:.3f} ≥ 9, so a strong jump (USBR/Chow)"
+
+
 def run(model: HydraulicJumpInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
@@ -82,6 +100,12 @@ def run(model: HydraulicJumpInput, standard_citation: str | None = None) -> dict
             "unit": None,
             "formula_id": "jump_froude",
             "citation": standard_citation,
+            "note": (
+                f"Fr₁ = {Fr1:.3f} > 1, so the approach is supercritical — a jump can form"
+                if Fr1 > 1
+                else f"Fr₁ = {Fr1:.3f} ≤ 1, so the approach is not supercritical — "
+                     "no jump forms and the run is an anomaly"
+            ),
         }
     )
     checks.assert_true(
@@ -120,6 +144,12 @@ def run(model: HydraulicJumpInput, standard_citation: str | None = None) -> dict
             "unit": None,
             "formula_id": "jump_froude",
             "citation": standard_citation,
+            "note": (
+                f"Fr₂ = {Fr2:.3f} < 1, so the flow leaves subcritical, as a jump requires"
+                if Fr2 < 1
+                else f"Fr₂ = {Fr2:.3f} ≥ 1, so the flow does not leave subcritical — "
+                     "the jump does not close (expected when Fr₁ ≤ 1)"
+            ),
         }
     )
     checks.assert_true(
@@ -217,6 +247,7 @@ def run(model: HydraulicJumpInput, standard_citation: str | None = None) -> dict
             "unit": _M,
             "formula_id": "jump_classification",
             "citation": standard_citation,
+            "note": _classify_note(Fr1),
         }
     )
 

@@ -236,6 +236,9 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             r"T_a = C_t\,h_n^x",
             f"T = {T:.4f} s ({t_source})" if model.T is None else f"T = {T:.4f} s (supplied)",
             round(T, 4), "s", "asce_period", cite,
+            note=(f"estimated from Table 12.8-2 (T = T_a), so the §12.8.2 cap T ≤ C_u·T_a is satisfied by construction — C_u ≥ 1.4, so T_a never exceeds it"
+                  if model.T is None else
+                  "supplied T is used as given — the ASCE 7 §12.8.2 cap T ≤ C_u·T_a is NOT applied to a supplied period in this module; check T against C_u·T_a (Table 12.8-1) before relying on V (see audit finding S16)"),
         ))
         checks.assert_true("period_positive", T > 0, "the period must be positive")
 
@@ -265,6 +268,15 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             + (f";  S_1 = {S1:g} ≥ 0.6 → 0.5·S_1/(R/I_e) = {0.5 * S1 / R_Ie:.4f}" if S1 >= 0.6 else "")
             + f"  → C_s = {Cs:.4f} (governed by {cs_governing})",
             round(Cs, 4), None, "asce_cs", cite,
+            note=(
+                (f"T = {T:.4f} s > T_L = {float(model.TL):g} s, so the long-period upper bound S_D1·T_L/(T²·(R/I_e)) applies"
+                 if model.TL is not None and T > float(model.TL) else
+                 f"T = {T:.4f} s ≤ T_L = {float(model.TL):g} s, so the ordinary upper bound S_D1/(T·(R/I_e)) applies — the long-period form does not bite"
+                 if model.TL is not None else
+                 "no T_L supplied, so the ordinary upper bound S_D1/(T·(R/I_e)) applies")
+                + (f"; S_1 = {S1:g} ≥ 0.6, so the 0.5·S_1/(R/I_e) floor is checked" if S1 >= 0.6 else
+                   f"; S_1 = {S1:g} < 0.6, so the 0.5·S_1/(R/I_e) floor does not apply")
+            ),
         ))
         checks.assert_true("cs_positive", Cs > 0, "C_s must be positive")
 
@@ -343,6 +355,11 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             r"T_1 = C_t\,H^{3/4}",
             f"T_1 = {T1:.4f} s ({t_source})" if model.T1 is None else f"T_1 = {T1:.4f} s (supplied)",
             round(T1, 4), "s", "ec8_period", cite,
+            note=(f"estimated by the §4.3.3.2.2 formula, whose scope is buildings up to 40 m — H = {float(model.height):g} m is within scope"
+                  if model.T1 is None and float(model.height) <= 40.0 else
+                  f"estimated by the §4.3.3.2.2 formula, whose scope is buildings up to 40 m — H = {float(model.height):g} m EXCEEDS that scope, so confirm T_1 with a modal analysis (see audit finding G3)"
+                  if model.T1 is None else
+                  "supplied T_1 is used as given — the §4.3.3.2.2 estimate (and its 40 m scope) does not apply"),
         ))
 
         T1_limit = min(4.0 * TC, 2.0)
@@ -383,6 +400,9 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             r"S_d(T)\ \text{(Type 1 design spectrum, 5\% damping)}",
             sd_branch + f" = {Sd_raw:.4f} g;  lower bound β·a_g = 0.2·{ag:g} = {Sd_floor:.4f} g → S_d = {Sd:.4f} g",
             round(Sd, 4), "g", "ec8_spectrum", cite,
+            note=(f"the spectrum value {Sd_raw:.4f} g is above the β·a_g floor of {Sd_floor:.4f} g, so the floor does not bite — S_d = {Sd:.4f} g"
+                  if Sd_raw >= Sd_floor else
+                  f"the spectrum value {Sd_raw:.4f} g is below the β·a_g floor of {Sd_floor:.4f} g, so the floor governs — S_d = {Sd:.4f} g"),
         ))
         checks.assert_true("sd_positive", Sd > 0, "S_d must be positive")
 
@@ -392,6 +412,9 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
             r"\lambda = 0.85\ \text{if } T_1 \le 2T_C \text{ and more than two storeys, else } 1.0",
             f"T_1 = {T1:.4f} s {'≤' if T1 <= 2.0 * TC else '>'} 2·T_C = {2.0 * TC:g} s; storeys = {model.n_storeys} → λ = {lam:g}",
             lam, None, "ec8_lambda", cite,
+            note=(f"both conditions hold (T_1 ≤ 2·T_C and {model.n_storeys} storeys > 2), so λ = 0.85"
+                  if lam == 0.85 else
+                  f"λ = 0.85 needs BOTH conditions — here {'T_1 > 2·T_C' if T1 > 2.0 * TC else ''}{' and ' if T1 > 2.0 * TC and model.n_storeys <= 2 else ''}{'only ' + str(model.n_storeys) + ' storeys (≤ 2)' if model.n_storeys <= 2 else ''} fails, so λ = 1.0"),
         ))
 
         Fb = Sd * _G * total * lam  # Sd in g × 9.81 × mass (t) × λ → kN
@@ -444,6 +467,11 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
                 r"F_x = V\,\dfrac{w_x\,h_x^k}{\sum w_i\,h_i^k}",
                 f"k = {dist_k:.3f} (T = {T:.4f} s);  Σ w_i·h_i^k = {denom:.0f} kN·m^k  →  {dist_text}",
                 round(sum(forces), 1), _KN, "seismic_distribution", cite,
+                note=(f"T = {T:.4f} s ≤ 0.5 s, so k = 1.0 (the short-period end of §12.8.3)"
+                      if T <= 0.5 else
+                      f"T = {T:.4f} s ≥ 2.5 s, so k = 2.0 (the long-period end of §12.8.3)"
+                      if T >= 2.5 else
+                      f"T = {T:.4f} s is between 0.5 s and 2.5 s, so k interpolates: k = 1 + (T − 0.5)/2 = {dist_k:.3f}"),
             ))
         else:
             denom = sum(float(s.load) * float(s.height) for s in model.storeys)

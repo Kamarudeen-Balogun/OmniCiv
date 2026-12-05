@@ -243,6 +243,7 @@ def run(model: FrameInput, standard_citation: str | None = None) -> dict:
                 "end": mem.end,
                 "E": E_gpa,
                 "G": G_gpa,
+                "g_supplied": mem.G is not None,
                 "A": A,
                 "I": I_strong,
                 "Iy": I_weak,
@@ -253,19 +254,25 @@ def run(model: FrameInput, standard_citation: str | None = None) -> dict:
 
     # ── 1. Idealisation / indeterminacy ─────────────────────────────────────
     r = sum(2 if jt.support == "pin" else (1 if jt.support == "roller" else (3 if jt.support == "fixed" else 0)) for jt in joints)
+    deg_indet = 3 * m + r - 3 * j
     steps.append(
         {
             "label": "Frame idealisation",
             "expression": r"3m + r - 3j",
-            "substituted": f"3×{m} + {r} − 3×{j} = {3 * m + r - 3 * j}",
-            "value": float(3 * m + r - 3 * j),
+            "substituted": f"3×{m} + {r} − 3×{j} = {deg_indet}",
+            "value": float(deg_indet),
             "unit": None,
             "formula_id": "frame_determinacy",
             "citation": standard_citation,
             "note": (
                 f"{j} joints, {m} members, {r} reaction components — degree of indeterminacy "
-                f"{3 * m + r - 3 * j}. The stiffness method solves indeterminate frames, so this "
-                "is reported, not a gate; only a mechanism is refused."
+                f"{deg_indet}. "
+                + (f"3m + r − 3j = 0, so the frame is statically determinate — equilibrium alone would solve it, but the stiffness method is used anyway."
+                   if deg_indet == 0 else
+                   f"3m + r − 3j = {deg_indet} > 0, so the frame is indeterminate to the {deg_indet}{'st' if deg_indet == 1 else 'nd' if deg_indet == 2 else 'rd' if deg_indet == 3 else 'th'} degree — equilibrium alone cannot solve it, which is why the stiffness method is used."
+                   if deg_indet > 0 else
+                   f"3m + r − 3j = {deg_indet} < 0 — fewer restraints than equilibrium needs, so the frame may be a mechanism; the stiffness solve below is the test.")
+                + " The stiffness method solves indeterminate frames, so this is reported, not a gate; only a mechanism is refused."
             ),
         }
     )
@@ -291,7 +298,10 @@ def run(model: FrameInput, standard_citation: str | None = None) -> dict:
                 "note": (
                     "Strong-axis inertia is the in-plane one (PyNite Iz governs in-plane bending "
                     "for beams and columns alike); the section is oriented with its strong axis in "
-                    "the frame plane. Out-of-plane buckling is not assessed."
+                    "the frame plane. Out-of-plane buckling is not assessed. "
+                    + (f"G = {row['G']:g} GPa was supplied."
+                       if row["g_supplied"] else
+                       f"G = {row['G']:g} GPa is the default G = E/2(1+ν) with ν = 0.3, not a supplied value.")
                 ),
             }
         )

@@ -89,7 +89,15 @@ def run(model: ConcreteMixDesignInput, standard_citation: str | None = None) -> 
         f"f'_c + 1.34s = {_num(fck)} + 1.34 × {_num(s)} = {_num(round(fcr1, 2))} MPa; "
         f"f'_c + 2.33s − 3.45 = {_num(fck)} + 2.33 × {_num(s)} − 3.45 = {_num(round(fcr2, 2))} MPa → f_cr = {_num(round(fcr, 2))} MPa",
         round(fcr, 2), _MPA, "mix_target_strength", cite,
-        note="The larger of the two governs — the mix is designed for the mean, not the characteristic strength.",
+        note=(
+            f"the first term governs: f'_c + 1.34s = {_num(round(fcr1, 2))} MPa ≥ "
+            f"f'_c + 2.33s − 3.45 = {_num(round(fcr2, 2))} MPa — the mix is designed for "
+            "the mean, not the characteristic strength."
+            if fcr1 >= fcr2
+            else f"the second term governs: f'_c + 2.33s − 3.45 = {_num(round(fcr2, 2))} MPa > "
+            f"f'_c + 1.34s = {_num(round(fcr1, 2))} MPa — the mix is designed for "
+            "the mean, not the characteristic strength."
+        ),
     ))
 
     # ── Cement content ───────────────────────────────────────────────────────
@@ -122,6 +130,14 @@ def run(model: ConcreteMixDesignInput, standard_citation: str | None = None) -> 
             False,
             f"cement + water + air already fill {_num(round(1 - v_agg, 3))} m³ of the cubic metre — no volume is left for aggregate; lower the water content or the w/c ratio",
         )
+        steps.append(_step(
+            "Aggregate volume — no volume left",
+            r"V_{agg} = 1 - V_{cement} - V_{water} - V_{air}",
+            f"V_cement + V_water + V_air = {_num(round(1 - v_agg, 3))} m³ ≥ 1 m³, so "
+            f"V_agg = {_num(round(v_agg, 5))} m³ ≤ 0 — no volume is left for aggregate; "
+            "lower the water content or the w/c ratio",
+            round(v_agg, 5), _M3, "mix_aggregates", cite,
+        ))
         limitations.append(
             "no volume is left for aggregate — the supplied water content and w/c ratio cannot make 1 m³ of concrete; the run reports an anomaly and no proportions"
         )

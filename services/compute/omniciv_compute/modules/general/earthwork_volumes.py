@@ -123,12 +123,14 @@ def run(model: EarthworkVolumesInput, standard_citation: str | None = None) -> d
 
     net_ea = cut_ea - fill_ea
     net_pr = cut_pr - fill_pr
+    _net_word = lambda v: "net cut" if v >= 0 else "net fill"
     steps.append(_step(
         "Totals and net (cut − fill)",
         r"V_{net} = V_{cut} - V_{fill}",
-        f"end-area: cut {_num(round(cut_ea, 2))} − fill {_num(round(fill_ea, 2))} = {_num(round(net_ea, 2))} m³ (net cut); "
-        f"prismoidal: cut {_num(round(cut_pr, 2))} − fill {_num(round(fill_pr, 2))} = {_num(round(net_pr, 2))} m³ (net cut)",
+        f"end-area: cut {_num(round(cut_ea, 2))} − fill {_num(round(fill_ea, 2))} = {_num(round(net_ea, 2))} m³ ({_net_word(net_ea)}); "
+        f"prismoidal: cut {_num(round(cut_pr, 2))} − fill {_num(round(fill_pr, 2))} = {_num(round(net_pr, 2))} m³ ({_net_word(net_pr)})",
         round(net_ea, 2), _M3, "earthwork_net", cite,
+        note="A positive net is cut (more dug than placed); a negative net is fill (more placed than dug).",
     ))
 
     checks.assert_true(

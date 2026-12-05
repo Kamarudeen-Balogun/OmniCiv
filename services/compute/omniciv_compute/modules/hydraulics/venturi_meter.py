@@ -101,12 +101,15 @@ def run(model: VenturiMeterInput, standard_citation: str | None = None) -> dict:
 
     # ── Step 2: throat area ──────────────────────────────────────────────────
     A2 = math.pi / 4.0 * D2 * D2
+    area_ratio = (D2 / D1) ** 2
+    halved = abs(D2 * 2.0 - D1) < 1.0e-9
     steps.append(_step(
         "Throat area",
         r"A_2 = \frac{\pi}{4}D_2^2",
         f"(π/4) × {D2:g}² = {A2:.6f} {_M2}",
         round(A2, 6), _M2, "venturi-area", cite,
-        note="A quarter of the upstream area — the diameter halved.",
+        note=f"A₂/A₁ = (D₂/D₁)² = {area_ratio:.3g} — the throat is {area_ratio:.3g} of the upstream area"
+             + (" — the diameter halved" if halved else ""),
     ))
 
     # ── Step 3: throat velocity (continuity) ─────────────────────────────────
@@ -116,7 +119,7 @@ def run(model: VenturiMeterInput, standard_citation: str | None = None) -> dict:
         r"V_2 = \frac{Q}{A_2}",
         f"{Q:g} ÷ {A2:.6f} = {V2:.4f} {_MS}",
         round(V2, 4), _MS, "venturi-velocity", cite,
-        note="Four times the upstream velocity — the same discharge squeezed through a quarter of the area.",
+        note=f"{V2 / V1:.3g}× the upstream velocity — the same discharge squeezed through {area_ratio:.3g} of the area.",
     ))
     checks.assert_true(
         "continuity_closes",

@@ -131,6 +131,13 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
             f"the maximum load ({Pmax:g} kN) is below the yield load ({Py:g} kN) — "
             "the test data contradicts itself, so no strengths are reported"
         )
+        steps.append(_step(
+            "Strengths — not reported",
+            r"f_u \ge f_y",
+            f"P_max = {Pmax:g} kN < P_y = {Py:g} kN, so the maximum load is below the yield "
+            "load — the data contradicts itself and no strengths are reported",
+            None, None, "tensile_ultimate", standard_citation,
+        ))
         return _fail(model, steps, checks, limitations, standard_citation)
     checks.assert_true(
         "elongation_nonnegative",
@@ -142,6 +149,13 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
             f"the final gauge length ({Lu:g} mm) is shorter than the original ({L0:g} mm) — "
             "a broken coupon cannot shrink, so no elongation is reported"
         )
+        steps.append(_step(
+            "Elongation — not reported",
+            r"L_u \ge L_0",
+            f"L_u = {Lu:g} mm < L_0 = {L0:g} mm — a broken coupon cannot shrink, so no "
+            "elongation is reported",
+            None, None, "tensile_elongation", standard_citation,
+        ))
         return _fail(model, steps, checks, limitations, standard_citation)
 
     # ── Yield and ultimate strength ──────────────────────────────────────────
@@ -166,7 +180,14 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
         r"\dfrac{f_u}{f_y}",
         f"f_u/f_y = {fu:.2f}/{fy:.2f} = {ratio:.3f}",
         round(ratio, 3), "", "tensile_ratio", standard_citation,
-        note="The margin between yielding and fracture — the strain-hardening reserve. A ratio near 1.0 means the bar breaks almost as soon as it yields.",
+        note=(
+            "The margin between yielding and fracture — the strain-hardening reserve. "
+            f"f_u/f_y = {ratio:.3f} > 1, as it must be: the maximum load is at least the yield "
+            "load, so the bar hardens before it breaks."
+            if ratio > 1.0
+            else "The margin between yielding and fracture — the strain-hardening reserve. "
+            "f_u/f_y = 1.000: the bar breaks as soon as it yields, with no strain-hardening reserve."
+        ),
     ))
 
     # ── Percentage elongation after fracture ─────────────────────────────────
@@ -196,6 +217,13 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
                 "modulus not computed — the elastic readings do not rise together "
                 "(load and extension must both increase along the elastic line)"
             )
+            steps.append(_step(
+                "Modulus of elasticity — not computed",
+                r"E = \dfrac{\sum \sigma\,\varepsilon}{\sum \varepsilon^{2}}",
+                "the elastic readings do not rise together (load and extension must both "
+                "increase along the elastic line), so no modulus is fitted",
+                None, None, "tensile_modulus", standard_citation,
+            ))
         else:
             num = sum(s * e for s, e in pts)
             den = sum(e * e for _, e in pts)
@@ -206,7 +234,15 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
                 r"E = \dfrac{\sum \sigma\,\varepsilon}{\sum \varepsilon^{2}}",
                 f"per reading: {per_point} → E = {E:,.0f} {_MPA}",
                 round(E, 0), _MPA, "tensile_modulus", standard_citation,
-                note="Fit through the origin over the elastic readings supplied; each reading's own σ/ε is shown so the fit can be checked.",
+                note=(
+                    "Fit through the origin over the elastic readings supplied; each reading's "
+                    f"own σ/ε is shown so the fit can be checked. E = {E:,.0f} MPa lies in the "
+                    "100–300 GPa range expected for steel."
+                    if 100000.0 <= E <= 300000.0
+                    else "Fit through the origin over the elastic readings supplied; each reading's "
+                    f"own σ/ε is shown so the fit can be checked. E = {E:,.0f} MPa lies OUTSIDE "
+                    "the 100–300 GPa range expected for steel — check the readings."
+                ),
             ))
             checks.assert_true(
                 "modulus_physical",
@@ -233,6 +269,41 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
             elong >= model.min_elongation_pct,
             f"elongation A = {elong:.2f}% must reach the specified minimum {model.min_elongation_pct:g}%",
         )
+
+    # ── Specification minima, stated as one step ─────────────────────────────
+    _spec_parts: list[str] = []
+    if model.min_yield_mpa is not None:
+        _spec_parts.append(
+            f"f_y = {fy:.2f} MPa vs minimum {model.min_yield_mpa:g} MPa → "
+            f"{'OK' if fy >= model.min_yield_mpa else 'FAIL'}"
+        )
+    if model.min_ultimate_mpa is not None:
+        _spec_parts.append(
+            f"f_u = {fu:.2f} MPa vs minimum {model.min_ultimate_mpa:g} MPa → "
+            f"{'OK' if fu >= model.min_ultimate_mpa else 'FAIL'}"
+        )
+    if model.min_elongation_pct is not None:
+        _spec_parts.append(
+            f"A = {elong:.2f}% vs minimum {model.min_elongation_pct:g}% → "
+            f"{'OK' if elong >= model.min_elongation_pct else 'FAIL'}"
+        )
+    if _spec_parts:
+        _all_pass = (
+            (fy >= model.min_yield_mpa if model.min_yield_mpa is not None else True)
+            and (fu >= model.min_ultimate_mpa if model.min_ultimate_mpa is not None else True)
+            and (elong >= model.min_elongation_pct if model.min_elongation_pct is not None else True)
+        )
+        steps.append(_step(
+            "Specification minima (user-supplied)",
+            r"f_y \ge f_{y,min},\quad f_u \ge f_{u,min},\quad A \ge A_{min}",
+            "; ".join(_spec_parts),
+            None, None, "tensile_yield", standard_citation,
+            note=(
+                "every supplied minimum is met, so the coupon passes the specification"
+                if _all_pass
+                else "at least one supplied minimum is NOT met, so the coupon fails the specification"
+            ),
+        ))
 
     results: list[dict] = [
         {"key": "area", "symbol": "A", "value": round(A, 2), "unit": _MM2, "classification": "result"},

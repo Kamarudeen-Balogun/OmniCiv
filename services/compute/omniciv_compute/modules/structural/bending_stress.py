@@ -114,7 +114,9 @@ def run(model: BendingStressInput, standard_citation: str | None = None) -> dict
         r"\sigma_{max} = \frac{M}{Z}",
         f"{_num(M_Nmm)} N·mm ÷ {Z} mm³ = {sigma} N/mm² = {sigma} {_MPA}",
         sigma, _MPA, "bending-stress", cite,
-        note="Tension at the bottom fibre, compression at the top, zero at the neutral axis.",
+        note=("Sagging (M ≥ 0): tension at the bottom fibre, compression at the top, zero at the neutral axis."
+              if M_knm >= 0 else
+              f"Hogging (M = {M_knm:g} kN·m < 0): the fibres reverse — tension at the top, compression at the bottom; the magnitude is |σ_max| = {abs(sigma)} MPa."),
     ))
 
     # ── Step 4: check — My/I ─────────────────────────────────────────────────

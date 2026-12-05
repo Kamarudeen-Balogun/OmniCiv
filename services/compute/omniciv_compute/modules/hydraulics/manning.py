@@ -96,6 +96,24 @@ def _q_of(shape, b, z, D, y, n, S) -> float:
     return V * area
 
 
+def _froude_note(Fr: float, regime: str) -> str:
+    """State the Froude comparison for the exact regime happening."""
+    if regime == "critical":
+        return (
+            f"Fr = {Fr:.3f} ≈ 1, so the flow is critical — the boundary between "
+            "subcritical and supercritical, where a disturbance travels at the flow itself"
+        )
+    if regime == "subcritical":
+        return (
+            f"Fr = {Fr:.3f} < 1, so the flow is subcritical — slow and deep; "
+            "a disturbance can still travel upstream"
+        )
+    return (
+        f"Fr = {Fr:.3f} > 1, so the flow is supercritical — fast and shallow; "
+        "a disturbance cannot travel upstream"
+    )
+
+
 def _solve_normal_depth(shape, b, z, D, n, S, target_Q, citation):
     """Find the depth y with Q(y) = target_Q by bisection on the monotone Q(y).
 
@@ -141,6 +159,16 @@ def _solve_normal_depth(shape, b, z, D, n, S, target_Q, citation):
             r"Q_{\max} = \max_{y} Q(y)",
             f"Q_max = {q_hi:.3f} {_M3S} {where} < target {target_Q:g} {_M3S}",
             round(q_hi, 3), _M3S, "manning_normal_depth", citation,
+            note=(
+                "Q(y) peaks near y ≈ 0.94 D and then falls, so the bracket is taken "
+                "on the sub-maximal branch — even the peak discharge cannot reach "
+                "the target, so no normal depth exists"
+                if shape == "circular"
+                else (
+                    f"even at the {hi:g} m depth cap the section cannot carry the "
+                    "target, so no normal depth exists"
+                )
+            ),
         )
         detail = (
             f"target discharge {target_Q:g} m³/s exceeds the maximum this section can carry "
@@ -374,6 +402,7 @@ def run(model: ManningChannelInput, standard_citation: str | None = None) -> dic
         r"Fr = \dfrac{V}{\sqrt{g\,A/T}}",
         f"Fr = {V:.3f}/√({_G:g}·{area:.3f}/{T:.3f}) = {Fr:.3f} → {regime}",
         round(Fr, 3), None, "manning_froude", standard_citation,
+        note=_froude_note(Fr, regime),
     ))
 
     # ── 8. Specific energy (depth + velocity head) ────────────────────────────

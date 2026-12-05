@@ -60,6 +60,21 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
     return s
 
 
+def _regime_note(Re: float, relation: str) -> str:
+    """State the Reynolds comparison for the friction-factor relation used
+    (mirror of hyd.pipe_flow's helper — the same kernel, the same words)."""
+    if Re < 4000.0:
+        return (
+            f"Re = {Re:,.0f} lies in the transitional range (2300–4000), so the "
+            f"{relation} relation is used anyway and the head loss is indicative — "
+            "see the limitation"
+        )
+    return (
+        f"Re = {Re:,.0f} ≥ 4000, so the flow is fully turbulent and the "
+        f"{relation} relation applies"
+    )
+
+
 def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
@@ -102,6 +117,12 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
         r"V = \dfrac{Q}{A}",
         f"V = {Q:.5g}/{area:.5f} = {V:.4f} {_MS}",
         round(V, 4), _MS, "pump_velocity", standard_citation,
+        note=(
+            f"V = {V:.4f} m/s is above the usual 3 m/s guide for pumped water lines — "
+            "head loss grows with V², so a larger pipe may pay for itself (see the limitation)"
+            if V > 3.0
+            else f"V = {V:.4f} m/s ≤ 3 m/s, inside the usual guide for pumped water lines"
+        ),
     ))
     checks.non_negative("velocity_positive", V, "V")
 
@@ -111,6 +132,8 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
             r"h_f = \dfrac{10.67\,L\,Q^{1.852}}{C^{1.852}\,D^{4.87}}",
             f"h_f = 10.67·{L:g}·{Q:.4g}^1.852/({C:g}^1.852·{D:.4g}^4.87) = {hf:.4f} {_M}",
             round(hf, 4), _M, "pump_hazen_williams", standard_citation,
+            note="Hazen–Williams presumes fully turbulent water flow — no Reynolds "
+                 "number is computed, so no laminar/transitional branch applies here",
         ))
         limitations.append(
             "Hazen–Williams is an empirical water-only correlation (≈10–25 °C, turbulent); "
@@ -136,6 +159,7 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
                 r"f = \dfrac{0.25}{\left[\log_{10}\!\left(\dfrac{\varepsilon}{3.7 D} + \dfrac{5.74}{Re^{0.9}}\right)\right]^{2}}",
                 f"f = 0.25/[log₁₀({eps_m / D:.3g}/3.7 + 5.74/{Re:,.0f}^0.9)]² = {f:.5f}",
                 round(f, 5), None, "pump_friction_swamee_jain", standard_citation,
+                note=_regime_note(Re, "Swamee–Jain"),
             ))
         else:
             steps.append(_step(
@@ -143,6 +167,7 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
                 r"\dfrac{1}{\sqrt f} = -2\log_{10}\!\left(\dfrac{\varepsilon}{3.7 D} + \dfrac{2.51}{Re\sqrt f}\right)",
                 f"iterated for ε/D = {eps_m / D:.3g}, Re = {Re:,.0f} (seed = Swamee–Jain) → f = {f:.5f}",
                 round(f, 5), None, "pump_friction_colebrook", standard_citation,
+                note=_regime_note(Re, "Colebrook–White"),
             ))
         if 2300.0 <= Re < 4000.0:
             limitations.append(
@@ -173,6 +198,11 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
         r"H = H_{static} + h_f + h_{minor} + H_{residual}",
         f"H = {H_static:g} + {hf:.4f}" + (f" + {h_minor:.4f}" if K > 0.0 else "") + f" + {H_residual:g} = {H:.3f} {_M}",
         round(H, 3), _M, "pump_total_dynamic_head", standard_citation,
+        note=(
+            f"ΣK = {K:g} > 0, so the minor losses are part of the head the pump must provide"
+            if K > 0.0
+            else "ΣK = 0, so there are no minor losses — friction is the only loss in the head"
+        ),
     ))
     checks.assert_true("tdh_positive", H > 0, f"total dynamic head H = {H:.3f} m must be positive")
 
@@ -205,6 +235,11 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
         r"NPSH_a = H_{atm} - H_{vap} + z_{suction} - h_{f,suction}",
         f"NPSHa = {model.p_atm_head:g} − {model.p_vap_head:g} + ({model.suction_static:g}) − {model.h_f_suction:g} = {npsha:.3f} {_M}",
         round(npsha, 3), _M, "pump_npsh_available", standard_citation,
+        note=(
+            f"NPSHr = {model.NPSH_required:g} m was supplied, so the margin is checked in the next step"
+            if model.NPSH_required is not None
+            else "no NPSHr was supplied, so the margin cannot be checked — cavitation cannot be ruled out (see the limitation)"
+        ),
     ))
     npsh_margin = None
     if model.NPSH_required is not None:
@@ -215,6 +250,18 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
             r"\Delta NPSH = NPSH_a - NPSH_r",
             f"ΔNPSH = {npsha:.3f} − {npshr:g} = {npsh_margin:.3f} {_M}",
             round(npsh_margin, 3), _M, "pump_npsh_available", standard_citation,
+            note=(
+                f"ΔNPSH = {npsh_margin:.3f} m < 0, so NPSHa falls short of NPSHr — "
+                "the pump cavitates and the duty is refused"
+                if npsh_margin < 0
+                else (
+                    f"ΔNPSH = {npsh_margin:.3f} m ≥ 0, so the pump does not cavitate — "
+                    "but the margin is under the usual 0.5 m allowance, so the duty is marginal"
+                    if npsh_margin < 0.5
+                    else f"ΔNPSH = {npsh_margin:.3f} m ≥ 0.5 m, so the pump has comfortable "
+                         "head to spare — no cavitation"
+                )
+            ),
         ))
         checks.assert_true(
             "npsh_adequate", npsha >= npshr,

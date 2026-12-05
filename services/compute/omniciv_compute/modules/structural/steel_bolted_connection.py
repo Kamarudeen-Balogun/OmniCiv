@@ -98,6 +98,13 @@ def _num(v: float) -> str:
     return text.replace("-", "−", 1) if text.startswith("-") else text
 
 
+def _governing_term(pairs: list[tuple[str, float]]) -> str:
+    """Name of the smallest (value, name) pair — the term that governs a
+    min() — with its value, for the stated-conditions note."""
+    name, value = min(pairs, key=lambda p: p[1])
+    return f"{name} = {value:.4g}"
+
+
 def _num4(v: float) -> str:
     """As _num, but rounded to 4 decimals first — for values carried into
     a later step (the group resistance), so the trace stays reproducible
@@ -158,7 +165,11 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
             f"α_b = min({_num(e1)}/(3·{_num(d0)}), {_num(p1)}/(3·{_num(d0)}) − 1/4, {_num(model.f_ub)}/{_num(fu)}, 1.0) = {_num(round(ab, 4))}; "
             f"F_b,Rd = {_num(round(k1, 4))} × {_num(round(ab, 4))} × {_num(fu)} × {_num(d)} × {_num(t)} ÷ {_num(model.gamma_M2)} = {_num(k1 * ab * fu * d * t / model.gamma_M2)} N = {_num(round(f_b, 1))} {_KN}",
             round(f_b, 1), _KN, "bolt-bearing", cite,
-            note="Bearing is the plate crushing against the bolt shank — it grows with plate thickness and bolt diameter.",
+            note=(
+                f"k₁: {_governing_term([('edge-distance term 2.8·e₂/d₀ − 1.7', 2.8 * e2 / d0 - 1.7), ('gauge term 1.4·p₂/d₀ − 1.7', 1.4 * p2 / d0 - 1.7), ('2.5 cap', 2.5)])} governs. "
+                f"α_b: {_governing_term([('end-distance term e₁/(3d₀)', e1 / (3.0 * d0)), ('pitch term p₁/(3d₀) − 1/4', p1 / (3.0 * d0) - 0.25), ('strength ratio f_ub/f_u', model.f_ub / fu), ('1.0 cap', 1.0)])} governs. "
+                "Bearing is the plate crushing against the bolt shank — it grows with plate thickness and bolt diameter."
+            ),
         ))
         sym_v, sym_b, sym_g = "F_{v,Rd}", "F_{b,Rd}", "F_{Rd}"
 
@@ -186,7 +197,9 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
             f"p_bs = {_num(p_bs)} N/mm² (Table 32, S{'275' if model.plate_fy <= 275.0 else '355'}); k_bs = 1.0 (standard holes): "
             f"P_bs = min({_num(d)} × {_num(t)} × {_num(p_bs)}, 0.5 × {_num(e1)} × {_num(t)} × {_num(p_bs)}) ÷ 10³ = min({_num(round(p_bs_main, 1))}, {_num(round(p_bs_end, 1))}) = {_num(round(f_b, 1))} {_KN}",
             round(f_b, 1), _KN, "bolt-bearing-bs5950", cite,
-            note="Bearing is the plate crushing against the bolt shank; the 0.5·e·t·p_bs term is the end-distance (tear-out) limit — it binds only on a short end distance.",
+            note=(f"the end-distance (tear-out) term governs: 0.5·e·t·p_bs = {p_bs_end:.1f} kN < d·t·p_bs = {p_bs_main:.1f} kN — the end distance is short, so tear-out controls"
+                  if p_bs_end <= p_bs_main else
+                  f"the bearing term governs: d·t·p_bs = {p_bs_main:.1f} kN < 0.5·e·t·p_bs = {p_bs_end:.1f} kN — the end distance is long enough that tear-out does not bite"),
         ))
         sym_v, sym_b, sym_g = "P_s", "P_{bs}", "F_{Rd}"
 
@@ -216,7 +229,15 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
             f"R_n = min(1.2 × {_num(round(l_c, 1))} × {_num(t)} × {_num(fu)}, 2.4 × {_num(d)} × {_num(t)} × {_num(fu)}) ÷ 10³ = min({_num(round(r_n_tear, 2))}, {_num(round(r_n_bear, 2))}) = {_num(round(min(r_n_tear, r_n_bear), 2))} kN → "
             f"φR_n = 0.75 × {_num(round(min(r_n_tear, r_n_bear), 2))} = {_num(round(f_b, 1))} {_KN}",
             round(f_b, 1), _KN, "bolt-bearing-aisc", cite,
-            note="Tearout (the plate ripping out from the hole to the end) against bearing (the hole wall crushing) — the smaller governs. Deformation at the hole is a design consideration, so the bearing cap is 2.4·d·t·F_u, not 3.0.",
+            note=(
+                (f"L_c comes from the end distance (e₁ − d₀/2 = {l_c_end:.1f} mm < p₁ − d₀ = {l_c_int:.1f} mm); "
+                 if l_c_end <= l_c_int else
+                 f"L_c comes from the pitch (p₁ − d₀ = {l_c_int:.1f} mm < e₁ − d₀/2 = {l_c_end:.1f} mm); ")
+                + (f"tearout governs: 1.2·L_c·t·F_u = {r_n_tear:.2f} kN < 2.4·d·t·F_u = {r_n_bear:.2f} kN — the plate rips out from the hole to the end before the hole wall crushes"
+                   if r_n_tear <= r_n_bear else
+                   f"bearing governs: 2.4·d·t·F_u = {r_n_bear:.2f} kN < 1.2·L_c·t·F_u = {r_n_tear:.2f} kN — the hole wall crushes before the plate tears out")
+                + ". Deformation at the hole is a design consideration, so the bearing cap is 2.4·d·t·F_u, not 3.0."
+            ),
         ))
         sym_v, sym_b, sym_g = r"\phi R_{n,v}", r"\phi R_{n,b}", "F_{Rd}"
 
@@ -299,6 +320,13 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
     ]
     if code == "AISC":
         limitations.append("ASD (allowable-stress design) is not computed — LRFD design strengths (φR_n) only")
+    if code == "EC3":
+        limitations.append(
+            "minimum edge/end distances and pitches (EN 1993-1-8 Table 3.3: "
+            "e₁, e₂ ≥ 1.2d₀, p₁ ≥ 2.2d₀, p₂ ≥ 2.4d₀) are NOT validated — a joint "
+            "below them is still computed, so check the geometry against Table 3.3 "
+            "before relying on the capacity (see audit finding S17)"
+        )
     # ── Plot: the plate in plan, with its bolt group ─────────────────────────
     # The module reads the group as two lines of two (two across the plate
     # width at gauge p2 = b − 2·e2, rows at pitch p1) — that layout is an

@@ -84,7 +84,13 @@ def run(model: WaterDisinfectionInput, standard_citation: str | None = None) -> 
         r"D = \text{demand} + \text{residual}",
         f"{demand:g} + {residual:g} = {dose:g} {_MG_L}",
         round(dose, 3), _MG_L, "chlorine-dose", cite,
-        note="The dose is what the water consumes plus what must be left at the tap. Dose to the demand alone and the residual is zero.",
+        note=(
+            f"the residual carried is {residual:g} mg/L — the dose is what the water consumes "
+            "plus what must be left at the tap. Dose to the demand alone and the residual is zero."
+            if residual > 0
+            else "no residual is carried (residual = 0), so the dose covers the demand only — "
+            "nothing is left to protect the water on the way to the tap."
+        ),
     ))
     checks.assert_true("dose_positive", dose > 0, f"chlorine dose D = {dose:g} mg/L must be positive")
 
@@ -93,9 +99,9 @@ def run(model: WaterDisinfectionInput, standard_citation: str | None = None) -> 
     steps.append(_step(
         "CT achieved",
         r"CT = C \times t",
-        f"{dose:g} × {t:g} = {ct:g} {_CT}",
+        f"C = D = {dose:g} {_MG_L};  CT = {dose:g} × {t:g} = {ct:g} {_CT}",
         round(ct, 2), _CT, "chlorine-ct", cite,
-        note="Disinfection is concentration times time — the same kill from more chlorine for less time, or less chlorine for longer. C here is the applied dose (see assumptions).",
+        note="Disinfection is concentration times time — the same kill from more chlorine for less time, or less chlorine for longer. C here is the applied dose D (demand + residual), as this module computes it — see the assumptions for how the regulated C (the residual at the contact-tank outlet) differs.",
     ))
 
     # ── Step 3: CT against the requirement ──────────────────────────────────
@@ -109,7 +115,18 @@ def run(model: WaterDisinfectionInput, standard_citation: str | None = None) -> 
         r"CT = C \times t\ \text{ vs }\ CT_{req}",
         f"CT = {ct:g} vs CT_req = {ct_req:g} — {verdict}",
         round(ct, 2), _CT, "chlorine-ct-check", cite,
-        note="Exactly met is not comfortably met: colder water or a higher demand would break it. A prudent design carries margin — a bigger contact tank or a higher residual.",
+        note=(
+            "CT equals the given requirement exactly — met, but with zero margin: colder water "
+            "or a higher demand would break it. A prudent design carries margin — a bigger "
+            "contact tank or a higher residual."
+            if abs(margin) < 1e-9
+            else (
+                f"CT exceeds the given requirement by {margin:g} {_CT} — the plant carries margin."
+                if margin > 0
+                else f"CT falls short of the given requirement by {abs(margin):g} {_CT} — the "
+                "requirement is NOT met; the contact time or the dose must increase."
+            )
+        ),
     ))
     checks.assert_true(
         "ct_meets_requirement",

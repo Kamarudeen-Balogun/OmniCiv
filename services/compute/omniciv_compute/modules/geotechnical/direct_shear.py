@@ -151,6 +151,11 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
             "unit": _KPA,
             "formula_id": "cohesion_intercept",
             "citation": standard_citation,
+            "note": (f"c = {c:.3f} kPa is negative — a negative cohesion intercept has no physical meaning; "
+                     "treat the soil as cohesionless (c = 0) and check the data"
+                     if c < 0 else
+                     f"c = {c:.3f} kPa ≥ 0 — the fitted envelope meets the τ-axis above the origin, "
+                     "so the soil carries a real cohesion intercept"),
         }
     )
     checks.assert_true("cohesion_non_negative", c > -1.0, "cohesion intercept should not be materially negative")
@@ -170,6 +175,10 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
             "unit": None,
             "formula_id": "coulomb_envelope",
             "citation": standard_citation,
+            "note": (f"R² = {r2:.4f} ≥ 0.90 — the straight envelope explains the data well, so the linear fit stands"
+                     if r2 >= 0.90 else
+                     f"R² = {r2:.4f} < 0.90 — the straight envelope fits poorly; the strength may be non-linear "
+                     "over this stress range, so treat φ and c with caution"),
         }
     )
     checks.in_range("fit_quality", r2, 0.90, 1.0001, "R² of the linear envelope (a poor fit suggests non-linearity)")

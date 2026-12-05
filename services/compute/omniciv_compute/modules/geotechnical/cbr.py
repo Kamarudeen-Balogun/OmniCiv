@@ -82,6 +82,24 @@ def _subgrade_description(cbr: float) -> str:
     return "excellent subgrade"
 
 
+def _subgrade_band(cbr: float) -> str:
+    """The CBR band the governing value falls in, as a stated range."""
+    if cbr < 3.0:
+        return "CBR < 3%"
+    if cbr < 5.0:
+        return "CBR 3–5%"
+    if cbr < 8.0:
+        return "CBR 5–8%"
+    if cbr <= 20.0:
+        return "CBR 8–20%"
+    return "CBR > 20%"
+
+
+def _subgrade_note(cbr: float) -> str:
+    """Teacher-voice note stating which subgrade band the governing CBR falls in."""
+    return f"governing CBR = {cbr:.2f}% falls in the {_subgrade_band(cbr)} band — {_subgrade_description(cbr)}"
+
+
 def run(model: CbrInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
@@ -122,6 +140,7 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
                 r"CBR = CBR_{5.0}\ \text{if}\ CBR_{5.0} > CBR_{2.5}\ \text{and the repeat confirms it}",
                 f"CBR_5.0 ({cbr_5_0:.2f}%) > CBR_2.5 ({cbr_2_5:.2f}%) and the repeat confirmed it → governing CBR = {governing:.2f}%",
                 round(governing, 2), _PCT, "cbr_governing", cite,
+                note=_subgrade_note(governing),
             ))
         else:
             governing = cbr_2_5
@@ -134,6 +153,7 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
                 r"CBR = CBR_{2.5}\ \text{unless the higher}\ CBR_{5.0}\ \text{is confirmed by a repeat}",
                 f"CBR_5.0 ({cbr_5_0:.2f}%) > CBR_2.5 ({cbr_2_5:.2f}%) with no confirmed repeat → governing CBR = {governing:.2f}% (2.5 mm value)",
                 round(governing, 2), _PCT, "cbr_governing", cite,
+                note=_subgrade_note(governing),
             ))
     else:
         governing = cbr_2_5
@@ -146,6 +166,7 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
             r"CBR = CBR_{2.5}\ \text{unless the higher}\ CBR_{5.0}\ \text{is confirmed by a repeat}",
             f"CBR_5.0 ({cbr_5_0:.2f}%) is not higher than CBR_2.5 ({cbr_2_5:.2f}%) → governing CBR = {governing:.2f}%",
             round(governing, 2), _PCT, "cbr_governing", cite,
+            note=_subgrade_note(governing),
         ))
 
     description = _subgrade_description(governing)
@@ -166,6 +187,13 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
             f"resilient modulus NOT computed — governing CBR = {governing:.2f}% exceeds the Heukelom & Klomp "
             "range of CBR ≤ 10; the correlation was not extrapolated"
         )
+        steps.append(_step(
+            "Resilient modulus — NOT computed (outside stated range)",
+            r"M_r = 10 \times CBR",
+            f"governing CBR = {governing:.2f}% exceeds the Heukelom & Klomp range of CBR ≤ 10 "
+            "— the correlation was not extrapolated, so no resilient modulus is reported",
+            None, None, "cbr_mr", cite,
+        ))
 
     results: list[dict] = [
         {"key": "CBR_2_5", "symbol": "CBR_{2.5}", "value": round(cbr_2_5, 2), "unit": _PCT, "classification": "result"},

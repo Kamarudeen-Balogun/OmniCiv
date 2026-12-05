@@ -130,6 +130,12 @@ def run(model: ParticleSizeInput, standard_citation: str | None = None) -> dict:
             "unit": None,
             "formula_id": "psd_d_value",
             "citation": standard_citation,
+            "note": ("all three passing levels (10/30/60 %) fall inside the measured sieve range, "
+                     "so the sizes are interpolated, not extrapolated"
+                     if d10 is not None and d30 is not None and d60 is not None else
+                     "the " + ", ".join(f"D{n}" for n, d in ((10, d10), (30, d30), (60, d60)) if d is None)
+                     + " passing level falls outside the measured sieve range — extend the stack to "
+                       "finer/coarser sieves to read it; it is left indeterminate rather than extrapolated"),
         }
     )
 
@@ -238,6 +244,7 @@ def run(model: ParticleSizeInput, standard_citation: str | None = None) -> dict:
             "unit": None,
             "formula_id": "coefficient_of_curvature",
             "citation": standard_citation,
+            "note": description,
         }
     )
 

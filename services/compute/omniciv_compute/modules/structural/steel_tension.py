@@ -150,7 +150,9 @@ def run(model: SteelTensionInput, standard_citation: str | None = None) -> dict:
             r"N_{t,Rd} = \min(N_{pl,Rd},\,N_{u,Rd})",
             f"min({_num(round(n_pl_rd, 1))}, {_num(round(n_u_rd, 1))}) = {_num(round(n_t_rd, 1))} {_KN} — the {gov} governs",
             round(n_t_rd, 1), _KN, "tension-governs", cite,
-            note="The holes govern. Drilling more holes, or larger ones, would cut the resistance further — the connection details decide the member.",
+            note=("The holes govern. Drilling more holes, or larger ones, would cut the resistance further — the connection details decide the member."
+                  if gov == "net section" else
+                  "The gross section governs — the net-section resistance is higher than the gross-section resistance, so the holes do not control the design."),
         ))
         if n > 0:
             checks.assert_true(
@@ -171,7 +173,9 @@ def run(model: SteelTensionInput, standard_citation: str | None = None) -> dict:
     elif code == "BS5950":
         k_e = 1.2 if fy <= 275.0 else 1.1
         A_eff = min(k_e * A_net, A)
-        capped = " (capped at the gross area)" if k_e * A_net > A else ""
+        capped = (f" (capped at the gross area — K_e·A_n = {_num(k_e * A_net)} mm² exceeds A = {_num(A)} mm²)"
+                  if k_e * A_net > A else
+                  f" (K_e·A_n = {_num(k_e * A_net)} mm² is below the gross area A = {_num(A)} mm², so the cap does not bite)")
         steps.append(_step(
             "Effective net area (BS 5950-1 cl 3.4.3)",
             r"A_e = K_e\,A_n \le A",

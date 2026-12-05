@@ -134,6 +134,9 @@ def run(model: CompactionInput, standard_citation: str | None = None) -> dict:
             "unit": _PCT,
             "formula_id": "optimum_moisture_content",
             "citation": standard_citation,
+            "note": (f"a = {a:.6f} < 0, so the parabola opens downward and the vertex is a true maximum — the peak exists"
+                     if a < 0 else
+                     f"a = {a:.6f} ≥ 0 — the parabola opens upward, so there is no peak; this 'optimum' is a minimum, not a maximum"),
         }
     )
     checks.in_range("omc_within_trials", omc, min(w), max(w), "w_opt (must be interpolated, not extrapolated)")
@@ -167,6 +170,11 @@ def run(model: CompactionInput, standard_citation: str | None = None) -> dict:
             "unit": _RHO,
             "formula_id": "zero_air_voids",
             "citation": standard_citation,
+            "note": (f"MDD = {mdd:.4f} < ρ_d,zav = {rho_zav:.4f} {_RHO} — the fitted peak lies below the zero-air-voids line, "
+                     "so some air remains in the soil, as it must"
+                     if mdd < rho_zav else
+                     f"MDD = {mdd:.4f} ≥ ρ_d,zav = {rho_zav:.4f} {_RHO} — the fitted peak sits on or above the "
+                     "zero-air-voids line, which is physically impossible; check the data"),
         }
     )
     checks.assert_true(
@@ -188,6 +196,10 @@ def run(model: CompactionInput, standard_citation: str | None = None) -> dict:
             "unit": _PCT,
             "formula_id": "degree_of_saturation",
             "citation": standard_citation,
+            "note": (f"S = {s_opt * 100:.1f} % ≤ 100 % — the optimum is physically possible, with air still in the voids"
+                     if s_opt <= 1.0 else
+                     f"S = {s_opt * 100:.1f} % > 100 % — impossible: the voids cannot hold more water than their own volume; "
+                     "check the data"),
         }
     )
     checks.in_range("saturation_physical", s_opt * 100.0, 0.0, 100.0, "S at OMC")

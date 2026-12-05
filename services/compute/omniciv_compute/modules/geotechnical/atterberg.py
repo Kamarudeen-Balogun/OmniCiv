@@ -96,6 +96,10 @@ def run(model: AtterbergInput, standard_citation: str | None = None) -> dict:
             "unit": None,
             "formula_id": "atterberg_flow_line",
             "citation": standard_citation,
+            "note": (f"slope m = {slope:.4f} < 0 — water content falls as blows rise, as the test requires"
+                     if slope < 0 else
+                     f"slope m = {slope:.4f} ≥ 0 — water content does not fall as blows rise; "
+                     "the trials contradict the test, so check the weighings"),
         }
     )
     checks.assert_true("flow_line_descending", slope < 0.0, "water content must fall as blows rise (m < 0)")
@@ -162,6 +166,21 @@ def run(model: AtterbergInput, standard_citation: str | None = None) -> dict:
     # 6. Casagrande classification.
     a_line = 0.73 * (ll - 20.0)
     uscs, uscs_name = _classify(ll, pi)
+    above_a = pi > a_line
+    if ll < 50.0 and pi < 4.0:
+        _class_reason = (f"I_P = {pi:.2f} % < 4 % — below the plasticity floor, so ML whatever the A-line says "
+                         f"(I_P is {'above' if above_a else 'below'} the A-line at {a_line:.2f} %)")
+    elif ll < 50.0 and not above_a:
+        _class_reason = (f"I_P = {pi:.2f} % is below the A-line ({a_line:.2f} %), so silt — "
+                         "the A-line, not the plasticity, decides it")
+    elif ll < 50.0 and pi <= 7.0:
+        _class_reason = (f"I_P = {pi:.2f} % lies in the 4–7 % band above the A-line — "
+                         "the CL-ML transition, neither clean clay nor clean silt")
+    elif ll < 50.0:
+        _class_reason = f"I_P = {pi:.2f} % is above the A-line ({a_line:.2f} %) and above 7 %, so lean clay"
+    else:
+        _class_reason = (f"I_P = {pi:.2f} % is {'above' if above_a else 'below'} the A-line ({a_line:.2f} %) "
+                         f"and w_L ≥ 50, so {'fat clay' if above_a else 'elastic silt'}")
     steps.append(
         {
             "label": "Casagrande classification",
@@ -173,7 +192,7 @@ def run(model: AtterbergInput, standard_citation: str | None = None) -> dict:
             "unit": None,
             "formula_id": "casagrande_classification",
             "citation": standard_citation,
-            "note": "classification applies to the fraction passing the 425 µm sieve",
+            "note": "classification applies to the fraction passing the 425 µm sieve; " + _class_reason,
         }
     )
 
@@ -203,6 +222,19 @@ def run(model: AtterbergInput, standard_citation: str | None = None) -> dict:
                     "expression": r"I_L = \dfrac{w_n - w_P}{I_P}",
                     "substituted": f"I_L = ({natural_water:.2f} − {pl:.2f}) / {pi:.2f} = {li:.2f}",
                     "value": round(li, 2),
+                    "unit": "",
+                    "formula_id": "liquidity_index",
+                    "citation": standard_citation,
+                }
+            )
+        else:
+            steps.append(
+                {
+                    "label": "Liquidity index — NOT computed (I_P ≈ 0)",
+                    "expression": r"I_L = \dfrac{w_n - w_P}{I_P}",
+                    "substituted": f"I_P = {pi:.2f} % ≈ 0 (w_L ≈ w_P), so I_L = (w_n − w_P)/I_P is undefined "
+                    "— no liquidity index is reported",
+                    "value": None,
                     "unit": "",
                     "formula_id": "liquidity_index",
                     "citation": standard_citation,

@@ -61,6 +61,20 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
     return s
 
 
+def _sr_note(sr: float) -> str | None:
+    """Teacher-voice note stating which saturation branch the soil sits in."""
+    if sr > 100.0:
+        return (f"S_r = {sr}% exceeds 100% — impossible: the voids cannot hold more water than their own volume, "
+                "so the inputs are inconsistent")
+    if sr >= 100.0:
+        return "fully saturated — every void is filled with water, none holds air"
+    if sr >= 90.0:
+        return (f"{sr}% of the voids hold water — nearly saturated, but not quite: "
+                f"{round(100.0 - sr, 1)}% of the voids still hold air.")
+    return (f"{sr}% of the voids hold water — {round(100.0 - sr, 1)}% of the voids still hold air, "
+            "so the soil is only partly saturated")
+
+
 def run(model: PhaseRelationshipsInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
@@ -80,7 +94,8 @@ def run(model: PhaseRelationshipsInput, standard_citation: str | None = None) ->
         r"n = \frac{e}{1 + e}",
         f"{e:g} ÷ {1.0 + e:g} = {e / (1.0 + e):.3f} = {n}%",
         n, _PCT, "porosity", cite,
-        note="Nearly half the soil's volume is voids — a loose, open structure." if n > 40.0 else None,
+        note=("Nearly half the soil's volume is voids — a loose, open structure." if n > 40.0 else
+              f"{n}% of the soil's volume is voids — less than half, a denser packing."),
     ))
 
     # ── Step 1: degree of saturation ─────────────────────────────────────────
@@ -90,8 +105,7 @@ def run(model: PhaseRelationshipsInput, standard_citation: str | None = None) ->
         r"S_r = \frac{w\,G_s}{e}",
         f"{w:.2f} × {gs:g} ÷ {e:g} = {w * gs / e:.3f} = {sr}%",
         sr, _PCT, "degree-of-saturation", cite,
-        note=(f"{sr}% of the voids hold water — nearly saturated, but not quite: "
-              f"{round(100.0 - sr, 1)}% of the voids still hold air." if 90.0 <= sr < 100.0 else None),
+        note=_sr_note(sr),
     ))
 
     # ── Step 2: dry unit weight ──────────────────────────────────────────────

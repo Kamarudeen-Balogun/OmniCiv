@@ -168,6 +168,9 @@ def run(model: WindLoadInput, standard_citation: str | None = None) -> dict:
             f"exposure {model.exposure}: α = {alpha:g}, z_g = {zg:g} m, z_min = {zmin:g} m; "
             f"z = max(H, z_min) = {z_eff:g} m → K_z = 2.01·({z_eff:g}/{zg:g})^(2/{alpha:g}) = {Kz:.3f}",
             round(Kz, 3), None, "asce_kz", cite,
+            note=(f"H = {H:g} m ≥ z_min = {zmin:g} m, so the height itself sets z — the z_min floor does not bite"
+                  if H >= zmin else
+                  f"H = {H:g} m < z_min = {zmin:g} m, so z is floored at z_min = {zmin:g} m (Table 26.10-1)"),
         ))
         checks.assert_true("kz_positive", Kz > 0, "K_z must be positive")
 
@@ -236,6 +239,9 @@ def run(model: WindLoadInput, standard_citation: str | None = None) -> dict:
             f"k_r = 0.19·({z0:g}/0.05)^0.07 = {kr:.4f};  z = max(H, z_min) = {z_eff:g} m → "
             f"c_r = {kr:.4f}·ln({z_eff:g}/{z0:g}) = {cr:.4f}",
             round(cr, 4), None, "ec_roughness", cite,
+            note=(f"H = {H:g} m ≥ z_min = {zmin:g} m, so the height itself sets z — the z_min floor does not bite"
+                  if H >= zmin else
+                  f"H = {H:g} m < z_min = {zmin:g} m, so z is floored at z_min = {zmin:g} m (§4.3.2)"),
         ))
 
         vm = cr * model.c0 * V
@@ -276,6 +282,11 @@ def run(model: WindLoadInput, standard_citation: str | None = None) -> dict:
             f"h/d = {model.h_over_d:g} → c_pe,D = {cpe_w:g} (windward), c_pe,E = {cpe_l:g} (leeward);  "
             f"w_e,D = {qp:.3f}·{cpe_w:g} = {p_w_ext:.3f} kPa;  w_e,E = {qp:.3f}·({cpe_l:g}) = {p_l_ext:.3f} kPa",
             round(p_w_ext, 3), _KPA, "ec_pressure", cite,
+            note=(f"h/d = {model.h_over_d:g} is between the tabulated 0.25 and 5.0, so c_pe is interpolated in h/d"
+                  if 0.25 <= model.h_over_d <= 5.0 else
+                  f"h/d = {model.h_over_d:g} is below the tabulated 0.25, so the 0.25 value is used (clamped — Table 7.1 stops there)"
+                  if model.h_over_d < 0.25 else
+                  f"h/d = {model.h_over_d:g} is above the tabulated 5.0, so the 5.0 value is used (clamped — Table 7.1 stops there)"),
         ))
 
         # Governing net pressures: c_pi = −0.3 adds to the windward push,

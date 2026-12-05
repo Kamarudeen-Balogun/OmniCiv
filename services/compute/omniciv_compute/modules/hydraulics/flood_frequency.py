@@ -120,7 +120,14 @@ def run(model: FloodFrequencyInput, standard_citation: str | None = None) -> dic
         r"Q_T = u + \beta\,y_T",
         f"{u_raw:.4f} + {beta_raw:.4f} × {y_raw:.4f} = {Q_T} {_M3_S}",
         Q_T, _M3_S, "gumbel-quantile", cite,
-        note=f"A {T:g}-year flood has a 1-in-{T:g} chance of being equalled or exceeded in any single year — not once in {T:g} years. A 100-year flood can happen twice in a decade.",
+        note=f"A {T:g}-year flood has a 1-in-{T:g} chance of being equalled or exceeded in any single year — not once in {T:g} years. A 100-year flood can happen twice in a decade. "
+             + (
+                 f"Only {n} years of record for a {T:g}-year estimate — the result is an "
+                 "extrapolation and its uncertainty is large (see the limitation)"
+                 if n < 30
+                 else f"{n} years of record, at or above the 30-year rule of thumb, so the "
+                      "short-record limitation does not apply"
+             ),
     ))
     checks.assert_true(
         "exceeds_mean",
@@ -160,7 +167,11 @@ def run(model: FloodFrequencyInput, standard_citation: str | None = None) -> dic
 
     assumptions = [
         "annual maxima are independent and identically distributed; the Gumbel distribution fits them",
-        f"{n} years of record is short for a {T:g}-year estimate — the result is an extrapolation, and its uncertainty is large",
+        (
+            f"{n} years of record is short for a {T:g}-year estimate — the result is an extrapolation, and its uncertainty is large"
+            if n < 30
+            else f"{n} years of record is at or above the 30-year rule of thumb, so the short-record warning does not apply"
+        ),
     ]
 
     # ── Plot: the fitted Gumbel frequency curve ──────────────────────────────

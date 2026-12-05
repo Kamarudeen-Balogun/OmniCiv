@@ -117,6 +117,23 @@ def run(model: HorizontalCurveInput, standard_citation: str | None = None) -> di
         None, "", "hc_superelevation_eq", cite,
     ))
     if f_src == "table":
+        if V is not None:
+            if V <= fmax_table[0][0]:
+                _fmax_note = (f"V = {V:g} {su} is at or below the table's first speed "
+                              f"({fmax_table[0][0]:g} {su}), so f_max is clamped at the end value {fmax_table[0][1]:g} — not interpolated")
+            elif V >= fmax_table[-1][0]:
+                _fmax_note = (f"V = {V:g} {su} is at or above the table's last speed "
+                              f"({fmax_table[-1][0]:g} {su}), so f_max is clamped at the end value {fmax_table[-1][1]:g} — not interpolated")
+            elif V in [v for v, _ in fmax_table]:
+                _fmax_note = (f"V = {V:g} {su} is a table speed, so f_max = {f_max:.3f} "
+                              f"is the table value directly — no interpolation needed")
+            else:
+                _lo = max(v for v, _ in fmax_table if v <= V)
+                _hi = min(v for v, _ in fmax_table if v >= V)
+                _fmax_note = (f"V = {V:g} {su} falls between the table speeds {_lo:g} and {_hi:g} {su}, "
+                              f"so f_max = {f_max:.3f} is linearly interpolated — side friction falls with speed")
+        else:
+            _fmax_note = "side friction falls with speed; supply f_max to override the table value"
         steps.append(_step(
             "Allowable side friction from the design table",
             r"f_{max} = f_{max}(V)\ \text{(AASHTO design table)}",
@@ -124,7 +141,7 @@ def run(model: HorizontalCurveInput, standard_citation: str | None = None) -> di
              if V is not None else
              f"f_max ≈ {f_max:.3f} (mid-table starting value; refined with the speed by iteration)"),
             round(f_max, 3), "", "hc_superelevation_eq", cite,
-            note="side friction falls with speed; supply f_max to override the table value",
+            note=_fmax_note,
         ))
     else:
         steps.append(_step(
@@ -196,6 +213,11 @@ def run(model: HorizontalCurveInput, standard_citation: str | None = None) -> di
             r"f = \dfrac{V^2}{" + Ktxt + r"\,R} - e_{max}",
             f"f = {ef_demand:.4f} − {e_max:g} = {f_required:.4f}  (needs f ≤ f_max = {f_max:.3f})",
             round(f_required, 4), "", "hc_side_friction", cite,
+            note=(f"f = {f_required:.4f} ≤ f_max = {f_max:.3f}, so banking the curve to e_max and letting "
+                  f"friction take the rest also works — the two closures agree"
+                  if f_required <= f_max + 1e-9 else
+                  f"f = {f_required:.4f} > f_max = {f_max:.3f}, so even at e_max the friction demand "
+                  f"exceeds what is available — this closure fails too; the radius is too sharp for {V:g} {su}"),
         ))
         # Adopt the design super-elevation and interpret the result.
         if e_required <= 0.0:
@@ -322,6 +344,9 @@ def run(model: HorizontalCurveInput, standard_citation: str | None = None) -> di
             (f"L_r = {model.lane_width:g} × {model.num_lanes_rotated:g} × {max(e_for_runoff,0.0):.4f} / {model.relative_gradient:g} "
              f"= {L_runoff:.3f} {lu}"),
             round(L_runoff, 3), lu, "hc_runoff_length", cite,
+            note=(f"the super-elevation to run off is e = {e_for_runoff:.4f} (the adopted design value)"
+                  if e_for_runoff > 0 else
+                  "no super-elevation is adopted (e ≤ 0), so there is nothing to run off — L_r = 0 and the normal crown stands"),
         ))
         results.append({"key": "L_runoff", "symbol": "L_r", "value": round(L_runoff, 3), "unit": lu, "classification": "result"})
 

@@ -164,22 +164,33 @@ def run(model: HighwayCapacityInput, standard_citation: str | None = None) -> di
             ),
         }
     cap_total = cap_lane * model.num_lanes
+    cap_note = (
+        f"FFS = {ffs:.1f} mph falls in the ≥ {floor} mph band of the HCM capacity table, "
+        f"so c_lane = {cap_lane:g} pc/h/ln — the next band up does not apply at this speed"
+    )
     steps.append(_step(
         "Capacity per lane and for the segment",
         r"c = c_{lane} \cdot N",
         f"FFS = {ffs:.1f} mph → c_lane = {cap_lane:g} pc/h/ln (HCM capacity table) → c = {cap_lane:g}·{model.num_lanes:g} = {cap_total:g} pc/h",
         round(cap_lane, 0), "pc/h/ln", "hc_capacity", cite,
+        note=cap_note,
     ))
 
     # ── v/c, density, LOS ────────────────────────────────────────────────────
     vc = v_p / cap_lane
     density = v_p / ffs  # operating speed taken as FFS (stated assumption)
     los = _los(density, vc)
+    vc_note = (
+        f"v/c = {vc:.3f} > 1, so demand exceeds capacity — the segment is oversaturated"
+        if vc > 1.0 else
+        f"v/c = {vc:.3f} ≤ 1, so demand fits within capacity — the segment is undersaturated"
+    )
     steps.append(_step(
         "Volume-to-capacity ratio",
         r"v/c = \dfrac{v_p}{c_{lane}}",
         f"v/c = {v_p:.2f} / {cap_lane:g} = {vc:.3f}",
         round(vc, 3), "", "hc_vc", cite,
+        note=vc_note,
     ))
     steps.append(_step(
         "Density (at the free-flow speed)",
@@ -188,11 +199,24 @@ def run(model: HighwayCapacityInput, standard_citation: str | None = None) -> di
         round(density, 2), "pc/mi/ln", "hc_density", cite,
         note="operating speed S is taken as the free-flow speed — the HCM speed–flow curve is not modelled, so near capacity this density is optimistic",
     ))
+    if vc > 1.0:
+        los_note = (f"v/c = {vc:.3f} > 1, so LOS F is forced by the oversaturation "
+                    f"whatever the density {density:.2f} pc/mi/ln says")
+    else:
+        _band = next((letter for limit, letter in _LOS_BANDS if density <= limit), "F")
+        if _band == "F":
+            los_note = (f"D = {density:.2f} > 45 pc/mi/ln, above the E band, so LOS F — "
+                        f"the density alone forces F (v/c = {vc:.3f} ≤ 1)")
+        else:
+            _band_limit = next(limit for limit, letter in _LOS_BANDS if density <= limit)
+            los_note = (f"D = {density:.2f} ≤ {_band_limit} pc/mi/ln, so the {_band} band governs — "
+                        f"LOS {_band} (v/c = {vc:.3f} ≤ 1, so no forced F)")
     steps.append(_step(
         "Level of service from the density",
         r"LOS = LOS(D),\quad A \le 11 < B \le 18 < C \le 26 < D \le 35 < E \le 45 < F",
         f"D = {density:.2f} pc/mi/ln → LOS {los}" + (f" (v/c = {vc:.3f} > 1 also forces LOS F)" if vc > 1 else ""),
         None, "", "hc_los", cite,
+        note=los_note,
     ))
     checks.assert_true("within_capacity", vc <= 1.0,
                        f"demand v_p = {v_p:.2f} pc/h/ln must not exceed capacity {cap_lane:g} pc/h/ln (v/c = {vc:.3f})")

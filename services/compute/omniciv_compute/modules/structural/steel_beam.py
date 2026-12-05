@@ -324,6 +324,9 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
         f"M_sup = {c_sup:.4f}·{w:g}·{L_m:g}² = {m_sup:.3f} {_KNM};  "
         f"V_Ed = {c_shear:.3f}·{w:g}·{L_m:g} = {v_ed:.3f} {_KN}",
         round(m_ed, 3), _KNM, "sb_moments", cite,
+        note=(f"the span moment governs (M_span = {m_span:.3f} ≥ M_sup = {m_sup:.3f} kN·m), so M_Ed = M_span"
+              if m_span >= m_sup else
+              f"the support moment governs (M_sup = {m_sup:.3f} > M_span = {m_span:.3f} kN·m), so M_Ed = M_sup"),
     ))
 
     # ── Required section (design mode, and the check-mode comparison) ─────────
@@ -468,6 +471,11 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             f"ε = √(275/{py:g}) = {eps:.4f}; flange b/T = {b_fl:.1f}/{tf:g} = {b_t:.2f} (class {fl_class}); "
             f"web d/t = {d_web:.1f}/{tw:g} = {d_t:.2f} (class {web_class}) → section class {sec_class}",
             sec_class, None, "sb_bs5950_class", cite,
+            note=(f"the flange governs the section class (class {fl_class} > web class {web_class})"
+                  if fl_class > web_class else
+                  f"the web governs the section class (class {web_class} > flange class {fl_class})"
+                  if web_class > fl_class else
+                  f"flange and web are both class {sec_class}, so neither governs alone"),
         ))
         checks.assert_true("section_class_ok", sec_class <= 3, f"section class {sec_class} must be 1–3 (class 4 needs effective properties, BS 5950 §3.6)")
         if sec_class == 4:
@@ -479,7 +487,9 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
         if d_t > 70.0:
             limitations.append(
                 f"web d/t = {d_t:.1f} exceeds 70 — shear buckling to BS 5950-1 §4.4.5 "
-                "is outside this module; use a thicker web"
+                "is outside this module; use a thicker web. (The 70 used here is the plain "
+                "value — the ε-adjusted 70ε (rolled) / 62ε (welded) threshold of §4.2.3/§4.4.5 "
+                "is not applied; see audit finding S14.)"
             )
             checks.assert_true("shear_buckling_ok", False, f"web d/t = {d_t:.1f} must not exceed 70 (BS 5950-1 §4.4.5)")
             return _fail(model, steps, checks, limitations, cite)
@@ -492,6 +502,9 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             r"P_v = 0.6\,p_y\,A_v,\quad A_v = t\,D",
             f"A_v = {tw:g}·{D:g} = {a_v:.0f} mm² → P_v = 0.6·{py:g}·{a_v:.0f}/10³ = {p_v:.1f} kN vs V_Ed = {v_ed:.1f} kN",
             round(p_v, 1), _KN, "sb_bs5950_shear", cite,
+            note=(f"P_v = {p_v:.1f} kN ≥ V_Ed = {v_ed:.1f} kN, so shear is adequate"
+                  if p_v >= v_ed else
+                  f"P_v = {p_v:.1f} kN < V_Ed = {v_ed:.1f} kN, so shear FAILS — the web is too thin for this shear"),
         ))
         v_rd = p_v
 
@@ -520,12 +533,16 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
                 m_c = py * Zx / 1.0e6
                 m_c_expr = r"M_c = p_y\,Z"
                 m_c_sub = f"class 3 (conservative M_c = p_y·Z, not the §3.5.6.2 S_eff); low shear: M_c = {py:g}·{Zx:.0f}/10⁶ = {m_c:.1f} kN·m"
+        m_c_uncapped = m_c
         m_c = min(m_c, m_cap)
         steps.append(_step(
             "Moment capacity (BS 5950-1 §4.2.5)",
             m_c_expr,
             m_c_sub + f"; capped at {cap_mult:g}·p_y·Z = {m_cap:.1f} kN·m",
             round(m_c, 1), _KNM, "sb_bs5950_mc", cite,
+            note=(f"the {cap_mult:g}·p_y·Z cap governs: M_c uncapped = {m_c_uncapped:.1f} > cap {m_cap:.1f} kN·m, so M_c = {m_c:.1f} kN·m"
+                  if m_c_uncapped > m_cap else
+                  f"the cap does not bite: M_c = {m_c_uncapped:.1f} ≤ cap {m_cap:.1f} kN·m, so the calculated capacity stands"),
         ))
         m_rd = m_c
 
@@ -549,13 +566,14 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             lam_l0 = 0.4 * math.sqrt(math.pi ** 2 * E / py)
             if lam_lt <= lam_l0:
                 p_b = py
-                p_b_sub = f"λ_LT = {lam_lt:.1f} ≤ λ_L0 = {lam_l0:.1f} → p_b = p_y = {py:g} MPa"
+                p_b_sub = f"λ_LT = {lam_lt:.1f} ≤ λ_L0 = {lam_l0:.1f} → p_b = p_y = {py:g} MPa (no Perry–Robertson reduction — the beam is stocky enough in LTB)"
             else:
                 p_e = math.pi ** 2 * E / lam_lt ** 2
                 eta_lt = 7.0 * (lam_lt - lam_l0) / 1000.0
                 phi_lt = (py + (eta_lt + 1.0) * p_e) / 2.0
                 p_b = p_e * py / (phi_lt + math.sqrt(phi_lt ** 2 - p_e * py))
-                p_b_sub = (f"p_E = π²·{E:g}/{lam_lt:.1f}² = {p_e:.1f} MPa; η_LT = 7.0·({lam_lt:.1f} − {lam_l0:.1f})/1000 = {eta_lt:.4f}; "
+                p_b_sub = (f"λ_LT = {lam_lt:.1f} > λ_L0 = {lam_l0:.1f}, so the Perry–Robertson reduction applies: "
+                           f"p_E = π²·{E:g}/{lam_lt:.1f}² = {p_e:.1f} MPa; η_LT = 7.0·({lam_lt:.1f} − {lam_l0:.1f})/1000 = {eta_lt:.4f}; "
                            f"φ_LT = ({py:g} + (1 + {eta_lt:.4f})·{p_e:.1f})/2 = {phi_lt:.1f} → "
                            f"p_b = {p_e:.1f}·{py:g}/({phi_lt:.1f} + √({phi_lt:.1f}² − {p_e:.1f}·{py:g})) = {p_b:.1f} MPa")
             m_b = p_b * (Sx if sec_class <= 2 else Zx) / 1.0e6
@@ -564,9 +582,11 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
                 m_lt_sub = "cantilever without intermediate restraint: m_LT = 1.00 (Table 18)"
             else:
                 mq1, mq2, mq3, mqmax = _M_Q[support]
-                m_lt = max(0.44, 0.2 + (0.15 * mq1 + 0.5 * mq2 + 0.15 * mq3) / mqmax)
+                m_lt_raw = 0.2 + (0.15 * mq1 + 0.5 * mq2 + 0.15 * mq3) / mqmax
+                m_lt = max(0.44, m_lt_raw)
                 m_lt_sub = (f"Table 18 general case: m_LT = 0.2 + (0.15·{mq1:.4f} + 0.5·{mq2:.4f} + 0.15·{mq3:.4f})/{mqmax:.4f} "
-                            f"= {m_lt:.3f} (≥ 0.44)")
+                            f"= {m_lt_raw:.3f}" + (f" < 0.44, so the 0.44 floor bites — m_LT = 0.44" if m_lt_raw < 0.44 else
+                                                  f" ≥ 0.44, so the 0.44 floor does not bite — m_LT = {m_lt:.3f}"))
             m_b_rd = m_b / m_lt
             steps.append(_step(
                 "Lateral-torsional buckling (BS 5950-1 §4.3.6, Annex B.2.1)",
@@ -594,6 +614,11 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             f"ε = √(235/{fy:g}) = {eps:.4f}; flange c/t_f = {c_fl:.1f}/{tf:g} = {c_fl_t:.2f} (class {fl_class}); "
             f"web c/t_w = {c_web:.1f}/{tw:g} = {c_web_t:.2f} (class {web_class}) → section class {sec_class}",
             sec_class, None, "sb_ec3_class", cite,
+            note=(f"the flange governs the section class (class {fl_class} > web class {web_class})"
+                  if fl_class > web_class else
+                  f"the web governs the section class (class {web_class} > flange class {fl_class})"
+                  if web_class > fl_class else
+                  f"flange and web are both class {sec_class}, so neither governs alone"),
         ))
         checks.assert_true("section_class_ok", sec_class <= 3, f"section class {sec_class} must be 1–3 (class 4 needs the EN 1993-1-5 effective section)")
         if sec_class == 4:
@@ -622,8 +647,8 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
         ))
 
         # Shear (§6.2.6): A_v = A − 2·b·t_f + (t_w + 2r)·t_f, floored at η·h_w·t_w.
-        a_v = A - 2.0 * bf * tf + (tw + 2.0 * r_root) * tf
-        a_v = max(a_v, 1.0 * h_w * tw)  # η = 1.0 (UK National Annex)
+        a_v_raw = A - 2.0 * bf * tf + (tw + 2.0 * r_root) * tf
+        a_v = max(a_v_raw, 1.0 * h_w * tw)  # η = 1.0 (UK National Annex)
         v_pl_rd = a_v * (fy / math.sqrt(3.0)) / model.gamma_M0 / 1000.0  # kN
         steps.append(_step(
             "Shear resistance (EC3 §6.2.6)",
@@ -631,6 +656,15 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             f"A_v = {A:.0f} − 2·{bf:g}·{tf:g} + ({tw:g} + 2·{r_root:g})·{tf:g} = {a_v:.0f} mm² (floor η·h_w·t_w = {h_w * tw:.0f} mm²) → "
             f"V_pl,Rd = {a_v:.0f}·({fy:g}/√3)/{model.gamma_M0:g}/10³ = {v_pl_rd:.1f} kN vs V_Ed = {v_ed:.1f} kN",
             round(v_pl_rd, 1), _KN, "sb_ec3_shear", cite,
+            note=(
+                (f"A_v from the formula ({a_v_raw:.0f} mm²) is above the η·h_w·t_w floor ({h_w * tw:.0f} mm²), so the floor does not bite; "
+                 if a_v_raw >= h_w * tw else
+                 f"A_v from the formula ({a_v_raw:.0f} mm²) is below the η·h_w·t_w floor ({h_w * tw:.0f} mm²), so the floor governs and A_v = {a_v:.0f} mm²; ")
+                + f"h_w/t_w = {h_w / tw:.1f} ≤ 72ε/η = {72.0 * eps:.1f}, so no shear-buckling check to EN 1993-1-5 is needed; "
+                + (f"V_pl,Rd = {v_pl_rd:.1f} kN ≥ V_Ed = {v_ed:.1f} kN, so shear is adequate"
+                   if v_pl_rd >= v_ed else
+                   f"V_pl,Rd = {v_pl_rd:.1f} kN < V_Ed = {v_ed:.1f} kN, so shear FAILS")
+            ),
         ))
         v_rd = v_pl_rd
 
@@ -650,6 +684,14 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
                 note="For a class 3 section the §6.2.8 expression is applied with W_el,min in place of W_pl,y — the conservative generalisation, stated here.",
             ))
             m_c_rd = m_c_red
+        else:
+            steps.append(_step(
+                "Moment–shear interaction (EC3 §6.2.8)",
+                r"M_{y,V,Rd} = M_{c,Rd}\ \text{when } V_{Ed} \le 0.5\,V_{pl,Rd}",
+                f"low shear (V_Ed = {v_ed:.1f} ≤ 0.5·V_pl,Rd = {0.5 * v_pl_rd:.1f} kN): no reduction — M_c,Rd stands at {m_c_rd:.1f} kN·m",
+                round(m_c_rd, 1), _KNM, "sb_ec3_mc", cite,
+                note="§6.2.8 reduces the moment resistance only above half the shear resistance — below it the full M_c,Rd applies.",
+            ))
         m_rd = m_c_rd
 
         # Lateral-torsional buckling (§6.3.2.3, rolled sections, special case).
@@ -684,12 +726,14 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             alpha_lt = 0.34 if h_b <= 2.0 else 0.49 if h_b <= 3.1 else 0.76
             curve = "b" if h_b <= 2.0 else "c" if h_b <= 3.1 else "d"
             phi_lt = 0.5 * (1.0 + alpha_lt * (lam_lt - 0.4) + 0.75 * lam_lt ** 2)
-            chi_lt = 1.0 / (phi_lt + math.sqrt(phi_lt ** 2 - lam_lt ** 2))
-            chi_lt = min(chi_lt, 1.0)  # the 1/λ_LT² cap applies to χ_LT,mod below, not to χ_LT itself
+            chi_lt_raw = 1.0 / (phi_lt + math.sqrt(phi_lt ** 2 - lam_lt ** 2))
+            chi_lt = min(chi_lt_raw, 1.0)  # the 1/λ_LT² cap applies to χ_LT,mod below, not to χ_LT itself
             k_c = 0.94 if support == "simply_supported" else 1.0
-            f_fac = 1.0 - 0.5 * (1.0 - k_c) * (1.0 - 2.0 * (lam_lt - 0.8) ** 2)
-            f_fac = min(f_fac, 1.0)
-            chi_mod = min(chi_lt / f_fac, 1.0, 1.0 / lam_lt ** 2)
+            f_fac_raw = 1.0 - 0.5 * (1.0 - k_c) * (1.0 - 2.0 * (lam_lt - 0.8) ** 2)
+            f_fac = min(f_fac_raw, 1.0)
+            chi_mod_cands = {"χ_LT/f": chi_lt / f_fac, "1.0": 1.0, "1/λ_LT²": 1.0 / lam_lt ** 2}
+            chi_mod = min(chi_mod_cands.values())
+            chi_mod_gov = min(chi_mod_cands, key=chi_mod_cands.get)
             m_b_rd = chi_mod * w_y * fy / model.gamma_M1 / 1.0e6
             m_b_rd *= shear_ratio
             steps.append(_step(
@@ -702,6 +746,15 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
                 f"M_b,Rd = {chi_mod:.5f}·{w_y:.0f}·{fy:g}/{model.gamma_M1:g}/10⁶ = {m_b_rd:.1f} kN·m"
                 + (f" (× {shear_ratio:.4f} high-shear ratio — conservative)" if shear_ratio < 1.0 else ""),
                 round(m_b_rd, 1), _KNM, "sb_ec3_ltb", cite,
+                note=(
+                    (f"χ_LT = {chi_lt_raw:.5f} is below the 1.0 cap, so the cap does not bite; "
+                     if chi_lt_raw <= 1.0 else
+                     f"χ_LT = {chi_lt_raw:.5f} exceeds 1.0, so the 1.0 cap bites and χ_LT = 1.0; ")
+                    + (f"f = {f_fac_raw:.5f} is below 1.0, so the f cap does not bite; "
+                       if f_fac_raw <= 1.0 else
+                       f"f = {f_fac_raw:.5f} exceeds 1.0, so the f cap bites and f = 1.0; ")
+                    + f"χ_LT,mod = min(χ_LT/f = {chi_mod_cands['χ_LT/f']:.5f}, 1.0, 1/λ_LT² = {chi_mod_cands['1/λ_LT²']:.5f}) — {chi_mod_gov} governs"
+                ),
             ))
 
     # ══ AISC 360 ══════════════════════════════════════════════════════════════
@@ -723,6 +776,11 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             f"√(E/F_y) = {sqrt_e_fy:.3f}; flange λ_f = {bf:g}/(2·{tf:g}) = {lam_f:.3f} vs λ_pf = {lam_pf:.3f}, λ_rf = {lam_rf:.3f} → {fl_class}; "
             f"web λ_w = {d_web:.1f}/{tw:g} = {lam_w:.2f} vs λ_pw = {lam_pw:.2f}, λ_rw = {lam_rw:.2f} → {web_class}",
             0.0, None, "sb_aisc_class", cite,
+            note=(f"flange and web are both compact, so the section is class 1 (compact)"
+                  if sec_class == 1 else
+                  f"the flange is {fl_class} (not compact), so the section is class 2"
+                  if fl_class != "compact" else
+                  f"the web is {web_class} (not compact), so the section is class 2"),
         ))
         checks.assert_true("section_class_ok", web_class == "compact",
                            f"web must be compact (F4 noncompact-web and F5 slender-web flexure are outside this module); web is {web_class}")
@@ -743,8 +801,8 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             * math.sqrt(j_term + math.sqrt(j_term ** 2 + 6.76 * (0.7 * fy / E) ** 2))
         )
         mq1, mq2, mq3, mqmax = _M_Q[support]
-        c_b = 12.5 * mqmax / (2.5 * mqmax + 3.0 * mq1 + 4.0 * mq2 + 3.0 * mq3)
-        c_b = min(c_b, 3.0)
+        c_b_raw = 12.5 * mqmax / (2.5 * mqmax + 3.0 * mq1 + 4.0 * mq2 + 3.0 * mq3)
+        c_b = min(c_b_raw, 3.0)
         if restrained:
             m_n_ltb = m_p
             ltb_sub = "compression flange fully restrained — no LTB check; M_n = M_p"
@@ -752,19 +810,24 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             m_n_ltb = m_p
             ltb_sub = f"L_b = {L_b:g} mm ≤ L_p = {l_p:.1f} mm — full plastic moment (F2-1)"
         elif L_b <= l_r:
-            m_n_ltb = c_b * (m_p - (m_p - 0.7 * m_y) * (L_b - l_p) / (l_r - l_p))
-            m_n_ltb = min(m_n_ltb, m_p)
+            m_n_ltb_raw = c_b * (m_p - (m_p - 0.7 * m_y) * (L_b - l_p) / (l_r - l_p))
+            m_n_ltb = min(m_n_ltb_raw, m_p)
             ltb_sub = (f"L_p = {l_p:.1f} < L_b = {L_b:g} ≤ L_r = {l_r:.1f} mm — inelastic LTB (F2-2): "
-                       f"M_n = {c_b:.3f}·[{m_p:.1f} − ({m_p:.1f} − 0.7·{m_y:.1f})·({L_b:g} − {l_p:.1f})/({l_r:.1f} − {l_p:.1f})] = {m_n_ltb:.1f} kN·m (≤ M_p)")
+                       f"M_n = {c_b:.3f}·[{m_p:.1f} − ({m_p:.1f} − 0.7·{m_y:.1f})·({L_b:g} − {l_p:.1f})/({l_r:.1f} − {l_p:.1f})] = {m_n_ltb_raw:.1f} kN·m"
+                       + (f" > M_p = {m_p:.1f} kN·m, so the M_p cap governs and M_n,LTB = {m_n_ltb:.1f} kN·m" if m_n_ltb_raw > m_p else
+                          f" ≤ M_p = {m_p:.1f} kN·m, so the M_p cap does not bite and M_n,LTB = {m_n_ltb:.1f} kN·m"))
         else:
             f_cr = (
                 c_b * math.pi ** 2 * E / (L_b / r_ts) ** 2
                 * math.sqrt(1.0 + 0.078 * j_term * (L_b / r_ts) ** 2)
             )
-            m_n_ltb = min(f_cr * Zx / 1.0e6, m_p)
+            m_n_ltb_raw = f_cr * Zx / 1.0e6
+            m_n_ltb = min(m_n_ltb_raw, m_p)
             ltb_sub = (f"L_b = {L_b:g} > L_r = {l_r:.1f} mm — elastic LTB (F2-3): "
                        f"F_cr = {c_b:.3f}·π²·{E:g}/({L_b:g}/{r_ts:.2f})²·√(1 + 0.078·{j_term:.6f}·({L_b:g}/{r_ts:.2f})²) = {f_cr:.1f} MPa → "
-                       f"M_n = {f_cr:.1f}·{Zx:.0f}/10⁶ = {m_n_ltb:.1f} kN·m (≤ M_p = {m_p:.1f} kN·m)")
+                       f"M_n = {f_cr:.1f}·{Zx:.0f}/10⁶ = {m_n_ltb_raw:.1f} kN·m"
+                       + (f" > M_p = {m_p:.1f} kN·m, so the M_p cap governs and M_n,LTB = {m_n_ltb:.1f} kN·m" if m_n_ltb_raw > m_p else
+                          f" ≤ M_p = {m_p:.1f} kN·m, so the M_p cap does not bite and M_n,LTB = {m_n_ltb:.1f} kN·m"))
         # Flange local buckling (F3) — the lower of LTB (F2) and FLB (F3) governs.
         if fl_class == "compact":
             m_n_flb = m_p
@@ -784,9 +847,14 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             "Flexural strength (AISC 360 Ch. F — F2 LTB, F3 flange local buckling)",
             r"M_p = F_y Z_x,\quad L_p = 1.76\,r_y\sqrt{E/F_y},\quad C_b = \dfrac{12.5 M_{max}}{2.5 M_{max} + 3 M_A + 4 M_B + 3 M_C}",
             f"M_p = {fy:g}·{Sx:.0f}/10⁶ = {m_p:.1f} kN·m; M_y = F_y·S_x = {m_y:.1f} kN·m (0.7·M_y = {0.7 * m_y:.1f} kN·m); "
-            f"L_p = 1.76·{ry:g}·{sqrt_e_fy:.3f} = {l_p:.1f} mm; r_ts = {r_ts:.2f} mm; L_r = {l_r:.1f} mm; C_b = {c_b:.3f}. "
+            f"L_p = 1.76·{ry:g}·{sqrt_e_fy:.3f} = {l_p:.1f} mm; r_ts = {r_ts:.2f} mm; L_r = {l_r:.1f} mm; "
+            f"C_b = {c_b:.3f}" + (f" (capped at 3.0 — the calculated {c_b_raw:.3f} exceeds it)" if c_b_raw > 3.0 else
+                                 f" (below the 3.0 cap, so the cap does not bite)") + ". "
             f"{ltb_sub}. {flb_sub}. M_n = min(M_n,LTB, M_n,FLB) = {m_n:.1f} kN·m",
             round(m_n, 1), _KNM, "sb_aisc_ltb", cite,
+            note=(f"lateral-torsional buckling governs: M_n,LTB = {m_n_ltb:.1f} ≤ M_n,FLB = {m_n_flb:.1f} kN·m"
+                  if m_n_ltb <= m_n_flb else
+                  f"flange local buckling governs: M_n,FLB = {m_n_flb:.1f} < M_n,LTB = {m_n_ltb:.1f} kN·m"),
         ))
         m_rd = 0.90 * m_n
         m_b_rd = 0.90 * m_n_ltb
@@ -804,9 +872,11 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             c_v1 = 1.0
             c_v_sub = f"h/t_w = {h_t_w:.2f} ≤ 2.24·√(E/F_y) = {2.24 * sqrt_e_fy:.2f} → C_v1 = 1.0 (G2.1(a))"
         else:
-            c_v1 = 1.10 * math.sqrt(5.34 * E / fy) / h_t_w
-            c_v1 = min(c_v1, 1.0)
-            c_v_sub = f"h/t_w = {h_t_w:.2f} > 2.24·√(E/F_y) = {2.24 * sqrt_e_fy:.2f} → C_v1 = 1.10·√(5.34·E/F_y)/(h/t_w) = {c_v1:.4f} (G2.1(b), k_v = 5.34, no stiffeners)"
+            c_v1_raw = 1.10 * math.sqrt(5.34 * E / fy) / h_t_w
+            c_v1 = min(c_v1_raw, 1.0)
+            c_v_sub = (f"h/t_w = {h_t_w:.2f} > 2.24·√(E/F_y) = {2.24 * sqrt_e_fy:.2f} → C_v1 = 1.10·√(5.34·E/F_y)/(h/t_w) = {c_v1_raw:.4f}"
+                       + (f" > 1.0, so the 1.0 cap bites and C_v1 = 1.0 (G2.1(b), k_v = 5.34, no stiffeners)" if c_v1_raw > 1.0 else
+                          f" ≤ 1.0, so the 1.0 cap does not bite (G2.1(b), k_v = 5.34, no stiffeners)"))
         v_n = 0.6 * fy * a_w * c_v1 / 1000.0  # kN
         v_rd = 0.90 * v_n
         steps.append(_step(
@@ -815,6 +885,9 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             f"A_w = {D:g}·{tw:g} = {a_w:.0f} mm²; {c_v_sub}; V_n = 0.6·{fy:g}·{a_w:.0f}·{c_v1:.4f}/10³ = {v_n:.1f} kN → "
             f"φ_v·V_n = 0.90·{v_n:.1f} = {v_rd:.1f} kN vs V_Ed = {v_ed:.1f} kN",
             round(v_rd, 1), _KN, "sb_aisc_shear", cite,
+            note=(f"φ_v·V_n = {v_rd:.1f} kN ≥ V_Ed = {v_ed:.1f} kN, so shear is adequate"
+                  if v_rd >= v_ed else
+                  f"φ_v·V_n = {v_rd:.1f} kN < V_Ed = {v_ed:.1f} kN, so shear FAILS"),
         ))
 
     # ── Deflection ────────────────────────────────────────────────────────────
@@ -828,7 +901,11 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             r"\delta = \dfrac{k\,w_{SLS}\,L^{4}}{E\,I_x} \le \dfrac{L}{\text{limit}}",
             f"δ = {k_defl:.5f}·{w_sls:g}·{L_mm:g}⁴/({E:g}·{Ix:.3e}) = {delta:.3f} mm vs L/{defl_limit:g} = {delta_lim:.2f} mm",
             round(delta, 3), _MM, "sb_deflection", cite,
-            note="BS 5950 Table 8 suggests L/360 for beams carrying plaster or a brittle finish and L/200 otherwise; EC3 §7.2 and AISC Ch. L leave the limit to the National Annex / building code — the limit used here is the project input.",
+            note=(f"δ = {delta:.3f} mm ≤ L/{defl_limit:g} = {delta_lim:.2f} mm, so deflection is adequate. "
+                  "BS 5950 Table 8 suggests L/360 for beams carrying plaster or a brittle finish and L/200 otherwise; EC3 §7.2 and AISC Ch. L leave the limit to the National Annex / building code — the limit used here is the project input."
+                  if delta <= delta_lim else
+                  f"δ = {delta:.3f} mm > L/{defl_limit:g} = {delta_lim:.2f} mm, so deflection FAILS — the section is not stiff enough. "
+                  "BS 5950 Table 8 suggests L/360 for beams carrying plaster or a brittle finish and L/200 otherwise; EC3 §7.2 and AISC Ch. L leave the limit to the National Annex / building code — the limit used here is the project input."),
         ))
         checks.assert_true("deflection_adequate", delta <= delta_lim,
                            f"deflection δ = {delta:.3f} mm must not exceed L/{defl_limit:g} = {delta_lim:.2f} mm")

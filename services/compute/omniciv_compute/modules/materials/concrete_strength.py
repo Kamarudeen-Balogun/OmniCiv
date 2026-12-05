@@ -63,6 +63,7 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
                 "unit": _MM2,
                 "formula_id": "specimen_area",
                 "citation": standard_citation,
+                "note": "cube specimen — the loaded area is the square of the side",
             }
         )
     else:  # cylinder
@@ -76,6 +77,7 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
                 "unit": _MM2,
                 "formula_id": "specimen_area",
                 "citation": standard_citation,
+                "note": "cylinder specimen — the loaded area is the circular cross-section",
             }
         )
     checks.assert_true("area_positive", area > 0.0, "cross-sectional area must be positive")
@@ -148,6 +150,17 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
         )
         checks.in_range("f_ck_physical", f_ck_est, 0.0, 200.0, "estimated f_ck (MPa)")
     else:
+        steps.append(
+            {
+                "label": "Sample standard deviation — not computed",
+                "expression": r"s = \sqrt{\dfrac{\sum (f_{c,i} - f_{cm})^2}{n - 1}}",
+                "substituted": "only one specimen, so there is no spread to measure — sample statistics (s and the characteristic strength) need at least two specimens; the single strength is reported as a spot value",
+                "value": None,
+                "unit": None,
+                "formula_id": "std_dev_strength",
+                "citation": standard_citation,
+            }
+        )
         checks.assert_true(
             "single_specimen",
             False,
@@ -192,6 +205,13 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
                 "unit": _MPA,
                 "formula_id": "en206_criterion_mean",
                 "citation": standard_citation,
+                "note": (
+                    f"n = {n} ≥ 15, so continuous production applies — the margin is 1.48·s = "
+                    f"{margin:.2f} MPa and each group is 15 consecutive results"
+                    if n >= 15 and s is not None
+                    else f"n = {n} < 15, so initial production applies — the margin is a flat 4 MPa "
+                    "and each group is 3 consecutive results"
+                ),
             }
         )
         crit2 = f_ci_min >= f_ck_spec - 4.0
@@ -204,6 +224,18 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
                 "unit": _MPA,
                 "formula_id": "en206_criterion_individual",
                 "citation": standard_citation,
+                "note": (
+                    "criterion 1 and criterion 2 both pass, so the concrete CONFORMS to the "
+                    f"specified f_ck = {f_ck_spec:g} MPa"
+                    if crit1 and crit2
+                    else (
+                        "criterion 1 fails, so the concrete does NOT conform to the specified "
+                        f"f_ck — the group mean is too low, even if individual results pass"
+                        if not crit1
+                        else "criterion 2 fails, so the concrete does NOT conform to the specified "
+                        "f_ck — one individual result is too low, even if the group mean passes"
+                    )
+                ),
             }
         )
         conforms = bool(crit1 and crit2)

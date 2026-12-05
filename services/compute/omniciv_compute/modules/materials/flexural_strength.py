@@ -96,6 +96,11 @@ def run(model: FlexuralStrengthInput, standard_citation: str | None = None) -> d
                 "a fracture outside the middle third invalidates this specimen "
                 "(ASTM C78 / BS EN 12390-5)"
             )
+        else:
+            _fr_step["note"] = (
+                "centre-point loading — the maximum moment is at midspan under the single "
+                "central load, so f_r = 3FL/(2bd²); the fracture is expected at midspan"
+            )
         steps.append(_fr_step)
         values.append(fr)
     checks.assert_true("mor_positive", all(v > 0 for v in values), "modulus of rupture must be positive")
@@ -148,6 +153,17 @@ def run(model: FlexuralStrengthInput, standard_citation: str | None = None) -> d
         )
         checks.in_range("f_rk_physical", f_rk_est, 0.0, 100.0, "estimated f_rk (MPa)")
     else:
+        steps.append(
+            {
+                "label": "Sample standard deviation — not computed",
+                "expression": r"s = \sqrt{\dfrac{\sum (f_{r,i} - f_{rm})^2}{n - 1}}",
+                "substituted": "only one prism, so there is no spread to measure — sample statistics (s and the characteristic value) need at least two specimens; the single modulus of rupture is reported as a spot value",
+                "value": None,
+                "unit": None,
+                "formula_id": "std_dev_mor",
+                "citation": standard_citation,
+            }
+        )
         checks.assert_true(
             "single_specimen",
             False,
@@ -171,6 +187,17 @@ def run(model: FlexuralStrengthInput, standard_citation: str | None = None) -> d
                 "unit": _MPA,
                 "formula_id": "specified_check",
                 "citation": standard_citation,
+                "note": (
+                    f"the characteristic estimate f_rk = {governing:.2f} MPa governs the check "
+                    f"(n ≥ 2 specimens) — {'it clears' if meets else 'it falls short of'} the "
+                    f"specified minimum {f_r_spec:g} MPa, so the concrete "
+                    f"{'meets' if meets else 'does NOT meet'} the specification"
+                    if f_rk_est is not None
+                    else f"only one prism, so the spot value f_r = {governing:.2f} MPa governs the "
+                    f"check — {'it clears' if meets else 'it falls short of'} the specified "
+                    f"minimum {f_r_spec:g} MPa, so the concrete "
+                    f"{'meets' if meets else 'does NOT meet'} the specification"
+                ),
             }
         )
         checks.assert_true(

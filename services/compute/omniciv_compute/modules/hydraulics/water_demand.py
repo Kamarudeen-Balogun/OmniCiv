@@ -79,6 +79,12 @@ def run(model: WaterDemandInput, standard_citation: str | None = None) -> dict:
         r"ADD = P \cdot q",
         f"ADD = {P:,} × {q:g} = {add_Ld:,.0f} L/day = {add:.1f} {_M3D}",
         round(add, 1), _M3D, "demand_average", standard_citation,
+        note=(
+            f"q = {q:g} L/person/day sits outside the usual 20–500 design range — "
+            "check it is the scheme's intended figure and not a units slip (see the limitation)"
+            if q < 20.0 or q > 500.0
+            else f"q = {q:g} L/person/day sits inside the usual 20–500 design range"
+        ),
     ))
     checks.assert_true("demand_positive", add > 0, f"average demand ADD = {add:.1f} m³/day must be positive")
 

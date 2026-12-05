@@ -120,7 +120,11 @@ def run(model: SightDistanceInput, standard_citation: str | None = None) -> dict
             r"DSD = " + (r"0.278\,V\,t_{dec}" if metric else r"1.47\,V\,t_{dec}") + r" + d_{br}",
             f"DSD = {k_pr:g}·{V:g}·{t_dec:g} + {d_br:.2f} = {d_pr_dec:.2f} + {d_br:.2f} = {dsd:.2f} {lu}",
             round(dsd, 2), lu, "sd_dsd", cite,
-            note="same braking distance as SSD — only the perception–reaction time is longer, for the decision manoeuvre",
+            note=(f"same braking distance as SSD — only the perception–reaction time is longer "
+                  f"(t_dec = {t_dec:g} s vs t = {t:g} s), so DSD = {dsd:.2f} {lu} exceeds SSD = {ssd:.2f} {lu}"
+                  if t_dec > t else
+                  f"decision time t_dec = {t_dec:g} s is no longer than the SSD reaction time t = {t:g} s, "
+                  f"so DSD = {dsd:.2f} {lu} does not exceed SSD = {ssd:.2f} {lu} — the decision manoeuvre buys no extra distance"),
         ))
         results.append({"key": "DSD", "symbol": "DSD", "value": round(dsd, 2), "unit": lu, "classification": "result"})
         checks.assert_true("dsd_exceeds_ssd", dsd >= ssd, "decision sight distance must be at least the stopping sight distance")

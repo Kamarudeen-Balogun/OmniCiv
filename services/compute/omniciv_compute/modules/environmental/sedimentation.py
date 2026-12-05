@@ -187,6 +187,13 @@ def _solve_diameter(vo, rho_p, rho, mu, drag_law, citation):
             r"d^\* = \sqrt{\dfrac{18\,\mu\,v_o}{g\,(\rho_p - \rho)}}",
             f"d* = √(18·{mu:.4g}·{vo:.4g}/({_G:g}·{buoy:g})) = {d_stokes * 1000.0:.4f} mm  (Re_p = {re_stokes:.3g} ≤ 1 ✓)",
             round(d_stokes * 1000.0, 4), "mm", "sed_critical_diameter", citation,
+            note=(
+                f"Re_p = {re_stokes:.3g} ≤ 1, so the Stokes closed form inverts directly — no bisection is needed"
+                if re_stokes <= _RE_STOKES
+                else f"Re_p = {re_stokes:.3g} > 1, so the Stokes inversion does not strictly apply — "
+                "it is used only because Stokes was requested, and the diameter is overstated; "
+                "use the auto drag law for an accurate value"
+            ),
         )
         return d_stokes, [intro, closed], "stokes" if re_stokes <= _RE_STOKES else "stokes*"
 
@@ -226,6 +233,13 @@ def _solve_diameter(vo, rho_p, rho, mu, drag_law, citation):
         r"d^\* : \; v_s(d^\*) = v_o",
         f"after {iters} bisection steps, d* = {d * 1000.0:.4f} mm  (Re_p = {re:.4g})",
         round(d * 1000.0, 4), "mm", "sed_critical_diameter", citation,
+        note=(
+            f"Re_p = {re:.4g} ≥ 1000, so the critical particle sits in the Newton regime — "
+            "the Stokes inversion would not apply, which is why the diameter was found by bisection"
+            if re >= _RE_NEWTON
+            else f"1 < Re_p = {re:.4g} < 1000, so the critical particle sits in the transitional "
+            "regime — the Stokes inversion would not apply, which is why the diameter was found by bisection"
+        ),
     ))
     return d, steps, "newton" if re >= _RE_NEWTON else "transitional"
 
@@ -285,6 +299,7 @@ def _settling_velocity_steps(d, rho_p, rho, mu, drag_law, citation):
                 r"Re_p \le 1 \Rightarrow C_D = 24/Re_p,\; v_s = \dfrac{g(\rho_p-\rho)d^2}{18\mu}",
                 f"Re_p = {re_stokes:.4g} ≤ 1 ⇒ Stokes valid; v_s = {vs_stokes:.6g} m/s = {vs_stokes * 1000:.4f} mm/s",
                 round(vs_stokes, 8), "m/s", "sed_stokes", citation,
+                note=f"Re_p = {re_stokes:.4g} ≤ 1, so the laminar closed form applies — no iteration is needed, the Stokes seed is the answer",
             ))
         else:
             regime = "stokes*"
@@ -292,6 +307,14 @@ def _settling_velocity_steps(d, rho_p, rho, mu, drag_law, citation):
                 f"Stokes' law was forced although Re_p = {re_stokes:.3g} > 1; outside the laminar "
                 "range it overestimates the settling velocity — use the auto drag law for an accurate value."
             )
+            steps.append(_step(
+                "Regime: Stokes forced — outside its Re ≤ 1 range",
+                r"Re_p > 1,\ \text{but Stokes requested}",
+                f"Re_p = {re_stokes:.4g} > 1, so Stokes' law does not strictly apply — it is used "
+                f"only because it was requested, and v_s = {vs_stokes:.6g} m/s overestimates the "
+                "true settling velocity; use the auto drag law for an accurate value",
+                round(vs_stokes, 8), "m/s", "sed_stokes", citation,
+            ))
         return vs_stokes, re_stokes, cd, regime, steps, limitations
 
     # Transitional / Newton: iterate the general drag law.
@@ -329,6 +352,13 @@ def _settling_velocity_steps(d, rho_p, rho, mu, drag_law, citation):
         f"after {len(history)} iterations, v_s = {vs:.6g} m/s = {vs * 1000:.4f} mm/s; "
         f"Re_p = {re:.1f}, C_D = {cd:.4f}",
         round(vs, 8), "m/s", "sed_settling_velocity", citation,
+        note=(
+            f"Re_p = {re:.1f} ≥ 1000, so the Newton regime applies — the drag coefficient "
+            "has levelled off near 0.4 and the velocity grows with √d"
+            if regime == "newton"
+            else f"1 < Re_p = {re:.1f} < 1000, so the transitional regime applies — the drag "
+            "coefficient still varies with velocity, which is why the value had to be iterated"
+        ),
     ))
     if regime == "transitional":
         limitations.append(

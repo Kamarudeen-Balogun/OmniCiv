@@ -154,18 +154,19 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
     for c in variable:
         type_counts[c.type] = type_counts.get(c.type, 0) + 1
 
-    def step(label: str, expression: str, substituted: str, value: float, formula_id: str) -> None:
-        steps.append(
-            {
-                "label": label,
-                "expression": expression,
-                "substituted": substituted,
-                "value": round(value, 3),
-                "unit": unit,
-                "formula_id": formula_id,
-                "citation": cite,
-            }
-        )
+    def step(label: str, expression: str, substituted: str, value: float, formula_id: str, note: str | None = None) -> None:
+        s = {
+            "label": label,
+            "expression": expression,
+            "substituted": substituted,
+            "value": round(value, 3),
+            "unit": unit,
+            "formula_id": formula_id,
+            "citation": cite,
+        }
+        if note is not None:
+            s["note"] = note
+        steps.append(s)
 
     def result(key: str, symbol: str, label: str, value: float) -> dict:
         return {
@@ -373,6 +374,7 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
             f"{_n(G_bs)} + {_n(Q_bs)} + {_n(W_bs)}{q_note} = {_n(sls_value)} {unit}",
             sls_value,
             "bs8110_sls_characteristic",
+            note="All factors 1.0 (unfactored, §2.4.5 as cited) — some sources give 0.8 on Q and W at SLS; confirm §2.4.4/§2.4.5 of BS 8110-1:1997 before relying on this combination (see audit finding W3).",
         )
         sls = result("sls_char_bs8110", "E", "SLS characteristic — unfactored", sls_value)
         combos.append(sls)
@@ -403,6 +405,27 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
         max_lsr = max(Lr, S, R)
         max_l_half_w = max(L, 0.5 * W)
         max_06w_07e = max(0.6 * W, 0.7 * E)
+        max_lsr_note = (
+            f"max(Lr, S, R): roof live Lr = {_n(Lr)} governs" if Lr >= S and Lr >= R else
+            f"max(Lr, S, R): snow S = {_n(S)} governs" if S >= R else
+            f"max(Lr, S, R): rain R = {_n(R)} governs")
+        max_l_half_w_note = (
+            f"max(L, 0.5W): imposed L = {_n(L)} governs" if L >= 0.5 * W else
+            f"max(L, 0.5W): 0.5W = {_n(0.5 * W)} governs")
+        max_06w_07e_note = (
+            f"max(0.6W, 0.7E): 0.6W = {_n(0.6 * W)} governs" if 0.6 * W >= 0.7 * E else
+            f"max(0.6W, 0.7E): 0.7E = {_n(0.7 * E)} governs")
+        lrfd_notes = {
+            "lrfd_2": max_lsr_note,
+            "lrfd_3": max_lsr_note + "; " + max_l_half_w_note,
+            "lrfd_4": max_lsr_note,
+        }
+        asd_notes = {
+            "asd_3": max_lsr_note,
+            "asd_4": max_lsr_note,
+            "asd_5": max_06w_07e_note,
+            "asd_6": max_lsr_note,
+        }
 
         lrfd_specs: list[tuple[str, str, float, str]] = [
             ("lrfd_1", "LRFD 1 — 1.4D", 1.4 * D, f"1.4·{_n(D)}"),
@@ -428,7 +451,8 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
         }
         lrfd_combos: list[dict] = []
         for key, label, value, subst in lrfd_specs:
-            step(label, lrfd_exprs[key], f"{subst} = {_n(value)} {unit}", value, "asce_lrfd")
+            step(label, lrfd_exprs[key], f"{subst} = {_n(value)} {unit}", value, "asce_lrfd",
+                 note=lrfd_notes.get(key))
             lrfd_combos.append(result(key, "E", label, value))
         governing_lrfd = max(lrfd_combos, key=lambda r: r["value"])
         combos.extend(lrfd_combos)
@@ -464,7 +488,8 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
         }
         asd_combos: list[dict] = []
         for key, label, value, subst in asd_specs:
-            step(label, asd_exprs[key], f"{subst} = {_n(value)} {unit}", value, "asce_asd")
+            step(label, asd_exprs[key], f"{subst} = {_n(value)} {unit}", value, "asce_asd",
+                 note=asd_notes.get(key))
             asd_combos.append(result(key, "E", label, value))
         governing_asd = max(asd_combos, key=lambda r: r["value"])
         combos.extend(asd_combos)

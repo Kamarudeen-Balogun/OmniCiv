@@ -266,6 +266,16 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
                 "unit": u,
                 "formula_id": "lvl_misclosure",
                 "citation": standard_citation,
+                "note": (
+                    "e = 0 — the run closes exactly on the known benchmark"
+                    if abs(misclosure) < _TOL else
+                    f"e {'+' if misclosure > 0 else '−'}{abs(misclosure):.3f} {u}: the computed closing level sits "
+                    f"{'above' if misclosure > 0 else 'below'} the known benchmark by {abs(misclosure) * mm_per_unit:.1f} mm — "
+                    f"the adjustment below removes exactly this much"
+                    if model.adjust and within is not False else
+                    f"e {'+' if misclosure > 0 else '−'}{abs(misclosure):.3f} {u}: the computed closing level sits "
+                    f"{'above' if misclosure > 0 else 'below'} the known benchmark by {abs(misclosure) * mm_per_unit:.1f} mm"
+                ),
             }
         )
         if model.permissible_mm is not None:

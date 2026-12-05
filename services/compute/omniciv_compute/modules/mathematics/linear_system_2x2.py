@@ -138,7 +138,10 @@ def run(model: LinearSystem2x2Input, standard_citation: str | None = None) -> di
         y_expr,
         y_sub,
         y, _NONE, "matrix-substitute", cite,
-        note=f"Check: {_lhs(a1, b1, x, y)} = {_num(c1)} and {_lhs(a2, b2, x, y)} = {_num(c2)} — both original equations hold.",
+        note=(f"b₂ = {_num(b2)} ≠ 0, so equation (2) carries y — y comes from equation (2) by substitution"
+              if y_eq == 2 else
+              f"b₂ = 0, so equation (2) carries no y — y comes from equation (1) instead")
+        + f" Check: {_lhs(a1, b1, x, y)} = {_num(c1)} and {_lhs(a2, b2, x, y)} = {_num(c2)} — both original equations hold.",
     ))
 
     # ── Checks ───────────────────────────────────────────────────────────────

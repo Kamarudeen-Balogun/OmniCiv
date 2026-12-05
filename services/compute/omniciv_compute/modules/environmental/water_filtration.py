@@ -126,18 +126,43 @@ def run(model: WaterFiltrationInput, standard_citation: str | None = None) -> di
             r"A_{prov} = n \times A_f",
             f"{n} × {A_f:g} = {n * A_f:.2f} {_M2} (required {A:.2f} {_M2})",
             round(n * A_f, 2), _M2, "filter-provided-area", cite,
-            note="Check mode: the beds are given, so the provided area is what is verified against the required area.",
+            note=(
+                f"check mode: the beds are given, and they provide {n * A_f:.2f} m² against "
+                f"{A:.2f} m² required — the provided area is enough"
+                if n * A_f >= A
+                else f"check mode: the beds are given, but they provide only {n * A_f:.2f} m² "
+                f"against {A:.2f} m² required — the provided area falls short"
+            ),
         ))
     A_prov = n * A_f
 
     # ── Step 4: actual filtration rate ──────────────────────────────────────
     v_actual = Q_h / A_prov
+    _one_out_note = ""
+    if n > 1:
+        _v_one_out = Q_h / ((n - 1) * A_f)
+        _one_out_note = (
+            f" With one bed out of service the rate rises to {_v_one_out:.2f} m/h, "
+            + (
+                f"above the {v:g} m/h design rate — the plant runs faster during backwash, or carries a standby bed."
+                if _v_one_out > v
+                else f"still at or under the {v:g} m/h design rate, so the plant meets the rate even with one bed out."
+            )
+        )
+    else:
+        _one_out_note = " With only one bed there is no one-bed-out case to check."
     steps.append(_step(
         "Actual filtration rate",
         r"v_{actual} = \frac{Q_h}{A_{prov}}",
         f"{Q_h:.2f} ÷ {A_prov:.2f} = {v_actual:.2f} {_M_H} (design rate {v:g} {_M_H})",
         round(v_actual, 2), _M_H, "filter-actual-rate", cite,
-        note="The rate the water really filters at, on the beds as built — under the design rate when the beds were rounded up.",
+        note=(
+            f"v_actual = {v_actual:.2f} m/h ≤ the design rate {v:g} m/h, so the rate stands — "
+            "the beds as built filter at or under the design rate." + _one_out_note
+            if v_actual <= v
+            else f"v_actual = {v_actual:.2f} m/h > the design rate {v:g} m/h, so the beds FAIL "
+            "the rate check — the water filters faster than designed." + _one_out_note
+        ),
     ))
     checks.assert_true(
         "actual_rate_under_design",

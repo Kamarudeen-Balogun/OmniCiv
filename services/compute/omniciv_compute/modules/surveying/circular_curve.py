@@ -221,6 +221,13 @@ def run(model: CircularCurveInput, standard_citation: str | None = None) -> dict
             "unit": "deg",
             "formula_id": "curve_deflection",
             "citation": standard_citation,
+            "note": (
+                f"{len(pegs)} pegs in total (PC, {len(pegs) - 2} interior, PT) — "
+                f"the deflection grows linearly with arc distance from PC"
+                if first_interior else
+                "no whole-chainage peg falls inside this short curve — only PC and PT are set out, "
+                "and the deflection still closes on Δ/2 at PT"
+            ),
         }
     )
 

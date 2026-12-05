@@ -108,7 +108,11 @@ def run(model: PavementFlexibleInput, standard_citation: str | None = None) -> d
         r"M_r = 10 \times CBR",
         f"M_r = 10 × {cbr:g} = {mr_mpa:.1f} {_MPA} = {mr_mpa:.1f} × 145.038 = {mr_psi:.0f} {_PSI} (the AASHTO equation works in psi)",
         round(mr_mpa, 1), _MPA, "flexible-subgrade-modulus", cite,
-        note="A rough but standard correlation for CBR below 10 — the subgrade's stiffness, and the weakest input in the design.",
+        note=("A rough but standard correlation, used here because CBR "
+              f"= {cbr:g} ≤ 10 — the subgrade's stiffness, and the weakest input in the design."
+              if cbr <= 10 else
+              f"CBR = {cbr:g} is above 10, where the 10 × CBR correlation is at the edge of its "
+              f"range — treat M_r = {mr_mpa:.1f} MPa as an estimate, not a measured stiffness."),
     ))
 
     # ── Required SN: solve the AASHTO 1993 equation by bisection ────────────
@@ -227,7 +231,11 @@ def run(model: PavementFlexibleInput, standard_citation: str | None = None) -> d
         r"SN = SN_1 + SN_2 + SN_3",
         " + ".join(layer_terms) + f" = {sn_prov:.2f} against SN_req = {sn_req:.2f} → margin {margin:+.2f}, utilisation {utilisation:.3f}",
         round(sn_prov, 2), "", "flexible-structural-number", cite,
-        note="Provide more than required and the pavement is adequate — here the section only just passes.",
+        note=(f"SN = {sn_prov:.2f} ≥ SN_req = {sn_req:.2f}, so the section is adequate — "
+              f"margin {margin:+.2f}"
+              if sn_prov >= sn_req else
+              f"SN = {sn_prov:.2f} < SN_req = {sn_req:.2f}, so the section is inadequate — "
+              f"short by {-margin:.2f}; thicken a layer or raise a layer coefficient"),
     ))
     checks.assert_true("provided_adequate", sn_prov >= sn_req,
                        f"provided SN = {sn_prov:.2f} must reach required SN_req = {sn_req:.2f}")

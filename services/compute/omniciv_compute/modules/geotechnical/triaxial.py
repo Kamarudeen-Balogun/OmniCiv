@@ -242,18 +242,38 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
             "failure pore pressure (dilatant behaviour); if the pore pressures were "
             "positive this would indicate a data error"
         )
+    elif phi_cu > phi_p + 1e-6:
+        _phi_cu_step["note"] = (
+            f"φ_cu ({phi_cu:.2f}°) exceeds φ′ ({phi_p:.2f}°) with non-negative failure pore "
+            "pressure — check the data: positive pore pressure should flatten the total "
+            "envelope, so φ_cu should sit below φ′"
+        )
+    else:
+        _phi_cu_step["note"] = (
+            f"φ_cu ({phi_cu:.2f}°) sits at or below φ′ ({phi_p:.2f}°) — positive failure pore "
+            "pressure flattens the total envelope, as expected"
+        )
     steps.append(_phi_cu_step)
-    steps.append(
-        {
-            "label": "Total (CU) cohesion",
-            "expression": r"c_{cu} = \dfrac{a}{\cos\varphi_{cu}}",
-            "substituted": f"c_cu = {a_t:.4f}/cos({phi_cu:.2f}°) = {c_cu:.2f} kPa",
-            "value": round(c_cu, 2),
-            "unit": _U,
-            "formula_id": "mohr_coulomb_shear",
-            "citation": standard_citation,
-        }
-    )
+    _c_cu_step = {
+        "label": "Total (CU) cohesion",
+        "expression": r"c_{cu} = \dfrac{a}{\cos\varphi_{cu}}",
+        "substituted": f"c_cu = {a_t:.4f}/cos({phi_cu:.2f}°) = {c_cu:.2f} kPa",
+        "value": round(c_cu, 2),
+        "unit": _U,
+        "formula_id": "mohr_coulomb_shear",
+        "citation": standard_citation,
+    }
+    if c_cu < 0.0 and not all(u >= 0.0 for u in u_list):
+        _c_cu_step["note"] = (
+            f"c_cu = {c_cu:.2f} kPa is negative — the fitted total envelope passes below the origin, "
+            "consistent with negative failure pore pressure (dilatant behaviour); reported as fitted, not clamped to zero"
+        )
+    elif c_cu < 0.0:
+        _c_cu_step["note"] = (
+            f"c_cu = {c_cu:.2f} kPa is negative — the fitted total envelope passes below the origin; "
+            "check the data, since a negative cohesion intercept has no physical meaning here"
+        )
+    steps.append(_c_cu_step)
     checks.in_range("phi_cu_range", phi_cu, 0.0, 90.0, "φ_cu")
     # φ_cu > φ′ is legitimate for a dilatant (overconsolidated) clay, where the
     # failure pore pressure is negative and grows more negative with confining

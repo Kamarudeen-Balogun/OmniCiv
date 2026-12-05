@@ -149,6 +149,17 @@ def run(model: VerticalCurveInput, standard_citation: str | None = None) -> dict
             "unit": u,
             "formula_id": "turning_point",
             "citation": standard_citation,
+            "note": (
+                f"g1 = {g1:g}% > g2 = {g2:g}%, so the grade falls away — a crest (convex) curve, "
+                f"and the turning point is the high point"
+                if curve_type == "crest" else
+                f"g1 = {g1:g}% < g2 = {g2:g}%, so the grade rises away — a sag (concave) curve, "
+                f"and the turning point is the low point"
+            ) + (
+                f"; x_t = {x_t:.3f} {u} lies inside [0, {L:g}], so the high/low point is on the curve itself"
+                if interior else
+                f"; x_t = {x_t:.3f} {u} lies outside [0, {L:g}], so no interior turning point exists — the extreme is the nearer end"
+            ),
         }
     )
 

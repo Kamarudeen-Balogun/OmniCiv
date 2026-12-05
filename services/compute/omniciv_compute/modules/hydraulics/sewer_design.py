@@ -102,6 +102,28 @@ def _velocity_checks(checks: Checks, V: float, v_min: float, v_max: float, where
     )
 
 
+def _velocity_note(V: float, v_min: float, v_max: float) -> str:
+    """State both velocity-limit comparisons for the velocity happening."""
+    if V >= v_min:
+        low = (
+            f"V = {V:.3f} m/s ≥ {v_min:g} m/s, so the flow is self-cleansing — "
+            "solids stay moving"
+        )
+    else:
+        low = (
+            f"V = {V:.3f} m/s < {v_min:g} m/s, so the flow is too slow to "
+            "self-cleanse — solids will settle and the design is refused"
+        )
+    if V <= v_max:
+        high = f"V = {V:.3f} m/s ≤ {v_max:g} m/s, so no scour risk"
+    else:
+        high = (
+            f"V = {V:.3f} m/s > {v_max:g} m/s, so the flow would scour the pipe "
+            "wall and joints and the design is refused"
+        )
+    return f"{low}; {high}"
+
+
 def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
@@ -155,6 +177,7 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             r"V = \dfrac{1}{n}\,R^{2/3}\,S^{1/2}",
             f"V = (1/{n:g})·{R:.4f}^(2/3)·√{S:g} = {V:.3f} {_MS}",
             round(V, 3), _MS, "sewer_manning_velocity", standard_citation,
+            note=_velocity_note(V, v_min, v_max),
         ))
         steps.append(_step(
             "Discharge (continuity)",
@@ -229,6 +252,10 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
                 r"Q_{full}(D) = V_{full}\,A_{full}",
                 "; ".join(f"D = {d:g} m → Q_full = {qf:.4f} m³/s" for d, qf in scan_rows),
                 None, None, "sewer_design_diameter", standard_citation,
+                note=(
+                    f"no standard diameter carries Q_design = {Q_design:g} m³/s — even the "
+                    f"largest (1.20 m) carries only {qf_max:.4f} m³/s, so no diameter is chosen"
+                ),
             ))
             return {
                 "status": "anomaly",
@@ -248,12 +275,22 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
                 ),
             }
         D = chosen
+        _smaller = [(d, qf) for d, qf in scan_rows if d < D]
+        _d_note = (
+            f"D = {D:g} m is the first standard size whose Q_full "
+            f"({chosen_Qf:.4f} m³/s) reaches Q_design = {Q_design:g} m³/s — the next "
+            f"smaller size ({_smaller[-1][0]:g} m) carries only {_smaller[-1][1]:.4f} m³/s"
+            if _smaller
+            else f"D = {D:g} m is the smallest standard size and already carries "
+                 f"Q_design = {Q_design:g} m³/s"
+        )
         steps.append(_step(
             "Smallest standard diameter carrying the design flow",
             r"Q_{full}(D) \ge Q_{design}",
             "; ".join(f"D = {d:g} m → Q_full = {qf:.4f} m³/s" for d, qf in scan_rows if d <= D)
             + f"  → D = {D:g} m (Q_full = {chosen_Qf:.4f} m³/s ≥ {Q_design:g} m³/s)",
             round(D, 3), _M, "sewer_design_diameter", standard_citation,
+            note=_d_note,
         ))
 
         # Actual depth at the design flow — the hyd.manning normal-depth solve.
@@ -284,6 +321,7 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             r"V = \dfrac{Q}{A}",
             f"V = {Q_design:g}/{area:.4f} = {V:.3f} {_MS} at y/D = {y_over_D:.3f}",
             round(V, 3), _MS, "sewer_manning_velocity", standard_citation,
+            note=_velocity_note(V, v_min, v_max),
         ))
         _velocity_checks(checks, V, v_min, v_max, f"the design flow (y/D = {y_over_D:.3f})")
         if V < v_min:
@@ -345,6 +383,7 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
             r"V = \dfrac{Q}{A}",
             f"V = {Q_design:g}/{area:.4f} = {V:.3f} {_MS}  (recovers Q = {Q:.4f} ≈ {Q_design:g} {_M3S})",
             round(V, 3), _MS, "sewer_manning_velocity", standard_citation,
+            note=_velocity_note(V, v_min, v_max),
         ))
         checks.assert_true(
             "recovers_target_Q",

@@ -113,6 +113,10 @@ def run(model: SignalTimingInput, standard_citation: str | None = None) -> dict:
         r"C = \lceil C_o \rceil_{5\,\mathrm{s}}",
         f"C = {cycle:.0f} s (optimum {co:.2f} s rounded up to the next 5 s — a controller works in whole seconds)",
         round(cycle, 2), "s", "sig_practical_cycle", cite,
+        note=(f"optimum {co:.2f} s is already a multiple of 5 s, so no rounding up was needed"
+              if abs(cycle - co) < 1e-9 else
+              f"optimum {co:.2f} s is not a multiple of 5 s, so the cycle is rounded UP to {cycle:.0f} s — "
+              f"the extra {cycle - co:.2f} s is slack the greens absorb"),
     ))
 
     # ── Effective green splits on the practical cycle ────────────────────────

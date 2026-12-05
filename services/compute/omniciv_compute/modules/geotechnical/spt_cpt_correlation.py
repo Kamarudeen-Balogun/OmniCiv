@@ -155,6 +155,21 @@ def _sbt_zone(ic: float) -> str:
     return "Gravelly sand — gravelly sand to sand"
 
 
+def _sbt_band(ic: float) -> str:
+    """Robertson (1990) Ic band the index falls in, as a stated range."""
+    if ic > 3.60:
+        return "Ic > 3.60"
+    if ic > 2.95:
+        return "2.95 < Ic ≤ 3.60"
+    if ic > 2.60:
+        return "2.60 < Ic ≤ 2.95"
+    if ic > 2.05:
+        return "2.05 < Ic ≤ 2.60"
+    if ic > 1.31:
+        return "1.31 < Ic ≤ 2.05"
+    return "Ic ≤ 1.31"
+
+
 def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
@@ -206,6 +221,9 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             r"C_n = \sqrt{\dfrac{p_a}{\sigma'_v}},\quad C_n \le 2.0",
             f"C_n = √({ _PA:g}/{sig_eff:g}) = {cn_raw:.4f}" + (" → capped at 2.00" if cn_raw > 2.0 else ""),
             round(cn, 4), None, "spt_cn", "Liao & Whitman (1986)",
+            note=(f"C_n,raw = {cn_raw:.4f} > 2.0, so the 2.0 cap bites and C_n = 2.00 is used"
+                  if cn_raw > 2.0 else
+                  f"C_n,raw = {cn_raw:.4f} ≤ 2.0, so the cap does not bite and the calculated value stands"),
         ))
         steps.append(_step(
             "Corrected blow count N60",
@@ -245,6 +263,13 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
                 f"friction angle NOT computed — (N1)60 = {n1_60:.2f} is outside the Peck, Hanson & Thornburn (1974) "
                 "range of 4–50; the correlation was not extrapolated"
             )
+            steps.append(_step(
+                "Friction angle — NOT computed (outside stated range)",
+                r"\phi' = 27.1 + 0.3\,(N_1)_{60} - 0.00054\,(N_1)_{60}^{2}",
+                f"(N1)60 = {n1_60:.2f} is outside the Peck, Hanson & Thornburn (1974) range of 4–50 "
+                "— the correlation was not extrapolated, so no friction angle is reported",
+                None, None, "spt_phi_peck", "Peck, Hanson & Thornburn (1974)",
+            ))
         dr_in_range = n1_60 <= 60.0
         checks.assert_true(
             "dr_correlation_range", dr_in_range,
@@ -265,6 +290,13 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
                 f"relative density NOT computed — (N1)60 = {n1_60:.2f} exceeds the Skempton (1986) range of (N1)60 ≤ 60; "
                 "the correlation was not extrapolated"
             )
+            steps.append(_step(
+                "Relative density — NOT computed (outside stated range)",
+                r"D_r = \sqrt{\dfrac{(N_1)_{60}}{60}}",
+                f"(N1)60 = {n1_60:.2f} exceeds the Skempton (1986) range of (N1)60 ≤ 60 "
+                "— the correlation was not extrapolated, so no relative density is reported",
+                None, None, "spt_dr_skempton", "Skempton (1986)",
+            ))
 
         parameters.extend([
             {"symbol": "N", "name": "Raw SPT blow count", "value": f"{n:g}", "unit": "blows/300 mm", "role": "given"},
@@ -349,6 +381,13 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
                     f"friction angle NOT computed — qt/σ'v = {ratio:.1f} is outside the Robertson & Campanella (1983) "
                     "range of 10–1000; the correlation was not extrapolated"
                 )
+                steps.append(_step(
+                    "Friction angle — NOT computed (outside stated range)",
+                    r"\phi' = \tan^{-1}\!\left[0.1 + 0.38\,\log_{10}\!\left(\dfrac{q_t}{\sigma'_v}\right)\right]",
+                    f"qt/σ'v = {ratio:.1f} is outside the Robertson & Campanella (1983) range of 10–1000 "
+                    "— the correlation was not extrapolated, so no friction angle is reported",
+                    None, None, "cpt_phi_rc", "Robertson & Campanella (1983)",
+                ))
         else:  # clay
             su = (qt - sig_v) / model.cone_factor
             checks.assert_true(
@@ -369,6 +408,13 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
                     f"undrained strength NOT computed — qt ({qt:.1f} kPa) does not exceed σv ({sig_v:g} kPa), "
                     "so (qt − σv)/Nk is not positive"
                 )
+                steps.append(_step(
+                    "Undrained shear strength — NOT computed (qt does not exceed σv)",
+                    r"s_u = \dfrac{q_t - \sigma_v}{N_k}",
+                    f"qt = {qt:.1f} kPa does not exceed σv = {sig_v:g} kPa, so (qt − σv)/Nk = {su:.1f} kPa is not positive "
+                    "— no undrained strength is reported",
+                    None, None, "cpt_su", cite,
+                ))
 
         if model.fs is not None:
             qnet = qt - sig_v
@@ -378,11 +424,11 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             zone = _sbt_zone(ic)
             steps.append(_step(
                 "Soil behaviour type index (Robertson 1990)",
-                "Soil behaviour type index (Robertson 1990)",
                 r"I_c = \sqrt{(3.47 - \log_{10} Q_t)^2 + (\log_{10} F_r + 1.22)^2},\quad Q_t = \dfrac{q_t - \sigma_v}{\sigma'_v},\ F_r = \dfrac{f_s}{q_t - \sigma_v}\cdot 100",
                 f"Q_t = ({qt:.1f} − {sig_v:g})/{sig_eff:g} = {qt_norm:.2f};  F_r = {model.fs:g}/({qt:.1f} − {sig_v:g})·100 = {fr:.2f}% → "
                 f"I_c = {ic:.2f} — {zone}",
                 round(ic, 2), None, "cpt_ic", "Robertson (1990)",
+                note=f"Ic = {ic:.2f} falls in the {_sbt_band(ic)} band — {zone}",
             ))
             results.append({"key": "Ic", "symbol": "I_c", "value": round(ic, 2), "unit": "", "classification": "result"})
             parameters.append({"symbol": "I_c", "name": f"Soil behaviour type index — {zone}", "value": f"{ic:.2f}", "unit": "", "role": "derived"})

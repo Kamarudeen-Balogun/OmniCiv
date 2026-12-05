@@ -83,7 +83,9 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
         r"ESAL_{day} = AADT \times \%HV \times DD \times LDF \times TF",
         f"{aadt:g} × {pct_hv:g} × {dd:g} × {ldf:g} × {tf:g} = {esal_day:.2f} {_ESAL_DAY}",
         round(esal_day, 2), _ESAL_DAY, "traffic-daily-esal", cite,
-        note="Only the heavy vehicles damage the pavement, only half go each way, and only 80% use the design lane — the cars barely count.",
+        note=(f"Only the heavy vehicles damage the pavement — {model.pct_heavy:g}% of AADT — "
+              f"only {dd * 100:g}% of them go each way (DD = {dd:g}), and only {ldf * 100:g}% "
+              f"use the design lane (LDF = {ldf:g}); the cars barely count."),
     ))
 
     # ── Growth factor over the design life ───────────────────────────────────
@@ -150,9 +152,9 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
     steps.append(_step(
         "Design traffic in millions of ESALs",
         r"W_{18} = \dfrac{W_{18}}{10^6}",
-        f"{w18:,.0f} ÷ 10⁶ = {w18 / 1e6:.2f} × 10⁶ ESALs — a medium-traffic road (not a lightly-trafficked lane, not a motorway)",
+        f"{w18:,.0f} ÷ 10⁶ = {w18 / 1e6:.2f} × 10⁶ ESALs — the design traffic the pavement is sized for",
         round(w18 / 1e6, 2), _MILLION_ESAL, "traffic-class", cite,
-        note="The class decides the design method's reliability level and the layer thicknesses that follow.",
+        note="No traffic class (light / medium / heavy) is assigned here — this module reports the design ESALs and leaves the class to the project's design method.",
     ))
 
     # ── Results, in output_keys order ────────────────────────────────────────

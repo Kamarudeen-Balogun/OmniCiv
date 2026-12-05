@@ -63,6 +63,20 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
     return s
 
 
+def _regime_note(Re: float, relation: str) -> str:
+    """State the Reynolds comparison for the friction-factor relation used."""
+    if Re < _RE_TURBULENT:
+        return (
+            f"Re = {Re:,.0f} lies in the transitional range (2300–4000), so the "
+            f"{relation} relation is used anyway and the head loss is indicative — "
+            "see the limitation"
+        )
+    return (
+        f"Re = {Re:,.0f} ≥ 4000, so the flow is fully turbulent and the "
+        f"{relation} relation applies"
+    )
+
+
 # ── Friction-factor relations ──────────────────────────────────────────────────
 
 def _f_swamee_jain(Re: float, rel: float) -> float:
@@ -148,7 +162,13 @@ def _solve_flow(method, L, D, eps_m, nu, C, minor_K, fmodel, target_h, citation)
             f"available head {target_h:g} m would require a discharge beyond {hi:g} m³/s "
             f"through this pipe — check the inputs"
         )
-        return None, [intro], False, detail
+        return None, [intro, _step(
+            "Target not reachable",
+            r"h(Q) \le h_{avail}",
+            f"h(Q) reaches only {h(hi):.3f} m at Q = {hi:g} m³/s, below the available "
+            f"{target_h:g} m — the head would drive a discharge beyond the search cap; check the inputs",
+            None, None, "pipe_solve_flow", citation,
+        )], False, detail
 
     steps = [
         intro,
@@ -207,7 +227,13 @@ def _solve_diameter(method, L, Q, eps_m, nu, C, minor_K, fmodel, target_h, citat
                 f"keeping the head loss within {target_h:g} m would need a pipe wider than "
                 f"10 m (D ≈ {D:.2f} m) for Q = {Q:g} m³/s — check the inputs"
             )
-            return None, [intro], False, detail
+            return None, [intro, _step(
+                "Target not reachable",
+                r"D \le 10\ \mathrm{m}",
+                f"D ≈ {D:.2f} m would be needed to keep the loss within {target_h:g} m — "
+                "wider than the 10 m pipe cap; check the inputs",
+                None, None, "pipe_solve_diameter", citation,
+            )], False, detail
         closed = _step(
             "Invert Hazen–Williams for the diameter",
             r"D = \left(\dfrac{10.67\,L\,Q^{1.852}}{C^{1.852}\,h_f}\right)^{1/4.87}",
@@ -222,7 +248,13 @@ def _solve_diameter(method, L, Q, eps_m, nu, C, minor_K, fmodel, target_h, citat
             f"keeping the head loss within {target_h:g} m would need a pipe wider than "
             f"10 m for Q = {Q:g} m³/s (even a 10 m pipe loses {h(hi):.3f} m) — check the inputs"
         )
-        return None, [intro], False, detail
+        return None, [intro, _step(
+            "Target not reachable",
+            r"D \le 10\ \mathrm{m}",
+            f"even a 10 m pipe loses {h(hi):.3f} m > {target_h:g} m for Q = {Q:g} m³/s — "
+            "no pipe within the 10 m cap keeps the loss in budget; check the inputs",
+            None, None, "pipe_solve_diameter", citation,
+        )], False, detail
 
     steps = [
         intro,
@@ -380,6 +412,8 @@ def run(model: PipeFlowInput, standard_citation: str | None = None) -> dict:
             r"h_f = \dfrac{10.67\,L\,Q^{1.852}}{C^{1.852}\,D^{4.87}}",
             f"h_f = 10.67·{L:g}·{Q:.4g}^1.852/({C:g}^1.852·{D:.4g}^4.87) = {hf:.4f} {_M}",
             round(hf, 4), _M, "pipe_hazen_williams", standard_citation,
+            note="Hazen–Williams presumes fully turbulent water flow — no Reynolds "
+                 "number is computed, so no laminar/transitional branch applies here",
         ))
         limitations.append(
             "Hazen–Williams is an empirical water-only correlation (≈10–25 °C, turbulent); "
@@ -410,6 +444,7 @@ def run(model: PipeFlowInput, standard_citation: str | None = None) -> dict:
                 r"f = \dfrac{0.25}{\left[\log_{10}\!\left(\dfrac{\varepsilon}{3.7 D} + \dfrac{5.74}{Re^{0.9}}\right)\right]^{2}}",
                 f"f = 0.25/[log₁₀({rel:.3g}/3.7 + 5.74/{Re:,.0f}^0.9)]² = {f:.5f}",
                 round(f, 5), None, "pipe_friction_swamee_jain", standard_citation,
+                note=_regime_note(Re, "Swamee–Jain"),
             ))
         else:
             f, history = _f_colebrook(Re, rel)
@@ -419,6 +454,7 @@ def run(model: PipeFlowInput, standard_citation: str | None = None) -> dict:
                 r"\dfrac{1}{\sqrt f} = -2\log_{10}\!\left(\dfrac{\varepsilon}{3.7 D} + \dfrac{2.51}{Re\sqrt f}\right)",
                 f"iterate on f for ε/D = {rel:.3g}, Re = {Re:,.0f} (seed = Swamee–Jain)",
                 None, None, "pipe_friction_colebrook", standard_citation,
+                note=_regime_note(Re, "Colebrook–White"),
             ))
             for i, fv in history[:4]:
                 steps.append(_step(
@@ -465,11 +501,17 @@ def run(model: PipeFlowInput, standard_citation: str | None = None) -> dict:
             abs(h_total - target_h) <= max(1.0e-3 * target_h, 1.0e-3),
             f"solved result reproduces the available head ({h_total:.3f} vs {target_h:g} m)",
         )
+    k_note = (
+        f"ΣK = {K:g} > 0, so the minor losses add to the friction loss"
+        if K > 0.0
+        else "ΣK = 0, so there are no minor losses — the total head loss is the friction loss alone"
+    )
     steps.append(_step(
         "Total head loss",
         r"h = h_f + h_{minor}" if K > 0.0 else r"h = h_f",
         f"h = {hf:.4f}" + (f" + {h_minor:.4f}" if K > 0.0 else "") + f" = {h_total:.4f} {_M}",
-        round(h_total, 4), _M, "pipe_total_head", standard_citation, note=total_note,
+        round(h_total, 4), _M, "pipe_total_head", standard_citation,
+        note=(f"{total_note}; {k_note}" if total_note is not None else k_note),
     ))
     checks.non_negative("positive_total_head", h_total, "h")
 

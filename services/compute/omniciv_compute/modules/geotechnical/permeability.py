@@ -85,6 +85,17 @@ def _material_band(k_ms: float) -> str:
     return "clay / practically impermeable (typical of clays)"
 
 
+def _band_range(k_ms: float) -> str:
+    """The indicative band the conductivity falls in, as a stated range."""
+    if k_ms >= 1e-3:
+        return "k ≥ 1e-3 m/s"
+    if k_ms >= 1e-5:
+        return "1e-5 ≤ k < 1e-3 m/s"
+    if k_ms >= 1e-7:
+        return "1e-7 ≤ k < 1e-5 m/s"
+    return "k < 1e-7 m/s"
+
+
 def _plot(model, k_ms: float, k_cm_s: float, band: str) -> dict:
     """The ``permeability_test`` plot: the apparatus geometry the run
     actually used (specimen length/area, head(s), standpipe) plus the
@@ -184,6 +195,10 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
             f"k = ({model.standpipe_area_mm2:g}·{model.length_mm:g}/({model.area_mm2:g}·{model.time_s:g}))·ln({model.h1_mm:g}/{model.h2_mm:g}) "
             f"= {k_mm_s:.6f} mm/s = {k_ms:.3e} m/s",
             k_ms, _MS, "perm_falling_head", cite,
+            note=(f"h1 = {model.h1_mm:g} mm > h2 = {model.h2_mm:g} mm, so the head fell and ln(h1/h2) > 0 — k is positive"
+                  if model.h1_mm > model.h2_mm else
+                  f"h1 = {model.h1_mm:g} mm ≤ h2 = {model.h2_mm:g} mm — the head did not fall, so ln(h1/h2) ≤ 0 "
+                  "and k is not positive; check the readings"),
         ))
         parameters.extend([
             {"symbol": "a", "name": "Standpipe cross-sectional area", "value": f"{model.standpipe_area_mm2:g}", "unit": "mm²", "role": "given"},
@@ -219,6 +234,13 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
                 f"Hazen estimate NOT computed — D10 = {model.d10_mm:g} mm is outside the stated range of 0.1–3.0 mm "
                 "for clean sands; the estimate was not extrapolated"
             )
+            steps.append(_step(
+                "Hydraulic conductivity — Hazen estimate withheld",
+                r"k \approx C \cdot D_{10}^{2}",
+                f"D10 = {model.d10_mm:g} mm is outside the stated range of 0.1–3.0 mm for clean sands "
+                "— the estimate was not extrapolated, so no k is reported",
+                None, None, "perm_hazen", "Hazen (1892)",
+            ))
             return {
                 "status": "anomaly",
                 "results": [],
@@ -242,7 +264,7 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
     steps.append(_step(
         "Typical-material band (indicative guidance)",
         r"k\ \text{band}",
-        f"k = {k_ms:.3e} m/s ({k_cm_s:.3e} cm/s) — {band}",
+        f"k = {k_ms:.3e} m/s ({k_cm_s:.3e} cm/s) — {band} ({_band_range(k_ms)})",
         k_ms, _MS, formula_id, cite,
         note="Indicative textbook band, not a classification — the value itself is the result.",
     ))

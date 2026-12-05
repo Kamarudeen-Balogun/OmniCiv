@@ -172,6 +172,13 @@ def run(model: TraverseBowditchInput, standard_citation: str | None = None) -> d
             "unit": u,
             "formula_id": "misclosure",
             "citation": standard_citation,
+            "note": (
+                "the loop closes exactly (e ≈ 0) — the latitudes and departures already sum to zero, so there is nothing to distribute"
+                if misclosure <= _EXACT_TOL else
+                f"the loop does not close: it misses the start by {misclosure:.3f} {u} "
+                f"({'mostly in latitude' if abs(sum_lat) >= abs(sum_dep) else 'mostly in departure'}"
+                f" — the Bowditch corrections below distribute exactly this error, in proportion to leg length"
+            ),
         }
     )
 

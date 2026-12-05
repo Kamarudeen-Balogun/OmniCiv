@@ -167,6 +167,16 @@ def run(model: PavementRigidInput, standard_citation: str | None = None) -> dict
     sigma_max = max(sigma_i, sigma_e, sigma_c)
     governing = "edge" if sigma_max == sigma_e else ("corner" if sigma_max == sigma_c else "interior")
     utilisation = sigma_max / f_r
+    _over_fatigue = [name for name, sr in (("interior", sr_i), ("edge", sr_e), ("corner", sr_c)) if sr > _FATIGUE_THRESHOLD]
+    _sr_note = (
+        f"Governing stress {sigma_max:.3f} MPa {'≤' if sigma_max <= f_r else '>'} f_r = {f_r:g} MPa, so the slab "
+        + ("is not overstressed" if sigma_max <= f_r else "IS overstressed — the slab fails at the "
+           f"{governing} position")
+        + (f"; stress ratio above 0.45 at the {', '.join(_over_fatigue)} position(s) — finite fatigue life there, "
+           "not an overstress"
+           if _over_fatigue else
+           "; every stress ratio is at or below 0.45, so the concrete effectively never fatigues at any position")
+    )
     steps.append(_step(
         "Stress ratios against flexural strength",
         r"SR = \frac{\sigma}{f_r}",
@@ -174,7 +184,7 @@ def run(model: PavementRigidInput, standard_citation: str | None = None) -> dict
         f"SR_c = {sigma_c:.3f} ÷ {f_r:g} = {sr_c:.3f} → governing: {governing} stress {sigma_max:.3f} MPa, "
         f"utilisation {utilisation:.3f}",
         round(utilisation, 3), "", "rigid-stress-ratio", cite,
-        note="Below 0.45 the concrete effectively never fatigues at that position — above it, the slab has a finite fatigue life, not an overstress.",
+        note=_sr_note,
     ))
     checks.assert_true("stress_below_strength", sigma_max <= f_r,
                        f"governing stress {sigma_max:.3f} MPa must not exceed flexural strength f_r = {f_r:g} MPa")
