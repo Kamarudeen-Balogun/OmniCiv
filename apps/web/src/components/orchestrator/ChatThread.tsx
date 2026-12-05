@@ -2005,6 +2005,9 @@ export function ChatThread({
     const lastSpec = anchor ? photoMethod(anchor.specKey) : null;
     const route = routeChatText(text, {
       choiceOpen: Boolean(picker?.choice),
+      // The open choice's options, in display order — the router
+      // needs them to tell a different method from the offered ones.
+      choiceOptions: picker?.choice?.options ?? null,
       pendingParam: pendingQuestion?.param ?? null,
       lastResultMethodKey: anchor?.specKey ?? null,
       lastResultParams: lastSpec
@@ -2026,12 +2029,25 @@ export function ChatThread({
       // the next message as the answer.
       setPicker((p) => (p ? { ...p, question: null } : p));
     }
+    if ((route.kind === "problem" || route.kind === "choice-note") && route.abandonChoice) {
+      // A message that replaced the problem (or rejected the list)
+      // closes the choice in the session, so the next message is
+      // routed fresh instead of re-classified against it. The choice
+      // turn stays in the thread and its buttons still work.
+      setPicker((p) => (p ? { ...p, choice: null } : p));
+    }
     switch (route.kind) {
       case "narration":
         startNarration();
         return;
       case "standards":
         await askStandardsFlow(text);
+        return;
+      case "choice-note":
+        // A local answer about the open choice (the ranking) or a
+        // dismissal of it — composed in route-text from the choice
+        // itself, no model call, no invented values.
+        appendTurn({ id: uid(), kind: "assistant-text", text: route.text });
         return;
       case "choice":
         // Free text while a type is being picked enriches the problem and
@@ -2976,8 +2992,15 @@ function ThreadTurn({
       <AssistantBubble>
         <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
           <p className="text-sm font-medium">{turn.choice.question}</p>
+          {recommended ? (
+            <p className="mt-1 text-xs text-muted">
+              Listed best match first — the top option is the recommendation.
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-muted">Pick the type that fits your problem.</p>
+          )}
           <div className="mt-3 space-y-2">
-            {turn.choice.options.map((o) => (
+            {turn.choice.options.map((o, i) => (
               <button
                 key={o.methodKey}
                 type="button"
@@ -2986,6 +3009,9 @@ function ThreadTurn({
                 className="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm hover:border-primary disabled:opacity-40"
               >
                 <span className="font-medium">
+                  <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface-2 text-xs text-muted">
+                    {i + 1}
+                  </span>
                   {o.name}
                   {o.recommended ? (
                     <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary">

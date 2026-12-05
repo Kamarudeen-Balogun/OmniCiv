@@ -119,6 +119,20 @@ function orchestratorBaseUrl(): string | undefined {
   return raw || undefined;
 }
 
+/** The choice list is ranked: the recommended option first, the rest
+ *  in their given order (live 2026-12-04 18:30: a family choice kept
+ *  family order, so the recommendation sat 2nd and the owner read the
+ *  LAST item as the recommendation). The render numbers the options
+ *  in this order and the ranking answer counts positions in it, so
+ *  stored order must be display order. A choice with no recommendation
+ *  keeps its given order — the sort is a no-op there. */
+export function sortChoiceRecommendedFirst(choice: PickChoice): PickChoice {
+  return {
+    ...choice,
+    options: [...choice.options].sort((a, b) => Number(b.recommended) - Number(a.recommended)),
+  };
+}
+
 /** The low-confidence choice: the routed candidates, best match first,
  *  for the existing choice UI — no /pick-method call is made. */
 function lowConfidenceChoice(
@@ -137,7 +151,7 @@ function lowConfidenceChoice(
     missing: [],
     groups: [],
     assumed: {},
-    choice: {
+    choice: sortChoiceRecommendedFirst({
       family: "route",
       question: "Which calculation did you mean?",
       options: methods.map((m, i) => ({
@@ -154,7 +168,7 @@ function lowConfidenceChoice(
         href: m.href,
       })),
       factors: [],
-    },
+    }),
     code,
     region,
     routeOnly: false,
@@ -201,7 +215,7 @@ async function callPickMethod(
         : "The problem couldn't be read.",
     );
   }
-  return {
+  const out: PickResponse = {
     methodKey: typeof body.methodKey === "string" ? body.methodKey : null,
     known:
       body.known && typeof body.known === "object" && !Array.isArray(body.known)
@@ -229,6 +243,11 @@ async function callPickMethod(
     region,
     routeOnly: body.routeOnly === true,
   };
+  // A family choice arrives in family order, with the recommendation
+  // possibly 2nd or 3rd — rank it first, so the stored order is the
+  // order the user sees and the ranking answer counts in.
+  if (out.choice) out.choice = sortChoiceRecommendedFirst(out.choice);
+  return out;
 }
 
 export async function pickMethod(input: {

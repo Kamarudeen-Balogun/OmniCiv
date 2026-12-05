@@ -43,6 +43,13 @@
  *      swallowed as the span answer and the thread stuck). A message
  *      carrying a number still answers.
  *
+ *  6. A type choice open is not a trap (live 2026-12-04 18:30–18:35):
+ *     while a choice is open, a message naming a different method, a
+ *     question about the ranking, or a guidance question escapes the
+ *     choice (fresh problem / local ranking answer / standards) instead
+ *     of being concatenated onto the old problem. Only a genuine
+ *     continuation re-classifies — see routeWhileChoiceOpen.
+ *
  * The orchestrator's classifier decides the follow-up kind (explain /
  * what-if / new calculation) once the message reaches it; this module
  * only decides which door the message goes through. The phrase lists
@@ -52,6 +59,17 @@
 
 export type RouteMethod = { key: string; name: string; keywords?: string[] };
 export type RouteParam = { key: string; label: string };
+
+/** One option of the open type choice, as the picker stored it — the
+ *  ranking answer (explainRanking) is built from exactly these, so
+ *  its positions always match what the user sees. */
+export type ChoiceOptionInfo = {
+  methodKey: string;
+  name: string;
+  recommended: boolean;
+  reason: string;
+  fits: string;
+};
 
 export type RouteTextState = {
   /** A type choice is open (free text re-classifies the problem). */
@@ -64,6 +82,11 @@ export type RouteTextState = {
   lastResultParams: RouteParam[];
   /** Slim follow-up methods list (key, name, keywords). */
   methods: RouteMethod[];
+  /** The options of the open type choice, in display order (the
+   *  picker sorts the recommended option first) — null when no choice
+   *  is open, or when the caller does not know them. The "names a
+   *  different method" escape can only fire when these are known. */
+  choiceOptions: ChoiceOptionInfo[] | null;
   standardsMode: boolean;
   /** Method key of the picker session still open, if any. */
   openSessionMethodKey: string | null;
@@ -79,13 +102,19 @@ export type ChatRoute =
   | { kind: "narration"; abandonQuestion: boolean }
   | { kind: "standards"; abandonQuestion: boolean }
   | { kind: "choice"; abandonQuestion: false }
+  /** A local answer about the open choice (the ranking) or a
+   *  dismissal of it — the text is composed here from the choice
+   *  itself, never by a model. abandonChoice closes the choice in
+   *  the session when the user rejected the list. */
+  | { kind: "choice-note"; text: string; abandonQuestion: false; abandonChoice?: boolean }
   | { kind: "answer"; param: string; abandonQuestion: false }
   | { kind: "followup"; abandonQuestion: boolean }
   // "problem" usually keeps the question (false) — but the no-result
   // topic escape abandons it (true), so the old question is cleared
   // before the new calculation starts (ChatThread clears it for any
-  // route with abandonQuestion true).
-  | { kind: "problem"; abandonQuestion: boolean };
+  // route with abandonQuestion true). abandonChoice closes the open
+  // choice in the session when the message replaced the problem.
+  | { kind: "problem"; abandonQuestion: boolean; abandonChoice?: boolean };
 
 /** "Explain the report in plain language" — a compiled report, not a
  *  single result. Takes precedence over a follow-up when the user names
@@ -308,6 +337,222 @@ function isNewTopicWhilePending(text: string, state: RouteTextState): boolean {
   return !/\d/.test(text);
 }
 
+/** The method keys the message names, by keyword or name word — no
+ *  "current method" exclusion, unlike namesMethodOtherThan: this
+ *  answers "which methods does this name", where the choice escape
+ *  needs the full set. */
+function matchedMethodKeys(text: string, methods: RouteMethod[]): string[] {
+  const q = text.toLowerCase();
+  return methods
+    .filter((m) =>
+      methodPhrases(m, new Set<string>()).some(
+        (p) => p && new RegExp(`\\b${escapeRegExp(p)}\\b`).test(q),
+      ),
+    )
+    .map((m) => m.key);
+}
+
+/** True when the message names a method the open choice does NOT
+ *  offer. The option list must be known for this to fire — when it
+ *  is not (an older caller), the message stays a re-classify, as
+ *  before. */
+function namesMethodOutsideChoice(
+  text: string,
+  methods: RouteMethod[],
+  choiceOptions: ChoiceOptionInfo[] | null,
+): boolean {
+  if (!choiceOptions) return false;
+  const optionKeys = new Set(choiceOptions.map((o) => o.methodKey));
+  return matchedMethodKeys(text, methods).some((k) => !optionKeys.has(k));
+}
+
+/** A question, not a statement: a question lead, or a trailing "?".
+ *  A bare value phrased as a question ("450 mm?") is not one — it is
+ *  still a value for the open choice. */
+const QUESTION_LEAD_RE =
+  /^\s*(why|how|what|when|where|which|who|is|are|do|does|did|can|could|should|would|will)\b/i;
+
+function isQuestionText(text: string): boolean {
+  const t = text.trim();
+  if (BARE_VALUE_RE.test(t.replace(/\?\s*$/, "").trim())) return false;
+  return QUESTION_LEAD_RE.test(t) || /\?\s*$/.test(t);
+}
+
+// Words that mark a how-to-start question — guidance, not a
+// calculation to run. "first" is deliberately NOT here: "What is the
+// first step?" is guidance, but "why is beam first?" is a ranking
+// question, and the two are told apart by the ranking check below.
+const GUIDANCE_WORDS_RE =
+  /\b(start|begin|beginning|guide|guidance|steps?|step[- ]by[- ]step|process|approach|go about|get started)\b/i;
+
+/** True when the message asks how to start / go about something —
+ *  "How do I start a full structural design?", "What is the first
+ *  step in designing a beam?". Deliberately no method guard: a
+ *  how-to-start question is guidance even when it names a method
+ *  loosely ("How do I start a slab design?"), while a direct run
+ *  request ("How do I design a beam in shear?", "How do I start the
+ *  shear check?") carries an action verb and is caught by the
+ *  calculation-request check first. */
+function asksGuidance(text: string): boolean {
+  return isQuestionText(text) && GUIDANCE_WORDS_RE.test(text);
+}
+
+const RANKING_WORDS_RE =
+  /\b(recommend\w*|ranking|ranked|rank\b|first|top|best match|order|list\w*|choice|option|pick)\b/i;
+
+/** True when the message names one of the open choice's options, by
+ *  a word of its name ("shear" names "RC beam in shear"; "beam"
+ *  names every beam option, so it never identifies just one). */
+function optionNameMatches(text: string, option: ChoiceOptionInfo): boolean {
+  const q = text.toLowerCase();
+  return [...nameWords(option.name)].some(
+    (w) => new RegExp(`\\b${escapeRegExp(w)}\\b`).test(q),
+  );
+}
+
+/** True when the message asks about the ranking or which option to
+ *  pick — "why is beam first?", "why did you recommend beam?",
+ *  "which one should I pick?", "I asked about slab but your ranking
+ *  is talking about beam first, why?". A question that names an
+ *  option counts even without a ranking word ("which option is for a
+ *  slab?"). */
+function asksAboutChoice(text: string, choiceOptions: ChoiceOptionInfo[] | null): boolean {
+  if (!choiceOptions || choiceOptions.length === 0) return false;
+  if (!isQuestionText(text)) return false;
+  return RANKING_WORDS_RE.test(text) || choiceOptions.some((o) => optionNameMatches(text, o));
+}
+
+const CHOICE_DISMISSAL_RE =
+  /\bnone of (these|them|the options)\b|\bnot (any|either) of (these|them)\b|\bnone (of them )?(fit|fits|match|matches|work)\b|\bthese (don't|do not) fit\b/i;
+
+/** True when the message rejects the offered list — "none of these". */
+function isChoiceDismissal(text: string): boolean {
+  return CHOICE_DISMISSAL_RE.test(text);
+}
+
+function stripTrailingPeriod(s: string): string {
+  return s.trim().replace(/\.+$/, "");
+}
+
+function lowerFirst(s: string): string {
+  return s ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+}
+
+function ordinal(n: number): string {
+  if (n === 1) return "1st";
+  if (n === 2) return "2nd";
+  if (n === 3) return "3rd";
+  return `${n}th`;
+}
+
+/** The local answer to a ranking question, built only from the open
+ *  choice — the top pick, the named option's position when exactly
+ *  one option is named, and the order the list is in. No model call,
+ *  no invented values: a position is stated only when the option
+ *  really sits there, and the reason is the option's own reason (or
+ *  the honest default when it has none). */
+export function explainRanking(text: string, options: ChoiceOptionInfo[]): string {
+  if (options.length === 0) {
+    return "There's no list open right now — describe the calculation and I'll offer the closest matches.";
+  }
+  const top = options.find((o) => o.recommended) ?? options[0];
+  const named = options.filter((o) => optionNameMatches(text, o));
+  const parts: string[] = [];
+  if (named.length === 1 && named[0] !== top) {
+    const pos = options.indexOf(named[0]) + 1;
+    const reason = named[0].reason
+      ? ` — ${lowerFirst(stripTrailingPeriod(named[0].reason))}`
+      : "";
+    parts.push(`${named[0].name} is ${ordinal(pos)} in the list${reason}.`);
+  }
+  const topReason = top.reason
+    ? lowerFirst(stripTrailingPeriod(top.reason))
+    : "closest match to your description";
+  parts.push(`${top.name} is at the top — ${topReason}.`);
+  parts.push("The list is ranked best match first, so the last item isn't the recommendation.");
+  parts.push("Tap any option to pick it, or describe a different calculation to start over.");
+  return parts.join(" ");
+}
+
+/** The open choice's escape routes (live 2026-12-04 18:30–18:35):
+ *  while a type choice was open, EVERY message was concatenated onto
+ *  the old problem ("RC beam in bs 8110 — Slab" → beam first), so the
+ *  user could not change topic, ask about the ranking, or ask for
+ *  guidance until he tapped an option. The choice branch must never
+ *  fire before these escapes — in this order:
+ *
+ *  1. Dismissal ("none of these") — the list is rejected; say so
+ *     locally and close the choice, so the next message starts fresh.
+ *  2. A request to RUN a calculation (action verb + a method) — a
+ *     fresh problem, replacing the old one, never concatenated. It
+ *     runs before the ranking check because a run request can name
+ *     an option ("How do I design a beam in shear?") without being
+ *     a question about the ranking.
+ *  3. Guidance ("How do I start a full structural design?", "What
+ *     is the first step in designing a beam?") — the standards path.
+ *     It runs before the ranking check because "What is the first
+ *     step?" carries "first" but is guidance, not a ranking question.
+ *  4. A question about the ranking / which option — answered locally
+ *     from the choice itself (explainRanking), never re-classified:
+ *     the choice holds the only true ranking, and no other tier
+ *     knows it.
+ *  5. A follow-up about a stored result — the choice and a result
+ *     rarely coexist (a solve closes the picker), but when they do
+ *     the result question keeps its follow-up.
+ *  6. A message naming a method the choice does NOT offer ("Slab"
+ *     while the beam choice is open) — a fresh problem.
+ *  7. Any other question — the standards path: a question is not a
+ *     refinement of the choice.
+ *  8. A digit-less statement naming no method at all ("foundation")
+ *     — a new topic in plain words. A catalog method the 16-list
+ *     does not know is caught here by shape ("retaining wall" is
+ *     caught earlier, by the "wall" keyword). A refinement carrying
+ *     a number ("the span is 6 m") never reaches this far.
+ *
+ *  Anything else is a genuine continuation of the open choice — a
+ *  factor value, a support condition, a bare value — and keeps the
+ *  old re-classify behaviour (concatenate and re-read). */
+function routeWhileChoiceOpen(text: string, state: RouteTextState): ChatRoute {
+  if (isChoiceDismissal(text)) {
+    return {
+      kind: "choice-note",
+      text: "No problem — describe the calculation in your own words and I'll offer new matches. You can still tap any option above.",
+      abandonQuestion: false,
+      abandonChoice: true,
+    };
+  }
+  if (namesOtherMethodToRun(text, state.methods, null)) {
+    return { kind: "problem", abandonQuestion: false, abandonChoice: true };
+  }
+  if (asksGuidance(text)) {
+    return { kind: "standards", abandonQuestion: false };
+  }
+  if (asksAboutChoice(text, state.choiceOptions)) {
+    return {
+      kind: "choice-note",
+      text: explainRanking(text, state.choiceOptions ?? []),
+      abandonQuestion: false,
+    };
+  }
+  if (state.lastResultMethodKey && isFollowupStyle(text, state)) {
+    return { kind: "followup", abandonQuestion: false };
+  }
+  if (namesMethodOutsideChoice(text, state.methods, state.choiceOptions)) {
+    return { kind: "problem", abandonQuestion: false, abandonChoice: true };
+  }
+  if (isQuestionText(text)) {
+    return { kind: "standards", abandonQuestion: false };
+  }
+  if (
+    !/\d/.test(text) &&
+    !BARE_VALUE_RE.test(text) &&
+    matchedMethodKeys(text, state.methods).length === 0
+  ) {
+    return { kind: "problem", abandonQuestion: false, abandonChoice: true };
+  }
+  return { kind: "choice", abandonQuestion: false };
+}
+
 /** One input, four kinds of turn — the ChatThread.routeText decision.
  *  The order is the old order, with two insertions: while a question is
  *  pending, a message that is not an answer to it is diverted to the
@@ -341,7 +586,7 @@ export function routeChatText(text: string, state: RouteTextState): ChatRoute {
   ) {
     return { kind: "followup", abandonQuestion: Boolean(pending) };
   }
-  if (state.choiceOpen) return { kind: "choice", abandonQuestion: false };
+  if (state.choiceOpen) return routeWhileChoiceOpen(text, state);
   if (pending) {
     if (wantsNarration(text)) return { kind: "narration", abandonQuestion: true };
     // Same hijack guard as above, measured against the open session:
