@@ -289,6 +289,51 @@ def test_zai_routes_via_openai_compatible(monkeypatch):
     assert calls[0]["api_base"] == "https://api.z.ai/api/paas/v4"
 
 
+def test_rate_limit_retries_same_provider_once(monkeypatch):
+    # A 429 is transient — the provider gets one more chance after a
+    # short wait before the fallback chain moves on (live 2026-12-04:
+    # a 429 on the lanes failed the whole call at once, and a follow-up
+    # whose classifier failed that way came back unread).
+    monkeypatch.setattr(llm, "_RATE_LIMIT_RETRY_DELAY_S", 0)
+    calls = {"n": 0}
+
+    class RateLimitError(Exception):
+        pass
+
+    def flaky(**kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RateLimitError("429 Too Many Requests")
+        return _FakeCompletion("ok")
+
+    monkeypatch.setattr(llm.litellm, "completion", flaky)
+    by_name = {p["name"]: p for p in llm.PROVIDERS}
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    provider, model, text = llm.complete_with_fallback(
+        [{"role": "user", "content": "hi"}]
+    )
+    assert (provider, model, text) == ("groq", "openai/gpt-oss-120b", "ok")
+    assert calls["n"] == 2
+
+
+def test_non_rate_limit_failure_does_not_retry(monkeypatch):
+    # A bad request will not heal by waiting — no retry, straight to
+    # the next provider (and the failure when no provider is left).
+    monkeypatch.setattr(llm, "_RATE_LIMIT_RETRY_DELAY_S", 0)
+    calls = {"n": 0}
+
+    def bad(**kwargs):
+        calls["n"] += 1
+        raise ValueError("bad request: unsupported parameter")
+
+    monkeypatch.setattr(llm.litellm, "completion", bad)
+    by_name = {p["name"]: p for p in llm.PROVIDERS}
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    with pytest.raises(llm.AllProvidersFailed):
+        llm._complete_with_rate_limit_retry(by_name["groq"], [{"role": "user", "content": "hi"}])
+    assert calls["n"] == 1
+
+
 def test_zai_vision_model_routes(monkeypatch):
     # Vision via Z.ai: glm-4.6v-flash (a real Z.ai vision model id) over
     # the same OpenAI-compatible route, with no temperature problem.
@@ -2628,6 +2673,9 @@ def test_followup_whatif_quoted_context_reaches_comparison(monkeypatch):
 
 
 def test_followup_engine_down_is_unavailable(monkeypatch):
+    # The engine being down used to come back 200 with an empty answer —
+    # a silent empty bubble. The answer carries the plain message now
+    # (kind declined), so every caller shows the reason, not silence.
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
         '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
     ))
@@ -2637,15 +2685,53 @@ def test_followup_engine_down_is_unavailable(monkeypatch):
     )
     res = client.post("/follow-up", json=FOLLOWUP_BODY)
     body = res.json()
-    assert body["answer"] == ""
+    assert body["kind"] == "declined"
+    assert "couldn't be reached" in body["answer"]
     assert body["unavailable"] is not None
+    assert body["variant"] is None
 
 
 def test_followup_no_provenance_refuses():
     bad = dict(BEAM_RESULT, provenance={})
     res = client.post("/follow-up", json={**FOLLOWUP_BODY, "compute_result": bad})
     body = res.json()
-    assert body["answer"] == ""
+    assert body["kind"] == "declined"
+    assert "provenance" in body["answer"]
+    assert body["unavailable"] is not None
+
+
+def test_followup_classify_failure_carries_words(monkeypatch):
+    # Every language lane failing (e.g. 429s across the lanes) used to
+    # come back 200 with an empty answer — a silent empty bubble. The
+    # answer carries the reason now, and the kind is declined.
+    monkeypatch.setattr(
+        llm, "complete_with_fallback",
+        lambda messages: (_ for _ in ()).throw(llm.AllProvidersFailed("all lanes down")),
+    )
+    res = client.post("/follow-up", json={**FOLLOWUP_BODY, "question": "What if the span were 8 m?"})
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "couldn't be read" in body["answer"]
+    assert body["unavailable"] is not None
+
+
+def test_followup_whatif_variant_with_no_comparable_results_declines(monkeypatch):
+    # Live failure 2026-12-04: a what-if whose variant shared no headline
+    # result with the baseline rendered a comparison table of all "—"
+    # with no explanation. The variant ran, but there is nothing to
+    # compare — decline in words instead of a table of dashes.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+    ))
+    other = {**VARIANT_RESULT, "results": [
+        {"key": "something_else", "label": "Something else", "value": 1, "unit": "", "classification": "result"},
+    ]}
+    monkeypatch.setattr(main.compute_client, "compute", lambda *a, **k: other)
+    res = client.post("/follow-up", json=FOLLOWUP_BODY)
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "no numbers to compare" in body["answer"]
+    assert body["variant"] is None
     assert body["unavailable"] is not None
 
 

@@ -672,6 +672,19 @@ def summarise_thread(req: SummariseThreadRequest) -> dict:
     return {"summary": text, "summarised_by": by, "unavailable": None}
 
 
+def _followup_unavailable(empty: dict, message: str) -> dict:
+    """A follow-up that could not be answered, WITH words attached.
+
+    The `unavailable` field alone was not enough: the web tier accepted
+    a 200 with an empty answer as a success, so an engine-down what-if
+    or a failed classify rendered as a silent empty bubble (live
+    failure 2026-12-04). The answer carries the plain message and the
+    kind is "declined", so any caller that only reads kind/answer —
+    not `unavailable` — still shows the reason instead of silence.
+    """
+    return {**empty, "kind": "declined", "answer": message, "unavailable": message}
+
+
 @app.post("/follow-up")
 def follow_up(req: FollowUpRequest) -> dict:
     """Answer a plain-words question about a saved analysis.
@@ -702,13 +715,13 @@ def follow_up(req: FollowUpRequest) -> dict:
     }
     question = req.question.strip()
     if not question:
-        return {**empty, "unavailable": "Ask a question about this result first."}
+        return _followup_unavailable(empty, "Ask a question about this result first.")
     baseline = _normalise_result(req.compute_result.model_dump(), None)
     provenance = baseline.get("provenance") or {}
     if not provenance.get("moduleKey") or not provenance.get("moduleVersion"):
-        return {**empty, "unavailable": "The stored result has no provenance, so it cannot be discussed."}
+        return _followup_unavailable(empty, "The stored result has no provenance, so it cannot be discussed.")
     if baseline.get("status") == "validation_error":
-        return {**empty, "unavailable": "The stored run failed validation, so there is nothing to discuss."}
+        return _followup_unavailable(empty, "The stored run failed validation, so there is nothing to discuss.")
     module_key = provenance.get("moduleKey")
     varyable = [
         v for v in req.varyable
@@ -760,7 +773,9 @@ def follow_up(req: FollowUpRequest) -> dict:
         )
     except followup.FollowUpFailed:
         # Plain message only — the exception carries provider internals.
-        return {**empty, "unavailable": "The question couldn't be read. Try asking it again in plain words."}
+        return _followup_unavailable(
+            empty, "The question couldn't be read. Try asking it again in plain words."
+        )
     kind = classified["kind"]
     if kind == "declined":
         return {
@@ -902,10 +917,37 @@ def follow_up(req: FollowUpRequest) -> dict:
             ),
             module_key,
         )
+    except compute_client.EngineUnreachable:
+        # Plain message only — str(exc) carries httpx internals.
+        return _followup_unavailable(
+            empty,
+            "The compute engine couldn't be reached — it may be waking up "
+            "after idle. Try again in a minute.",
+        )
     except compute_client.EngineError as exc:
-        return {**empty, "unavailable": str(exc)}
+        return _followup_unavailable(empty, str(exc))
     if variant.get("status") not in ("ok", "anomaly"):
-        return {**empty, "unavailable": "The engine could not run these inputs."}
+        return _followup_unavailable(empty, "The engine could not run these inputs.")
+    # A variant that shares no headline result with the baseline has
+    # nothing to compare — the table would be all "—". Say so in words
+    # instead of returning a comparison with no numbers (live failure
+    # 2026-12-04: four what-ifs showed dashes and no explanation).
+    base_keys = {
+        r.get("key")
+        for r in baseline.get("results", []) or []
+        if r.get("classification") == "result"
+    }
+    var_keys = {
+        r.get("key")
+        for r in variant.get("results", []) or []
+        if r.get("classification") == "result"
+    }
+    if not (base_keys & var_keys):
+        return _followup_unavailable(
+            empty,
+            "The change ran, but the engine returned no numbers to compare "
+            "with the original — try again in a minute.",
+        )
     narrative, narrated_by, guarded, rejected = _narrate_multi(
         baseline, variant, full_change, question_for_model
     )

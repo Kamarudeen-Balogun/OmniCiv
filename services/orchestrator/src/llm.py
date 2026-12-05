@@ -37,6 +37,7 @@ unsafe, unverified or one-time credits only — none is wired.
 from __future__ import annotations
 
 import os
+import time
 
 import litellm
 
@@ -116,6 +117,47 @@ PROVIDERS = (
 )
 
 LLM_TIMEOUT_S = 60.0
+
+# A rate-limited lane (429) is transient — the free tiers reset within
+# the minute, and the next lane may be fine anyway. One retry of the
+# SAME provider after a short wait, before the fallback chain moves
+# on: a 429 on every lane used to fail the whole call at once, and a
+# follow-up whose classifier failed that way came back unread. The
+# delay is module-level so tests can set it to 0.
+_RATE_LIMIT_RETRY_DELAY_S = 5.0
+
+
+def _is_rate_limit(exc: BaseException) -> bool:
+    """True when the failure looks like rate limiting: a RateLimit
+    error class, a 429 status, or the words 'rate limit'."""
+    name = type(exc).__name__
+    text = str(exc)
+    return "RateLimit" in name or "429" in text or "rate limit" in text.lower()
+
+
+def _complete_with_rate_limit_retry(
+    provider: dict, messages: list[dict], model_override: str | None = None
+) -> str:
+    """One completion, retried once on a rate limit: the provider gets
+    a second chance after a short wait before the fallback chain moves
+    on. Any other failure raises at once — a bad request will not heal
+    by waiting."""
+    try:
+        return _call_one(provider, messages, model_override)
+    except Exception as exc:  # noqa: BLE001 - retried once, then raised
+        if not _is_rate_limit(exc):
+            raise
+        time.sleep(_RATE_LIMIT_RETRY_DELAY_S)
+        return _call_one(provider, messages, model_override)
+
+
+def _call_one(provider: dict, messages: list[dict], model_override: str | None = None) -> str:
+    """`_complete_one` with the call shape each caller already used:
+    two args when no override, three with one — the same shapes the
+    fallback chain always called it with."""
+    if model_override is None:
+        return _complete_one(provider, messages)
+    return _complete_one(provider, messages, model_override)
 
 # Output cap for every LLM completion (narration + vision extraction).
 # 1200 cut long follow-up answers off mid-derivation (the saved-path F2
@@ -230,7 +272,7 @@ def complete_with_fallback(messages: list[dict]) -> tuple[str, str, str]:
             continue
         model = os.environ.get(provider["model_env"], "").strip() or provider["default_model"]
         try:
-            return provider["name"], model, _complete_one(provider, messages)
+            return provider["name"], model, _complete_with_rate_limit_retry(provider, messages)
         except Exception as exc:  # noqa: BLE001 - try the next provider
             errors.append(f"{provider['name']}: {exc}")
     if not errors:
@@ -280,7 +322,7 @@ def complete_vision(messages: list[dict]) -> tuple[str, str, str]:
             os.environ.get(vision["model_env"], "").strip() or vision["default_model"]
         )
         try:
-            return provider["name"], model, _complete_one(
+            return provider["name"], model, _complete_with_rate_limit_retry(
                 provider, messages, model_override=model
             )
         except Exception as exc:  # noqa: BLE001 - try the next provider
