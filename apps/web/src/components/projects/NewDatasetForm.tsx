@@ -72,7 +72,7 @@ export function NewDatasetForm({ projectSlug }: { projectSlug: string }) {
   // Plain useState, not useTransition — a transition's pending flag only
   // clears once the navigation's server render settles (see CreateClassForm).
   const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
-  const [saved, setSaved] = useState<{ slug: string; corrections: string[]; storedAs: string | null } | null>(null);
+  const [saved, setSaved] = useState<{ slug: string; corrections: string[] } | null>(null);
   const pending = status !== "idle";
 
   const preview = useMemo(() => summarize(data), [data]);
@@ -126,7 +126,7 @@ export function NewDatasetForm({ projectSlug }: { projectSlug: string }) {
     setStatus("busy");
     const res = await createDatasetAction({ projectSlug, name, kind, standard, data, upload });
     if (res.ok) {
-      setSaved({ slug: res.slug, corrections: res.corrections ?? [], storedAs: res.storedAs ?? null });
+      setSaved({ slug: res.slug, corrections: res.corrections ?? [] });
       setStatus("done");
       toast.success("Dataset registered", name.trim());
     } else {
@@ -159,11 +159,6 @@ export function NewDatasetForm({ projectSlug }: { projectSlug: string }) {
           ) : (
             <p className="text-sm text-muted">No header corrections needed — the columns matched the schema exactly.</p>
           )}
-          {saved.storedAs ? (
-            <p className="text-xs text-muted">
-              Stored as <span className="mono">{saved.storedAs}</span> — a random name, not the file you picked.
-            </p>
-          ) : null}
           <div className="flex justify-end pt-1">
             <Link href={`/projects/${projectSlug}/data` as Route} className="btn btn-primary h-10 px-5">
               Open dataset
