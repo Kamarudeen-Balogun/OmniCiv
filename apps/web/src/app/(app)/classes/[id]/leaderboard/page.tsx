@@ -66,9 +66,21 @@ export default async function ClassLeaderboardPage({
         Ranked by best score. Ties go to fewer trials used, then the earliest best trial,
         then name.{" "}
         {isLecturer
-          ? "Only you, the lecturer, see the full board."
+          ? board.leaderboardVisible
+            ? "Only you, the lecturer, see the full board — students see only their own row."
+            : "Students can't see this board yet — it is hidden until you share it in the class settings."
           : "You see only your own row — other students' scores are visible to your lecturer only."}
       </p>
+
+      {isLecturer && !board.leaderboardVisible ? (
+        <p className="card mb-4 border border-info bg-info-soft/60 p-4 text-sm">
+          Students can&apos;t see this board yet. Turn on the leaderboard in the class settings
+          to share it — this page stays your preview until then.{" "}
+          <Link href={`/classes/${board.classId}` as Route} className="font-medium underline">
+            Open the class
+          </Link>
+        </p>
+      ) : null}
 
       {board.boards.length === 0 ? (
         <p className="card p-4 text-sm text-muted">

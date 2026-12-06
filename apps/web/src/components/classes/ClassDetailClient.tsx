@@ -15,6 +15,7 @@ import {
   removeClassMemberAction,
   setAssignmentDueDateAction,
   setAssignmentTrialsAction,
+  setLeaderboardVisibleAction,
   unassignCourseAction,
 } from "@/app/(app)/classes/actions";
 import {
@@ -516,6 +517,73 @@ export function TrialsEditButton({
         Students keep the trials they already used — lowering the budget below the trials
         used leaves them exhausted until it is raised again.
       </p>
+    </div>
+  );
+}
+
+/** Lecturer shares or hides the class leaderboard (2026-12-06). Off — the
+    default — means students see nothing of the leaderboard: no link, no
+    page, no data, and the class counts towards no overall board. On means
+    students see the class leaderboard (their own row only) and the class
+    counts towards Overall best. The lecturer still previews the class
+    board while it is off. */
+export function LeaderboardVisibilityToggle({
+  classId,
+  visible,
+}: {
+  classId: string;
+  visible: boolean;
+}) {
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  const [state, setState] = useState(visible);
+
+  function flip() {
+    const next = !state;
+    start(async () => {
+      const res = await setLeaderboardVisibleAction(classId, next);
+      if (res.ok) {
+        setState(next);
+        toast.success(
+          next ? "Leaderboard shared with students" : "Leaderboard hidden from students",
+        );
+      } else {
+        toast.error("Could not change the leaderboard setting", res.error);
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium">
+          {state ? "Leaderboard shared" : "Leaderboard hidden"}
+        </p>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={state}
+          aria-label="Share the leaderboard with students"
+          onClick={flip}
+          disabled={pending}
+          className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 ${
+            state ? "bg-primary" : "bg-surface-2"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
+              state ? "left-[22px]" : "left-0.5"
+            }`}
+          />
+        </button>
+      </div>
+      <p className="text-xs text-muted">
+        {state
+          ? "Students see the class leaderboard — their own row only — and this class counts towards Overall best."
+          : "Students see no leaderboard link or page for this class, and it counts towards no overall board. You can still preview the board yourself."}
+      </p>
+      {pending ? <p className="text-xs text-muted">Saving…</p> : null}
     </div>
   );
 }

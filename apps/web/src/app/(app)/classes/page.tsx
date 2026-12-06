@@ -19,6 +19,10 @@ export default async function ClassesPage() {
   const { classes, sharingReady } = await fetchMyClasses();
   const teaching = classes.filter((c) => c.myRole === "lecturer");
   const enrolled = classes.filter((c) => c.myRole === "student");
+  // Lecturer-gated (2026-12-06): the overall board exists for the viewer
+  // only when at least one of their classes shares its leaderboard — the
+  // page itself refuses otherwise, so the link hides until then.
+  const anyLeaderboardShared = classes.some((c) => c.leaderboardVisible);
 
   return (
     <>
@@ -27,7 +31,7 @@ export default async function ClassesPage() {
         subtitle="Learn together — a lecturer runs the class, students join with a code."
         actions={
           <>
-            {classes.length > 0 ? (
+            {classes.length > 0 && anyLeaderboardShared ? (
               <Link href="/classes/overall" className="btn btn-soft h-10">
                 <Icon name="award" size={16} /> Overall best
               </Link>

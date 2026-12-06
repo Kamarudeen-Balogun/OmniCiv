@@ -51,6 +51,9 @@ export type ClassSummary = {
   memberCount: number;
   assignmentCount: number;
   createdAt: string;
+  /** Lecturer-gated (2026-12-06): students see the leaderboard only
+      when the lecturer turned it on for this class. Default off. */
+  leaderboardVisible: boolean;
 };
 
 export type ClassMemberView = {
@@ -84,6 +87,10 @@ export type ClassDetail = {
   term: string | null;
   joinCode: string;
   myRole: ClassRole;
+  /** Lecturer-gated (2026-12-06): students see the leaderboard only
+      when this is on. False until the migration is applied, and false
+      for every class until its lecturer flips the toggle. */
+  leaderboardVisible: boolean;
   members: ClassMemberView[];
   assignments: ClassAssignmentView[];
   /** Lecturer: every student × assigned course. Student: only their own rows. */
@@ -175,7 +182,22 @@ export async function fetchMyClasses(): Promise<{
     const ids = rows.map((r) => r.class_id);
     const roleByClass = new Map(rows.map((r) => [r.class_id, r.role as ClassRole]));
     const [classesRes, membersRes, assignmentsRes] = await Promise.all([
-      db.from("classes").select("id, name, institution, term, join_code, created_at").in("id", ids),
+      // leaderboard_visible is new (20261206180000): until the migration
+      // is applied the column does not exist — retry without it (42703)
+      // and the classes just read as not sharing their leaderboard.
+      (async () => {
+        const first = await db
+          .from("classes")
+          .select("id, name, institution, term, join_code, created_at, leaderboard_visible")
+          .in("id", ids);
+        if (first.error && first.error.code === "42703") {
+          return db
+            .from("classes")
+            .select("id, name, institution, term, join_code, created_at")
+            .in("id", ids);
+        }
+        return first;
+      })(),
       db.from("class_members").select("class_id").in("class_id", ids),
       db.from("class_assignments").select("class_id").in("class_id", ids),
     ]);
@@ -198,6 +220,8 @@ export async function fetchMyClasses(): Promise<{
       memberCount: memberCount.get(c.id) ?? 0,
       assignmentCount: assignmentCount.get(c.id) ?? 0,
       createdAt: c.created_at,
+      leaderboardVisible:
+        (c as { leaderboard_visible?: boolean | null }).leaderboard_visible ?? false,
     }));
     // Teaching first, then enrolled; newest first inside each group.
     out.sort((a, b) => {
@@ -452,11 +476,25 @@ export async function fetchClassDetail(classId: string): Promise<{
   }
   const { db, userId } = ctx;
   try {
-    const { data: klass, error: kErr } = await db
-      .from("classes")
-      .select("id, name, institution, term, join_code, created_by")
-      .eq("id", classId)
-      .maybeSingle();
+    // leaderboard_visible is new (20261206180000): until the migration
+    // is applied the column does not exist — retry without it (42703)
+    // and the class just reads as not sharing its leaderboard.
+    const klassRes = await (async () => {
+      const first = await db
+        .from("classes")
+        .select("id, name, institution, term, join_code, created_by, leaderboard_visible")
+        .eq("id", classId)
+        .maybeSingle();
+      if (first.error && first.error.code === "42703") {
+        return db
+          .from("classes")
+          .select("id, name, institution, term, join_code, created_by")
+          .eq("id", classId)
+          .maybeSingle();
+      }
+      return first;
+    })();
+    const { data: klass, error: kErr } = klassRes;
     if (kErr) return { detail: null, sharingReady: !isMissingTable(kErr) };
     if (!klass) return { detail: null, sharingReady: true };
     const myRole = await myClassRole(db, userId, classId);
@@ -558,6 +596,8 @@ export async function fetchClassDetail(classId: string): Promise<{
         term: klass.term,
         joinCode: klass.join_code,
         myRole,
+        leaderboardVisible:
+          (klass as { leaderboard_visible?: boolean | null }).leaderboard_visible ?? false,
         members,
         assignments,
         progress,
@@ -589,6 +629,8 @@ export type ClassLeaderboard = {
   classId: string;
   className: string;
   myRole: ClassRole;
+  /** Lecturer-gated (2026-12-06): false until the lecturer shares it. */
+  leaderboardVisible: boolean;
   boards: LeaderboardCourseBoard[];
 };
 
@@ -701,10 +743,21 @@ export async function fetchClassLeaderboard(
   if (!detail) return { ok: false, error: "Class not found." };
   const { userId } = ctx;
   const isLecturer = detail.myRole === "lecturer";
+  // Lecturer-gated (2026-12-06): while the toggle is off, a student gets
+  // nothing — no rows, no page. The lecturer still previews the board.
+  if (!detail.leaderboardVisible && !isLecturer) {
+    return { ok: false, error: "The lecturer hasn't shared this class's leaderboard yet." };
+  }
   const boards = await fetchLeaderboardBoards(detail, userId, isLecturer);
   return {
     ok: true,
-    board: { classId, className: detail.name, myRole: detail.myRole, boards },
+    board: {
+      classId,
+      className: detail.name,
+      myRole: detail.myRole,
+      leaderboardVisible: detail.leaderboardVisible,
+      boards,
+    },
   };
 }
 
@@ -898,6 +951,10 @@ export type OverallBoard = {
   ranked: OverallStudentRow[];
   /** Students with no class attempt anywhere (lecturer only). */
   notAttempted: { userId: string; name: string }[];
+  /** Classes in scope whose leaderboard the lecturer has NOT shared
+      (lecturer only; always empty for a student). The board still shows
+      them to the lecturer as a preview — students never see them here. */
+  hiddenClassNames: string[];
 };
 
 /**
@@ -914,6 +971,12 @@ export type OverallBoard = {
  * other rows are dropped before anything leaves this function. A user
  * who both teaches and is enrolled sees the lecturer board over the
  * classes they teach.
+ *
+ * LECTURER-GATED (2026-12-06): a class contributes to a student's
+ * overall board only when its lecturer turned the leaderboard on. The
+ * lecturer themself still sees the whole board as a preview, with the
+ * unshared classes named so they know what students cannot see. When
+ * none of a student's classes is shared, the board refuses outright.
  *
  * The aggregate reads through the admin client because progress rows
  * are own-rows only under RLS; membership is checked per class through
@@ -944,9 +1007,19 @@ export async function fetchOverallBoard(): Promise<
   }
   const admin = getAdminClient();
   const byUser = new Map<string, OverallStudentInput>();
+  const contributing: { id: string; name: string }[] = [];
+  const hiddenClassNames: string[] = [];
   for (const summary of scope) {
     const { detail } = await fetchClassDetail(summary.id);
     if (!detail) continue;
+    // Lecturer-gated (2026-12-06): a class counts towards a student's
+    // overall board only when its lecturer shared the leaderboard. The
+    // lecturer still sees the whole board as a preview.
+    if (!detail.leaderboardVisible) {
+      if (viewerKind === "lecturer") hiddenClassNames.push(detail.name);
+      continue;
+    }
+    contributing.push({ id: summary.id, name: detail.name });
     const students = detail.members.filter((m) => m.role === "student");
     if (students.length === 0 || detail.assignments.length === 0) continue;
     const progress = await fetchRosterProgress(
@@ -988,13 +1061,26 @@ export async function fetchOverallBoard(): Promise<
     }
   }
   const { ranked, notAttempted } = buildOverallBoard([...byUser.values()]);
+  // Lecturer-gated (2026-12-06): when no class in scope is shared, the
+  // board refuses outright instead of showing an empty ranking — the
+  // lecturer flips the toggle in the class's settings to share it.
+  if (contributing.length === 0) {
+    return {
+      ok: false,
+      error:
+        viewerKind === "lecturer"
+          ? "You haven't shared any class leaderboard yet — turn it on in a class's settings."
+          : "No class has shared its leaderboard yet — ask your lecturer to turn it on.",
+    };
+  }
   return {
     ok: true,
     board: {
       viewerKind,
-      classes: scope.map((c) => ({ id: c.id, name: c.name })),
+      classes: contributing,
       ranked: viewerKind === "lecturer" ? ranked : ranked.filter((r) => r.userId === userId),
       notAttempted: viewerKind === "lecturer" ? notAttempted : [],
+      hiddenClassNames,
     },
   };
 }
@@ -1448,6 +1534,39 @@ export async function setAssignmentTrials(
     .update({ max_trials: maxTrials })
     .eq("class_id", classId)
     .eq("course_slug", courseSlug);
+  if (error) {
+    if (error.code === "42703") return { ok: false, error: MIGRATION_ERROR };
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+/** Lecturer turns the class leaderboard on or off for students
+    (2026-12-06). Off (the default) means students see nothing of the
+    leaderboard — no link, no page, no data; the lecturer can still
+    preview the board while it is off. On means students see the class
+    leaderboard (their own row only) and the class counts towards the
+    overall-best board. Only the creator-lecturer can update the classes
+    row under RLS, so a co-lecturer's flip is refused by the database. */
+export async function setLeaderboardVisible(
+  classId: string,
+  visible: boolean,
+): Promise<SimpleResult> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in first." };
+  }
+  const { db, userId } = ctx;
+  const myRole = await myClassRole(db, userId, classId);
+  if (myRole !== "lecturer") {
+    return { ok: false, error: "Only the lecturer can change the leaderboard setting." };
+  }
+  const { error } = await db
+    .from("classes")
+    .update({ leaderboard_visible: visible })
+    .eq("id", classId);
   if (error) {
     if (error.code === "42703") return { ok: false, error: MIGRATION_ERROR };
     return { ok: false, error: error.message };

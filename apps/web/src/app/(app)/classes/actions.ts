@@ -10,6 +10,7 @@ import {
   removeClassMember,
   setAssignmentDueDate,
   setAssignmentTrials,
+  setLeaderboardVisible,
   unassignCourse,
   type CreateClassResult,
   type JoinClassResult,
@@ -104,5 +105,20 @@ export async function setAssignmentTrialsAction(
 ): Promise<SimpleResult> {
   const res = await setAssignmentTrials(classId, courseSlug, maxTrials);
   if (res.ok) revalidatePath(`/classes/${classId}`);
+  return res;
+}
+
+/** Lecturer turns the class leaderboard on or off for students. Off
+    (the default) hides the leaderboard from students entirely — no link,
+    no page, no data; the overall-best board ignores the class too. */
+export async function setLeaderboardVisibleAction(
+  classId: string,
+  visible: boolean,
+): Promise<SimpleResult> {
+  const res = await setLeaderboardVisible(classId, visible);
+  if (res.ok) {
+    revalidatePath(`/classes/${classId}`);
+    revalidatePath("/classes", "layout");
+  }
   return res;
 }

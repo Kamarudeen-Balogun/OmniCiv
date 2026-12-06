@@ -710,6 +710,10 @@ export type Database = {
           id: string
           institution: string | null
           join_code: string
+          /* Hand-added to match pending migration
+             20261206180000_classes_leaderboard_visible.sql — regenerate
+             after applying it. */
+          leaderboard_visible: boolean
           name: string
           term: string | null
           updated_at: string
@@ -720,6 +724,7 @@ export type Database = {
           id?: string
           institution?: string | null
           join_code: string
+          leaderboard_visible?: boolean
           name: string
           term?: string | null
           updated_at?: string
@@ -730,6 +735,7 @@ export type Database = {
           id?: string
           institution?: string | null
           join_code?: string
+          leaderboard_visible?: boolean
           name?: string
           term?: string | null
           updated_at?: string

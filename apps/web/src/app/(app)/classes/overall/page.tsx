@@ -60,6 +60,13 @@ export default async function OverallBestPage() {
         fewer trials used, then name. Class tests only — personal Learn points never count here.
       </p>
 
+      {isLecturer && board.hiddenClassNames.length > 0 ? (
+        <p className="rounded-xl border border-info bg-info-soft/60 px-3 py-2 text-xs leading-relaxed">
+          Hidden from students in: {board.hiddenClassNames.join(", ")} — those classes are not
+          in this board. Turn on the leaderboard in a class&apos;s settings to share it.
+        </p>
+      ) : null}
+
       {board.ranked.length === 0 ? (
         <div className="card p-6 text-sm text-muted">No class attempts yet.</div>
       ) : (

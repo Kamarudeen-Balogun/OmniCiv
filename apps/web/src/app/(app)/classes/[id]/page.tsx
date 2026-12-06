@@ -9,6 +9,7 @@ import {
   DeleteClassButton,
   DueDateEditButton,
   JoinCodeCard,
+  LeaderboardVisibilityToggle,
   LeaveClassButton,
   MemberRemoveButton,
   StudentProfilePicker,
@@ -83,9 +84,11 @@ export default async function ClassDetailPage({
             <Link href="/classes/overall" className="btn btn-ghost h-10">
               <Icon name="award" size={16} /> Overall best
             </Link>
-            <Link href={`/classes/${detail.id}/leaderboard` as Route} className="btn btn-ghost h-10">
-              <Icon name="award" size={16} /> Leaderboard
-            </Link>
+            {isLecturer || detail.leaderboardVisible ? (
+              <Link href={`/classes/${detail.id}/leaderboard` as Route} className="btn btn-ghost h-10">
+                <Icon name="award" size={16} /> Leaderboard
+              </Link>
+            ) : null}
             <Chip variant={isLecturer ? "info" : "neutral"}>
               {isLecturer ? "Lecturer" : "Student"}
             </Chip>
@@ -402,6 +405,15 @@ export default async function ClassDetailPage({
 
         <div className="space-y-4">
           {isLecturer ? <JoinCodeCard joinCode={detail.joinCode} /> : null}
+          {isLecturer ? (
+            <div className="card p-4">
+              <p className="mb-3 font-medium">Leaderboard</p>
+              <LeaderboardVisibilityToggle
+                classId={detail.id}
+                visible={detail.leaderboardVisible}
+              />
+            </div>
+          ) : null}
           {isLecturer ? (
             <div className="card space-y-2 p-4">
               <p className="text-sm font-medium">Class report</p>
