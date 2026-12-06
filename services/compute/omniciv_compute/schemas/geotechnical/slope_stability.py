@@ -4,7 +4,7 @@ slope, for **any slope configuration**, by the **infinite-slope**, **planar
 answering **whichever question is asked**.
 
 A slope fails when the shear stress on a slip surface reaches the available shear
-strength ``τ_f = c' + σ'·tanφ'``. The factor of safety is the ratio of the
+strength ``τ_f = c′ + σ′·tanφ′``. The factor of safety is the ratio of the
 available strength to the mobilised shear,
 
     FS = Σ(resisting) / Σ(driving)
@@ -18,7 +18,7 @@ Method
 * ``infinite`` — a long slope with a slip plane **parallel** to the surface at a
   vertical depth ``z``. Dry, with a pore-pressure ratio ``r_u`` or with steady
   seepage parallel to the slope (water table at the surface). For a dry
-  cohesionless slope this reduces to ``FS = tanφ'/tanβ``.
+  cohesionless slope this reduces to ``FS = tanφ′/tanβ``.
 * ``planar`` — Culmann's single-plane wedge for a **finite** slope of height ``H``
   and face angle ``β``; the failure plane through the toe is the one that
   minimises FS (searched), giving the critical plane angle. Pore pressure
@@ -36,7 +36,7 @@ Solve for
   Available for the infinite and planar methods (a circle is fixed geometry).
 
 Lengths in m, unit weights in kN/m³, cohesion in kPa, angles in degrees. A slope
-that is unconditionally stable (e.g. a dry cohesionless slope flatter than φ') or
+that is unconditionally stable (e.g. a dry cohesionless slope flatter than φ′) or
 a trial circle that encloses no sliding mass is reported honestly rather than
 fabricated. The factor of safety is checked against 1.0 (limiting equilibrium):
 a slope below FS = 1 fails the stability check and the result reports status
@@ -66,8 +66,8 @@ class SlopeStabilityInput(BaseModel):
 
     # ── Soil strength & weight ────────────────────────────────────────────────
     gamma: float = Field(description="Bulk (moist) unit weight of the soil γ (kN/m³)", gt=0, le=30)
-    c: float = Field(default=0.0, description="Effective cohesion c' (kPa) — in the unit given by stress_unit (default kPa)", ge=0, le=100_000_000)
-    phi: float = Field(default=0.0, description="Effective angle of shearing resistance φ' (degrees)", ge=0, le=50)
+    c: float = Field(default=0.0, description="Effective cohesion c′ (kPa) — in the unit given by stress_unit (default kPa)", ge=0, le=100_000_000)
+    phi: float = Field(default=0.0, description="Effective angle of shearing resistance φ′ (degrees)", ge=0, le=50)
     gamma_sat: Optional[float] = Field(
         default=None, description="Saturated unit weight γ_sat (kN/m³); used for seepage/submerged cases, defaults to γ", gt=0, le=30,
     )
@@ -99,7 +99,7 @@ class SlopeStabilityInput(BaseModel):
         default=0.0, description="Pore-pressure ratio r_u = u/(γz); 0 = dry, ~0.3–0.5 typical with a water table", ge=0, le=1,
     )
     seepage_parallel: bool = Field(
-        default=False, description="Infinite slope only: steady seepage parallel to the slope with the water table at the surface (uses γ_sat and γ')",
+        default=False, description="Infinite slope only: steady seepage parallel to the slope with the water table at the surface (uses γ_sat and γ′)",
     )
 
     # ── Planar (Culmann) extras ───────────────────────────────────────────────
@@ -152,7 +152,7 @@ class SlopeStabilityInput(BaseModel):
                 raise ValueError(f"{name} is at most 100,000 kPa (100 MPa)")
         # 1) Some shear strength must exist.
         if self.phi <= 0 and self.c <= 0:
-            raise ValueError("a slope needs shear strength: give φ' > 0 and/or c' > 0")
+            raise ValueError("a slope needs shear strength: give φ′ > 0 and/or c′ > 0")
 
         # 2) The chosen method's geometry must be supplied.
         if self.method == "infinite":

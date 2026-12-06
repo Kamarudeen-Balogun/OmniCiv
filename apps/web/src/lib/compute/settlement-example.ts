@@ -146,7 +146,7 @@ export const SETTLEMENT_EXAMPLE: WorkedExample = {
  * Golden square (Schmertmann): q = 100 kPa, B = 2 m, D_f = 1 m, γ = 18 kN/m³,
  * layers 0–2 m E_s = 10 MPa, 2–4 m E_s = 20 MPa, t = 0.1 yr (C2 = 1):
  *   z_p = B/2 = 1.0 m, z_inf = 2B = 4.0 m
- *   σ'_v0 = 18 kPa; σ'_vp = 18·2 = 36 kPa; I_zp = 0.5 + 0.1·√(100/36) = 0.6667
+ *   σ′_v0 = 18 kPa; σ′_vp = 18·2 = 36 kPa; I_zp = 0.5 + 0.1·√(100/36) = 0.6667
  *   C1 = 1 − 0.5·18/100 = 0.91; C2 = 1.000
  *   I_z (1978 profile): 0.1 at the base → 0.6667 at z=1 → 0 at z=4
  *   layer 1: ∫I_z dz = 0.9389 m → 0.000094 m/kPa; layer 2: ∫I_z dz = 0.4444 m
@@ -205,7 +205,7 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     {
       label: "Effective overburden at the base and at the I_z peak",
       expression: "\\sigma'_{v0}=\\gamma D_f,\\quad \\sigma'_{vp}=\\gamma\\,(D_f+z_p)",
-      substituted: "σ'_v0 = 18·1 = 18.00 kPa;  z_p = 1.000 m → σ'_vp = 18·2.000 = 36.00 kPa",
+      substituted: "σ′_v0 = 18·1 = 18.00 kPa;  z_p = 1.000 m → σ′_vp = 18·2.000 = 36.00 kPa",
       value: 36.0,
       unit: "kPa",
       formulaId: "set_schmertmann",

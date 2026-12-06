@@ -6,7 +6,7 @@ slope configuration**, by the **infinite-slope**, **planar (Culmann) wedge** or
 A slope fails when the shear stress on a slip surface reaches the drained shear
 strength
 
-    τ_f = c' + σ'·tanφ'          FS = Σ(resisting) / Σ(driving)
+    τ_f = c′ + σ′·tanφ′          FS = Σ(resisting) / Σ(driving)
 
 so the factor of safety is the ratio of the available strength to the mobilised
 shear on the slip surface each method assumes. This engine forms that ratio from
@@ -16,10 +16,10 @@ Method
 ------
 * ``infinite`` — a long slope with a slip plane parallel to the surface at depth
   ``z``. Dry, with a pore-pressure ratio ``r_u`` or with steady seepage parallel
-  to the slope. Dry cohesionless: ``FS = tanφ'/tanβ``.
+  to the slope. Dry cohesionless: ``FS = tanφ′/tanβ``.
 * ``planar`` — Culmann's single-plane wedge for a finite slope of height ``H`` and
   face angle ``β``; the trial plane through the toe that minimises FS is found by
-  search, giving the critical plane angle (≈ (β+φ')/2). Pore pressure enters
+  search, giving the critical plane angle (≈ (β+φ′)/2). Pore pressure enters
   through ``r_u`` as a force U = r_u·γ·A/cosθ on the plane, reducing the
   effective normal N' = N − U.
 * ``slices`` — a circular slip analysed by vertical slices, reporting both the
@@ -67,7 +67,7 @@ _KNM = "kN/m"
 _DEG = "°"
 
 
-def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None, advisory=False):
     s = {
         "label": label,
         "expression": expression,
@@ -79,6 +79,13 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
     }
     if note is not None:
         s["note"] = note
+    # Advisory steps (the design-target check) are reported like any step
+    # but never drive the result's status — the UI renders them distinctly
+    # (an advisory callout, not the amber note every step carries), so a
+    # student can tell the design note apart from the derivation at a
+    # glance (polish P2, 2026-12-06).
+    if advisory:
+        s["advisory"] = True
     return s
 
 
@@ -193,6 +200,7 @@ def _design_target_check(checks, steps, fs, cite, model, label="FS"):
         substituted,
         fs_r, "", "ss_design_target", cite,
         note=note,
+        advisory=True,
     ))
     checks.assert_advisory("fs_design_target", passed, detail)
 
@@ -396,7 +404,7 @@ def _fail(model, steps, checks, limitations, cite, fid):
         "results": [],
         "parameters": [],
         "assumptions": [
-            "limit-equilibrium slope stability; drained (effective-stress) strength τ_f = c' + σ'·tanφ'",
+            "limit-equilibrium slope stability; drained (effective-stress) strength τ_f = c′ + σ′·tanφ′",
             "homogeneous soil; rigid slip surface",
         ],
         "limitations": limitations,
@@ -471,7 +479,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
     steps.append(_step(
         "Drained shear strength (Mohr–Coulomb)",
         r"\tau_f=c'+\sigma'\tan\varphi',\qquad FS=\dfrac{\sum \text{resisting}}{\sum \text{driving}}",
-        f"c' = {model.c:g} kPa, φ' = {model.phi:g}°"
+        f"c′ = {model.c:g} kPa, φ′ = {model.phi:g}°"
         + (f", r_u = {model.r_u:g}" if model.r_u > 0 else "")
         + (", parallel seepage" if model.seepage_parallel and method == "infinite" else ""),
         None, "", "ss_strength", cite,
@@ -500,14 +508,14 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
             f"σ_n = {d['sigma_n']:.2f} kPa, τ = {d['tau']:.2f} kPa, τ_f = {d['tau_f']:.2f} kPa → FS = {fs:.3f}"
             if math.isfinite(fs) else "τ = 0 (level slope) → FS → ∞",
             round(fs, 3) if math.isfinite(fs) else None, "", "ss_infinite", cite,
-            note=("dry cohesionless slope: FS = tanφ'/tanβ" if model.c == 0 and model.r_u == 0 and not model.seepage_parallel else None)
+            note=("dry cohesionless slope: FS = tanφ′/tanβ" if model.c == 0 and model.r_u == 0 and not model.seepage_parallel else None)
             if not math.isfinite(fs) else
-            (f"σ' = {d['sig_eff']:.2f} kPa is negative (u exceeds σ_n), so the frictional term is clamped to zero — only cohesion resists"
+            (f"σ′ = {d['sig_eff']:.2f} kPa is negative (u exceeds σ_n), so the frictional term is clamped to zero — only cohesion resists"
              if d["sig_eff"] < 0 else
-             f"dry slope (r_u = 0, no seepage), so u = 0 and σ' = σ_n = {d['sigma_n']:.2f} kPa"
-             + (" — with no cohesion FS = tanφ'/tanβ" if model.c == 0 else "")
+             f"dry slope (r_u = 0, no seepage), so u = 0 and σ′ = σ_n = {d['sigma_n']:.2f} kPa"
+             + (" — with no cohesion FS = tanφ′/tanβ" if model.c == 0 else "")
              if model.r_u == 0 and not model.seepage_parallel else
-             f"u = {d['u']:.2f} kPa lowers σ' to {d['sig_eff']:.2f} kPa, so the frictional resistance is reduced"),
+             f"u = {d['u']:.2f} kPa lowers σ′ to {d['sig_eff']:.2f} kPa, so the frictional resistance is reduced"),
         ))
         checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
         _stability_check(checks, steps, fs, cite)
@@ -563,7 +571,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
             f"FS = ({model.c:g}·{detail['L']:.2f} + {detail['N_eff']:.2f}·tan{model.phi:g}°)/{detail['T']:.2f} = {fs:.3f}",
             round(fs, 3) if math.isfinite(fs) else None, "", "ss_culmann", cite,
             note=f"the reported plane is the one giving the lowest FS — θ_cr = {math.degrees(th):.1f}° "
-                 f"against the (β+φ')/2 ≈ {(model.slope_angle_deg + model.phi) / 2:.1f}° rule of thumb"
+                 f"against the (β+φ′)/2 ≈ {(model.slope_angle_deg + model.phi) / 2:.1f}° rule of thumb"
                  + (f"; N' is the effective normal after the pore-pressure force U = {detail['U']:.2f} kN/m"
                     if model.r_u > 0 else ""),
         ))
@@ -714,7 +722,7 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
         parameters.append({"symbol": "FS", "name": "Factor of safety", "value": f"{head['value']:.3f}", "unit": "", "role": "derived"})
 
     assumptions = [
-        f"{method_name}: limit-equilibrium analysis with drained strength τ_f = c' + σ'·tanφ'",
+        f"{method_name}: limit-equilibrium analysis with drained strength τ_f = c′ + σ′·tanφ′",
         "homogeneous, isotropic soil; rigid slip surface; two-dimensional (per metre run)",
         ("slip plane parallel to the surface; semi-infinite slope" if method == "infinite"
          else "single planar failure surface through the toe (Culmann)" if method == "planar"

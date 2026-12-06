@@ -128,7 +128,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The worked SPT below is the same clean case as the last lesson (N = 20, σ′v = 100 kPa, every correction 1.00, so (N1)60 = 20.00). Its friction angle is 32.9° and its relative density 57.7% — a medium-dense sand. Compare it with the correction-heavy case in the engine's golden test: N = 25 at σ′v = 200 kPa with a 55% hammer, a 5 m rod, no liners and a 150 mm borehole gives (N1)60 = 17.36, φ′ = 32.1° and Dr = 53.8%. The raw count was higher, but the ground is not stronger — the corrections did their job.",
+          text: "The worked SPT below is the same clean case as the last lesson (N = 20, σ′_v = 100 kPa, every correction 1.00, so (N1)60 = 20.00). Its friction angle is 32.9° and its relative density 57.7% — a medium-dense sand. Compare it with the correction-heavy case in the engine's golden test: N = 25 at σ′_v = 200 kPa with a 55% hammer, a 5 m rod, no liners and a 150 mm borehole gives (N1)60 = 17.36, φ′ = 32.1° and Dr = 53.8%. The raw count was higher, but the ground is not stronger — the corrections did their job.",
         },
         {
           kind: "worked",
@@ -139,7 +139,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
           kind: "callout",
           tone: "define",
           title: "The cap, and the refusal",
-          text: "C_n = √(100/σ′v) is capped at 2.0 — at σ′v = 10 kPa the raw 3.16 is cut to 2.00 and (N1)60 = 40.00. And at (N1)60 = 70 the φ′ and D_r correlations are withheld, not extrapolated.",
+          text: "C_n = √(100/σ′_v) is capped at 2.0 — at σ′_v = 10 kPa the raw 3.16 is cut to 2.00 and (N1)60 = 40.00. And at (N1)60 = 70 the φ′ and D_r correlations are withheld, not extrapolated.",
         },
         {
           kind: "checkpoint",
@@ -185,11 +185,11 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "In sand the cone resistance becomes a friction angle by Robertson & Campanella (1983): **φ′ = arctan[0.1 + 0.38·log10(qt/σ′v)]**, stated for qt/σ′v between 10 and 1000 in uncemented, predominantly quartz sands. In clay it becomes an undrained strength: **su = (qt − σv)/Nk**, with the cone factor Nk — usually 15, in the range 10–20 — calibrated against laboratory tests. And with the sleeve friction, Robertson (1990) turns the pair into a soil behaviour type index **Ic**, which names the soil: above 3.60 organic clay, 2.95–3.60 clay, 2.60–2.95 silt mixture, 2.05–2.60 sand mixture, 1.31–2.05 sand, below 1.31 gravelly sand.",
+          text: "In sand the cone resistance becomes a friction angle by Robertson & Campanella (1983): **φ′ = arctan[0.1 + 0.38·log10(qt/σ′_v)]**, stated for qt/σ′_v between 10 and 1000 in uncemented, predominantly quartz sands. In clay it becomes an undrained strength: **su = (qt − σv)/Nk**, with the cone factor Nk — usually 15, in the range 10–20 — calibrated against laboratory tests. And with the sleeve friction, Robertson (1990) turns the pair into a soil behaviour type index **Ic**, which names the soil: above 3.60 organic clay, 2.95–3.60 clay, 2.60–2.95 silt mixture, 2.05–2.60 sand mixture, 1.31–2.05 sand, below 1.31 gravelly sand.",
         },
         {
           kind: "prose",
-          text: "The sand sounding below reads qc = 8000 kPa at σ′v = 100 kPa — a ratio of 80, well inside the correlation's range — giving φ′ = 39.5° and Ic = 2.00, in the sand zone. The clay sounding reads qc = 1200 kPa at σv = 150 kPa with Nk = 15, giving su = 70.0 kPa. Same instrument, two soils, two different reductions — which is why the soil type is an input, not something the module guesses.",
+          text: "The sand sounding below reads qc = 8000 kPa at σ′_v = 100 kPa — a ratio of 80, well inside the correlation's range — giving φ′ = 39.5° and Ic = 2.00, in the sand zone. The clay sounding reads qc = 1200 kPa at σv = 150 kPa with Nk = 15, giving su = 70.0 kPa. Same instrument, two soils, two different reductions — which is why the soil type is an input, not something the module guesses.",
         },
         {
           kind: "worked",
@@ -390,12 +390,12 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
     {
       id: "gi-q-cn-cap",
       prompt:
-        "The overburden correction is Cn = √(pa/σ′v) with pa = 100 kPa. At very shallow depth σ′v is small, so Cn grows — what stops it growing without limit?",
+        "The overburden correction is Cn = √(pa/σ′_v) with pa = 100 kPa. At very shallow depth σ′_v is small, so Cn grows — what stops it growing without limit?",
       choices: [
         "Cn is capped at 2.0",
         "Cn is capped at 1.0 — it can never exceed the value at 100 kPa",
-        "σ′v is floored at 100 kPa, so Cn is always 1.0 or less",
-        "Nothing — Cn grows as σ′v falls, without limit",
+        "σ′_v is floored at 100 kPa, so Cn is always 1.0 or less",
+        "Nothing — Cn grows as σ′_v falls, without limit",
       ],
       answer: 0,
       points: 20,
@@ -547,7 +547,7 @@ export const GROUND_INVESTIGATION_COURSE: Course = {
       topic: "why-investigate",
       core: true,
       prompt:
-        "The overburden correction is C_n = √(p_a/σ'_v) with p_a = 100 kPa. At a shallow depth where σ'_v = 25 kPa, what is C_n?",
+        "The overburden correction is C_n = √(p_a/σ′_v) with p_a = 100 kPa. At a shallow depth where σ′_v = 25 kPa, what is C_n?",
       choices: ["2.0 (capped)", "4.0", "1.0", "0.5"],
       answer: 0,
       points: 20,

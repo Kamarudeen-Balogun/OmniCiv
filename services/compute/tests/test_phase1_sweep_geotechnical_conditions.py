@@ -229,14 +229,16 @@ def test_slope_infinite_dry_states_u_zero_and_tan_ratio():
     out = _slope()
     note = _note(out, "Infinite-slope factor of safety")
     assert "dry slope (r_u = 0, no seepage), so u = 0" in note
-    assert "FS = tanφ'/tanβ" in note
+    # Symbols audit 2026-12-06 (N2): engine note now uses Unicode prime φ′.
+    assert "FS = tanφ′/tanβ" in note
     assert math.isclose(_vals(out)["FS"], 1.586, abs_tol=0.001)
 
 
 def test_slope_infinite_ru_states_reduced_effective_stress():
     out = _slope(gamma=20.0, phi=28.0, slope_angle_deg=18.0, z=4.0, r_u=0.3)
     note = _note(out, "Infinite-slope factor of safety")
-    assert "u = 24.00 kPa lowers σ' to 48.36 kPa" in note
+    # Symbols audit 2026-12-06 (N2): engine note now uses Unicode prime σ′.
+    assert "u = 24.00 kPa lowers σ′ to 48.36 kPa" in note
     assert math.isclose(_vals(out)["FS"], 1.094, abs_tol=0.001)
 
 
@@ -251,7 +253,8 @@ def test_slope_infinite_seepage_states_ru_not_used():
 def test_slope_infinite_negative_effective_stress_clamps_friction():
     out = _slope(gamma=20.0, phi=25.0, c=10.0, slope_angle_deg=30.0, z=4.0, r_u=0.9)
     note = _note(out, "Infinite-slope factor of safety")
-    assert "σ' = -12.00 kPa is negative (u exceeds σ_n)" in note
+    # Symbols audit 2026-12-06 (N2): engine note now uses Unicode prime σ′.
+    assert "σ′ = -12.00 kPa is negative (u exceeds σ_n)" in note
     assert "frictional term is clamped to zero — only cohesion resists" in note
     assert math.isclose(_vals(out)["FS"], 0.289, abs_tol=0.001)
 
@@ -285,7 +288,8 @@ def test_slope_planar_theta_against_rule_of_thumb():
                  slope_angle_deg=60.0, H=11.5948)
     note = _note(out, "Factor of safety on the critical plane (minimised over θ)")
     assert "the reported plane is the one giving the lowest FS" in note
-    assert "θ_cr = 40.0° against the (β+φ')/2 ≈ 40.0° rule of thumb" in note
+    # Symbols audit 2026-12-06 (N2): engine note now uses Unicode prime φ′.
+    assert "θ_cr = 40.0° against the (β+φ′)/2 ≈ 40.0° rule of thumb" in note
 
 
 def test_slope_bishop_states_comparison_with_fellenius():

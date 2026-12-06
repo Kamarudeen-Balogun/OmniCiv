@@ -164,7 +164,7 @@ export const SETTLEMENT_COURSE: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "Elastic theory gives sand one modulus for the whole stressed zone, but sand stiffens with depth and varies layer by layer. **Schmertmann (1970, as modified 1978)** instead asks how much each thin slice of sand strains: the strain-influence factor **I_z** is a profile — 0.1 at the base for a square footing (0.2 for a strip), rising to **I_zp = 0.5 + 0.1·√(Δp/σ'_vp)** at depth B/2 below a square footing (B below a strip), then falling to zero at 2B (4B for a strip). Rectangular footings interpolate between the two. Each layer contributes **(I_z/E_s)·Δz**, integrated exactly over the profile, and the settlement is **S_i = C1·C2·Δp·Σ(I_z/E_s·Δz)**.",
+          text: "Elastic theory gives sand one modulus for the whole stressed zone, but sand stiffens with depth and varies layer by layer. **Schmertmann (1970, as modified 1978)** instead asks how much each thin slice of sand strains: the strain-influence factor **I_z** is a profile — 0.1 at the base for a square footing (0.2 for a strip), rising to **I_zp = 0.5 + 0.1·√(Δp/σ′_vp)** at depth B/2 below a square footing (B below a strip), then falling to zero at 2B (4B for a strip). Rectangular footings interpolate between the two. Each layer contributes **(I_z/E_s)·Δz**, integrated exactly over the profile, and the settlement is **S_i = C1·C2·Δp·Σ(I_z/E_s·Δz)**.",
         },
         {
           kind: "math",
@@ -173,7 +173,7 @@ export const SETTLEMENT_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "**C1 = 1 − 0.5·σ'_v0/Δp** corrects for embedment — soil already sitting at the founding level has pre-compressed the ground, so a deep footing settles less — and it never goes below 0.5 (Schmertmann's own floor). **C2 = 1 + 0.2·log₁₀(t/0.1)** allows for creep with time: ten years after loading, C2 = 1.4, forty percent more settlement than at once. If the layer stack is thinner than the influence depth, the deepest layer's E_s is extended to it and the assumption says so.",
+          text: "**C1 = 1 − 0.5·σ′_v0/Δp** corrects for embedment — soil already sitting at the founding level has pre-compressed the ground, so a deep footing settles less — and it never goes below 0.5 (Schmertmann's own floor). **C2 = 1 + 0.2·log₁₀(t/0.1)** allows for creep with time: ten years after loading, C2 = 1.4, forty percent more settlement than at once. If the layer stack is thinner than the influence depth, the deepest layer's E_s is extended to it and the assumption says so.",
         },
         {
           kind: "callout",
@@ -218,7 +218,7 @@ export const SETTLEMENT_COURSE: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "The immediate settlement is only the fast part. Under a clay layer the slow part dominates: the consolidation module's flagship case — a 6 m normally-consolidated clay (e₀ = 0.90, C_c = 0.30) loaded by Δσ' = 120 kPa — settles **324 mm** by primary consolidation alone, thirty times the immediate settlement of the footing above it. That S_c is supplied to this module (it comes from geotech.consolidation, never typed from memory) and added: **S = S_i + S_c**. Then the verdict: utilisation U = S/S_allow, and above 1 the engine reports an **anomaly**, never a silent pass.",
+          text: "The immediate settlement is only the fast part. Under a clay layer the slow part dominates: the consolidation module's flagship case — a 6 m normally-consolidated clay (e₀ = 0.90, C_c = 0.30) loaded by Δσ′ = 120 kPa — settles **324 mm** by primary consolidation alone, thirty times the immediate settlement of the footing above it. That S_c is supplied to this module (it comes from geotech.consolidation, never typed from memory) and added: **S = S_i + S_c**. Then the verdict: utilisation U = S/S_allow, and above 1 the engine reports an **anomaly**, never a silent pass.",
         },
         {
           kind: "worked",
@@ -362,7 +362,7 @@ export const SETTLEMENT_COURSE: Course = {
     {
       id: "set-sch-C1",
       topic: "schmertmann-sands",
-      prompt: "Schmertmann's C1 correction (1 − 0.5·σ'_v0/Δp, never below 0.5) accounts for:",
+      prompt: "Schmertmann's C1 correction (1 − 0.5·σ′_v0/Δp, never below 0.5) accounts for:",
       choices: [
         "Creep with time",
         "Embedment: soil already at the founding level has pre-compressed the ground, so a deep footing settles less",
@@ -415,19 +415,19 @@ export const SETTLEMENT_COURSE: Course = {
       answer: 0,
       points: 20,
       explanation:
-        "C1 = 1 − 0.5·σ'_v0/Δp = 1 − 0.5×18/100 = 0.91 — the soil at founding level is already pre-compressed, so the footing settles 9% less.",
+        "C1 = 1 − 0.5·σ′_v0/Δp = 1 − 0.5×18/100 = 0.91 — the soil at founding level is already pre-compressed, so the footing settles 9% less.",
     },
     {
       id: "set-izp-num",
       topic: "schmertmann-sands",
       core: true,
       prompt:
-        "In the same footing, the effective stress at B/2 below the base is σ'_vp = 36 kPa. What is the peak strain-influence factor I_zp?",
+        "In the same footing, the effective stress at B/2 below the base is σ′_vp = 36 kPa. What is the peak strain-influence factor I_zp?",
       choices: ["0.67", "0.50", "0.60", "1.00"],
       answer: 0,
       points: 20,
       explanation:
-        "I_zp = 0.5 + 0.1·√(Δp/σ'_vp) = 0.5 + 0.1×√(100/36) = 0.67 — the strain triangle peaks at B/2 below a square footing.",
+        "I_zp = 0.5 + 0.1·√(Δp/σ′_vp) = 0.5 + 0.1×√(100/36) = 0.67 — the strain triangle peaks at B/2 below a square footing.",
     },
     {
       id: "set-sch-num",

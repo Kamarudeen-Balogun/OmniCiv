@@ -15,32 +15,32 @@ below its target but above FS = 1 still stands and reports ok.
 
 Hand calculations
 -----------------
-INFINITE SLOPE  FS = [c' + (γz cos²β − u)tanφ'] / (γz sinβ cosβ)
+INFINITE SLOPE  FS = [c′ + (γz cos²β − u)tanφ′] / (γz sinβ cosβ)
 
-  dry cohesionless — γ=18, φ'=30°, β=20°, z=3:
-      FS = tanφ'/tanβ = tan30/tan20 = 0.57735/0.36397 = 1.586  (independent of z, γ)
+  dry cohesionless — γ=18, φ′=30°, β=20°, z=3:
+      FS = tanφ′/tanβ = tan30/tan20 = 0.57735/0.36397 = 1.586  (independent of z, γ)
 
-  cohesive — γ=20, φ'=25°, c'=10, β=30°, z=4, dry:
+  cohesive — γ=20, φ′=25°, c′=10, β=30°, z=4, dry:
       σ_n = 20·4·cos²30 = 60 ;  τ = 20·4·sin30·cos30 = 34.641
       τ_f = 10 + 60·tan25 = 37.978 ;  FS = 37.978/34.641 = 1.096
 
-  parallel seepage — γ_sat=20, φ'=30°, c'=0, β=15°, z=5:
-      FS = (γ'/γ_sat)(tanφ'/tanβ) = (10.19/20)(tan30/tan15) = 0.5095·2.1547 = 1.098
+  parallel seepage — γ_sat=20, φ′=30°, c′=0, β=15°, z=5:
+      FS = (γ′/γ_sat)(tanφ′/tanβ) = (10.19/20)(tan30/tan15) = 0.5095·2.1547 = 1.098
 
-  pore-pressure ratio — γ=20, φ'=28°, c'=0, β=18°, z=4, r_u=0.3:
+  pore-pressure ratio — γ=20, φ′=28°, c′=0, β=18°, z=4, r_u=0.3:
       σ_n = 20·4·cos²18 = 72.361 ;  u = 0.3·20·4 = 24 ;  τ = 20·4·sin18·cos18 = 23.511
       τ_f = (72.361−24)·tan28 = 25.716 ;  FS = 25.716/23.511 = 1.094
 
-  critical slip depth — γ=20, φ'=25°, c'=10, β=30°, FS=1:
-      z_c = c'/[γ cosβ(sinβ − cosβ tanφ')] = 10/[20·0.86603·0.096156] = 6.00 m
+  critical slip depth — γ=20, φ′=25°, c′=10, β=30°, FS=1:
+      z_c = c′/[γ cosβ(sinβ − cosβ tanφ′)] = 10/[20·0.86603·0.096156] = 6.00 m
 
-PLANAR (CULMANN)  FS(θ) = [c'(H/sinθ) + N' tanφ']/(V sinθ),  N' = V cosθ − U,
+PLANAR (CULMANN)  FS(θ) = [c′(H/sinθ) + N' tanφ′]/(V sinθ),  N' = V cosθ − U,
   U = r_u·γ·A/cosθ (pore force on the plane; ∫depth·ds = A/cosθ exactly),
   V = ½γH²(cotθ−cotβ), A = ½H²sin(β−θ)/(sinθ sinβ)
 
-  critical height — β=60°, φ'=20°, c'=15, γ=18, FS=1:
-      H_c = (4c'/γ)·sinβ cosφ'/(1−cos(β−φ')) = (60/18)·(0.86603·0.93969)/0.233956 = 11.59 m
-      θ_cr = (β+φ')/2 = 40°  ⇒  at H = 11.59, FS_min = 1.000 at θ = 40°
+  critical height — β=60°, φ′=20°, c′=15, γ=18, FS=1:
+      H_c = (4c′/γ)·sinβ cosφ′/(1−cos(β−φ′)) = (60/18)·(0.86603·0.93969)/0.233956 = 11.59 m
+      θ_cr = (β+φ′)/2 = 40°  ⇒  at H = 11.59, FS_min = 1.000 at θ = 40°
 
   critical height, wet (r_u = 0.3) — same slope: H_c = 8.24 m;
   at H = 11.5948 with r_u = 0.3: FS = 0.778 at θ = 39.4°
@@ -48,16 +48,16 @@ PLANAR (CULMANN)  FS(θ) = [c'(H/sinθ) + N' tanφ']/(V sinθ),  N' = V cosθ �
       frictional resistance; the dry code gave FS = 1.000 for this case too,
       which was the S11 bug: the wedge ignored r_u)
 
-  cohesionless — β=35°, φ'=30°, c'=0:  FS = tanφ'/tanβ = tan30/tan35 = 0.8245 (independent of H)
-  cohesionless, wet (r_u = 0.3) — β=35°, φ'=30°, c'=0, H=8:
-      FS = 0.4567 at θ → β; closed-form limit FS = tanφ'(cos²β − r_u)/(sinβ cosβ)
+  cohesionless — β=35°, φ′=30°, c′=0:  FS = tanφ′/tanβ = tan30/tan35 = 0.8245 (independent of H)
+  cohesionless, wet (r_u = 0.3) — β=35°, φ′=30°, c′=0, H=8:
+      FS = 0.4567 at θ → β; closed-form limit FS = tanφ′(cos²β − r_u)/(sinβ cosβ)
       = 0.57735·(0.6710−0.3)/0.4698 = 0.4559
 
 SLICES (CIRCULAR)  toe at origin, β=45°, H=10 (crest edge at x=10), centre (5,12), R=13
-  (passes through the toe: √(5²+12²)=13). φ=0, c'=30, γ=18, hand-integrated mass:
+  (passes through the toe: √(5²+12²)=13). φ=0, c′=30, γ=18, hand-integrated mass:
       A = 110.20 m² ;  x̄ = 9.688 ;  d = x̄−x_c = 4.688 ;  arc angle Δθ = 1.8112 rad
       L_arc = R·Δθ = 23.55 m ;  ΣW sinα = γA·d/R = 715.4
-      FS = c'·L_arc/ΣW sinα = 30·23.55/715.4 = 0.987   (Bishop = Fellenius when φ=0)
+      FS = c′·L_arc/ΣW sinα = 30·23.55/715.4 = 0.987   (Bishop = Fellenius when φ=0)
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def test_registered_and_ok():
 
 def test_infinite_dry_cohesionless():
     v = _vals(_run(INF_DRY))
-    assert math.isclose(v["FS"], 1.586, abs_tol=0.005)   # tanφ'/tanβ
+    assert math.isclose(v["FS"], 1.586, abs_tol=0.005)   # tanφ′/tanβ
 
 
 def test_infinite_fs_independent_of_depth_when_cohesionless():
@@ -118,7 +118,7 @@ def test_infinite_with_cohesion():
 
 def test_infinite_parallel_seepage():
     v = _vals(_run(INF_SEEP))
-    assert math.isclose(v["FS"], 1.098, abs_tol=0.01)    # (γ'/γ_sat)(tanφ'/tanβ)
+    assert math.isclose(v["FS"], 1.098, abs_tol=0.01)    # (γ′/γ_sat)(tanφ′/tanβ)
 
 
 def test_infinite_pore_pressure_ratio_reduces_fs():
@@ -140,7 +140,7 @@ def test_infinite_critical_depth():
 def test_planar_at_critical_height_fs_is_unity():
     v = _vals(_run(PLANAR_HC))
     assert math.isclose(v["FS"], 1.000, abs_tol=0.01)        # H = H_c ⇒ FS = 1
-    assert math.isclose(v["theta_crit"], 40.0, abs_tol=1.0)  # θ_cr = (β+φ')/2
+    assert math.isclose(v["theta_crit"], 40.0, abs_tol=1.0)  # θ_cr = (β+φ′)/2
 
 
 def test_planar_fs_decreases_with_height():
@@ -154,7 +154,7 @@ def test_planar_fs_decreases_with_height():
 def test_planar_cohesionless_limit():
     out = _run(PLANAR_COH0)
     v = _vals(out)
-    assert math.isclose(v["FS"], 0.8245, abs_tol=0.02)       # tanφ'/tanβ, independent of H
+    assert math.isclose(v["FS"], 0.8245, abs_tol=0.02)       # tanφ′/tanβ, independent of H
     tall = _vals(_run({**PLANAR_COH0, "H": 20.0}))["FS"]
     assert math.isclose(v["FS"], tall, abs_tol=0.02)
     assert out["status"] == "anomaly"                        # FS < 1: fails the stability check
@@ -198,8 +198,8 @@ def test_planar_wet_critical_height():
 
 
 def test_planar_cohesionless_wet_limit():
-    """Audit S11: cohesionless β=35°, φ'=30°, r_u=0.3 → FS = 0.4567 at θ→β,
-    against the closed-form limit tanφ'(cos²β − r_u)/(sinβ cosβ) = 0.4559."""
+    """Audit S11: cohesionless β=35°, φ′=30°, r_u=0.3 → FS = 0.4567 at θ→β,
+    against the closed-form limit tanφ′(cos²β − r_u)/(sinβ cosβ) = 0.4559."""
     v = _vals(_run({**PLANAR_COH0, "r_u": 0.3}))
     assert math.isclose(v["FS"], 0.4567, abs_tol=0.02)
     assert math.isclose(v["theta_crit"], 35.0, abs_tol=1.0)
@@ -315,6 +315,18 @@ def test_design_target_below_target_but_stable_stays_ok():
     assert "passes the FS ≥ 1 stability check" in step["note"]
 
 
+def test_design_target_step_is_flagged_advisory_and_no_other_step_is():
+    """Polish P2 (2026-12-06): the design-target step declares itself
+    advisory, so the UI can render it as a distinct advisory callout
+    instead of the amber note every step carries. No other step in the
+    run is flagged — the flag is the design-target step's alone."""
+    out = _run({**INF_RU, "r_u": 0.25})
+    step = _design_step(out)
+    assert step.get("advisory") is True
+    others = [s for s in out["steps"] if s is not step]
+    assert all("advisory" not in s for s in others)
+
+
 def test_design_target_met_for_permanent():
     """FS = 1.586 (dry infinite slope) clears the 1.5 permanent target — the
     advisory check passes, and the step says so."""
@@ -393,7 +405,7 @@ def test_slices_bishop_at_least_fellenius_and_friction_helps():
     v = _vals(out)
     assert v["FS_bishop"] >= v["FS_fellenius"] - 0.02
     assert 0.5 < v["FS_bishop"] < 3.0
-    assert v["FS_bishop"] > _vals(_run(SLICES_PHI0))["FS_bishop"]  # adding φ' raises FS
+    assert v["FS_bishop"] > _vals(_run(SLICES_PHI0))["FS_bishop"]  # adding φ′ raises FS
 
 
 def test_slices_pore_pressure_reduces_fs():

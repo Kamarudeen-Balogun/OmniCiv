@@ -8,12 +8,12 @@ import type { WorkedExample } from "./types";
  * fallback shows exactly what the live engine returns for the same
  * sounding.
  *
- * Golden SPT (N = 20 blows/300 mm, σ'v = 100 kPa, ER = 60%,
+ * Golden SPT (N = 20 blows/300 mm, σ′_v = 100 kPa, ER = 60%,
  * rod 12 m, sampler with liners, borehole 100 mm):
  *   CE = 60/60 = 1.0000;  CR = 1.00 (rod > 10 m);  CS = 1.00;  CB = 1.00
  *   Cn = √(100/100) = 1.0000 (Liao & Whitman 1986, cap 2.0 not reached)
  *   N60 = 20.00;  (N1)60 = 20.00
- *   φ' = 27.1 + 0.3·20 − 0.00054·20² = 32.9° (Wolff 1989, fit to Peck, Hanson & Thornburn 1974, EMPIRICAL)
+ *   φ′ = 27.1 + 0.3·20 − 0.00054·20² = 32.9° (Wolff 1989, fit to Peck, Hanson & Thornburn 1974, EMPIRICAL)
  *   Dr = √(20/60) = 57.7% (Skempton 1986, EMPIRICAL, NC quartz sands only)
  *
  */
@@ -24,7 +24,7 @@ export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
   status: "ok",
   inputs: [
     { label: "Raw blow count N", value: "20 blows/300 mm" },
-    { label: "Effective vertical stress σ'v", value: "100 kPa" },
+    { label: "Effective vertical stress σ′_v", value: "100 kPa" },
     { label: "Hammer energy ratio ER", value: "60%" },
     { label: "Rod length", value: "12 m" },
     { label: "Sampler liners", value: "with liners" },
@@ -101,7 +101,7 @@ export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
     {
       label: "Friction angle — EMPIRICAL (Wolff 1989)",
       expression: "\\phi' = 27.1 + 0.3\\,(N_1)_{60} - 0.00054\\,(N_1)_{60}^{2}",
-      substituted: "φ' = 27.1 + 0.3·20.00 − 0.00054·20.00² = 32.9°  (EMPIRICAL — stated for (N1)60 = 4–50)",
+      substituted: "φ′ = 27.1 + 0.3·20.00 − 0.00054·20.00² = 32.9°  (EMPIRICAL — stated for (N1)60 = 4–50)",
       value: 32.9,
       unit: "°",
       formulaId: "spt_phi_peck",
@@ -161,10 +161,10 @@ export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
  * geotech.spt_cpt_correlation, mode "cpt", BS EN ISO 22476-1).
  * Every value below is copied from the engine's golden test.
  *
- * Golden CPT sand (qc = 8000 kPa, σv = 150 kPa, σ'v = 100 kPa,
+ * Golden CPT sand (qc = 8000 kPa, σv = 150 kPa, σ′_v = 100 kPa,
  * fs = 80 kPa, no u2):
- *   qt = qc = 8000 kPa;  qt/σ'v = 80
- *   φ' = arctan[0.1 + 0.38·log10(80)] = arctan(0.8232) = 39.5°
+ *   qt = qc = 8000 kPa;  qt/σ′_v = 80
+ *   φ′ = arctan[0.1 + 0.38·log10(80)] = arctan(0.8232) = 39.5°
  *     (Robertson & Campanella 1983, EMPIRICAL)
  *   Qt = (8000 − 150)/100 = 78.50;  Fr = 80/(8000 − 150)·100 = 1.02%
  *   Ic = √((3.47 − log10 78.5)² + (log10 1.02 + 1.22)²) = 2.00
@@ -173,12 +173,12 @@ export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
 export const CPT_SAND_EXAMPLE: WorkedExample = {
   title: "CPT interpretation in sand (BS EN ISO 22476-1)",
   summary:
-    "Interprets a cone sounding in sand: the corrected cone resistance qt (no pore pressure was supplied, so qt = qc), the friction angle from Robertson & Campanella (1983) — empirical, stated for qt/σ'v = 10–1000 in uncemented quartz sands — and the Robertson (1990) soil behaviour type index from the sleeve friction, which lands in the sand zone.",
+    "Interprets a cone sounding in sand: the corrected cone resistance qt (no pore pressure was supplied, so qt = qc), the friction angle from Robertson & Campanella (1983) — empirical, stated for qt/σ′_v = 10–1000 in uncemented quartz sands — and the Robertson (1990) soil behaviour type index from the sleeve friction, which lands in the sand zone.",
   status: "ok",
   inputs: [
     { label: "Cone resistance qc", value: "8000 kPa" },
     { label: "Total vertical stress σv", value: "150 kPa" },
-    { label: "Effective vertical stress σ'v", value: "100 kPa" },
+    { label: "Effective vertical stress σ′_v", value: "100 kPa" },
     { label: "Soil type", value: "sand" },
     { label: "Sleeve friction fs", value: "80 kPa" },
   ],
@@ -214,7 +214,7 @@ export const CPT_SAND_EXAMPLE: WorkedExample = {
     {
       label: "Friction angle — EMPIRICAL (Robertson & Campanella 1983)",
       expression: "\\phi' = \\tan^{-1}\\!\\left[0.1 + 0.38\\,\\log_{10}\\!\\left(\\dfrac{q_t}{\\sigma'_v}\\right)\\right]",
-      substituted: "φ' = arctan[0.1 + 0.38·log10(8000.0/100)] = arctan(0.8232) = 39.5°  (EMPIRICAL — stated for qt/σ'v = 10–1000, uncemented predominantly quartz sands)",
+      substituted: "φ′ = arctan[0.1 + 0.38·log10(8000.0/100)] = arctan(0.8232) = 39.5°  (EMPIRICAL — stated for qt/σ′_v = 10–1000, uncemented predominantly quartz sands)",
       value: 39.5,
       unit: "°",
       formulaId: "cpt_phi_rc",
@@ -232,7 +232,7 @@ export const CPT_SAND_EXAMPLE: WorkedExample = {
     },
   ],
   checks: [
-    { name: "phi_correlation_range", passed: true, detail: "the Robertson & Campanella friction-angle correlation is stated for qt/σ'v = 10–1000 (got 80.0)" },
+    { name: "phi_correlation_range", passed: true, detail: "the Robertson & Campanella friction-angle correlation is stated for qt/σ′_v = 10–1000 (got 80.0)" },
   ],
   provenance: {
     moduleKey: "geotech.spt_cpt_correlation",
@@ -272,7 +272,7 @@ export const CPT_SAND_EXAMPLE: WorkedExample = {
  * geotech.spt_cpt_correlation, mode "cpt", BS EN ISO 22476-1).
  * Every value below is copied from the engine's golden test.
  *
- * Golden CPT clay (qc = 1200 kPa, σv = 150 kPa, σ'v = 100 kPa,
+ * Golden CPT clay (qc = 1200 kPa, σv = 150 kPa, σ′_v = 100 kPa,
  * Nk = 15, no u2, no fs):
  *   qt = qc = 1200 kPa
  *   su = (qt − σv)/Nk = (1200 − 150)/15 = 70.0 kPa (EMPIRICAL)
@@ -285,7 +285,7 @@ export const CPT_CLAY_EXAMPLE: WorkedExample = {
   inputs: [
     { label: "Cone resistance qc", value: "1200 kPa" },
     { label: "Total vertical stress σv", value: "150 kPa" },
-    { label: "Effective vertical stress σ'v", value: "100 kPa" },
+    { label: "Effective vertical stress σ′_v", value: "100 kPa" },
     { label: "Soil type", value: "clay" },
     { label: "Cone factor Nk", value: "15" },
   ],

@@ -323,7 +323,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       guide: [
         "Names all five: energy CE = ER/60, rod length CR, sampler CS, borehole diameter CB, overburden Cn",
         "States the Skempton (1986) values: CR 0.75 below 3 m, 0.80 at 3–4 m, 0.85 at 4–6 m, 0.95 at 6–10 m, 1.00 above 10 m; CS 1.00 with liners, 1.20 without; CB 1.00 at 65–115 mm, 1.05 at 150 mm, 1.15 at 200 mm",
-        "States Cn = √(pa/σ′v) with pa = 100 kPa (Liao & Whitman 1986), capped at 2.0, normalising the count to 100 kPa overburden",
+        "States Cn = √(pa/σ′_v) with pa = 100 kPa (Liao & Whitman 1986), capped at 2.0, normalising the count to 100 kPa overburden",
         "Explains that the corrections make counts from different hammers, rods and boreholes comparable — the raw count alone is not comparable",
       ],
       points: 1,
@@ -334,7 +334,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explain why the SPT and CPT correlations to friction angle and strength are called empirical, what their stated ranges are, and what the engine does outside those ranges.",
       guide: [
         "States that the correlations are fitted curves through laboratory-tested soils, so they estimate a property rather than measuring it",
-        "Names the ranges: Wolff (1989) φ′ — fit to Peck et al. (1974) — for (N1)60 = 4–50, Skempton (1986) Dr for (N1)60 ≤ 60 (normally consolidated quartz sands), Robertson & Campanella (1983) φ′ for qt/σ′v = 10–1000",
+        "Names the ranges: Wolff (1989) φ′ — fit to Peck et al. (1974) — for (N1)60 = 4–50, Skempton (1986) Dr for (N1)60 ≤ 60 (normally consolidated quartz sands), Robertson & Campanella (1983) φ′ for qt/σ′_v = 10–1000",
         "States that outside the range the correlation is refused, not extrapolated: the measured corrections are still returned, the correlation result is withheld, and the run reports an anomaly",
         "Notes that su from the CPT also depends on the cone factor Nk (usual range 10–20), calibrated against laboratory tests where it matters",
       ],
@@ -372,8 +372,8 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explain Schmertmann's strain-influence method for sands: the I_z profile, what sets its peak and its depth, the C1 and C2 corrections, and how the layers are summed.",
       guide: [
         "Draws the I_z profile: 0.1 at the base (0.2 for a strip — 1978 modification), peak I_zp at B/2 (square) or B (strip), zero at 2B (4B); rectangular footings interpolate",
-        "States I_zp = 0.5 + 0.1·√(Δp/σ'_vp) and that σ'_vp is the effective overburden at the peak depth",
-        "States C1 = 1 − 0.5·σ'_v0/Δp (≥ 0.5) for embedment and C2 = 1 + 0.2·log₁₀(t/0.1) for creep",
+        "States I_zp = 0.5 + 0.1·√(Δp/σ′_vp) and that σ′_vp is the effective overburden at the peak depth",
+        "States C1 = 1 − 0.5·σ′_v0/Δp (≥ 0.5) for embedment and C2 = 1 + 0.2·log₁₀(t/0.1) for creep",
         "States the settlement is C1·C2·Δp·Σ(I_z/E_s·Δz), integrated layer by layer",
       ],
       points: 1,
@@ -646,7 +646,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "lateral-earth-pressure-calc-1",
       prompt:
-        "A wall retains a level, dry, cohesionless backfill with friction angle φ = 30°. By Rankine's theory, what is the active earth-pressure coefficient K_a?",
+        "A wall retains a level, dry, cohesionless backfill with friction angle φ′ = 30°. By Rankine's theory, what is the active earth-pressure coefficient K_a?",
       expected: 0.3333,
       unit: null,
       tolerance: 0.02,
@@ -1022,7 +1022,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "ground-investigation-calc-1",
       prompt:
-        "An SPT gives N = 20 blows/300 mm at σ′v = 100 kPa with ER = 60%, a 12 m rod, sampler with liners and a 100 mm borehole (all corrections 1.00, Cn = 1.00). Calculate (N1)60.",
+        "An SPT gives N = 20 blows/300 mm at σ′_v = 100 kPa with ER = 60%, a 12 m rod, sampler with liners and a 100 mm borehole (all corrections 1.00, Cn = 1.00). Calculate (N1)60.",
       expected: 20.0,
       unit: null,
       tolerance: 0.02,
@@ -1052,7 +1052,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "ground-investigation-calc-4",
       prompt:
-        "A CPT in sand reads qc = 8000 kPa and fs = 80 kPa at σv = 150 kPa and σ′v = 100 kPa (no u2 supplied). Qt = 78.50 and Fr = 1.02%. Calculate the soil behaviour type index Ic = √((3.47 − log10 Qt)² + (log10 Fr + 1.22)²).",
+        "A CPT in sand reads qc = 8000 kPa and fs = 80 kPa at σv = 150 kPa and σ′_v = 100 kPa (no u2 supplied). Qt = 78.50 and Fr = 1.02%. Calculate the soil behaviour type index Ic = √((3.47 − log10 Qt)² + (log10 Fr + 1.22)²).",
       expected: 2.0,
       unit: null,
       tolerance: 0.02,

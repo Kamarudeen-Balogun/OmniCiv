@@ -2016,7 +2016,7 @@ const BEARING_CAPACITY = defineGuide({
         { symbol: "L", name: "Footing length (rectangular)", role: "given", unit: "m" },
         { symbol: "D_f", name: "Founding depth below ground", role: "given", unit: "m" },
         { symbol: "\\gamma", name: "Soil unit weight", role: "given", unit: "kN/m³" },
-        { symbol: "c", name: "Cohesion: c' drained, c_u undrained", role: "given", unit: "kPa" },
+        { symbol: "c", name: "Cohesion: c′ drained, c_u undrained", role: "given", unit: "kPa" },
         { symbol: "\\varphi'", name: "Angle of shearing resistance", role: "given", unit: "°" },
         { symbol: "q", name: "Surcharge at founding level = γ·D_f", role: "derived", unit: "kPa" },
         { symbol: "N_c, N_q, N_\\gamma", name: "Bearing-capacity factors (functions of φ)", role: "derived", unit: "" },
@@ -2235,7 +2235,7 @@ const LATERAL_EARTH_PRESSURE = defineGuide({
         { symbol: "\\delta", name: "Wall friction angle (Coulomb)", role: "given", unit: "°" },
         { symbol: "q", name: "Uniform surcharge on the surface", role: "given", unit: "kPa" },
         { symbol: "K_a, K_p, K_0", name: "Active / passive / at-rest coefficient", role: "derived", unit: "" },
-        { symbol: "\\sigma'_h", name: "Lateral effective pressure = K·σ'_v", role: "derived", unit: "kPa" },
+        { symbol: "\\sigma'_h", name: "Lateral effective pressure = K·σ′_v", role: "derived", unit: "kPa" },
         { symbol: "z_c", name: "Tension-crack depth (cohesive active)", role: "derived", unit: "m" },
         { symbol: "P", name: "Resultant thrust on the wall", role: "derived", unit: "kN/m" },
         { symbol: "\\bar{y}", name: "Line of action above the base", role: "derived", unit: "m" },
@@ -2474,7 +2474,7 @@ const CONSOLIDATION = defineGuide({
   icon: "layers",
   status: "grounded",
   summary:
-    "When a load is placed on saturated clay the water cannot escape at once, so the clay gives up volume — and settles — only as slowly as that water can drain away. Two questions follow, and this chapter answers both from first principles. How much: the primary consolidation settlement Sc, taken from the change in void ratio along the e–log σ' compression line (the compression index Cc on the virgin line, the recompression index Cr below the preconsolidation stress σ'p, so the soil may be normally- or over-consolidated and the load may sit below, cross, or stay above σ'p), or from the oedometer's volume-compressibility mv directly. How fast: Terzaghi's one-dimensional theory, where the time factor Tv = cv·t/H_dr² carries the degree of consolidation U — the time to reach a target U, the U (and settlement S(t) = U·Sc) reached at an elapsed time, and the coefficient of consolidation cv back-figured from an oedometer t₅₀ or t₉₀ fitting. Single- or double-sided drainage sets the path H_dr.",
+    "When a load is placed on saturated clay the water cannot escape at once, so the clay gives up volume — and settles — only as slowly as that water can drain away. Two questions follow, and this chapter answers both from first principles. How much: the primary consolidation settlement Sc, taken from the change in void ratio along the e–log σ′ compression line (the compression index Cc on the virgin line, the recompression index Cr below the preconsolidation stress σ′p, so the soil may be normally- or over-consolidated and the load may sit below, cross, or stay above σ′p), or from the oedometer's volume-compressibility mv directly. How fast: Terzaghi's one-dimensional theory, where the time factor Tv = cv·t/H_dr² carries the degree of consolidation U — the time to reach a target U, the U (and settlement S(t) = U·Sc) reached at an elapsed time, and the coefficient of consolidation cv back-figured from an oedometer t₅₀ or t₉₀ fitting. Single- or double-sided drainage sets the path H_dr.",
   standards: ["Terzaghi 1D theory", "BS 1377-5", "ASTM D2435"],
   methodKey: "geotech.consolidation",
   blocks: [
@@ -2497,7 +2497,7 @@ const CONSOLIDATION = defineGuide({
         { symbol: "e_0", name: "Initial void ratio", role: "given", unit: "" },
         { symbol: "\\sigma'_0", name: "Initial (in-situ) effective stress", role: "given", unit: "kPa" },
         { symbol: "\\Delta\\sigma'", name: "Applied stress increment", role: "given", unit: "kPa" },
-        { symbol: "\\sigma'_f", name: "Final effective stress, σ'₀ + Δσ'", role: "derived", unit: "kPa" },
+        { symbol: "\\sigma'_f", name: "Final effective stress, σ′₀ + Δσ′", role: "derived", unit: "kPa" },
         { symbol: "\\sigma'_p", name: "Preconsolidation stress (max past stress)", role: "given", unit: "kPa" },
         { symbol: "C_c", name: "Compression index (virgin line slope)", role: "given", unit: "" },
         { symbol: "C_r", name: "Recompression index (reload slope)", role: "given", unit: "" },
@@ -2505,7 +2505,7 @@ const CONSOLIDATION = defineGuide({
         { symbol: "\\Delta e", name: "Change in void ratio under the load", role: "derived", unit: "" },
         { symbol: "S_c", name: "Primary consolidation settlement", role: "derived", unit: "m" },
         { symbol: "\\varepsilon_v", name: "Vertical strain, Sc/H₀", role: "derived", unit: "%" },
-        { symbol: "OCR", name: "Over-consolidation ratio, σ'p/σ'₀", role: "derived", unit: "" },
+        { symbol: "OCR", name: "Over-consolidation ratio, σ′p/σ′₀", role: "derived", unit: "" },
         { symbol: "c_v", name: "Coefficient of consolidation", role: "given", unit: "m²/yr" },
         { symbol: "T_v", name: "Time factor (dimensionless)", role: "derived", unit: "" },
         { symbol: "U", name: "Average degree of consolidation", role: "derived", unit: "%" },
@@ -2516,7 +2516,7 @@ const CONSOLIDATION = defineGuide({
     { kind: "heading", text: "How much: the e–log σ′ compression law" },
     {
       kind: "prose",
-      text: "The magnitude of settlement is a volume-change bookkeeping exercise. In one-dimensional consolidation the soil cannot spread sideways, so all the volume change is vertical, and the layer's strain equals the change in void ratio spread over the initial solids: **ε_v = Δe/(1+e₀)**, hence **Sc = H₀·Δe/(1+e₀)**. Everything reduces to finding Δe. Plotted against the logarithm of effective stress, a clay's void ratio falls along a straight **virgin compression line** whose slope is the **compression index Cc**, so the void ratio lost as the stress rises from σ'₀ to σ'f is Δe = Cc·log₁₀(σ'f/σ'₀).",
+      text: "The magnitude of settlement is a volume-change bookkeeping exercise. In one-dimensional consolidation the soil cannot spread sideways, so all the volume change is vertical, and the layer's strain equals the change in void ratio spread over the initial solids: **ε_v = Δe/(1+e₀)**, hence **Sc = H₀·Δe/(1+e₀)**. Everything reduces to finding Δe. Plotted against the logarithm of effective stress, a clay's void ratio falls along a straight **virgin compression line** whose slope is the **compression index Cc**, so the void ratio lost as the stress rises from σ′₀ to σ′f is Δe = Cc·log₁₀(σ′f/σ′₀).",
     },
     {
       kind: "math",
@@ -2526,27 +2526,27 @@ const CONSOLIDATION = defineGuide({
     { kind: "heading", text: "Stress history: the preconsolidation stress and Cr" },
     {
       kind: "prose",
-      text: "A clay remembers the greatest effective stress it has ever carried — its **preconsolidation stress σ'p** (from past burial, desiccation, or long-vanished ice). Below σ'p the soil is **over-consolidated** and merely *re-*compresses along the much flatter **recompression line** of slope Cr (typically Cc/5 to Cc/10), giving little settlement. Only once the stress climbs past σ'p does it rejoin the steep virgin line. The **over-consolidation ratio OCR = σ'p/σ'₀** classifies the soil: OCR = 1 is normally consolidated, OCR > 1 over-consolidated. Three cases follow, and the engine picks the right one automatically from where σ'₀ and σ'f fall relative to σ'p.",
+      text: "A clay remembers the greatest effective stress it has ever carried — its **preconsolidation stress σ′p** (from past burial, desiccation, or long-vanished ice). Below σ′p the soil is **over-consolidated** and merely *re-*compresses along the much flatter **recompression line** of slope Cr (typically Cc/5 to Cc/10), giving little settlement. Only once the stress climbs past σ′p does it rejoin the steep virgin line. The **over-consolidation ratio OCR = σ′p/σ′₀** classifies the soil: OCR = 1 is normally consolidated, OCR > 1 over-consolidated. Three cases follow, and the engine picks the right one automatically from where σ′₀ and σ′f fall relative to σ′p.",
     },
     {
       kind: "math",
       latex: "\\text{stays below }\\sigma'_p:\\; S_c = \\dfrac{H_0}{1+e_0}\\,C_r\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_0} \\qquad OCR = \\dfrac{\\sigma'_p}{\\sigma'_0}",
-      caption: "An over-consolidated clay whose load never reaches σ'p recompresses on the flat Cr line — small settlement.",
+      caption: "An over-consolidated clay whose load never reaches σ′p recompresses on the flat Cr line — small settlement.",
     },
     {
       kind: "math",
       latex: "\\text{crosses }\\sigma'_p:\\; S_c = \\dfrac{H_0}{1+e_0}\\left[\\,C_r\\log_{10}\\dfrac{\\sigma'_p}{\\sigma'_0} + C_c\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_p}\\right]",
-      caption: "The general two-part law: recompression from σ'₀ up to σ'p, then virgin compression from σ'p to σ'f. Setting σ'p = σ'₀ recovers the normally-consolidated case.",
+      caption: "The general two-part law: recompression from σ′₀ up to σ′p, then virgin compression from σ′p to σ′f. Setting σ′p = σ′₀ recovers the normally-consolidated case.",
     },
     { kind: "heading", text: "The mv shortcut" },
     {
       kind: "prose",
-      text: "When an oedometer test is reported as a **coefficient of volume compressibility m_v** — the volumetric strain per unit stress increase over a particular stress range — the settlement is a one-liner: **Sc = m_v·Δσ'·H₀**. It needs no void ratio and no indices, but because m_v is not constant (it falls as stress rises) it is only valid for the stress range it was measured over. It is the everyday tool for routine settlement on a well-characterised site; the Cc/Cr method is the more fundamental one and the only way to honour stress history.",
+      text: "When an oedometer test is reported as a **coefficient of volume compressibility m_v** — the volumetric strain per unit stress increase over a particular stress range — the settlement is a one-liner: **Sc = m_v·Δσ′·H₀**. It needs no void ratio and no indices, but because m_v is not constant (it falls as stress rises) it is only valid for the stress range it was measured over. It is the everyday tool for routine settlement on a well-characterised site; the Cc/Cr method is the more fundamental one and the only way to honour stress history.",
     },
     {
       kind: "math",
       latex: "S_c = m_v\\,\\Delta\\sigma'\\,H_0",
-      caption: "The volume-compressibility form — mv in m²/MN, Δσ' in kPa, H₀ in m (units reconcile to give Sc in the same length unit as H₀).",
+      caption: "The volume-compressibility form — mv in m²/MN, Δσ′ in kPa, H₀ in m (units reconcile to give Sc in the same length unit as H₀).",
     },
     { kind: "heading", text: "How fast: Terzaghi's time factor" },
     {
@@ -2584,13 +2584,13 @@ const CONSOLIDATION = defineGuide({
     {
       kind: "worked",
       example: CONSOLIDATION_EXAMPLE,
-      note: "Live output of the geotech.consolidation module: a 6 m normally-consolidated clay (e₀ = 0.90, Cc = 0.30) under an added Δσ' = 120 kPa that lifts the effective stress from 100 to 220 kPa. The void ratio falls Δe = Cc·log₁₀(220/100) = 0.1027 along the virgin line, so the layer settles Sc = 6·0.1027/1.90 = 0.324 m — a vertical strain of 5.4 %. The e–log σ' curve is swept from σ'/3 to 3σ' with σ'₀ and σ'f marked; every intermediate number is checkable by hand.",
+      note: "Live output of the geotech.consolidation module: a 6 m normally-consolidated clay (e₀ = 0.90, Cc = 0.30) under an added Δσ′ = 120 kPa that lifts the effective stress from 100 to 220 kPa. The void ratio falls Δe = Cc·log₁₀(220/100) = 0.1027 along the virgin line, so the layer settles Sc = 6·0.1027/1.90 = 0.324 m — a vertical strain of 5.4 %. The e–log σ′ curve is swept from σ′/3 to 3σ′ with σ′₀ and σ′f marked; every intermediate number is checkable by hand.",
     },
     {
       kind: "figure",
       title: "The e–log σ′ compression curve",
       caption:
-        "The virgin compression line for this clay on a logarithmic stress axis: the void ratio drops from e = 0.90 at σ'₀ = 100 kPa to e = 0.797 at σ'f = 220 kPa — a fall of Δe = 0.1027 whose slope is the compression index Cc = 0.30. That void-ratio change, spread over the 6 m layer, is the 0.324 m of settlement.",
+        "The virgin compression line for this clay on a logarithmic stress axis: the void ratio drops from e = 0.90 at σ′₀ = 100 kPa to e = 0.797 at σ′f = 220 kPa — a fall of Δe = 0.1027 whose slope is the compression index Cc = 0.30. That void-ratio change, spread over the 6 m layer, is the 0.324 m of settlement.",
       plot: CONSOLIDATION_EXAMPLE.plot as PlotSpec,
     },
   ],

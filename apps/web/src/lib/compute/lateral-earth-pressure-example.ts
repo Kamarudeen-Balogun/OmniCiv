@@ -53,7 +53,7 @@ const EARTH_PRESSURE_PROFILE: { z: number; earth: number; water: number; total: 
 export const LATERAL_EARTH_PRESSURE_EXAMPLE: WorkedExample = {
   title: "Retaining-wall earth pressure & gravity-wall stability (Rankine, active)",
   summary:
-    "Builds the lateral earth pressure on a retaining wall from first principles — the coefficient K, the pressure profile σ_h = K·σ'_v (∓2c√K, +u), and its exact integral for the resultant thrust and line of action — then checks a gravity wall against overturning and sliding. The base-bearing check (FS ≥ 3.0, Das Ch. 19) needs foundation-soil data — φ, c, γ and embedment depth — which this example does not supply, so it is stated as not checked rather than assumed to be the backfill. Here a 5 m wall retaining a dry cohesionless sand (φ′ = 30°) develops the classic active triangle: P = ½·K_a·γ·H² = 75 kN/m at H/3, giving factors of safety of 3.0 (overturning) and 2.3 (sliding) on a 2.5 m base with the resultant just inside the middle third.",
+    "Builds the lateral earth pressure on a retaining wall from first principles — the coefficient K, the pressure profile σ_h = K·σ′_v (∓2c√K, +u), and its exact integral for the resultant thrust and line of action — then checks a gravity wall against overturning and sliding. The base-bearing check (FS ≥ 3.0, Das Ch. 19) needs foundation-soil data — φ, c, γ and embedment depth — which this example does not supply, so it is stated as not checked rather than assumed to be the backfill. Here a 5 m wall retaining a dry cohesionless sand (φ′ = 30°) develops the classic active triangle: P = ½·K_a·γ·H² = 75 kN/m at H/3, giving factors of safety of 3.0 (overturning) and 2.3 (sliding) on a 2.5 m base with the resultant just inside the middle third.",
   status: "ok",
   inputs: [
     { label: "Method", value: "Rankine (1857)" },
@@ -113,7 +113,7 @@ export const LATERAL_EARTH_PRESSURE_EXAMPLE: WorkedExample = {
     {
       label: "Vertical effective stress and lateral pressure at the base",
       expression: "\\sigma'_v=q+\\gamma z\\;(-\\,\\gamma_w\\text{ below }d_w),\\quad \\sigma_h=K\\sigma'_v\\mp 2c\\sqrt{K}+u",
-      substituted: "σ'_v(H) = 90.00 kPa → σ_h(base) = 30.00 kPa",
+      substituted: "σ′_v(H) = 90.00 kPa → σ_h(base) = 30.00 kPa",
       value: 30.0,
       unit: "kPa",
       formulaId: "lep_pressure",
