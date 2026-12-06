@@ -117,5 +117,47 @@
   },
   "title": "Consolidation — σ′₀ derived from the soil layers",
   "toleranceNote": "σ′₀ = 56.38 kPa; S_c = 4/1.9 × 0.3 × log10(106.38/56.38) = 0.1741 m — identical to the direct-σ′₀ run."
+ },
+ {
+  "id": "planar-wet-ru-mm",
+  "title": "Culmann planar wedge with pore pressure — height in mm",
+  "context": "The same Culmann planar wedge as planar-wet-ru, but the slope height is stated in mm (H = 11,594.8 mm) as a drawing would give it — the engine converts it explicitly (11,594.8 mm ÷ 1000 = 11.5948 m) and the factor of safety is identical to the direct m run.",
+  "inputs": {
+   "module": "slope-stability",
+   "ssMethod": "planar",
+   "ssSolveFor": "fos",
+   "ssGamma": 18,
+   "ssC": 15,
+   "ssPhi": 20,
+   "ssH": 11594.8,
+   "ssLengthUnit": "mm",
+   "ssSlopeAngleDeg": 60,
+   "ssRu": 0.3
+  },
+  "expectedFailures": [
+   "fs_stable"
+  ],
+  "toleranceNote": "H = 11,594.8 mm = 11.5948 m, FS = 0.778 — identical to the direct m run; intentional failure (fs_stable)."
+ },
+ {
+  "id": "planar-wet-ru-mpa",
+  "title": "Culmann planar wedge with pore pressure — cohesion in MPa",
+  "context": "The same Culmann planar wedge as planar-wet-ru, but the cohesion is stated in MPa (c = 0.015 MPa) as a lab sheet would give it — the engine converts it explicitly (0.015 MPa × 1000 = 15 kPa) and the factor of safety is identical to the direct kPa run.",
+  "inputs": {
+   "module": "slope-stability",
+   "ssMethod": "planar",
+   "ssSolveFor": "fos",
+   "ssGamma": 18,
+   "ssC": 0.015,
+   "ssStressUnit": "MPa",
+   "ssPhi": 20,
+   "ssH": 11.5948,
+   "ssSlopeAngleDeg": 60,
+   "ssRu": 0.3
+  },
+  "expectedFailures": [
+   "fs_stable"
+  ],
+  "toleranceNote": "c = 0.015 MPa = 15 kPa, FS = 0.778 — identical to the direct kPa run; intentional failure (fs_stable)."
  }
 ]
