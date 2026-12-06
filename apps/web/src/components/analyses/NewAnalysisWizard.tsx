@@ -10305,8 +10305,10 @@ export function NewAnalysisWizard({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <div>
+      {/* Stacked at base like the project tab headers: the side-by-side row
+          squeezed the step title + description beside Cancel on phones. */}
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-faint">New analysis</p>
           <h1 className="text-2xl font-semibold tracking-tight">{STEPS[step].title}</h1>
           <p className="mt-1 text-sm text-muted">{STEPS[step].desc}</p>

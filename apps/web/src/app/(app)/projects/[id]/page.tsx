@@ -163,9 +163,11 @@ async function OverviewLatest({ project }: { project: Project }) {
   return (
     <>
       {/* Next step — analyses exist but no report yet: say so, and point at
-          the one action that moves the project forward. */}
+          the one action that moves the project forward. Stacked at base
+          like the Data/Reports headers: the old flex-wrap row squeezed
+          the text beside the button on phones. */}
       {analyses.length > 0 && project.reports === 0 ? (
-        <div className="card flex flex-wrap items-center justify-between gap-3 border-accent/30 p-4">
+        <div className="card flex flex-col gap-3 border-accent/30 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm font-medium">Next step: compile a report</p>
             <p className="mt-0.5 text-xs text-muted">

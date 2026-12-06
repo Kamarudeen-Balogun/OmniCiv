@@ -42,15 +42,19 @@ export default async function ProjectDataPage({ params }: { params: { id: string
   const loadedNames = datasets.map((d) => d.name);
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <div>
+      {/* Header stacks on phones (below sm the row squeezed the description
+          into a tall narrow column beside the buttons — the owner's
+          screenshot): title + description full-width first, actions in
+          their own row below. Desktop keeps the side-by-side row. */}
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold">Datasets &amp; test data</h2>
           <p className="text-sm text-muted">
             Pasted lab and field data. Run Validate on a dataset to check its rows against the
             calculation method its kind points to.
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <SamplePicker
             projectSlug={params.id}
             samples={pickerSamples}
