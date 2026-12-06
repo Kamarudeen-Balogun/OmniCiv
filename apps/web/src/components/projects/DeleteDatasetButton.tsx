@@ -67,10 +67,11 @@ export function DeleteDatasetButton({
           setError(null);
           setOpen(true);
         }}
-        className="btn btn-ghost h-8 shrink-0 px-2.5 text-xs text-danger hover:bg-danger/10"
+        className="btn btn-ghost h-8 w-8 shrink-0 p-0 text-danger hover:bg-danger/10"
         title="Delete this dataset"
+        aria-label={`Delete ${datasetName}`}
       >
-        <Icon name="x" size={15} /> Delete
+        <Icon name="x" size={15} />
       </button>
       <ConfirmDialog
         open={open}

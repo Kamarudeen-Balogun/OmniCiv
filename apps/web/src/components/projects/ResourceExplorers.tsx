@@ -44,8 +44,14 @@ function Row({
   when: string;
   action?: React.ReactNode;
 }) {
+  // Mobile layout: the title owns the first line (icon + name + detail) and
+  // the chips + actions wrap to a second line under it (pl-12 lines them up
+  // with the title). A single line could never fit a name beside two chips
+  // and three buttons at phone width — the buttons took the whole space and
+  // the name showed nothing — so on small screens the actions live below,
+  // and on sm+ the row is one line exactly as before.
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
         <Icon name={icon} size={17} />
       </span>
@@ -61,8 +67,10 @@ function Row({
         </p>
         <p className="mono line-clamp-2 text-xs leading-relaxed text-faint">{sub}</p>
       </div>
-      <span className="shrink-0">{chip}</span>
-      <span className="shrink-0">{action}</span>
+      <span className="flex shrink-0 basis-full flex-wrap items-center gap-1.5 pl-12 sm:basis-auto sm:pl-0">
+        {chip}
+        {action}
+      </span>
       <span className="hidden w-20 text-right text-xs text-faint sm:block">{when}</span>
     </div>
   );
@@ -131,9 +139,11 @@ export function DatasetsExplorer({ items, projectSlug }: { items: Dataset[]; pro
                       href={
                         `/analyses/new?method=${d.loadMethod}&dataset=${d.id}&project=${projectSlug}` as Route
                       }
-                      className="btn btn-soft h-8 shrink-0 px-2.5 text-xs"
+                      className="btn btn-soft h-8 w-8 shrink-0 p-0"
+                      title="Load into wizard"
+                      aria-label={`Load ${d.name} into wizard`}
                     >
-                      <Icon name="upload" size={14} /> Load into wizard
+                      <Icon name="upload" size={14} />
                     </Link>
                   ) : undefined}
                   <DeleteDatasetButton

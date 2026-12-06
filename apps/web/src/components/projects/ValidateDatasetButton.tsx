@@ -78,9 +78,14 @@ export function ValidateDatasetButton({
           router.refresh();
         });
       }}
-      className="btn btn-soft h-11 shrink-0 px-3 text-xs"
+      className="btn btn-soft h-8 w-8 shrink-0 p-0"
+      title="Validate"
     >
-      <Icon name="check" size={14} /> {pending ? "Validating…" : "Validate"}
+      {pending ? (
+        <Icon name="activity" size={15} className="animate-spin" />
+      ) : (
+        <Icon name="check" size={15} className="text-success" />
+      )}
     </button>
   );
 }
