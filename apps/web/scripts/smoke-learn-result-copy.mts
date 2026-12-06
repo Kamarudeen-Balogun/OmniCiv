@@ -32,12 +32,27 @@
  * Mohr–Coulomb pass earned 200 but banked 220 (×1.1 streak), and the
  * live page restating 220 read wrong next to the course page's 200.
  *
+ * Zero-add explainer (`zeroAddExplainerLine`, owner-approved
+ * 2026-12-06): a 0-add retake also gets one line saying WHY nothing
+ * was added, by stating what the best attempt actually banked. The
+ * multiplier is stated only when it is derivable — exactly one
+ * (score, multiplier) pair produces the banked best and that pair's
+ * score is the earned best. A ratio that merely looks valid is not
+ * enough: 200 × 1.2 and 120 × 2.0 both bank 240, so 240 earns no
+ * multiplier claim. "First pass" is claimed only on a first retake
+ * (attemptsAfter 2), when the best provably came from the first
+ * attempt; any later retake says "best attempt". Banked == earned
+ * states the banked best with no multiplier; a banked best below the
+ * earned best contradicts the ledger and shows nothing; first pass,
+ * improved retake, class test, unknown banked best and zero best all
+ * show nothing.
+ *
  * Run from apps/web:
  *   npx tsx --tsconfig ./scripts/smoke-tsconfig.json scripts/smoke-learn-result-copy.mts
  * (plain tsx — rewards.ts has no server-only imports. Exit 1 on any
  * failed case.)
  */
-import { bestAttemptLine, earnedClausePoints, resultPointsCopy } from "../src/lib/learn/rewards";
+import { bestAttemptLine, earnedClausePoints, resultPointsCopy, zeroAddExplainerLine } from "../src/lib/learn/rewards";
 
 let failures = 0;
 function check(name: string, actual: unknown, expected: unknown): void {
@@ -111,6 +126,59 @@ check("best line: improved retake shows nothing", bestAttemptLine(50, 200), null
 check("best line: class test shows nothing", bestAttemptLine(undefined, undefined), null);
 check("best line: unknown best shows nothing", bestAttemptLine(0, undefined), null);
 check("best line: zero best shows nothing", bestAttemptLine(0, 0), null);
+
+// Zero-add explainer: only a 0-add retake with a known earned best
+// and a known banked best explains the +0 — and the multiplier is
+// stated only when the ledger data proves it.
+check(
+  "explainer: mide case (200 earned, 220 banked) states the ×1.1 streak",
+  zeroAddExplainerLine(0, 200, 220, 14),
+  "Your best attempt banked 220 points at a ×1.1 streak; retakes can't add to a best already banked.",
+);
+check(
+  "explainer: first retake says first pass, not best attempt",
+  zeroAddExplainerLine(0, 200, 220, 2),
+  "Your first pass banked 220 points at a ×1.1 streak; retakes can't add to a best already banked.",
+);
+check(
+  "explainer: attempts unknown defaults to best attempt",
+  zeroAddExplainerLine(0, 200, 220),
+  "Your best attempt banked 220 points at a ×1.1 streak; retakes can't add to a best already banked.",
+);
+check(
+  "explainer: ×2 cap states ×2 with no trailing .0",
+  zeroAddExplainerLine(0, 200, 400, 3),
+  "Your best attempt banked 400 points at a ×2 streak; retakes can't add to a best already banked.",
+);
+check(
+  "explainer: banked == earned states the banked best, no multiplier",
+  zeroAddExplainerLine(0, 200, 200, 2),
+  "Your first pass already banked 200 points — retakes can't add to a best already counted.",
+);
+check(
+  "explainer: banked == earned on a later retake says best attempt",
+  zeroAddExplainerLine(0, 200, 200, 5),
+  "Your best attempt already banked 200 points — retakes can't add to a best already counted.",
+);
+// 240 is ambiguous: 200 × 1.2 and 120 × 2.0 both bank it, so the
+// multiplier is not the best attempt's and must not be stated.
+check(
+  "explainer: ambiguous 240 (200×1.2 or 120×2.0) states no multiplier",
+  zeroAddExplainerLine(0, 200, 240, 5),
+  "Your best attempt already banked 240 points — retakes can't add to a best already counted.",
+);
+// Same collision at 280: 200 × 1.4 and 140 × 2.0.
+check(
+  "explainer: ambiguous 280 (200×1.4 or 140×2.0) states no multiplier",
+  zeroAddExplainerLine(0, 200, 280, 5),
+  "Your best attempt already banked 280 points — retakes can't add to a best already counted.",
+);
+check("explainer: banked below earned contradicts the ledger, no line", zeroAddExplainerLine(0, 200, 180), null);
+check("explainer: first pass shows nothing", zeroAddExplainerLine(200, 200, 200), null);
+check("explainer: improved retake shows nothing", zeroAddExplainerLine(50, 200, 220), null);
+check("explainer: class test shows nothing", zeroAddExplainerLine(undefined, undefined, undefined), null);
+check("explainer: unknown banked best shows nothing", zeroAddExplainerLine(0, 200, undefined), null);
+check("explainer: zero best shows nothing", zeroAddExplainerLine(0, 0, 0), null);
 
 if (failures > 0) {
   console.error(`${failures} smoke check(s) failed`);

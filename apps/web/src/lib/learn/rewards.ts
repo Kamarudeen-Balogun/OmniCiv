@@ -225,7 +225,82 @@ export function bestAttemptLine(
   return `Best attempt: ${bestAttemptPoints} points — already counted`;
 }
 
-/** One day's new awards from the `learn_points` ledger. */
+/**
+ * The one-line explanation of a 0-add retake (owner-approved
+ * 2026-12-06): the +0 line says the retake added nothing, the best
+ * line restates the earned best — this line says WHY nothing was
+ * added, by stating what the best attempt actually banked. It appears
+ * ONLY on a 0-add retake of a personal test, next to the best line.
+ *
+ * Honesty rules — the page may state a number only when the data
+ * behind it is known:
+ * - The banked best (`bankedBest`) comes from the ledger row
+ *   (`awardPoints` "max" path); when the ledger couldn't be read it
+ *   is absent and there is no line rather than an invented number.
+ * - The ledger row holds max(multiplied points) and the multiplier is
+ *   always ≥ ×1, so a banked best below the earned best contradicts
+ *   the ledger — no line, not a number the data disowns.
+ * - The streak multiplier is NOT stored per award, so it is stated
+ *   only when it is derivable: exactly one (score, multiplier) pair
+ *   produces the banked best, and that pair's score IS the earned
+ *   best. Every test question pays 20 points, so scores are multiples
+ *   of 20, and awards are round(score × multiplier) with the
+ *   multiplier one of ×1.0…×2.0 in 0.1 steps (streak day 1…11+).
+ *   Ambiguity is real — 200 × 1.2 and 120 × 2.0 both bank 240 — so a
+ *   ratio that merely looks like a valid multiplier is not enough.
+ *   When the multiplier can't be derived, the line states the banked
+ *   best without one.
+ * - "First pass" is claimed only when the best provably came from the
+ *   first attempt: this is the first retake (`attemptsAfter === 2`,
+ *   so exactly one prior attempt set the best). Any later retake says
+ *   "best attempt" — the best may have been set by a later retake,
+ *   and the page cannot tell which attempt set it.
+ */
+export function zeroAddExplainerLine(
+  pointsAwarded: number | undefined,
+  earnedBest: number | undefined,
+  bankedBest: number | undefined,
+  attemptsAfter?: number,
+): string | null {
+  if (pointsAwarded !== 0) return null;
+  if (earnedBest == null || earnedBest <= 0) return null;
+  if (bankedBest == null || bankedBest <= 0) return null;
+  if (bankedBest < earnedBest) return null;
+  const subject = attemptsAfter === 2 ? "first pass" : "best attempt";
+  if (bankedBest === earnedBest) {
+    return `Your ${subject} already banked ${bankedBest} points — retakes can't add to a best already counted.`;
+  }
+  const multiplier = deriveBankedMultiplier(earnedBest, bankedBest);
+  if (multiplier == null) {
+    return `Your ${subject} already banked ${bankedBest} points — retakes can't add to a best already counted.`;
+  }
+  return `Your ${subject} banked ${bankedBest} points at a ${formatMultiplier(multiplier)} streak; retakes can't add to a best already banked.`;
+}
+
+/**
+ * The streak multiplier that priced the banked best, or null when it
+ * cannot be derived. Derivable only when exactly one (score,
+ * multiplier) pair produces the banked best AND that pair's score is
+ * the earned best — i.e. the banked best provably came from the
+ * earned-best attempt. Any pair with a lesser score means a lower
+ * scoring attempt at a higher multiplier could have banked it instead
+ * (200 × 1.2 = 120 × 2.0 = 240), so the multiplier is not the best
+ * attempt's and is not stated.
+ */
+function deriveBankedMultiplier(earnedBest: number, bankedBest: number): number | null {
+  let found: number | null = null;
+  for (let streak = 1; streak <= 11; streak += 1) {
+    const multiplier = streakMultiplier(streak);
+    for (let score = 20; score <= earnedBest; score += 20) {
+      if (multipliedPoints(score, streak) === bankedBest) {
+        if (score !== earnedBest) return null;
+        if (found != null) return null;
+        found = multiplier;
+      }
+    }
+  }
+  return found;
+}
 export type PointsToday = {
   /** Sum of points on rows first created today. */
   total: number;

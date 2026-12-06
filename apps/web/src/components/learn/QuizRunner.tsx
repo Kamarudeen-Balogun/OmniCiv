@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import type { QuizQuestion, CourseProgress } from "@/lib/data/learn";
 import { buildQuizAttempt, gradeAttempt, type SubmittedAnswer } from "@/lib/learn/quiz";
-import { bestAttemptLine, earnedClausePoints, formatMultiplier, resultPointsCopy } from "@/lib/learn/rewards";
+import { bestAttemptLine, earnedClausePoints, formatMultiplier, resultPointsCopy, zeroAddExplainerLine } from "@/lib/learn/rewards";
 import { Icon } from "@/components/ui/Icon";
 import { BrandLoader } from "@/components/ui/BrandLoader";
 import { useToast } from "@/components/ui/Toast";
@@ -52,12 +52,22 @@ type Graded = {
   pointsAwarded?: number;
   /** The multiplier that priced pointsAwarded. */
   multiplier?: number;
-  /** Personal tests only: the course's standing best in the ledger
-   *  after this attempt — what the best attempt actually banked. The
-   *  result page restates it next to the +0 line on a 0-add retake
-   *  ("Best attempt: N points — already counted"). Absent when the
+  /** Personal tests only: the EARNED best (course_progress.bestPoints),
+   *  not the ledger's banked best. The result page restates it next to
+   *  the +0 line on a 0-add retake ("Best attempt: N points — already
+   *  counted") so the claim matches the course page. Absent when the
    *  ledger couldn't be read. */
   bestAttemptPoints?: number;
+  /** Personal tests only: the ledger's standing best for this course
+   *  after this attempt — what the best attempt actually banked,
+   *  streak multiplier included. The 0-add explainer line states it
+   *  next to the best line. Absent when the ledger couldn't be read. */
+  bankedBestPoints?: number;
+  /** Personal tests only: the attempt count after this attempt, from
+   *  the returned progress. The explainer line says "first pass" only
+   *  when this is the first retake (2) — the best then provably came
+   *  from the first attempt. Absent on the client-side fallback grade. */
+  attemptsAfter?: number;
 };
 
 export function QuizRunner({
@@ -267,6 +277,8 @@ export function QuizRunner({
                 pointsAwarded: res.pointsAwarded,
                 multiplier: res.multiplier,
                 bestAttemptPoints: res.bestAttemptPoints,
+                bankedBestPoints: res.bankedBestPoints,
+                attemptsAfter: res.progress.attempts,
               }),
         });
       }
@@ -602,6 +614,15 @@ function ResultBanner({
   // a known, positive best — null everywhere else (first pass,
   // improved retake, class test, ledger unreadable).
   const bestLine = bestAttemptLine(result.pointsAwarded, result.bestAttemptPoints);
+  // The one-line explanation of the +0, shown only on the same 0-add
+  // retakes — null everywhere else, and never with a multiplier the
+  // ledger data cannot prove (see zeroAddExplainerLine).
+  const explainerLine = zeroAddExplainerLine(
+    result.pointsAwarded,
+    result.bestAttemptPoints,
+    result.bankedBestPoints,
+    result.attemptsAfter,
+  );
   return (
     <div
       className={`card overflow-hidden border-2 fade-in ${
@@ -700,6 +721,12 @@ function ResultBanner({
                 <>
                   <br />
                   {bestLine}
+                </>
+              ) : null}
+              {explainerLine != null ? (
+                <>
+                  <br />
+                  {explainerLine}
                 </>
               ) : null}
             </>

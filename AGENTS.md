@@ -24,6 +24,7 @@ before implementation.
 - Keep SQL migrations in `supabase/migrations/` and inspect remote migration
   history before applying them. Record actual deployment status in the handover.
 - Scope reference updates with `syncReferenceCatalog` method/course filters.
+- PUBLISH RULE (learned the hard way 2026-12-06): Learn quiz/methods content lives in the DATABASE (`learning_paths.quiz`, `method_catalog`), NOT in code — a code-only deploy never puts content changes live. After any push that changes authored content (`lib/data/**`), the catalog MUST be re-published (`syncReferenceCatalog` / Settings Publish / auto-publish workflow). AND: a push message containing `[skip ci]` makes GitHub skip ALL workflow runs including auto-publish — so every `[skip ci]` bulk push silently skips the publish. Either drop `[skip ci]` from content pushes, or publish manually after the push (generate the quiz JSON from code, UPDATE `learning_paths`, verify the DB row + a live retake). Never assume a content fix is live from the buildId alone — verify with a live retake AND a DB read. A code grep being clean proves nothing about the live test.
   The Settings endpoint now updates reference content only. The older `runSeed`
   bootstrap function still changes demo projects, datasets, reports and lessons;
   do not use it for routine feature updates.
@@ -53,3 +54,5 @@ before implementation.
   (the QuizRunner/ExamRunner convention). A plain `import { Math }` shadows
   the global `Math` object and breaks `Math.min/max/abs` at runtime.
 - Distinguish verified facts from pending checks in reports and handovers.
+
+- Local-build env quirk (learned 2026-12-05, PDF batch): a web build with NO Supabase env fails at prerender — the `(app)` layout calls `getAdminClient()` in demo mode. Local builds need `SUPABASE_URL` + a dummy `SUPABASE_SERVICE_ROLE_KEY` (dummy only, in no file, can read/write nothing). Do not commit keys.

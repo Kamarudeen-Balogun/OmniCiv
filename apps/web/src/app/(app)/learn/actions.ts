@@ -480,16 +480,25 @@ export type RecordAttemptResult =
        */
       pointsAwarded?: number;
       /**
-       * Personal tests only: the course's standing best in the ledger
-       * after this attempt — what the best attempt actually banked
-       * (streak multiplier included). The result page restates it next
+       * Personal tests only: the EARNED best (course_progress.bestPoints),
+       * not the ledger's banked best — the result page restates it next
        * to the +0 line on a 0-add retake ("Best attempt: N points —
-       * already counted") so the claim is verifiable on the spot.
-       * Absent when the ledger couldn't be read (migration not applied)
-       * — the page then shows no best line rather than an invented
-       * number.
+       * already counted") so the claim matches the course page. The
+       * ledger row holds the streak-multiplied value (200 × 1.1 = 220
+       * for mide's first Mohr–Coulomb pass), which read wrong there.
        */
       bestAttemptPoints?: number;
+      /**
+       * Personal tests only: the ledger's standing best for this course
+       * after this attempt — what the best attempt actually banked,
+       * streak multiplier included (200 earned banks as 220 at a ×1.1
+       * streak). The 0-add explainer line states it, and only states
+       * the streak multiplier when that is derivable from it (see
+       * `zeroAddExplainerLine`). Absent when the ledger couldn't be
+       * read (migration not applied) — the page then shows no
+       * explainer rather than an invented number.
+       */
+      bankedBestPoints?: number;
       multiplier?: number;
       restored?: boolean;
       streak?: number;
@@ -786,6 +795,12 @@ export async function recordAttemptAction(
     // nothing the student can see says 220 (2026-12-06). Banking is
     // untouched — only what the result page restates changes.
     bestAttemptPoints: next.bestPoints,
+    // The banked best (awardResult.best) — what the best attempt
+    // actually banked, streak multiplier included — rides along so
+    // the 0-add explainer line can state it (2026-12-06). Absent
+    // when the ledger couldn't be read; the page then shows no
+    // explainer rather than an invented number.
+    bankedBestPoints: awardResult.best,
     multiplier: award.multiplier,
     restored: award.restored,
     streak: award.streak,
