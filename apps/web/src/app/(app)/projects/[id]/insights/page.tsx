@@ -45,32 +45,31 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Insights</h2>
-          <p className="text-sm text-muted">
-            This page lines up the runs of the same calculation in one project, so you can see how they differ at a
-            glance. Each card is one calculation type. Where a card has two or more runs, the table and chart compare
-            them, and the line at the top of the card says what the comparison means in plain words. Numbers come
-            straight from the saved analyses — nothing here recomputes.
-            {insights.projectSeeded ? (
-              <>
-                {" "}
-                This project holds bundled examples — worked examples that ship with OmniCiv, not runs of your own.
-              </>
-            ) : null}
-            {insights.fallbackTotal > 0 ? (
-              <>
-                {" "}
-                Plus {insights.fallbackTotal} bundled example
-                {insights.fallbackTotal === 1 ? "" : "s"} below — not engine-verified.
-              </>
-            ) : null}
-          </p>
-        </div>
-        <Link href="/analyses/new" className="btn btn-ghost h-10 shrink-0">
-          <Icon name="plus" size={16} /> New analysis
-        </Link>
+      <div className="mb-4 space-y-3">
+        <h2 className="text-lg font-semibold">Insights</h2>
+        {/* The explainer is an info callout, not a plain paragraph — the
+            header "New analysis" button is gone (the project header and the
+            mobile tab bar already carry one, and the empty state has its
+            own), so the header is just the title and what the page does. */}
+        <p className="card border border-info bg-info-soft/60 px-4 py-3 text-sm text-muted">
+          This page lines up the runs of the same calculation in one project, so you can see how they differ at a
+          glance. Each card is one calculation type. Where a card has two or more runs, the table and chart compare
+          them, and the line at the top of the card says what the comparison means in plain words. Numbers come
+          straight from the saved analyses — nothing here recomputes.
+          {insights.projectSeeded ? (
+            <>
+              {" "}
+              This project holds bundled examples — worked examples that ship with OmniCiv, not runs of your own.
+            </>
+          ) : null}
+          {insights.fallbackTotal > 0 ? (
+            <>
+              {" "}
+              Plus {insights.fallbackTotal} bundled example
+              {insights.fallbackTotal === 1 ? "" : "s"} below — not engine-verified.
+            </>
+          ) : null}
+        </p>
       </div>
 
       {insights.total === 0 && insights.fallbackTotal === 0 ? (
