@@ -66,16 +66,21 @@ stops part-way reports which examples failed and retries only those.
 ## Verification
 
 - Typecheck: 0 errors (TSC_EXIT:0).
-- Build: (pending).
-- Push: (pending).
-- Deploy: (pending).
-- Live: LIMITED by design. What the parent can verify without the
-  owner: unauthenticated GET/POST to the route returns 403 "Admin
-  access required." (curl check); a cloud-browser check as mide
-  (not an admin) must show NO "Refresh my calculations" button in
-  Settings and a 403 from the route. The FULL live run — the owner
-  taps "Refresh my calculations" on his phone, the 102 examples
-  re-run, counts shown — is owed to an owner phone session.
+- Build: BUILD_EXIT:0 (~187 s).
+- Push: 2d02f0c3 (4 files: route, ReseedCatalog, middleware, handover),
+  HEAD confirmed in the push response.
+- Deploy: buildId Id1zvnmS8weWs4WQmwA1n (flipped ~19:09 WAT; an
+  earlier read showed a stale edge-cached gq10NmUgrOOs0ffnkPFJ8 — the
+  cache-busted re-read confirmed the new build).
+- Live: GATE FULLY VERIFIED; run still owed. Unauthenticated GET and
+  POST to /api/admin/refresh-testing-account both return 403
+  `{"ok":false,"error":"Admin access required."}`. Cloud-browser check
+  as mide (non-admin) 2026-12-06 19:14–19:15: Settings shows NO
+  "Refresh my calculations" button, NO "Content & testing updates"
+  section, and no "Refresh"/"testing" matches anywhere on the page;
+  the route direct returns the same 403 JSON. Still owed: (b) the FULL
+  live run by the owner on his phone (steps below). Item 10 stays
+  open until the owner has run it live.
 
 ## Owner steps (live run, when he is ready)
 

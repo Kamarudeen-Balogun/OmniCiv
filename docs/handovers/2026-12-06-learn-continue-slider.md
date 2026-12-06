@@ -41,14 +41,32 @@ the count and the presentation changed:
   and by score, never-opened excluded, lessons-done qualifies,
   legacy wrapper).
 - Typecheck: 0 errors (TSC_EXIT:0).
-- Build: (pending).
-- Push: (pending).
-- Deploy: (pending).
-- Live: (pending — cloud browser as mide, Learn hub: slider shows up
-  to three qualifying courses, arrows/dots move between them. The
-  cloud browser cannot hold phone width, so this verifies the data
-  behaviour; phone-width layout stays owed for an owner phone
-  session.)
+- Build: BUILD_EXIT:0 (~167 s). Note: the first build run was killed by
+  a runtime restart before finishing (no BUILD_ID, empty log) — re-ran
+  cleanly; the re-run is the verified one.
+- Push: eb27a7df (3 files: featured-course.ts, CourseCatalog.tsx, this
+  handover), HEAD confirmed via list_commits.
+- Deploy: buildId XyXS8nui52Ux5t0MF4UcA (flipped ~17:31 WAT, from
+  jtOMVr3t4ujho_4UkwzvX).
+- Live: VERIFIED AND CLOSED 2026-12-06 17:32–17:36 (cloud browser as
+  mide, buildId XyXS8nui52Ux5t0MF4UcA). Baseline: NO slider at all —
+  correct, not a bug: mide's only would-be qualifier, Levelling, is
+  passed via his held Surveying & Highways track certificate
+  (track_certificates row covers levelling-reduction;
+  fetchCourseProgressMap derives passed from the certificate), so it
+  never qualifies. After opening two never-opened courses (Engineering
+  mathematics, Soil index properties & classification — page only, no
+  lessons/tests), the slider showed exactly those 2, most-recent-first,
+  with arrows + 2 dots; every control verified (next/prev/dots move
+  slides, enabled and disabled states update correctly). Three-slide
+  case proven in a follow-up check: opening "Materials lab:
+  aggregates, steel & slump" gave 3 slides with 3 dots, newest first,
+  and the next arrow moved to slide 2. Cleanup DONE: the three test
+  progress rows for mide were deleted from course_progress and a
+  follow-up SELECT confirms they are gone (the pre-existing Levelling
+  row was not touched). ITEM 8 CLOSED. Phone-width layout still owed
+  for an owner phone session. (Handover live section updated on disk
+  after the push; rides the next batch.)
 
 ## Notes
 

@@ -66,14 +66,25 @@ test — untouched by this change.
 - Smoke smoke-dataset-screen.mts: all pass (the beam sample resolves
   under its kind — validatable + wizard-loadable).
 - Typecheck: 0 errors (TSC_EXIT:0).
-- Build: (pending).
-- Push: (pending).
-- Deploy: (pending).
-- Live: (pending — cloud browser as mide: throwaway Structural-frame
-  project, open the picker, load the beam sample individually and confirm
-  it appears; second throwaway blank project, "Load all", confirm all 5
-  bank samples appear; delete both test projects. Phone-width layout
-  stays owed for an owner phone session.)
+- Build: BUILD_EXIT:0 (~182 s).
+- Push: a06a56a58a100e32e33d2955a695c1747add5ad1 (5 files).
+- Deploy: buildId WO6KUmPmrjZeWjxLbcA9h (flipped ~18:00, from
+  XyXS8nui52Ux5t0MF4UcA).
+- Live: VERIFIED AND CLOSED 2026-12-06 18:00–18:05 (cloud browser as
+  mide, buildId WO6KUmPmrjZeWjxLbcA9h). "Structural check" from the
+  Structural-frame card: empty state reads "load 1 sample dataset
+  (Point loads…)" — the structural card now has a real matched sample.
+  "Choose samples" dialog: STRUCTURAL group (1 sample) marked "For
+  this project", GEOTECHNICAL group (4); loading ONLY Point loads put
+  exactly that row on the Data tab and the dialog showed "✓ Loaded".
+  "Blank check" from the blank card: "Load all" loaded all 5 with the
+  toast "Sample datasets loaded — 5 samples…"; dialog showed all
+  "✓ Loaded" and its button became "All loaded". Both test projects
+  deleted afterwards (list back to 6). One reporting gap, not a
+  functional failure: no toast text was captured for the single load
+  (the 15 s wait timed out) — the load itself is confirmed by the
+  Data-tab row and the dialog state. PICKER CLOSED. Phone-width layout
+  of the dialog still owed for an owner phone session.
 
 ## Files
 

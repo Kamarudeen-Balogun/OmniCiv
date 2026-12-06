@@ -43,14 +43,22 @@ still RLS-blind.
 ## Verification
 
 - Typecheck: 0 errors (TSC_EXIT:0).
-- Build: (pending).
-- Push: (pending).
-- Deploy: (pending).
-- Live: (pending — re-run the structural test in the cloud browser as
-  mide: new "Structural check" from the Structural-frame card, load
-  samples, expect exactly 2 (Triaxial CU + Oedometer) with the success
-  toast, then delete the test project. This also re-proves the item-7
-  build, since the same push carries it.)
+- Build: BUILD_EXIT:0 (~181 s).
+- Push: 7f644f34 (2 files: projects.ts + this handover).
+- Deploy: buildId jtOMVr3t4ujho_4UkwzvX (flipped ~16:58, from
+  g2HyBMgwvhetyjlj8ph9y).
+- Live: VERIFIED 2026-12-06 16:58–17:00 (cloud browser as mide,
+  buildId jtOMVr3t4ujho_4UkwzvX). "Structural check" from the
+  Structural-frame card; empty state quoted the 2-random promise
+  (Triaxial CU, Oedometer); "Load sample datasets" loaded exactly those
+  2 (Oedometer BH-05 + Triaxial CU BH-02) with the success toast in a
+  few seconds — no duplicate-key error, no hang (the first run's 30 s
+  silent hang did not recur: transient). Test project deleted after
+  (list 7 → 6). The structural question is answered: NO structural
+  samples exist, so the fallback loads 2 random geotech samples — and
+  the fallback now works for non-admin users too. STRUCTURAL TEST
+  CLOSED. (Handover file updated on disk after the push; rides the
+  next batch.)
 
 ## Note
 

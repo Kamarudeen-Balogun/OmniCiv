@@ -76,14 +76,39 @@ the overall leaderboard available only if the lecturer wishes."
   and the trials copy renders `of ${maxTrials} trials left` (dynamic
   budget, not a hardcoded 3). No behaviour changed.
 - Typecheck: 0 errors (TSC_EXIT:0).
-- Build: (pending).
-- Push: (pending).
-- Deploy: (pending).
-- Live: (pending — cloud browser as mide, lecturer of the TEST class
-  BCK3B2. NOTE: the live check can only prove the toggle works AFTER
-  the parent applies the migration; until then the toggle returns the
-  migration error and every board reads as hidden. Student-side refusal
-  cannot be verified live — no student login is available (the fixture
-  student is the admin account; the owner types that password himself)
-  — the refusal is server-side in fetchClassLeaderboard and covered by
-  the smoke; say so plainly.)
+- Build: BUILD_EXIT:0 (~181 s).
+- Push: e6bf55b5 (10 files: migration, types, classes.ts, actions.ts,
+  ClassDetailClient.tsx, class detail page, class leaderboard page,
+  classes list page, overall page, this handover). HEAD confirmed via
+  list_commits — e6bf55b5 "Lecturer-gated leaderboards" is on top of
+  a06a56a5 (sample picker).
+- Deploy: buildId DZG8n98W56QbIWPRfIHb4 (flipped from WO6KUmPmrjZeWjxLbcA9h,
+  the sample-picker build; stable across two checks ~3 min apart).
+- Live: VERIFIED AND CLOSED 2026-12-06 18:26–18:27 (cloud browser as
+  mide, buildId DZG8n98W56QbIWPRfIHb4, migration already applied).
+  TEST class page: "Leaderboard hidden", switch OFF, copy correct.
+  Flip ON → toast "Leaderboard shared with students", card became
+  "Leaderboard shared". Class board loaded for the lecturer (Beam
+  100% passed, Mohr–Coulomb 80% not passed, trusses unattempted) with
+  the "only you see the full board" note. Overall page loaded ("Overall
+  best — Across your classes: TEST Verify 2026-12-01", Test Student
+  90% overall). One nuance: the "Overall best" link was already
+  visible to the lecturer at first load while the toggle was still
+  OFF — the link is not gated for the lecturer; the gating is in the
+  page content / student view (by design: the lecturer always keeps
+  preview access). Flip back OFF → toast "Leaderboard hidden from
+  students", persisted after hard reload — fixture left exactly as
+  found. Student-side refusal NOT verified live (no student login
+  available); it is server-side in fetchClassLeaderboard and covered
+  by the smoke (53/53). ITEM 9 CLOSED. (Handover live section updated
+  on disk after the push; rides the next batch.)
+
+## Migration applied (parent, 2026-12-06 ~18:27 WAT)
+
+`20261206180000_classes_leaderboard_visible.sql` applied live via the
+Supabase helper (HTTP 201). Verified: `classes.leaderboard_visible`
+boolean, default false; version row recorded in
+`supabase_migrations.schema_migrations`; TEST class
+2511880b-0a3f-4055-aaa2-70b50c3432bf reads `leaderboard_visible: false`.
+Live check running in the cloud browser as mide (toggle on → verify →
+toggle back off to leave the fixture as found).

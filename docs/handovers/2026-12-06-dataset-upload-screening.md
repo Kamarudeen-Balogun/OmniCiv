@@ -80,14 +80,31 @@ the browser on file pick (same checks, preview only):
   headers resolve with a "Matched" warning; missing column refused and
   names the field; all 4 samples resolve).
 - Typecheck: 0 errors (TSC_EXIT:0).
-- Build: (pending).
-- Push: (pending).
-- Deploy: (pending).
+- Build: BUILD_EXIT:0 (~187 s).
+- Push: HEAD c1884624df1a026475226f4901679826db763bcb (5 files).
+- Deploy: flipped ~16:25, buildId gEKMjaI1RrBzQM9r1gUDI at first check,
+  then g2HyBMgwvhetyjlj8ph9y at ~16:27 — two Vercel builds of the same
+  commit (remote HEAD confirmed still c1884624, no other push). Live
+  verification must run against the current buildId g2HyBMgwvhetyjlj8ph9y.
 - Live: (pending — device browser as the owner: Water check → Data →
   New dataset: kind picker lists the schemas; picking Triaxial shows the
   expected columns + template download; paste a triaxial grid with a
   typo'd header ("Cell presure") and submit — the success panel names the
   correction and the random stored name; then delete the test dataset.)
+
+## Follow-up fix — stored name hidden (2026-12-06 ~19:23, user correction)
+
+The user pointed out the success panel must NOT show the random stored
+name — it is internal storage detail, part of security. Fix in
+`NewDatasetForm.tsx` only: the "Stored as datasets/<uuid>.csv" line is
+gone and the form no longer keeps `storedAs` in state (the server still
+records it in `storage_path` / the validation report, which are never
+rendered). A grep confirmed no other UI surface shows the stored name.
+The panel now shows only the header corrections and the "Open dataset"
+button. Typecheck 0; build BUILD_EXIT:0; push 1117f3d7; live buildId
+xQ1QIGS05cAZoAm6a3bEc (verified by a cache-busted read ~19:40). The live
+check above is now unblocked — but its expectation changes: the panel
+names the correction ONLY, no stored name.
 
 ## Follow-up (not this batch)
 
