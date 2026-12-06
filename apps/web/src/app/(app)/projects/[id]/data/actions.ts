@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import {
   createDataset,
+  deleteDataset,
   fetchDatasets,
   validateDataset,
   type CreateDatasetInput,
   type CreateDatasetResult,
+  type DeleteDatasetResult,
   type ValidateDatasetResult,
 } from "@/lib/db/projects";
 import { SAMPLE_DATASETS } from "@/lib/data/sample-datasets";
@@ -40,6 +42,25 @@ export async function validateDatasetAction(input: {
   const res = await validateDataset(input);
   if (res.ok) {
     revalidatePath(`/projects/${input.projectSlug}/data`);
+    revalidatePath("/dashboard");
+  }
+  return res;
+}
+
+/**
+ * Permanently delete one dataset from the project (its stored rows go with
+ * it; analyses made from it keep their numbers and lose only the dataset
+ * link). Editor-only, same gate as create/validate. The Data tab, project
+ * page and dashboard are revalidated so the row disappears at once.
+ */
+export async function deleteDatasetAction(input: {
+  projectSlug: string;
+  datasetSlug: string;
+}): Promise<DeleteDatasetResult> {
+  const res = await deleteDataset(input);
+  if (res.ok) {
+    revalidatePath(`/projects/${input.projectSlug}/data`);
+    revalidatePath(`/projects/${input.projectSlug}`);
     revalidatePath("/dashboard");
   }
   return res;

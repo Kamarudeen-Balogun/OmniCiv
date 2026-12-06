@@ -1062,6 +1062,68 @@ export async function validateDataset(input: {
   };
 }
 
+export type DeleteDatasetResult =
+  | {
+      ok: true;
+      /** Name of the deleted dataset, for the toast. */
+      name: string;
+      /** Analyses that referenced the dataset — they keep their numbers and
+       * lose only the dataset link. */
+      unlinked: number;
+    }
+  | { ok: false; error: string };
+
+/**
+ * Permanently delete one dataset from a project. Editor-only (same gate as
+ * createDataset/validateDataset). Analyses made from the dataset keep their
+ * numbers: their dataset_id is cleared first — the dataset link is display
+ * provenance only (see fetchAnalysisSource) — so the foreign key never
+ * blocks the delete and no analysis is lost with it. The stored rows go
+ * with the dataset.
+ */
+export async function deleteDataset(input: {
+  projectSlug: string;
+  datasetSlug: string;
+}): Promise<DeleteDatasetResult> {
+  const { db, workspaceId, userId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, input.projectSlug);
+  if (!projectId) return { ok: false, error: "Project not found." };
+  const editError = await requireProjectEditor(db, userId, projectId);
+  if (editError) return { ok: false, error: editError };
+
+  const { data: row, error: fetchError } = await db
+    .from("datasets")
+    .select("id, name")
+    .eq("project_id", projectId)
+    .eq("slug", input.datasetSlug)
+    .maybeSingle();
+  if (fetchError) return { ok: false, error: `Could not load dataset: ${fetchError.message}` };
+  if (!row) return { ok: false, error: "Dataset not found." };
+
+  // Unlink analyses first: dataset_id is display provenance only, and the
+  // foreign key would otherwise block the delete. Count them so the caller
+  // can say so honestly.
+  const { data: linked, error: linkError } = await db
+    .from("analyses")
+    .select("id")
+    .eq("project_id", projectId)
+    .eq("dataset_id", row.id);
+  if (linkError) return { ok: false, error: `Could not check linked analyses: ${linkError.message}` };
+  const unlinked = (linked ?? []).length;
+  if (unlinked > 0) {
+    const { error: unlinkError } = await db
+      .from("analyses")
+      .update({ dataset_id: null })
+      .eq("project_id", projectId)
+      .eq("dataset_id", row.id);
+    if (unlinkError) return { ok: false, error: `Could not unlink analyses: ${unlinkError.message}` };
+  }
+
+  const { error: deleteError } = await db.from("datasets").delete().eq("id", row.id);
+  if (deleteError) return { ok: false, error: `Could not delete dataset: ${deleteError.message}` };
+  return { ok: true, name: row.name, unlinked };
+}
+
 /**
  * Move a project between lifecycle stages (Active / Draft / Archived). This is
  * the write behind the project's status control. Owner only — a viewer or

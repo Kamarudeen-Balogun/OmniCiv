@@ -10,6 +10,7 @@ import {
   ValidateDatasetButton,
   type DatasetValidationOutcome,
 } from "@/components/projects/ValidateDatasetButton";
+import { DeleteDatasetButton } from "@/components/projects/DeleteDatasetButton";
 import type { Dataset, Analysis, Report } from "@/lib/data/projects";
 import { isSampleDataset } from "@/lib/data/sample-datasets";
 
@@ -135,6 +136,11 @@ export function DatasetsExplorer({ items, projectSlug }: { items: Dataset[]; pro
                       <Icon name="upload" size={14} /> Load into wizard
                     </Link>
                   ) : undefined}
+                  <DeleteDatasetButton
+                    projectSlug={projectSlug}
+                    datasetSlug={d.id}
+                    datasetName={d.name}
+                  />
                 </span>
               }
             />
