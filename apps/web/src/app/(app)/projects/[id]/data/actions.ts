@@ -5,13 +5,14 @@ import {
   createDataset,
   deleteDataset,
   fetchDatasets,
+  fetchProject,
   validateDataset,
   type CreateDatasetInput,
   type CreateDatasetResult,
   type DeleteDatasetResult,
   type ValidateDatasetResult,
 } from "@/lib/db/projects";
-import { SAMPLE_DATASETS } from "@/lib/data/sample-datasets";
+import { selectSamplesForTemplate } from "@/lib/data/sample-datasets";
 
 /**
  * Register a dataset from the "New dataset" form. The server owns the write:
@@ -68,11 +69,15 @@ export async function deleteDatasetAction(input: {
 
 /**
  * Load the sample datasets into this project (empty-state button on the
- * Data tab). Each sample is registered through the same createDataset
- * path as a paste, so slugs, row counts and stored grids behave exactly
- * like a real upload. Idempotent per sample: a sample whose name already
- * exists in the project is skipped, so tapping twice never duplicates.
- * Samples are ordinary datasets — delete them like any other.
+ * Data tab). The samples respect the project's template: a geotechnical
+ * project gets its own four lab samples; a project whose department has
+ * no samples yet (Water & Hydraulics, Structural, Transportation, blank)
+ * gets at most two generic ones, never four wrong ones. Each sample is
+ * registered through the same createDataset path as a paste, so slugs, row
+ * counts and stored grids behave exactly like a real upload. Idempotent
+ * per sample: a sample whose name already exists in the project is
+ * skipped, so tapping twice never duplicates. Samples are ordinary
+ * datasets — delete them like any other.
  */
 export async function loadSampleDatasetsAction(input: {
   projectSlug: string;
@@ -81,9 +86,11 @@ export async function loadSampleDatasetsAction(input: {
   // duplicates them — createDataset would otherwise just mint a -2 slug.
   const existing = await fetchDatasets(input.projectSlug).catch(() => []);
   const existingNames = new Set(existing.map((d) => d.name));
+  const project = await fetchProject(input.projectSlug).catch(() => null);
+  const { samples } = selectSamplesForTemplate(project?.templateKey, input.projectSlug);
   const loaded: string[] = [];
   const skipped: string[] = [];
-  for (const sample of SAMPLE_DATASETS) {
+  for (const sample of samples) {
     if (existingNames.has(sample.name)) {
       skipped.push(sample.name);
       continue;

@@ -8,11 +8,12 @@ import { loadSampleDatasetsAction } from "@/app/(app)/projects/[id]/data/actions
 
 /**
  * "Load sample datasets" — the Data tab's empty-state button (shutdown
- * re-run improvement, Ibrahim). Loads two labelled sample datasets
- * (Atterberg + triaxial, the resolver's own sample rows) so a user can see
- * what a validated BH-03-style record looks like before uploading their
- * own. Samples are ordinary datasets: labelled "Sample — …", deletable,
- * and never loaded twice.
+ * re-run improvement, Ibrahim). Loads the labelled sample datasets for
+ * this project's template (its own department's samples, or at most two
+ * generic ones when the department has none yet) so a user can see what a
+ * validated BH-03-style record looks like before uploading their own.
+ * Samples are ordinary datasets: labelled "Sample — …", deletable, and
+ * never loaded twice.
  */
 export function LoadSampleDatasetsButton({ projectSlug }: { projectSlug: string }) {
   const router = useRouter();
