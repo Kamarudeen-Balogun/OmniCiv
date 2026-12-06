@@ -14,6 +14,13 @@ import {
   type RoutedPickMethod,
 } from "@/lib/orchestrator/routed-methods";
 import type { ThreadMemory } from "@/lib/orchestrator/thread-memory";
+import {
+  normalizeChoice,
+  sortChoiceRecommendedFirst,
+  type PickChoice,
+} from "@/lib/orchestrator/pick-choice";
+
+export type { PickChoice } from "@/lib/orchestrator/pick-choice";
 
 /**
  * Method picker, via the orchestrator service.
@@ -72,24 +79,6 @@ export type PickMissing = {
   codeDefault?: boolean;
 };
 
-export type PickChoice = {
-  family: string;
-  question: string;
-  options: {
-    methodKey: string;
-    name: string;
-    blurb: string;
-    fits: string;
-    code: string;
-    recommended: boolean;
-    reason: string;
-    /** Wizard link, when the option is a catalog method with no
-     *  bulk-form spec — the caller opens it instead of a form. */
-    href?: string | null;
-  }[];
-  factors: { name: string; label: string; unit: string; param?: string; value?: number | string }[];
-};
-
 export type PickResponse = {
   methodKey: string | null;
   known: Record<string, number | string>;
@@ -117,20 +106,6 @@ export type PickResponse = {
 function orchestratorBaseUrl(): string | undefined {
   const raw = (process.env.ORCHESTRATOR_URL ?? "").trim().replace(/\/+$/, "");
   return raw || undefined;
-}
-
-/** The choice list is ranked: the recommended option first, the rest
- *  in their given order (live 2026-12-04 18:30: a family choice kept
- *  family order, so the recommendation sat 2nd and the owner read the
- *  LAST item as the recommendation). The render numbers the options
- *  in this order and the ranking answer counts positions in it, so
- *  stored order must be display order. A choice with no recommendation
- *  keeps its given order — the sort is a no-op there. */
-export function sortChoiceRecommendedFirst(choice: PickChoice): PickChoice {
-  return {
-    ...choice,
-    options: [...choice.options].sort((a, b) => Number(b.recommended) - Number(a.recommended)),
-  };
 }
 
 /** The low-confidence choice: the routed candidates, best match first,
@@ -235,10 +210,7 @@ async function callPickMethod(
       body.assumed && typeof body.assumed === "object" && !Array.isArray(body.assumed)
         ? (body.assumed as Record<string, number | string>)
         : {},
-    choice:
-      body.choice && typeof body.choice === "object"
-        ? (body.choice as PickChoice)
-        : null,
+    choice: normalizeChoice(body.choice, code),
     code,
     region,
     routeOnly: body.routeOnly === true,
