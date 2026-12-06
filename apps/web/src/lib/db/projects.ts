@@ -766,6 +766,11 @@ function slugify(s: string): string {
  * (same bug as datasets, fixed 2026-12-06). sort_order is max+1 so the new
  * project sorts newest-first exactly like `fetchProjects` expects. New projects
  * start as drafts with no standards attached yet.
+ *
+ * The pre-check below only sees rows the caller can read (RLS), but the
+ * unique index is global — a slug can already be taken by a project in a
+ * workspace the caller cannot see. So the insert itself is the authority:
+ * on a unique violation we bump the suffix and retry (at most 10 tries).
  */
 export async function createProject(input: CreateProjectInput): Promise<CreateProjectResult> {
   const name = input.name?.trim();
@@ -782,7 +787,8 @@ export async function createProject(input: CreateProjectInput): Promise<CreatePr
   if (exErr) return { ok: false, error: `Could not create project: ${exErr.message}` };
   const taken = new Set((existing ?? []).map((r) => r.slug));
   let slug = base;
-  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+  let suffix = 2;
+  for (; taken.has(slug); suffix++) slug = `${base}-${suffix}`;
 
   // Newest sorts first (fetchProjects orders by sort_order desc).
   const { data: maxRow } = await db
@@ -797,23 +803,35 @@ export async function createProject(input: CreateProjectInput): Promise<CreatePr
   const templateKey =
     input.templateKey && input.templateKey !== BLANK_TEMPLATE_KEY ? input.templateKey : null;
 
-  const row: TablesInsert<"projects"> = {
-    slug,
-    workspace_id: workspaceId,
-    created_by: userId,
-    name,
-    client: input.client?.trim() || null,
-    location: input.location?.trim() || null,
-    domain_tags: input.domain ? [input.domain] : [],
-    status: "draft",
-    standards: [],
-    description: input.description?.trim() || null,
-    template_key: templateKey,
-    sort_order: sortOrder,
-  };
-  const { error } = await db.from("projects").insert(row);
-  if (error) return { ok: false, error: `Could not create project: ${error.message}` };
-  return { ok: true, slug, name };
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const row: TablesInsert<"projects"> = {
+      slug,
+      workspace_id: workspaceId,
+      created_by: userId,
+      name,
+      client: input.client?.trim() || null,
+      location: input.location?.trim() || null,
+      domain_tags: input.domain ? [input.domain] : [],
+      status: "draft",
+      standards: [],
+      description: input.description?.trim() || null,
+      template_key: templateKey,
+      sort_order: sortOrder,
+    };
+    const { error } = await db.from("projects").insert(row);
+    if (!error) return { ok: true, slug, name };
+    if (isUniqueViolation(error)) {
+      slug = `${base}-${suffix++}`;
+      continue;
+    }
+    return { ok: false, error: `Could not create project: ${error.message}` };
+  }
+  return { ok: false, error: "Could not find a free name for this project — try a different name." };
+}
+
+/** True when a DB error is a unique-constraint violation on a slug. */
+function isUniqueViolation(error: { message?: string }): boolean {
+  return /duplicate key value violates unique constraint/i.test(error.message ?? "");
 }
 
 export type CreateDatasetInput = {
@@ -911,7 +929,8 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
   if (exErr) return { ok: false, error: `Could not create dataset: ${exErr.message}` };
   const taken = new Set((existing ?? []).map((r) => r.slug));
   let slug = base;
-  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+  let suffix = 2;
+  for (; taken.has(slug); suffix++) slug = `${base}-${suffix}`;
 
   const { data: maxRow } = await db
     .from("datasets")
@@ -971,35 +990,47 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
   });
   const validationReport: Json | null = summary ? buildReport(storedGrid?.rows.length ?? 0) : null;
 
-  const row: TablesInsert<"datasets"> = {
-    project_id: projectId,
-    created_by: userId,
-    name,
-    slug,
-    schema_key: input.kind?.trim() || null,
-    standard: input.standard?.trim() || null,
-    source: input.upload ? "upload" : "manual",
-    validation_status: "pending",
-    row_count: summary?.rowCount ?? 0,
-    storage_path: storedAs,
-    validation_report: validationReport,
-    data_payload: (storedGrid ?? null) as unknown as Json | null,
-    sort_order: sortOrder,
-  };
-  let { error } = await db.from("datasets").insert(row);
-  if (error && /data_payload/i.test(error.message)) {
-    // Migration 20261130193000 not applied yet: the column doesn't exist, so
-    // register without stored rows (the dataset simply offers no "Load into
-    // wizard" until then) instead of failing the registration.
-    const fallback: TablesInsert<"datasets"> = {
-      ...row,
-      data_payload: undefined,
-      validation_report: summary ? buildReport(0) : null,
+  // Insert with retry on a slug collision: the pre-check above only sees
+  // rows the caller can read (RLS), but datasets_slug_uniq is global — a
+  // slug can already be taken by a dataset in another workspace the caller
+  // cannot see (a non-admin loading a sample whose slug another workspace
+  // already holds hits exactly this). The insert is the authority.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const row: TablesInsert<"datasets"> = {
+      project_id: projectId,
+      created_by: userId,
+      name,
+      slug,
+      schema_key: input.kind?.trim() || null,
+      standard: input.standard?.trim() || null,
+      source: input.upload ? "upload" : "manual",
+      validation_status: "pending",
+      row_count: summary?.rowCount ?? 0,
+      storage_path: storedAs,
+      validation_report: validationReport,
+      data_payload: (storedGrid ?? null) as unknown as Json | null,
+      sort_order: sortOrder,
     };
-    ({ error } = await db.from("datasets").insert(fallback));
+    let { error } = await db.from("datasets").insert(row);
+    if (error && /data_payload/i.test(error.message)) {
+      // Migration 20261130193000 not applied yet: the column doesn't exist, so
+      // register without stored rows (the dataset simply offers no "Load into
+      // wizard" until then) instead of failing the registration.
+      const fallback: TablesInsert<"datasets"> = {
+        ...row,
+        data_payload: undefined,
+        validation_report: summary ? buildReport(0) : null,
+      };
+      ({ error } = await db.from("datasets").insert(fallback));
+    }
+    if (!error) return { ok: true, slug, name, corrections, storedAs };
+    if (isUniqueViolation(error)) {
+      slug = `${base}-${suffix++}`;
+      continue;
+    }
+    return { ok: false, error: `Could not create dataset: ${error.message}` };
   }
-  if (error) return { ok: false, error: `Could not create dataset: ${error.message}` };
-  return { ok: true, slug, name, corrections, storedAs };
+  return { ok: false, error: "Could not find a free name for this dataset — try a different name." };
 }
 
 export type ValidateDatasetResult =
