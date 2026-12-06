@@ -189,15 +189,15 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
         {
             "label": "Cohesion intercept",
             "expression": r"c' = b = \tau\big|_{\sigma_n = 0}",
-            "substituted": f"c' = {c:.3f} {_KPA}",
+            "substituted": f"c′ = {c:.3f} {_KPA}",
             "value": round(c, 3),
             "unit": _KPA,
             "formula_id": "cohesion_intercept",
             "citation": standard_citation,
-            "note": (f"c' = {c:.3f} kPa is negative — a negative cohesion intercept has no physical meaning; "
+            "note": (f"c′ = {c:.3f} kPa is negative — a negative cohesion intercept has no physical meaning; "
                      "treat the soil as cohesionless (c′ = 0) and check the data"
                      if c < 0 else
-                     f"c' = {c:.3f} kPa ≥ 0 — the fitted envelope meets the τ-axis above the origin, "
+                     f"c′ = {c:.3f} kPa ≥ 0 — the fitted envelope meets the τ-axis above the origin, "
                      "so the soil carries a real cohesion intercept"),
         }
     )
@@ -228,7 +228,7 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
 
     results = [
         {"key": "phi", "symbol": r"\varphi'", "value": round(phi, 2), "unit": _DEG, "classification": "result"},
-        {"key": "c", "symbol": "c'", "value": round(c, 3), "unit": _KPA, "classification": "result"},
+        {"key": "c", "symbol": "c′", "value": round(c, 3), "unit": _KPA, "classification": "result"},
         {"key": "R2", "symbol": "R^2", "value": round(r2, 4), "unit": "", "classification": "intermediate"},
     ]
 
@@ -246,7 +246,7 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
          "value": ", ".join(f"{t:g}" for t in tau), "unit": _KPA, "role": "derived"},
         {"symbol": "m", "name": "Envelope slope (tan φ′)", "value": f"{m:.5f}", "unit": "", "role": "derived"},
         {"symbol": r"\varphi'", "name": "Angle of shearing resistance", "value": f"{phi:.2f}", "unit": _DEG, "role": "derived"},
-        {"symbol": "c'", "name": "Cohesion intercept", "value": f"{c:.3f}", "unit": _KPA, "role": "derived"},
+        {"symbol": "c′", "name": "Cohesion intercept", "value": f"{c:.3f}", "unit": _KPA, "role": "derived"},
         {"symbol": "R^2", "name": "Coefficient of determination", "value": f"{r2:.4f}", "unit": "", "role": "derived"},
     ]
 

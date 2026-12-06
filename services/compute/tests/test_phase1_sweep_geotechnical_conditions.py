@@ -499,7 +499,7 @@ def test_direct_shear_positive_cohesion_and_good_fit():
     out = _ds(_DS_GOLDEN)
     note = _note(out, "Cohesion intercept")
     # symbols audit 2026-12-06 (C1): the drained cohesion is c′, not c.
-    assert "c' = 15.000 kPa ≥ 0" in note
+    assert "c′ = 15.000 kPa ≥ 0" in note
     assert "the soil carries a real cohesion intercept" in note
     note = _note(out, "Goodness of fit of the envelope")
     assert "R² = 1.0000 ≥ 0.90" in note
@@ -512,7 +512,7 @@ def test_direct_shear_negative_cohesion_is_not_physical():
     out = _ds(_DS_NEG_C)
     note = _note(out, "Cohesion intercept")
     # symbols audit 2026-12-06 (C1): the drained cohesion is c′, not c.
-    assert "c' = -10.000 kPa is negative" in note
+    assert "c′ = -10.000 kPa is negative" in note
     assert "treat the soil as cohesionless (c′ = 0) and check the data" in note
     assert math.isclose(_vals(out)["c"], -10.0, abs_tol=0.05)
 
