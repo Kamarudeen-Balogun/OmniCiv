@@ -13,6 +13,14 @@ export type CalcStep = {
   unit?: string | null;
   citation?: string | null; // e.g. "BS 1377-8, cl. 4.2"
   /**
+   * Advisory step — a design note the engine reports but that never drives
+   * the result's status (e.g. the slope design-target check: below target
+   * but above FS = 1 still stands). The UI renders it as an advisory
+   * callout, distinct from the amber note every step carries. Absent on
+   * old stored examples — those render as ordinary steps.
+   */
+  advisory?: boolean;
+  /**
    * Knowledge-page href for the citation (e.g. "/knowledge/bs-8110-1"),
    * resolved server-side at solve time through the standards catalogue
    * (resolveCitationHrefs). Absent or null — old stored examples, the

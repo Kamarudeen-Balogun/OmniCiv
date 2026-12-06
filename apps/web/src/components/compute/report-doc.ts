@@ -429,7 +429,9 @@ function signOffHtml(templateKey: ReportTemplateKey, signOff?: ReportSignOff): s
       ? `<td>${entry.dateISO ? fmtDate(entry.dateISO) : `<span class="faint">date not recorded</span>`}</td>`
       : `<td><span class="faint">${esc(pending)}</span></td>`;
   // Reviewed by lists EVERY reviewer (R1) — one line per reviewer, earliest
-  // first; a report with no review yet keeps the "Not yet reviewed" text.
+  // first; a report with no review yet reads "No review recorded" — a state,
+  // not a pending action (polish P4, 2026-12-06: "Not yet reviewed" read odd
+  // on a Final report approved without a review step).
   const reviewers = signOff?.reviewers?.length
     ? signOff.reviewers
     : signOff?.reviewed
@@ -444,7 +446,7 @@ function signOffHtml(templateKey: ReportTemplateKey, signOff?: ReportSignOff): s
       ? `<td>${reviewers
           .map((r) => (r.dateISO ? fmtDate(r.dateISO) : `<span class="faint">date not recorded</span>`))
           .join("<br>")}</td>`
-      : `<td><span class="faint">Not yet reviewed</span></td>`;
+      : `<td><span class="faint">No review recorded</span></td>`;
   return `<section class="sign-off">
     <h2>Approval</h2>
     <table class="sign">

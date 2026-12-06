@@ -613,6 +613,7 @@ type EngineResponse = {
     formula_id?: string | null;
     citation?: string | null;
     note?: string | null;
+    advisory?: boolean;
   }[];
   plots?: EnginePlot[];
   checks: { name: string; passed: boolean; detail: string; level?: string }[];
@@ -2365,6 +2366,10 @@ function mapEngine(
     citation: s.citation ?? null,
     formulaId: s.formula_id ?? null,
     note: s.note ?? null,
+    // Preserve the advisory flag through the mapping — without it the UI
+    // would render a design-target step with the same amber note as every
+    // other step, and the advisory would not stand out (polish P2).
+    ...(s.advisory ? { advisory: true as const } : {}),
   }));
   const checks: ComputeCheck[] = e.checks.map((c) => ({
     name: c.name,
@@ -10801,6 +10806,35 @@ export async function fetchAssumptionImpactsForSaved(
 }
 
 /**
+ * Title for a live slope-stability run (polish P3, 2026-12-06): the heading
+ * names the method actually run — never the fallback example's title. The
+ * fallback example is the infinite-slope case, so stamping every live run
+ * with `fallback.title` titled a Culmann planar run "Infinite-slope factor
+ * of safety with pore pressure (cohesionless, rᵤ)". The wording follows
+ * the method labels the wizard itself uses ("Culmann planar wedge",
+ * "Method of slices (Bishop & Fellenius)", "Infinite slope") and the
+ * analysis the run solved (factor of safety, or the critical height /
+ * slip depth at limiting equilibrium). Unknown or missing inputs fall
+ * back to the generic family title — a run is never titled with a method
+ * it did not run.
+ */
+export function slopeRunTitle(inputs: Record<string, unknown> | null): string {
+  const method = inputs?.method === "planar" || inputs?.method === "slices" ? inputs.method : "infinite";
+  const methodLabel =
+    method === "planar"
+      ? "Culmann planar"
+      : method === "slices"
+        ? "Method of slices (Fellenius & Bishop)"
+        : "Infinite-slope";
+  if (inputs?.solve_for === "critical_height") {
+    return method === "infinite"
+      ? "Infinite-slope critical slip depth"
+      : `${methodLabel} critical height`;
+  }
+  return `${methodLabel} factor of safety`;
+}
+
+/**
  * Run the engine against already-canonical engine inputs — the snake_case
  * record a `buildInputs` produces, or a stored `input_payload` re-run (as the
  * what-if path does when it varies one input of a saved analysis). `runCompute`
@@ -10930,7 +10964,9 @@ export async function runComputeInputs(params: {
                   ? "Planar frame — reactions, member forces & deflection"
                   : spec.engineKey === "custom.formula"
                     ? `Custom calculation — ${(params.raw as ComputeBody | undefined)?.customDefinition?.title ?? spec.fallback.title}`
-                    : fallback.title,
+                    : spec.engineKey === "geotech.slope_stability"
+                      ? slopeRunTitle(engineInputs)
+                      : fallback.title,
                 spec.engineKey === "struct.truss"
                   ? "Support reactions and axial member forces for the entered truss. Positive forces indicate tension; negative forces indicate compression. Review the worked steps and checks below."
                   : spec.engineKey === "struct.frame_2d"

@@ -667,7 +667,7 @@ export async function fetchWorkspaceReportsForExport(): Promise<{
 // ── Writes ───────────────────────────────────────────────────────────────────
 
 export type ReportWriteResult =
-  | { ok: true; reportSlug: string; projectSlug: string; reportId: string }
+  | { ok: true; reportSlug: string; projectSlug: string; reportId: string; sections?: number }
   | { ok: false; error: string };
 
 export type SectionWriteResult = { ok: true; already?: boolean } | { ok: false; error: string };
@@ -1103,10 +1103,18 @@ export async function createReportFromAnalysis(input: {
  * Compile a combined report over EVERY analysis in the project that carries a
  * snapshot — the "one document for the whole project" path. Sections are ordered
  * oldest→newest (the order the work was done), which reads naturally in a report.
+ *
+ * Polish P5 (2026-12-06): `analysisSlugs` restricts the compile to a chosen
+ * subset — a QS compiling a report for one analysis no longer has to take
+ * all of them or build it up by hand. When it is a non-empty list, only
+ * those analyses (that still carry a snapshot) become sections; when it is
+ * absent the compile covers every snapshotted analysis, as before. The
+ * result carries the sections actually added, so the UI reports honestly.
  */
 export async function createCombinedReport(input: {
   projectSlug: string;
   title?: string;
+  analysisSlugs?: string[];
 }): Promise<ReportWriteResult> {
   const { db, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
@@ -1119,12 +1127,16 @@ export async function createCombinedReport(input: {
   // we just created (that was a wasted round trip on every compile).
   const reportId = created.reportId;
 
-  const { data: analyses, error: aErr } = await db
+  const query = db
     .from("analyses")
     .select("id,slug,method_key")
     .eq("project_id", project.id)
     .not("result_payload", "is", null)
     .order("sort_order", { ascending: true });
+  const { data: analyses, error: aErr } =
+    input.analysisSlugs && input.analysisSlugs.length > 0
+      ? await query.in("slug", input.analysisSlugs)
+      : await query;
   if (aErr) return { ok: false, error: `Could not list analyses: ${aErr.message}` };
 
   const rows: TablesInsert<"report_sections">[] = (analyses ?? []).map((a, i) => {
@@ -1140,7 +1152,35 @@ export async function createCombinedReport(input: {
     const { error } = await db.from("report_sections").insert(rows);
     if (error) return { ok: false, error: `Could not add sections: ${error.message}` };
   }
-  return created;
+  return { ...created, sections: rows.length };
+}
+
+/**
+ * The analyses a compile can include for one project — the same set
+ * `createCombinedReport` seeds from (a snapshot carried, oldest first),
+ * with the label the section will wear. The compile picker lists exactly
+ * this set, so the picker can never promise an analysis the compile
+ * would skip.
+ */
+export async function fetchCompilableAnalyses(
+  projectSlug: string,
+): Promise<{ slug: string; label: string }[]> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, projectSlug);
+  if (!project) return [];
+  const { data, error } = await db
+    .from("analyses")
+    .select("slug,method_key")
+    .eq("project_id", project.id)
+    .not("result_payload", "is", null)
+    .order("sort_order", { ascending: true });
+  if (error) return [];
+  // A row without a slug can't be picked or compiled — the compile keys
+  // sections by slug — so it stays out of the list instead of reaching
+  // the picker as a null.
+  return (data ?? []).flatMap((a) =>
+    a.slug === null ? [] : [{ slug: a.slug, label: testTypeOf(a.method_key) }],
+  );
 }
 
 /** Rename a report. Slug is kept stable so existing links keep working. */

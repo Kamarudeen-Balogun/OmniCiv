@@ -144,7 +144,7 @@ export function SignOffControl({
         <SignOffReviewersSlot
           label="Reviewed by"
           entries={liveSignOff.reviewers ?? (liveSignOff.reviewed ? [liveSignOff.reviewed] : [])}
-          pending="Not yet reviewed"
+          pending="No review recorded"
         />
         <SignOffSlot label="Approved by" entry={liveSignOff.approved} pending="Not yet approved" />
       </dl>

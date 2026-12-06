@@ -174,9 +174,26 @@ export function WorkedCalculation({
           ) : null}
 
           {step.note ? (
-            <p className="mt-1 text-xs text-warning">
-              <ClauseText text={step.note} standardCode={standardCode} />
-            </p>
+            step.advisory ? (
+              // Advisory design note (e.g. the slope design-target check):
+              // a bordered callout in the accent tone with an "Advisory"
+              // chip, so it reads as a design note at a glance — never the
+              // amber note every ordinary step carries, and never a failure
+              // (red). The note text itself already says the check is
+              // advisory; the callout is what makes it stand out (P2).
+              <div className="mt-2 rounded-md border border-accent/40 bg-accent-soft px-3 py-2">
+                <p className="text-[0.65rem] font-semibold uppercase tracking-wider text-accent">
+                  Advisory
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-text">
+                  <ClauseText text={step.note} standardCode={standardCode} />
+                </p>
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-warning">
+                <ClauseText text={step.note} standardCode={standardCode} />
+              </p>
+            )
           ) : null}
         </div>
       </li>

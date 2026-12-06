@@ -82,6 +82,27 @@ export function questionKind(q: QuizQuestion): "mcq" | "order-steps" | "read-gra
   return q.kind ?? "mcq";
 }
 
+/**
+ * Order a bank fresh-first for one attempt: questions the learner has not
+ * seen yet come first (shuffled), seen ones after (shuffled). "Seen" is a
+ * question id in `avoidIds`, or a question sharing a scenario with an
+ * avoided question — a scenario reuses the same numbers, so its variants
+ * feel just as repeated. With no avoid set this is a plain shuffle.
+ */
+function orderFreshFirst(
+  bank: QuizQuestion[],
+  avoidIds: ReadonlySet<string> | undefined,
+  rand: () => number,
+): QuizQuestion[] {
+  if (!avoidIds || avoidIds.size === 0) return shuffle(bank, rand);
+  const avoidScenarios = new Set(
+    bank.filter((q) => avoidIds.has(q.id) && q.scenario).map((q) => q.scenario as string),
+  );
+  const seen = (q: QuizQuestion) =>
+    avoidIds.has(q.id) || (q.scenario !== undefined && avoidScenarios.has(q.scenario));
+  return [...shuffle(bank.filter((q) => !seen(q)), rand), ...shuffle(bank.filter(seen), rand)];
+}
+
 /** One submitted answer, as the client sends it to recordAttemptAction. MCQ
  *  answers are a choice index; order-steps answers are the student's ordering
  *  as canonical step indices; read-graph answers are the typed number. MCQ
@@ -154,12 +175,32 @@ export function gradeAttempt(
  * at least 4), so the hard mix survives rotation. Scenario groups
  * (`scenario` on the question) contribute at most one question per attempt,
  * so the same numbers never come up twice in one test.
+ *
+ * Retake freshness (2026-12-06 polish P1): `avoidIds` holds the question
+ * ids the learner has already seen — the previous attempt in this sitting,
+ * and the most recent saved attempt for the course when the page knows it.
+ * The pool is ordered fresh-first, so every stage (core floor, topic
+ * coverage, fill) prefers questions the learner has NOT seen yet. A
+ * question counts as seen when its id is avoided OR it shares a scenario
+ * with an avoided question (a scenario reuses the same numbers — the
+ * near-variant the live pass caught). Avoidance is a preference, never a
+ * ban: when the fresh pool cannot fill the test — or cannot reach the hard
+ * core floor — the stages fall back to seen questions, so the floor and
+ * the topic coverage are never broken by a small bank. With no avoid set
+ * the build is exactly today's behaviour.
  */
-export function buildQuizAttempt(bank: QuizQuestion[], rand: () => number): QuizQuestion[] {
+export function buildQuizAttempt(
+  bank: QuizQuestion[],
+  rand: () => number,
+  avoidIds?: ReadonlySet<string>,
+): QuizQuestion[] {
   if (bank.length === 0) return [];
   const target = quizAskCount(bank.length);
 
-  const pool = shuffle(bank, rand);
+  // Fresh-first pool: unseen questions first (shuffled), seen ones after
+  // (shuffled). Every stage below walks the pool in order, so it prefers
+  // fresh questions and only reaches seen ones when fresh runs out.
+  const pool = orderFreshFirst(bank, avoidIds, rand);
   const picked: QuizQuestion[] = [];
   const ids = new Set<string>();
   const scenarios = new Set<string>();

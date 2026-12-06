@@ -97,11 +97,16 @@ export function ApiAccessCard({
 
   // The list rows are local state, seeded from the server props — a
   // successful mutation updates the row at once instead of waiting on
-  // router.refresh() + the revalidated server render (which the service
-  // worker could serve stale — the 2026-12-01 live check saw a revoked
-  // key keep its old row until a reload). refreshList() still runs as a
-  // backup so other surfaces stay in step; the row just changed never
-  // lies. Props re-seed the lists when the server render does arrive.
+  // the revalidated server render (which the service worker could serve
+  // stale — the 2026-12-01 live check saw a revoked key keep its old row
+  // until a reload). The row just changed never lies. Props re-seed the
+  // lists when the server render does arrive. No manual router.refresh()
+  // after a mutation: every api-action revalidates /settings, and that
+  // revalidation re-renders the list once on its own (the create flow
+  // proves it — the new row appears with no explicit refresh). An extra
+  // refresh only forced a second back-to-back re-render of the same
+  // list, and that churn detached the Delete button's node between
+  // locate and click after a revoke (polish P7).
   const [keys, setKeys] = useState(initialKeys);
   const [endpoints, setEndpoints] = useState(initialEndpoints);
   useEffect(() => {
@@ -114,7 +119,7 @@ export function ApiAccessCard({
   // Key creation.
   const [keyName, setKeyName] = useState("");
   const [keyScopes, setKeyScopes] = useState<ApiKeyScope[]>(["compute:run"]);
-  const [newKey, setNewKey] = useState<{ key: string; name: string } | null>(null);
+  const [newKey, setNewKey] = useState<{ key: string; name: string; id: string } | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ApiKeyRow | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
@@ -149,16 +154,10 @@ export function ApiAccessCard({
     }
   }, [newKey, newSecret]);
 
-  /** Refresh the server-rendered list — but never while a one-time key
-   *  or secret is on screen: the server stores only the hash, so a
-   *  refresh that wiped the display would lose it forever. Callers
-   *  refresh through here; the dismiss buttons refresh unconditionally. */
-  function refreshList() {
-    if (!newKey && !newSecret) router.refresh();
-  }
-
   /** Dismiss a shown key: the user has saved it, so it is safe to
-   *  refresh the list now (the new row appears). */
+   *  refresh the list now (the new row appears). This is the one place
+   *  a manual refresh belongs: dismissing is user-paced, seconds after
+   *  the mutation, so no rapid double re-render churns the list. */
   function dismissKey() {
     setNewKey(null);
     setTestResult(null);
@@ -186,7 +185,7 @@ export function ApiAccessCard({
       if (res.ok) {
         // No router.refresh() here — the one-time key stays on screen
         // until the user dismisses it (dismissKey refreshes the list).
-        setNewKey({ key: res.key, name: res.name });
+        setNewKey({ key: res.key, name: res.name, id: res.id });
         setKeyName("");
         toast.success("API key created", "Copy it now — it won't be shown again.");
       } else {
@@ -213,7 +212,8 @@ export function ApiAccessCard({
         );
         toast.success("API key revoked", revokeTarget.name);
         setRevokeTarget(null);
-        refreshList();
+        // No refreshList(): the action revalidated /settings, so the
+        // list re-renders once on its own.
       } else {
         setRevokeError(res.error);
       }
@@ -238,7 +238,7 @@ export function ApiAccessCard({
         setKeys((prev) => prev.filter((k) => k.id !== targetId));
         toast.success("API key deleted", deleteKeyTarget.name);
         setDeleteKeyTarget(null);
-        refreshList();
+        // No refreshList(): the action revalidated /settings.
       } else {
         setDeleteKeyError(res.error);
       }
@@ -286,6 +286,21 @@ export function ApiAccessCard({
         error?: unknown;
         message?: string;
       } | null;
+      // The API stamps last_used_at the moment a valid key
+      // authenticates — before any scope check — so any answer but 401
+      // means this key was just used, even a 403 (scope denied) or a
+      // 503 (engine asleep). Paint that on the row at once: nothing
+      // refreshes the list while the one-time key is on screen, so
+      // without this the row kept reading "Never" until the dismiss
+      // refresh, however many tests ran (polish P7). If the row hasn't
+      // arrived from the revalidation re-render yet, this is a no-op
+      // and the dismiss refresh brings the server value anyway.
+      if (res.status !== 401) {
+        const usedAt = new Date().toISOString();
+        setKeys((prev) =>
+          prev.map((k) => (k.id === newKey.id ? { ...k, last_used_at: usedAt } : k)),
+        );
+      }
       if (res.status === 401) {
         setTestResult("Doesn't work — wrong or revoked key (401). This key can't be fixed; create a new one.");
       } else if (res.status === 403) {
@@ -365,7 +380,7 @@ export function ApiAccessCard({
         setEndpoints((prev) => prev.filter((e) => e.id !== targetId));
         toast.success("Webhook endpoint deleted", deleteTarget.url);
         setDeleteTarget(null);
-        refreshList();
+        // No refreshList(): the action revalidated /settings.
       } else {
         setDeleteError(res.error);
       }
@@ -382,9 +397,9 @@ export function ApiAccessCard({
     try {
       const res = await setWebhookEndpointActiveAction(e.id, !e.active);
       if (res.ok) {
-        // Flip the row at once — don't wait for the refresh.
+        // Flip the row at once — don't wait for the refresh. The action
+        // revalidated /settings, so the list re-renders once on its own.
         setEndpoints((prev) => prev.map((row) => (row.id === e.id ? { ...row, active: !e.active } : row)));
-        refreshList();
       } else {
         toast.error("Couldn't change the endpoint", res.error);
       }

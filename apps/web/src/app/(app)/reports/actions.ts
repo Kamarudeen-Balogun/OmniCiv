@@ -80,6 +80,8 @@ export async function createReportFromAnalysisAction(input: {
 export async function createCombinedReportAction(input: {
   projectSlug: string;
   title?: string;
+  /** Restrict the compile to these analysis slugs (polish P5); absent = all snapshotted analyses. */
+  analysisSlugs?: string[];
 }): Promise<ReportWriteResult> {
   const res = await createCombinedReport(input);
   if (res.ok) {

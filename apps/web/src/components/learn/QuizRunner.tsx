@@ -61,6 +61,7 @@ export function QuizRunner({
   passPct,
   questions,
   progress,
+  recentQuestionIds,
   classTest,
 }: {
   courseId: string;
@@ -69,6 +70,15 @@ export function QuizRunner({
   passPct: number;
   questions: QuizQuestion[];
   progress: CourseProgress;
+  /**
+   * Retake rotation (polish P1): question ids from the learner's most
+   * recent saved attempt for this course, from the test page. The sampler
+   * deprioritises them, so a fresh sitting doesn't repeat the last test
+   * verbatim. Personal mode only — class tests pass none (their attempts
+   * keep no per-question history); the in-sitting memory below still
+   * applies to them.
+   */
+  recentQuestionIds?: string[];
   /**
    * Class mode: the attempt belongs to this class — its own trial budget
    * (set by the lecturer for the assignment, 3 unless set) and its own
@@ -127,8 +137,18 @@ export function QuizRunner({
   // Answers/result reset with every fresh attempt. Order-the-steps questions
   // start at their shuffled display order — that order IS the current answer
   // until the student moves a step.
+  //
+  // Retake rotation (polish P1): the sampler deprioritises the questions
+  // the learner has already seen — the most recent saved attempt (the
+  // `recentQuestionIds` prop) AND the attempt just finished in this
+  // sitting (remembered in this ref, so "Try again" right after a submit
+  // also feels fresh). Avoidance is a preference, never a ban, so the
+  // hard core floor and topic coverage are never broken by a small bank.
+  const lastAttemptIdsRef = useRef<string[]>([]);
   useEffect(() => {
-    const built = buildQuizAttempt(bank, Math.random);
+    const avoid = new Set([...(recentQuestionIds ?? []), ...lastAttemptIdsRef.current]);
+    const built = buildQuizAttempt(bank, Math.random, avoid);
+    lastAttemptIdsRef.current = built.map((q) => q.id);
     setAttempt(built);
     const initial: Record<string, number | number[]> = {};
     for (const q of built) {

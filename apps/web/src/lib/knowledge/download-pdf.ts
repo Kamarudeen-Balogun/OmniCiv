@@ -1,8 +1,5 @@
 "use client";
 
-import { toPng } from "html-to-image";
-import { jsPDF } from "jspdf";
-
 /**
  * Direct PDF download for a guide chapter or a reference page.
  *
@@ -12,6 +9,14 @@ import { jsPDF } from "jspdf";
  * is a client-side DOM→PDF render of the chapter as it looks on screen:
  * html-to-image rasterizes the region, jsPDF slices it into Letter
  * pages. No print dialog: the file lands straight in Downloads.
+ *
+ * The two render libs are imported ON TAP, not at page load (polish
+ * P8): they used to ride the guide page's first-load JS as a ~330 KB
+ * chunk, and on a cold load a tap before hydration finished was
+ * silently dropped — no busy label, no toast, no download — while the
+ * same tap after a reload (chunks cached) worked. Loading them on
+ * demand keeps the page interactive fast; the button's "Preparing
+ * PDF…" busy state covers the load wait.
  *
  * Two things the capture must force, because html-to-image shoots the
  * SCREEN DOM (where `@media print` never applies):
@@ -39,6 +44,10 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
 export async function downloadPagePdf(opts: { rootId: string; filename: string }): Promise<void> {
   const root = document.getElementById(opts.rootId);
   if (!root) throw new Error("Download target not found on this page — reload and try again.");
+
+  // On-demand libs (see the header note) — a load failure throws here,
+  // before any DOM change, and the button reports it honestly.
+  const [{ toPng }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
 
   const doc = document.documentElement;
   const prevTheme = doc.getAttribute("data-theme");

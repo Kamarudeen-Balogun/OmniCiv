@@ -480,7 +480,7 @@ function buildSignOffPage(
             .map((r) => (r.dateISO ? fmtDate(r.dateISO) : "date not recorded"))
             .join(", "),
         }
-      : { name: "—", date: "Not yet reviewed" };
+      : { name: "—", date: "No review recorded" };
   const approved = signOffCell(signOff?.approved, "Not yet approved");
   b.addTable(
     "signoff",

@@ -23,13 +23,15 @@ export async function createApiKeyAction(
   name: string,
   scopes: ApiKeyScope[],
 ): Promise<
-  | { ok: true; key: string; name: string; prefix: string }
+  | { ok: true; key: string; name: string; prefix: string; id: string }
   | { ok: false; error: string }
 > {
   const res = await createApiKey({ name, scopes });
   if (!res.ok) return res;
   revalidatePath("/settings");
-  return { ok: true, key: res.key, name: res.row.name, prefix: res.row.key_prefix };
+  // The id goes back so the card can match the one-time key to its row
+  // (e.g. to paint "Last used" the moment the key is tested — P7).
+  return { ok: true, key: res.key, name: res.row.name, prefix: res.row.key_prefix, id: res.row.id };
 }
 
 export async function revokeApiKeyAction(

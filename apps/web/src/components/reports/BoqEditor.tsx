@@ -246,12 +246,28 @@ export function BoqEditor({
         <ul className="space-y-2">
           {lines.map((line, i) => {
             const resolved = line.id ? resolvedById.get(line.id) : undefined;
+            // A line added but not yet saved has no server-resolved
+            // quantity — but its quantity is already known: the draft
+            // carries the source analysis + result key, and the sources
+            // list carries the engine result it was picked from. Show it
+            // at once instead of a "qty —" placeholder that reads as a
+            // missing value (polish P6). The server still re-snapshots
+            // the quantity on save; the re-sync below replaces this with
+            // the saved value once it lands.
+            const localResult =
+              resolved === undefined
+                ? sources
+                    .find((s) => s.analysisSlug === line.analysisSlug)
+                    ?.results.find((r) => r.key === line.resultKey) ?? null
+                : null;
             const qty =
               resolved && resolved.currentValue !== null
                 ? formatQty(resolved.currentValue, resolved.currentUnit ?? resolved.quantityUnit)
                 : resolved
                   ? formatQty(resolved.quantityValue, resolved.quantityUnit)
-                  : "";
+                  : localResult
+                    ? formatQty(localResult.value, localResult.unit)
+                    : "";
             return (
               <li
                 key={line.key}
@@ -416,7 +432,15 @@ export function BoqEditor({
         >
           {pending ? "Saving…" : "Save bill"}
         </button>
-        {!dirty ? (
+        {/* The status never contradicts the button: while the save is in
+            flight the button reads "Saving…" and this line reads "Saving…"
+            too — the transition's pending flag outlives setDirty(false)
+            (the refresh after it keeps pending true), so the old
+            `!dirty` branch briefly showed "All changes saved." next to
+            "Saving…" (polish P6). */}
+        {pending ? (
+          <span className="text-xs text-muted">Saving…</span>
+        ) : !dirty ? (
           <span className="text-xs text-muted">All changes saved.</span>
         ) : (
           <span className="text-xs text-muted">Unsaved changes.</span>
