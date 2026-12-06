@@ -113,23 +113,36 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
     if (!resumable) setEntries([]);
     setProgress({ done: kept.length, total: 0, title: "Loading updates…" });
     try {
-      const plan: Plan = await request("/api/dev/seed", "GET");
+      // The examples refresh runs on /api/admin/refresh-testing-account,
+      // which always targets the testing account with the server key —
+      // the older /api/dev/seed examples scope runs the same refresh
+      // with the caller's session context (the caller's workspace),
+      // which is the wrong identity for the shared testing examples.
+      // The catalog publish still goes through /api/dev/seed.
+      const plan: Plan = await request(
+        scope === "examples"
+          ? "/api/admin/refresh-testing-account"
+          : "/api/dev/seed",
+        "GET",
+      );
       const allJobs =
         scope === "examples"
           ? plan.examples.map((m) => ({
               title: m.title,
-              query: `scope=examples&module=${encodeURIComponent(m.key)}${m.exampleId ? `&example=${encodeURIComponent(m.exampleId)}` : ""}`,
+              query: `module=${encodeURIComponent(m.key)}${m.exampleId ? `&example=${encodeURIComponent(m.exampleId)}` : ""}`,
+              url: "/api/admin/refresh-testing-account",
             }))
           : plan.catalog.map((item) => ({
               title: item.title,
               query: `scope=catalog&part=${item.part}${item.id ? `&${item.part === "track" ? "track" : "course"}=${encodeURIComponent(item.id)}` : ""}`,
+              url: "/api/dev/seed",
             }));
       const jobs = allJobs.filter((job) => !doneTitles.has(job.title));
       const finished: Entry[] = [...kept];
       for (const [index, job] of jobs.entries()) {
         setProgress({ done: kept.length + index, total: allJobs.length, title: job.title });
         try {
-          const data = await request(`/api/dev/seed?${job.query}`, "POST");
+          const data = await request(`${job.url}?${job.query}`, "POST");
           if (scope === "examples") {
             const analysis: TestingSeedResult = data.analysis;
             finished.push({
@@ -288,8 +301,9 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
               )}
             </button>
             <p className="text-xs leading-relaxed text-muted">
-              Run the baseline and field examples with the current engine. Open the
-              saved results in your Calculation checks project.
+              Run the baseline and field examples with the current engine,
+              on the testing account. Open the saved results in your
+              Calculation checks project.
             </p>
           </div>
           <div className="space-y-2">
