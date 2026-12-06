@@ -9,11 +9,12 @@ export function courseTestTaken(p: CourseProgress | undefined): boolean {
 }
 
 /**
- * Pick the course for the Learn hub's Continue banner (owner's rule,
- * 2026-12-05): ONLY the last-visited qualifying course — started but
- * incomplete, or lessons done but test not taken. NEVER a course whose
- * test is already taken, and NEVER a course that was never opened.
- * Returns undefined when nothing qualifies, and the banner hides.
+ * Pick the courses for the Learn hub's Continue slider (owner's rule,
+ * 2026-12-05, extended 2026-12-06 to the last three): the last-visited
+ * qualifying courses, most recent first — started but incomplete, or
+ * lessons done but test not taken. NEVER a course whose test is already
+ * taken, and NEVER a course that was never opened. Returns [] when
+ * nothing qualifies, and the banner hides.
  *
  * "Started" is the visit stamp: opening the course (or any lesson in it)
  * stamps lastVisitedAt, so a course the learner only ever opened still
@@ -21,21 +22,27 @@ export function courseTestTaken(p: CourseProgress | undefined): boolean {
  * course never qualifies (mastery means test + checkpoints), and neither
  * does a test-taken one, even when its checkpoints are still pending.
  */
-export function pickFeaturedCourse(
+export function pickFeaturedCourses(
   courses: readonly CourseMeta[],
   progressMap: Record<string, CourseProgress>,
-): CourseMeta | undefined {
-  let best: CourseMeta | undefined;
-  let bestAt = "";
+  limit = 3,
+): CourseMeta[] {
+  const qualifying: { course: CourseMeta; at: string }[] = [];
   for (const c of courses) {
     const p = progressMap[c.id];
     if (!p || !p.lastVisitedAt) continue;
     if (p.passed) continue;
     if (courseTestTaken(p)) continue;
-    if (p.lastVisitedAt > bestAt) {
-      bestAt = p.lastVisitedAt;
-      best = c;
-    }
+    qualifying.push({ course: c, at: p.lastVisitedAt });
   }
-  return best;
+  qualifying.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  return qualifying.slice(0, limit).map((q) => q.course);
+}
+
+/** The single most-recent qualifying course (the pre-slider rule). */
+export function pickFeaturedCourse(
+  courses: readonly CourseMeta[],
+  progressMap: Record<string, CourseProgress>,
+): CourseMeta | undefined {
+  return pickFeaturedCourses(courses, progressMap, 1)[0];
 }

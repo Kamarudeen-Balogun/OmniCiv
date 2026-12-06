@@ -16,7 +16,7 @@ import {
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProgressRing } from "./ProgressRing";
-import { pickFeaturedCourse } from "@/lib/learn/featured-course";
+import { pickFeaturedCourses } from "@/lib/learn/featured-course";
 
 /**
  * CourseCatalog — the Learn hub, presented as the curriculum path.
@@ -40,8 +40,8 @@ import { pickFeaturedCourse } from "@/lib/learn/featured-course";
  * filtered view shows the matching entries in path order, the "Step N of 30"
  * labels stay absolute (they name a course's place on the full path, not its
  * position in the filtered list), and the level counts describe what is
- * shown. While a filter is active the "continue" banner hides, so the
- * featured course joins the grid instead of vanishing from the results.
+ * shown. While a filter is active the "continue" slider hides, so the
+ * featured courses join the grid instead of vanishing from the results.
  */
 
 type StatusFilter = "all" | "available" | "soon" | "planned" | "unpublished";
@@ -197,6 +197,11 @@ export function CourseCatalog({
   // scroll handler touches the DOM only when the value actually changes.
   const lastStripRef = useRef<CurriculumLevel | null>(null);
   const headingRefs = useRef(new Map<CurriculumLevel, HTMLHeadingElement | null>());
+  // Continue slider state — which of the (up to) three featured courses
+  // is on screen. The track is a scroll-snap row, so a swipe moves it;
+  // the dots/arrows scroll it programmatically to the same positions.
+  const [slide, setSlide] = useState(0);
+  const trackRef = useRef<HTMLDivElement>(null);
   const computeActiveLevel = useCallback(() => {
     const card = stickyCardRef.current;
     if (!card) return;
@@ -254,15 +259,37 @@ export function CourseCatalog({
   // filter pills — derived from the data, never hardcoded.
   const domains = [...new Set([...courses.map((c) => c.domain), ...CURRICULUM_GAPS.map((g) => g.domain)])].sort();
 
-  // The Continue banner features ONLY the last-visited qualifying course
+  // The Continue slider features the last THREE qualifying courses
   // (see lib/learn/featured-course): started but incomplete, or lessons
   // done but test not taken — never a test-taken course, never one never
-  // opened. Undefined hides the banner (no first-course fallback).
-  const featured = pickFeaturedCourse(available, byCourse);
+  // opened. Empty hides the banner (no first-course fallback).
+  const featured = pickFeaturedCourses(available, byCourse, 3);
+  const featuredIds = new Set(featured.map((c) => c.id));
 
-  const fp = featured ? byCourse[featured.id] : undefined;
-  const featPct =
-    featured && fp ? Math.round((fp.completedLessons.length / featured.lessonCount) * 100) : 0;
+  const pctFor = (course: CourseMeta): number => {
+    const p = byCourse[course.id];
+    return p ? Math.round((p.completedLessons.length / course.lessonCount) * 100) : 0;
+  };
+
+  const goToSlide = (i: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const clamped = Math.max(0, Math.min(featured.length - 1, i));
+    track.scrollTo({ left: clamped * track.clientWidth, behavior: "smooth" });
+    setSlide(clamped);
+  };
+  const onTrackScroll = () => {
+    const track = trackRef.current;
+    if (!track || track.clientWidth === 0) return;
+    setSlide((prev) => {
+      const next = Math.min(Math.round(track.scrollLeft / track.clientWidth), featured.length - 1);
+      return prev === next ? prev : next;
+    });
+  };
+  // Keep the dot state honest when the featured list changes length.
+  useEffect(() => {
+    setSlide((prev) => Math.min(prev, Math.max(0, featured.length - 1)));
+  }, [featured.length]);
 
   // "Step N of 30 on the path" — N counts courses + planned topics together.
   const stepLabel = (id: string): string =>
@@ -285,11 +312,12 @@ export function CourseCatalog({
   const entryStatus = (entry: PathEntry): Exclude<StatusFilter, "all"> =>
     entry.kind === "gap" ? "planned" : entry.course.status;
 
-  // The featured course already has its own banner above — showing it again
-  // in the grid below put it on the page twice. Level headers still count it
-  // (banner + grid together list every course). While filtering the banner
-  // hides, so the featured course joins the grid instead of vanishing.
-  const pool = filtering ? available : available.filter((c) => c.id !== featured?.id);
+  // The featured courses already have their own slider above — showing
+  // them again in the grid below puts them on the page twice. Level
+  // headers still count them (slider + grid together list every course).
+  // While filtering the slider hides, so the featured courses join the
+  // grid instead of vanishing.
+  const pool = filtering ? available : available.filter((c) => !featuredIds.has(c.id));
 
   const matchesEntry = (entry: PathEntry): boolean => {
     if (status !== "all" && entryStatus(entry) !== status) return false;
@@ -324,8 +352,8 @@ export function CourseCatalog({
   })).filter((s) => s.entries.length > 0);
   const filteredTotal = sections.reduce((n, s) => n + s.entries.length, 0);
 
-  // When nothing is filtered these are the honest totals (the featured course
-  // counts here even though the banner shows it, not the grid). While
+  // When nothing is filtered these are the honest totals (the featured
+  // courses count here even though the slider shows them, not the grid). While
   // filtering they describe the entries actually shown.
   const levelCounts = (lv: CurriculumLevel, entries: PathEntry[]): string => {
     const parts: string[] = [];
@@ -353,37 +381,91 @@ export function CourseCatalog({
 
   return (
     <div className="space-y-6">
-      {/* Continue / start banner — hidden while a filter is active, so the
-          featured course is findable in the grid below instead. */}
-      {featured && !filtering ? (
+      {/* Continue slider — the last three qualifying courses, most
+          recent first, one per slide. Hidden while a filter is active, so
+          the featured courses are findable in the grid below instead.
+          The track is a scroll-snap row (touch swipe on phones); the
+          dots + arrow icons move it the same way. With a single course
+          the controls hide — there is nothing to slide to. */}
+      {featured.length > 0 && !filtering ? (
         <div className="blueprint card overflow-hidden fade-in">
-          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <Chip variant={fp?.passed ? "verified" : featPct > 0 ? "info" : "neutral"}>
-                {fp?.passed ? "Passed" : featPct > 0 ? "Continue" : "Start here"}
-              </Chip>
-              <h2 className="mt-2 text-lg font-semibold">{featured.title}</h2>
-              <p className="mt-1 max-w-md text-sm text-muted">{featured.summary}</p>
-              <p className="mt-2 text-xs text-muted">
-                {featured.curriculumLevel} level · {stepLabel(featured.id)}
-              </p>
-              <div className="mt-3 flex items-center gap-3">
-                <div className="h-1.5 w-56 max-w-full overflow-hidden rounded-full bg-surface-2">
-                  <div
-                    className={`h-full rounded-full ${fp?.passed ? "bg-accent" : "bg-primary"}`}
-                    style={{ width: `${featPct}%` }}
-                  />
+          <div
+            ref={trackRef}
+            onScroll={onTrackScroll}
+            className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            aria-label="Continue where you left off"
+          >
+            {featured.map((course) => {
+              const p = byCourse[course.id];
+              const pct = pctFor(course);
+              return (
+                <div key={course.id} className="w-full shrink-0 snap-center">
+                  <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <Chip variant={p?.passed ? "verified" : pct > 0 ? "info" : "neutral"}>
+                        {p?.passed ? "Passed" : pct > 0 ? "Continue" : "Start here"}
+                      </Chip>
+                      <h2 className="mt-2 text-lg font-semibold">{course.title}</h2>
+                      <p className="mt-1 max-w-md text-sm text-muted">{course.summary}</p>
+                      <p className="mt-2 text-xs text-muted">
+                        {course.curriculumLevel} level · {stepLabel(course.id)}
+                      </p>
+                      <div className="mt-3 flex items-center gap-3">
+                        <div className="h-1.5 w-56 max-w-full overflow-hidden rounded-full bg-surface-2">
+                          <div
+                            className={`h-full rounded-full ${p?.passed ? "bg-accent" : "bg-primary"}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="mono text-xs text-muted">
+                          {`${p?.completedLessons.length ?? 0}/${course.lessonCount} lessons`}
+                        </span>
+                      </div>
+                    </div>
+                    <Link prefetch={false} href={`/learn/${course.id}` as Route} className="btn btn-primary h-11 shrink-0 px-5">
+                      {p?.passed ? "Review" : pct > 0 ? "Resume" : "Begin"}
+                      <Icon name="arrow-right" size={17} />
+                    </Link>
+                  </div>
                 </div>
-                <span className="mono text-xs text-muted">
-                  {`${fp?.completedLessons.length ?? 0}/${featured.lessonCount} lessons`}
-                </span>
-              </div>
-            </div>
-            <Link prefetch={false} href={`/learn/${featured.id}` as Route} className="btn btn-primary h-11 shrink-0 px-5">
-              {fp?.passed ? "Review" : featPct > 0 ? "Resume" : "Begin"}
-              <Icon name="arrow-right" size={17} />
-            </Link>
+              );
+            })}
           </div>
+          {featured.length > 1 ? (
+            <div className="flex items-center justify-between border-t border-border px-4 py-2">
+              <button
+                type="button"
+                onClick={() => goToSlide(slide - 1)}
+                disabled={slide === 0}
+                aria-label="Previous course"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40"
+              >
+                <Icon name="arrow-left" size={16} />
+              </button>
+              <div className="flex items-center gap-2" role="tablist" aria-label="Continue courses">
+                {featured.map((course, i) => (
+                  <button
+                    key={course.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === slide}
+                    aria-label={`Go to ${course.title}`}
+                    onClick={() => goToSlide(i)}
+                    className={`h-2 rounded-full transition-all ${i === slide ? "w-5 bg-primary" : "w-2 bg-border"}`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => goToSlide(slide + 1)}
+                disabled={slide === featured.length - 1}
+                aria-label="Next course"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40"
+              >
+                <Icon name="arrow-right" size={16} />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
