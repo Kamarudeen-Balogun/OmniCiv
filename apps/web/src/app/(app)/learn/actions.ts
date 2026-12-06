@@ -48,10 +48,13 @@ type ActionResult =
       ok: true;
       progress: CourseProgress;
       /**
-       * Present when this call banked points: the multiplied amount, the
-       * multiplier that priced it, whether it restored a streak, and the
-       * streak it was priced on. Absent when nothing was banked (already
-       * complete, or the ledger migration is not applied yet).
+       * Test attempts always carry it: the points this attempt actually
+       * added to the lifetime total (0 on a retake that doesn't beat the
+       * best — retakes never double-count). Lesson and checkpoint
+       * completions carry it only when they banked points; absent when
+       * nothing was banked (already complete, or the ledger migration
+       * is not applied yet). The multiplier priced the attempt's points;
+       * on a 0-add attempt it priced nothing new.
        */
       pointsAwarded?: number;
       multiplier?: number;
@@ -244,7 +247,7 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
   if (newlyCompleted) {
     const award = await recordActivityForAward(db, userId, "lesson");
     const points = multipliedPoints(LESSON_POINTS, award.streak);
-    const banked = await awardPoints(
+    const awardResult = await awardPoints(
       db,
       userId,
       "lesson",
@@ -252,7 +255,7 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
       points,
       "once",
     );
-    if (banked) lessonAward = { award, points };
+    if (awardResult.banked) lessonAward = { award, points };
   }
 
   revalidateLearn(courseSlug);
@@ -401,7 +404,7 @@ export async function recordCheckpointAction(
     const award = await recordActivityForAward(db, userId, "checkpoint");
     if (!existing?.correct) {
       const points = multipliedPoints(CHECKPOINT_POINTS, award.streak);
-      const banked = await awardPoints(
+      const awardResult = await awardPoints(
         db,
         userId,
         "checkpoint",
@@ -409,7 +412,7 @@ export async function recordCheckpointAction(
         points,
         "once",
       );
-      if (banked) checkAward = { award, points };
+      if (awardResult.banked) checkAward = { award, points };
     }
   }
 
@@ -742,8 +745,14 @@ export async function recordAttemptAction(
   // earns it) prices the award. Class attempts return above and never
   // reach this: no points, no activity, no streak effect.
   const award = await recordActivityForAward(db, userId, "test");
-  const pointsAwarded = multipliedPoints(earned, award.streak);
-  await awardPoints(db, userId, "test", courseSlug, pointsAwarded, "max");
+  const attemptPoints = multipliedPoints(earned, award.streak);
+  // The result page reports what this attempt actually ADDED to the
+  // lifetime total — not the attempt's points. A retake that doesn't beat
+  // the best adds 0 (retakes never double-count), and the page must say
+  // so: D3, 2026-12-06 — the page claimed "+200 points" for retakes
+  // that added nothing, while the total correctly stayed put.
+  const awardResult = await awardPoints(db, userId, "test", courseSlug, attemptPoints, "max");
+  const pointsAwarded = awardResult.added;
 
   revalidateLearn(courseSlug);
   return {

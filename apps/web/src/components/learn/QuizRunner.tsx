@@ -46,7 +46,9 @@ type Graded = {
   perQuestion: Record<string, boolean>;
   /** False when the save failed and this grade is the client-side fallback. */
   saved: boolean;
-  /** Personal tests only: this attempt's points after the streak multiplier. */
+  /** Personal tests only: the points this attempt actually added to the
+   *  lifetime total (0 on a retake that adds nothing — retakes never
+   *  double-count). NOT the attempt's score: that is `earned`. */
   pointsAwarded?: number;
   /** The multiplier that priced pointsAwarded. */
   multiplier?: number;
@@ -633,11 +635,17 @@ function ResultBanner({
       {/* Streak-priced points (personal tests only — class tests bank none) */}
       {result.pointsAwarded != null && classTest == null ? (
         <p className="border-t border-border px-5 py-3 text-sm text-muted">
-          This attempt earned +{result.pointsAwarded} points
-          {result.multiplier != null && result.multiplier > 1
-            ? ` at a ${formatMultiplier(result.multiplier)} streak`
-            : ""}
-          .
+          {result.pointsAwarded > 0 ? (
+            <>
+              This attempt earned +{result.pointsAwarded} points
+              {result.multiplier != null && result.multiplier > 1
+                ? ` at a ${formatMultiplier(result.multiplier)} streak`
+                : ""}
+              .
+            </>
+          ) : (
+            <>This attempt earned +0 points — retakes never double-count.</>
+          )}
         </p>
       ) : null}
 

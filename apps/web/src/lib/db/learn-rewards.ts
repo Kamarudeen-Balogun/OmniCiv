@@ -231,14 +231,31 @@ export async function fetchLearnSummary(): Promise<LearnSummary> {
 
 export type PointSource = "checkpoint" | "lesson" | "test";
 
+/** What one `awardPoints` call actually did to the lifetime total. */
+export type PointsAward = {
+  /** True when the ledger row was written (inserted, or upserted to a
+   *  new best). False when nothing landed — already earned, or the
+   *  ledger migration is not applied yet. */
+  banked: boolean;
+  /** Points this call actually added to the lifetime total: the full
+   *  amount on a first award, the improvement on a new best, 0 when the
+   *  learner already holds at least this much for the achievement.
+   *  Callers must report `added`, never the attempt's points — on a
+   *  retake that doesn't beat the best the attempt's points are real
+   *  (the score stands) but the total doesn't move, and the page must
+   *  say so (D3, 2026-12-06: the test result claimed "+200 points"
+   *  for retakes that added 0). */
+  added: number;
+};
+
 /**
  * Award points for an achievement. `once` pays only if no row exists yet
  * (checkpoint, lesson); `max` keeps the best value (test — the row holds
  * the best attempt's earned points). Best-effort: when the migration
  * hasn't been applied the table is absent and the award is silently
  * skipped — the aggregate progress still records the underlying
- * achievement, so nothing the learner did is lost. Returns true when a
- * row was written or updated.
+ * achievement, so nothing the learner did is lost. Returns whether a row
+ * was written and the points this call actually added.
  */
 export async function awardPoints(
   db: DbClient,
@@ -247,17 +264,17 @@ export async function awardPoints(
   sourceId: string,
   points: number,
   mode: "once" | "max",
-): Promise<boolean> {
+): Promise<PointsAward> {
   try {
     if (mode === "once") {
       const { error } = await db
         .from("learn_points")
         .insert({ user_id: userId, source, source_id: sourceId, points });
       if (error) {
-        if (error.code === "23505") return false; // already earned
+        if (error.code === "23505") return { banked: false, added: 0 }; // already earned
         throw error;
       }
-      return true;
+      return { banked: true, added: points };
     }
     const { data } = await db
       .from("learn_points")
@@ -266,7 +283,8 @@ export async function awardPoints(
       .eq("source", source)
       .eq("source_id", sourceId)
       .maybeSingle();
-    const next = Math.max(data?.points ?? 0, points);
+    const prior = data?.points ?? 0;
+    const next = Math.max(prior, points);
     const { error } = await db.from("learn_points").upsert(
       {
         user_id: userId,
@@ -278,9 +296,9 @@ export async function awardPoints(
       { onConflict: "user_id,source,source_id" },
     );
     if (error) throw error;
-    return true;
+    return { banked: true, added: next - prior };
   } catch {
-    return false;
+    return { banked: false, added: 0 };
   }
 }
 
