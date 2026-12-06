@@ -51,11 +51,14 @@ function Row({
       <div className="min-w-0 flex-1">
         {/* title + sub wrap to two lines at phone width so the part that
             distinguishes one row from another (BH-03 vs BH-06, the two
-            Manning runs) is always readable without opening the row. */}
-        <p className="line-clamp-2 break-words text-sm font-medium leading-snug" title={title}>
+            Manning runs) is always readable without opening the row. No
+            break-words: it split names mid-word ("Sampl e",
+            "consolidati on") — a long token clips with an ellipsis
+            instead, and the full name is on the title attribute. */}
+        <p className="line-clamp-2 text-sm font-medium leading-snug" title={title}>
           {title}
         </p>
-        <p className="mono line-clamp-2 break-words text-xs leading-relaxed text-faint">{sub}</p>
+        <p className="mono line-clamp-2 text-xs leading-relaxed text-faint">{sub}</p>
       </div>
       <span className="shrink-0">{chip}</span>
       <span className="shrink-0">{action}</span>
