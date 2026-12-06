@@ -875,32 +875,32 @@ const MOHR_COULOMB: Course = {
       core: true,
       scenario: "triaxial-200-560",
       prompt:
-        "A triaxial test fails at σ₃ = 200 kPa and σ₁ = 560 kPa. What is the radius of its Mohr circle — the t-value, (σ₁ − σ₃)/2?",
+        "A triaxial test fails at σ₃′ = 200 kPa and σ₁′ = 560 kPa. What is the radius of its Mohr circle — the t-value, (σ₁′ − σ₃′)/2?",
       choices: ["380 kPa", "360 kPa", "180 kPa", "80 kPa"],
       answer: 2,
       points: 20,
-      explanation: "t = (σ₁ − σ₃)/2 = (560 − 200)/2 = 180 kPa. The radius is half the deviator stress.",
+      explanation: "t = (σ₁′ − σ₃′)/2 = (560 − 200)/2 = 180 kPa. The radius is half the deviator stress.",
     },
     {
       id: "mc-centre",
       topic: "mohr-circle",
       core: true,
       scenario: "triaxial-200-560",
-      prompt: "A triaxial test fails at σ₃ = 200 kPa and σ₁ = 560 kPa. Where does the circle centre s sit on the σ-axis?",
+      prompt: "A triaxial test fails at σ₃′ = 200 kPa and σ₁′ = 560 kPa. Where does the circle centre s′ sit on the σ′-axis?",
       choices: ["380 kPa", "180 kPa", "760 kPa", "280 kPa"],
       answer: 0,
       points: 20,
-      explanation: "s = (σ₁ + σ₃)/2 = (560 + 200)/2 = 380 kPa. The centre is the mean of the principal stresses.",
+      explanation: "s′ = (σ₁′ + σ₃′)/2 = (560 + 200)/2 = 380 kPa. The centre is the mean of the principal stresses.",
     },
     {
       id: "mc-deviator",
       topic: "mohr-circle",
       scenario: "triaxial-200-560",
-      prompt: "A triaxial test fails at σ₃ = 200 kPa and σ₁ = 560 kPa. What is the deviator stress (σ₁ − σ₃)?",
+      prompt: "A triaxial test fails at σ₃′ = 200 kPa and σ₁′ = 560 kPa. What is the deviator stress (σ₁′ − σ₃′)?",
       choices: ["180 kPa", "760 kPa", "380 kPa", "360 kPa"],
       answer: 3,
       points: 20,
-      explanation: "Deviator stress = σ₁ − σ₃ = 560 − 200 = 360 kPa — twice the circle radius.",
+      explanation: "Deviator stress = σ₁′ − σ₃′ = 560 − 200 = 360 kPa — twice the circle radius.",
     },
     // ── Specimen 1 core variants ─────────────────────────────────────────
     // The worked example's FIRST specimen, effective stresses σ₃′ = 100,
@@ -1088,12 +1088,12 @@ const MOHR_COULOMB: Course = {
       core: true,
       scenario: "triaxial-150-450",
       prompt:
-        "A triaxial test fails at σ₃ = 150 kPa and σ₁ = 450 kPa. What is the radius of its Mohr circle?",
+        "A triaxial test fails at σ₃′ = 150 kPa and σ₁′ = 450 kPa. What is the radius of its Mohr circle?",
       choices: ["150 kPa", "300 kPa", "225 kPa", "75 kPa"],
       answer: 0,
       points: 20,
       explanation:
-        "Radius t = (σ₁ − σ₃)/2 = (450 − 150)/2 = 150 kPa — half the deviator stress, the t-value of this test's stress point.",
+        "Radius t = (σ₁′ − σ₃′)/2 = (450 − 150)/2 = 150 kPa — half the deviator stress, the t-value of this test's stress point.",
     },
     {
       id: "mc-centre-fresh",
@@ -1101,12 +1101,12 @@ const MOHR_COULOMB: Course = {
       core: true,
       scenario: "triaxial-150-450",
       prompt:
-        "A triaxial test fails at σ₃ = 150 kPa and σ₁ = 450 kPa. Where does the circle centre s sit on the σ-axis?",
+        "A triaxial test fails at σ₃′ = 150 kPa and σ₁′ = 450 kPa. Where does the circle centre s′ sit on the σ′-axis?",
       choices: ["300 kPa", "150 kPa", "450 kPa", "600 kPa"],
       answer: 0,
       points: 20,
       explanation:
-        "Centre s = (σ₁ + σ₃)/2 = (450 + 150)/2 = 300 kPa — the mean of the two principal stresses.",
+        "Centre s′ = (σ₁′ + σ₃′)/2 = (450 + 150)/2 = 300 kPa — the mean of the two principal stresses.",
     },
     {
       id: "mc-tau-num",
