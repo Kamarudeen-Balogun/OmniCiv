@@ -35,11 +35,14 @@ import { isPracticeCategoryId, type PracticeCategoryId } from "@/lib/data/practi
  *   1. Verifies the human gate — honeypot + minimum fill time + a signed
  *      arithmetic answer — entirely server-side (nothing the client asserts is
  *      trusted).
- *   1b. Refuses disposable inboxes, and refuses an address whose canonical
- *      inbox (lowercase, +tag stripped, Gmail dots dropped) already has an
- *      account — one account per inbox, not per string (see
- *      lib/auth/canonical-email.ts; the +alias hole, proven live
- *      2026-12-05).
+ *   1b. Refuses disposable inboxes. An address whose canonical inbox
+ *      (lowercase, +tag stripped, Gmail dots dropped) already has an
+ *      account gets the SAME reply as a fresh signup ("check your email")
+ *      and no account is created — one account per inbox, not per string
+ *      (see lib/auth/canonical-email.ts; the +alias hole, proven live
+ *      2026-12-05). The reply never says whether the inbox is registered:
+ *      telling an attacker which emails have accounts is an enumeration
+ *      hole (owner's call, 2026-12-06).
  *   2. Calls `supabase.auth.signUp` with an emailRedirectTo back through
  *      /auth/callback. With confirmation on, Supabase creates the account,
  *      fires the DB signup triggers (profile + personal workspace + owner
@@ -57,9 +60,10 @@ import { isPracticeCategoryId, type PracticeCategoryId } from "@/lib/data/practi
  *      best-effort — a hiccup there must never block a successful signup.
  *   4. Returns `{ pendingConfirmation: true }` when the email is on its way,
  *      so the form can say "check your email" instead of navigating away.
- *      An already-registered email is reported honestly (Supabase returns no
- *      error for it — the empty-identities tell in lib/auth/email-flows.ts
- *      is what catches it).
+ *      An already-registered email returns that same reply (Supabase
+ *      returns no error for it — the empty-identities tell in
+ *      lib/auth/email-flows.ts is what catches it) — nothing is created
+ *      and nothing is sent, so the browser reply is identical either way.
  */
 
 export type SignUpResult =
@@ -238,9 +242,9 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
   }
 
   // 4c) One account per inbox: canonicalise (strip +tag, Gmail dots)
-  //    and refuse when the canonical inbox already has an account.
-  //    Without this, mide85356+1@gmail.com is a second account for the
-  //    mide85356@gmail.com inbox (proven live 2026-12-05). Fail closed
+  //    and answer generically when the canonical inbox already has an
+  //    account — the same "check your email" reply as a fresh signup, so
+  //    the browser can't tell the inbox is registered. Fail closed
   //    when the registry can't be read — a silent skip would reopen
   //    the hole.
   const canonical = canonicalEmail(email);
@@ -267,11 +271,12 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
     };
   }
   if (existingIdentity) {
-    return {
-      ok: false,
-      error: "An account already exists for this email address — sign in instead.",
-      challenge: freshChallenge(),
-    };
+    // Generic reply, identical to a fresh signup: the browser must not
+    // learn whether this inbox is registered (enumeration). No account
+    // is created and no email is sent — the form shows "check your
+    // email" either way, with a "Back to sign in" link for the user who
+    // already has an account.
+    return { ok: true, pendingConfirmation: true, email };
   }
 
   // 5) Create the account through the normal signup path, so a confirmation
@@ -287,20 +292,20 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
   });
   if (signUpErr || !data?.user) {
     const msg = signUpErr?.message ?? "Could not create the account.";
-    // Surface the common case clearly; keep others generic. (Supabase
-    // usually returns no error for an existing email — see the identities
-    // check below — but older versions do, so keep both tells.)
-    const friendly = /already registered|already exists|duplicate|been registered/i.test(msg)
-      ? "An account with this email already exists — sign in instead."
-      : msg;
-    return { ok: false, error: friendly, challenge: freshChallenge() };
+    // An "already registered" error means this inbox has an account:
+    // answer with the same success as a fresh signup (see 4c) — never
+    // with the existence of the account. Other errors stay as they are.
+    // (Supabase usually returns no error for an existing email — see the
+    // identities check below — but older versions do, so keep both tells.)
+    if (/already registered|already exists|duplicate|been registered/i.test(msg)) {
+      return { ok: true, pendingConfirmation: true, email };
+    }
+    return { ok: false, error: msg, challenge: freshChallenge() };
   }
   if (isAlreadyRegistered(data)) {
-    return {
-      ok: false,
-      error: "An account with this email already exists — sign in instead.",
-      challenge: freshChallenge(),
-    };
+    // Supabase created nothing (empty identities) — this inbox already
+    // has an account. Same generic success as 4c.
+    return { ok: true, pendingConfirmation: true, email };
   }
   const userId = data.user.id;
 
@@ -315,11 +320,14 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
   if (identityInsertErr) {
     await cleanupPartialSignup(admin, userId);
     const already = identityInsertErr.code === "23505";
+    // 23505 means another signup for this inbox won the race: same
+    // generic success as 4c. Any other insert failure is a plain error.
+    if (already) {
+      return { ok: true, pendingConfirmation: true, email };
+    }
     return {
       ok: false,
-      error: already
-        ? "An account already exists for this email address — sign in instead."
-        : "Something went wrong. Please try again.",
+      error: "Something went wrong. Please try again.",
       challenge: freshChallenge(),
     };
   }
