@@ -124,7 +124,7 @@ export function DatasetsExplorer({ items, projectSlug }: { items: Dataset[]; pro
                 </span>
               }
               action={
-                <span className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
+                <span className="flex shrink-0 flex-row items-center gap-1.5">
                   <ValidateDatasetButton
                     projectSlug={projectSlug}
                     datasetSlug={d.id}

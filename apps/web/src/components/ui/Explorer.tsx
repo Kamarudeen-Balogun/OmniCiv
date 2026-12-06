@@ -92,17 +92,20 @@ export function Explorer<T>({
 
   return (
     <div>
-      {/* Toolbar — one sticky card, collapsed by default. It sticks
-          top-14, flush under the 56px app header, with a SOLID
+      {/* Toolbar — one sticky card, collapsed by default. From sm up it
+          sticks top-14, flush under the 56px app header, with a SOLID
           background, so cards scrolling under it never show through.
-          It is short in both states — one row collapsed, filter pills
-          only when the user asked for them — so unlike the old
-          always-tall toolbar it never covers a big slice of the page.
-          The search input lives outside the expandable part, so typing
-          and filtering work while collapsed. */}
-      <div className="sticky top-14 z-10 mb-4 rounded-xl border border-border bg-surface p-3 shadow-sm">
+          On phones it is NOT sticky: the header plus this bar would eat
+          ~120px of a small screen and the bar covered the top of the
+          first card when scrolled (fix-list, 2026-12-06), so on mobile
+          it scrolls away with the page instead. The search input takes
+          the full first row on phones (basis-full) — sharing the row
+          with the sort select squeezed it to ~90px and its placeholder
+          read "Search datase…" — and the sort/filter controls wrap to
+          the second row. */}
+      <div className="z-10 mb-4 rounded-xl border border-border bg-surface p-3 shadow-sm sm:sticky sm:top-14">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1 basis-full sm:basis-0">
             <Icon
               name="search"
               size={16}
