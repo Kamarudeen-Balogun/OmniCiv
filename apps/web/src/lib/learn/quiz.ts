@@ -185,9 +185,11 @@ export function gradeAttempt(
  * and NEVER to reach the hard core floor. The first version ordered
  * the pool fresh-first but still backfilled the floor from seen core,
  * so a second Mohr–Coulomb retake replayed 3–5 just-seen core
- * questions verbatim: the bank has only 7 core groups and one attempt
+ * questions verbatim: the bank had only 7 core groups and one attempt
  * spends 6 of them, leaving 1–3 fresh core groups against a floor of
- * 6. The floor still binds every attempt the fresh pool can supply it
+ * 6. (The 2026-12-06 bank expansion added an 8th core group — the
+ * specimen-1 trio on σ₃′ = 100, σ₁′ = 317.72 kPa — so a second retake
+ * has more fresh core to draw on.) The floor still binds every attempt the fresh pool can supply it
  * for (first attempts always meet it); on a retake where the pool
  * cannot supply 6 fresh core, the attempt fills with fresh non-core
  * instead of replaying what the learner has just answered — a retake

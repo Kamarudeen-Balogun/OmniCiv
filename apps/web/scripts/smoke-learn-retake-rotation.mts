@@ -30,6 +30,13 @@
  * the scenario "triaxial-envelope-figure": at most one per attempt, and
  * a retake avoids the figure when the previous attempt used it (case 7).
  *
+ * The bank expansion (2026-12-06, same day): radius/centre/deviator
+ * core variants on the worked example's first specimen (effective
+ * σ₃′ = 100, σ₁′ = 317.72 kPa) share the scenario "triaxial-100-318"
+ * — an 8th core group (case 8), so a second retake keeps fresh core
+ * to draw on instead of filling only with non-core. The bank is now
+ * 32 questions, 12 core, 8 core groups.
+ *
  * Run from apps/web:
  *   npx tsx --tsconfig ./scripts/smoke-tsconfig.json scripts/smoke-learn-retake-rotation.mts
  * (plain tsx — quiz.ts has no server-only imports. Exit 1 on any
@@ -169,10 +176,12 @@ check("bank asks 10", quizAskCount(bank20.length), 10);
 }
 
 // 6) LIVE FAILURE reproduction (2026-12-06): the real Mohr–Coulomb bank
-// (29 questions, 9 core, 7 core groups, asks 10). A full attempt spends
-// 6 of the 7 core groups, so a second retake avoiding the first attempt
-// has only 1–3 fresh core groups left — the old sampler backfilled the
-// 6-core floor from seen core and replayed 3–5 just-seen core questions
+// (32 questions, 12 core, 8 core groups, asks 10 — the 8th core group
+// is the specimen-1 trio added the same day; before it the bank was 29
+// questions, 9 core, 7 core groups). A full attempt spends 6 of the
+// core groups, so a second retake avoiding the first attempt has only
+// 1–3 fresh core groups left — the old sampler backfilled the 6-core
+// floor from seen core and replayed 3–5 just-seen core questions
 // verbatim (seed 23 reproduced the live 5: mc-circle-fresh, mc-centre,
 // es-def, fe-phi, order-specimen1). With the fix the second retake is
 // 10 fully fresh questions — no verbatim repeats, no same-scenario
@@ -185,7 +194,7 @@ check("bank asks 10", quizAskCount(bank20.length), 10);
     console.log("FAIL real-bank: mohr-coulomb course missing");
   } else {
     const bank = mohr.quiz;
-    check("real-bank: 29 questions", bank.length, 29);
+    check("real-bank: 32 questions", bank.length, 32);
     check("real-bank: asks 10", quizAskCount(bank.length), 10);
     for (const seed of [7, 11, 23, 42, 99]) {
       const a1 = buildQuizAttempt(bank, seededRand(seed));
@@ -259,6 +268,57 @@ check("bank asks 10", quizAskCount(bank20.length), 10);
       check(`figure seed ${seed}: attempt 2 at most one figure question`, graph2.length <= 1, true);
       if (graph1.length > 0) {
         check(`figure seed ${seed}: attempt 2 avoids the figure after attempt 1 used it`, graph2.length, 0);
+      }
+    }
+  }
+}
+
+// 8) SPECIMEN-1 EXPANSION (2026-12-06): radius / centre / deviator core
+// variants on the worked example's first specimen (effective σ₃′ = 100,
+// σ₁′ = 317.72 kPa — TRIAXIAL_EXAMPLE: t = 108.9, s′ = 208.9,
+// q = 217.72). All three are core and share the scenario
+// "triaxial-100-318", so the sampler treats the trio as one core group:
+// at most one per attempt, and a retake avoids the specimen when the
+// previous attempt used it. The expansion takes the bank from 7 to 8
+// core groups, so a second retake keeps fresh core to draw on.
+{
+  const mohr = getCourse("mohr-coulomb");
+  if (!mohr) {
+    failures += 1;
+    console.log("FAIL specimen-1: mohr-coulomb course missing");
+  } else {
+    const bank = mohr.quiz;
+    const trio = bank.filter(
+      (q) => q.id === "mc-radius-s1" || q.id === "mc-centre-s1" || q.id === "mc-deviator-s1",
+    );
+    check("specimen-1: all three questions exist", trio.length, 3);
+    check("specimen-1: all three are core", trio.every((q) => q.core), true);
+    check(
+      "specimen-1: all three share one scenario",
+      [...new Set(trio.map((q) => q.scenario))],
+      ["triaxial-100-318"],
+    );
+    check(
+      "specimen-1: prompts are self-contained (no cross-reference)",
+      trio.every((q) => !/that same test|that second test|another test|second test/i.test(q.prompt)),
+      true,
+    );
+    check(
+      "specimen-1: bank now has 8 core groups",
+      new Set(bank.filter((q) => q.core).map((q) => q.scenario ?? `q:${q.id}`)).size,
+      8,
+    );
+    check("specimen-1: bank now has 12 core questions", bank.filter((q) => q.core).length, 12);
+    for (const seed of [7, 11, 23, 42, 99]) {
+      const a1 = buildQuizAttempt(bank, seededRand(seed));
+      const s1 = a1.filter((q) => q.scenario === "triaxial-100-318");
+      check(`specimen-1 seed ${seed}: attempt 1 at most one trio question`, s1.length <= 1, true);
+      const avoid1 = new Set(a1.map((q) => q.id));
+      const a2 = buildQuizAttempt(bank, seededRand(seed + 1000), avoid1);
+      const s2 = a2.filter((q) => q.scenario === "triaxial-100-318");
+      check(`specimen-1 seed ${seed}: attempt 2 at most one trio question`, s2.length <= 1, true);
+      if (s1.length > 0) {
+        check(`specimen-1 seed ${seed}: attempt 2 avoids the trio after attempt 1 used it`, s2.length, 0);
       }
     }
   }
