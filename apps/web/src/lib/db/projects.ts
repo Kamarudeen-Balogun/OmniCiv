@@ -758,10 +758,12 @@ function slugify(s: string): string {
 /**
  * Create a project in the current workspace and return its slug. This is the
  * write half of the Projects layer — the "name your project" path the user asked
- * for. The slug is derived from the name and made unique within the workspace
- * (append -2, -3, …); sort_order is max+1 so the new project sorts newest-first
- * exactly like `fetchProjects` expects. New projects start as drafts with no
- * standards attached yet.
+ * for. The slug is derived from the name and made unique across ALL projects
+ * (append -2, -3, …); the DB index projects_slug_uniq is global on slug, so a
+ * per-workspace check would still collide on the second same-named project
+ * (same bug as datasets, fixed 2026-12-06). sort_order is max+1 so the new
+ * project sorts newest-first exactly like `fetchProjects` expects. New projects
+ * start as drafts with no standards attached yet.
  */
 export async function createProject(input: CreateProjectInput): Promise<CreateProjectResult> {
   const name = input.name?.trim();
@@ -769,12 +771,11 @@ export async function createProject(input: CreateProjectInput): Promise<CreatePr
 
   const { db, workspaceId, userId } = await getDbContext();
 
-  // Unique slug within the workspace.
+  // Unique slug across all projects (the DB index is global on slug).
   const base = slugify(name) || "project";
   const { data: existing, error: exErr } = await db
     .from("projects")
     .select("slug")
-    .eq("workspace_id", workspaceId)
     .like("slug", `${base}%`);
   if (exErr) return { ok: false, error: `Could not create project: ${exErr.message}` };
   const taken = new Set((existing ?? []).map((r) => r.slug));
@@ -866,8 +867,11 @@ function parsePastedData(text: string): {
  * action on the project Data tab. Until R2 file storage is wired, we honestly
  * record the dataset's identity and — when the user pastes their CSV — a
  * verified row count and column list, marking it `pending` (not yet validated
- * against a standard schema). The slug is unique within the project and
- * sort_order is max+1 so it sorts newest-first exactly like `fetchDatasets`.
+ * against a standard schema). The slug is unique across ALL projects — the DB
+ * index datasets_slug_uniq is global on slug, so the collision check must not
+ * filter by project (loading the same samples into a second project used to
+ * fail with a duplicate-key error) — and sort_order is max+1 so it sorts
+ * newest-first exactly like `fetchDatasets`.
  */
 export async function createDataset(input: CreateDatasetInput): Promise<CreateDatasetResult> {
   const name = input.name?.trim();
@@ -879,12 +883,12 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
   const editError = await requireProjectEditor(db, userId, projectId);
   if (editError) return { ok: false, error: editError };
 
-  // Unique slug within the project (append -2, -3, … on collision).
+  // Unique slug across all projects — the DB index is global on slug
+  // (append -2, -3, … on collision).
   const base = slugify(name) || "dataset";
   const { data: existing, error: exErr } = await db
     .from("datasets")
     .select("slug")
-    .eq("project_id", projectId)
     .like("slug", `${base}%`);
   if (exErr) return { ok: false, error: `Could not create dataset: ${exErr.message}` };
   const taken = new Set((existing ?? []).map((r) => r.slug));
