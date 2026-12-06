@@ -2658,6 +2658,292 @@ export type ComputeBody = {
   swQUnit?: string; // H13 — sewer_design Q unit ("m3/s" | "L/s" | "m3/day")
   bcDfUnit?: string; // H13 — bearing_capacity Df unit ("m" | "mm")
   seDfUnit?: string; // H13 — settlement Df unit ("m" | "mm")
+  // H13 — unit fields, one per module (the body carries one module at a time).
+  // Each field is only sent to the engine when it differs from the default,
+  // so a run that never touches a unit selector is byte-identical to before.
+  // geotech.triaxial
+  txSpecimenSizeUnit?: string; // H13 — geotech.triaxial specimen_size_unit ("mm" | "m"; default "mm")
+  txStressUnit?: string; // H13 — geotech.triaxial stress_unit ("kPa" | "MPa"; default "kPa")
+  // geotech.particle_size
+  psApertureUnit?: string; // H13 — geotech.particle_size aperture_unit ("mm" | "m"; default "mm")
+  // geotech.direct_shear
+  dsBoxSideUnit?: string; // H13 — geotech.direct_shear box_side_unit ("mm" | "m"; default "mm")
+  dsNormalLoadUnit?: string; // H13 — geotech.direct_shear normal_load_unit ("N" | "kN"; default "N")
+  // geotech.lateral_earth_pressure
+  lepLengthUnit?: string; // H13 — geotech.lateral_earth_pressure length_unit ("m" | "mm"; default "m")
+  lepStressUnit?: string; // H13 — geotech.lateral_earth_pressure stress_unit ("kPa" | "MPa"; default "kPa")
+  // geotech.slope_stability
+  ssLengthUnit?: string; // H13 — geotech.slope_stability length_unit ("m" | "mm"; default "m")
+  ssStressUnit?: string; // H13 — geotech.slope_stability stress_unit ("kPa" | "MPa"; default "kPa")
+  // geotech.consolidation
+  consH0Unit?: string; // H13 — geotech.consolidation H0_unit ("m" | "mm"; default "m")
+  consStressUnit?: string; // H13 — geotech.consolidation stress_unit ("kPa" | "MPa"; default "kPa")
+  consSpecHeightUnit?: string; // H13 — geotech.consolidation spec_height_unit ("mm" | "m"; default "mm")
+  // geotech.pile_group
+  pgLengthUnit?: string; // H13 — geotech.pile_group length_unit ("m" | "mm"; default "m")
+  pgSingleCapacityUnit?: string; // H13 — geotech.pile_group single_capacity_unit ("kN" | "N"; default "kN")
+  pgStressUnit?: string; // H13 — geotech.pile_group stress_unit ("kPa" | "MPa"; default "kPa")
+  // geotech.spt_cpt_correlation
+  spRodLengthUnit?: string; // H13 — geotech.spt_cpt_correlation rod_length_unit ("m" | "mm"; default "m")
+  spBoreholeDiameterUnit?: string; // H13 — geotech.spt_cpt_correlation borehole_diameter_unit ("mm" | "m"; default "mm")
+  spStressUnit?: string; // H13 — geotech.spt_cpt_correlation stress_unit ("kPa" | "MPa"; default "kPa")
+  // geotech.permeability
+  pmLengthUnit?: string; // H13 — geotech.permeability length_unit ("mm" | "m"; default "mm")
+  // geotech.cbr
+  cbrLoadUnit?: string; // H13 — geotech.cbr load_unit ("kN" | "N"; default "kN")
+  // struct.axial_stress
+  axForceUnit?: string; // H13 — struct.axial_stress force_unit ("kN" | "N"; default "kN")
+  axLengthUnit?: string; // H13 — struct.axial_stress length_unit ("m" | "mm"; default "m")
+  axStressUnit?: string; // H13 — struct.axial_stress stress_unit ("MPa" | "kPa"; default "MPa")
+  // struct.bending_stress
+  bnMomentUnit?: string; // H13 — struct.bending_stress moment_unit ("kN·m" | "N·m"; default "kN·m")
+  bnLengthUnit?: string; // H13 — struct.bending_stress length_unit ("mm" | "m"; default "mm")
+  // struct.shear_stress
+  shrForceUnit?: string; // H13 — struct.shear_stress force_unit ("kN" | "N"; default "kN")
+  shrLengthUnit?: string; // H13 — struct.shear_stress length_unit ("mm" | "m"; default "mm")
+  // struct.torsion
+  toMomentUnit?: string; // H13 — struct.torsion moment_unit ("kN·m" | "N·m"; default "kN·m")
+  toDiameterUnit?: string; // H13 — struct.torsion diameter_unit ("mm" | "m"; default "mm")
+  toLengthUnit?: string; // H13 — struct.torsion length_unit ("m" | "mm"; default "m")
+  // struct.rc_beam_flexure
+  rcBUnit?: string; // H13 — struct.rc_beam_flexure b_unit ("mm" | "m"; default "mm")
+  rcDUnit?: string; // H13 — struct.rc_beam_flexure d_unit ("mm" | "m"; default "mm")
+  rcHUnit?: string; // H13 — struct.rc_beam_flexure h_unit ("mm" | "m"; default "mm")
+  rcBfUnit?: string; // H13 — struct.rc_beam_flexure bf_unit ("mm" | "m"; default "mm")
+  rcHfUnit?: string; // H13 — struct.rc_beam_flexure hf_unit ("mm" | "m"; default "mm")
+  rcBwUnit?: string; // H13 — struct.rc_beam_flexure bw_unit ("mm" | "m"; default "mm")
+  rcDPrimeUnit?: string; // H13 — struct.rc_beam_flexure d_prime_unit ("mm" | "m"; default "mm")
+  rcMEdUnit?: string; // H13 — struct.rc_beam_flexure M_Ed_unit ("kN·m" | "N·m"; default "kN·m")
+  rcFckUnit?: string; // H13 — struct.rc_beam_flexure fck_unit ("MPa" | "kPa"; default "MPa")
+  rcFykUnit?: string; // H13 — struct.rc_beam_flexure fyk_unit ("MPa" | "kPa"; default "MPa")
+  // struct.rc_beam_shear
+  rsBUnit?: string; // H13 — struct.rc_beam_shear b_unit ("mm" | "m"; default "mm")
+  rsDUnit?: string; // H13 — struct.rc_beam_shear d_unit ("mm" | "m"; default "mm")
+  rsBwUnit?: string; // H13 — struct.rc_beam_shear bw_unit ("mm" | "m"; default "mm")
+  rsSUnit?: string; // H13 — struct.rc_beam_shear s_unit ("mm" | "m"; default "mm")
+  rsVEdUnit?: string; // H13 — struct.rc_beam_shear V_Ed_unit ("kN" | "N"; default "kN")
+  rsNEdUnit?: string; // H13 — struct.rc_beam_shear N_Ed_unit ("kN" | "N"; default "kN")
+  rsFckUnit?: string; // H13 — struct.rc_beam_shear fck_unit ("MPa" | "kPa"; default "MPa")
+  rsFykUnit?: string; // H13 — struct.rc_beam_shear fyk_unit ("MPa" | "kPa"; default "MPa")
+  // struct.rc_column
+  rcolBUnit?: string; // H13 — struct.rc_column b_unit ("mm" | "m"; default "mm")
+  rcolHUnit?: string; // H13 — struct.rc_column h_unit ("mm" | "m"; default "mm")
+  rcolDUnit?: string; // H13 — struct.rc_column D_unit ("mm" | "m"; default "mm")
+  rcolCoverUnit?: string; // H13 — struct.rc_column cover_unit ("mm" | "m"; default "mm")
+  rcolNEdUnit?: string; // H13 — struct.rc_column N_Ed_unit ("kN" | "N"; default "kN")
+  rcolMEdUnit?: string; // H13 — struct.rc_column M_Ed_unit ("kN·m" | "N·m"; default "kN·m")
+  rcolMEdxUnit?: string; // H13 — struct.rc_column M_Edx_unit ("kN·m" | "N·m"; default "kN·m")
+  rcolMEdyUnit?: string; // H13 — struct.rc_column M_Edy_unit ("kN·m" | "N·m"; default "kN·m")
+  rcolFckUnit?: string; // H13 — struct.rc_column fck_unit ("MPa" | "kPa"; default "MPa")
+  rcolFykUnit?: string; // H13 — struct.rc_column fyk_unit ("MPa" | "kPa"; default "MPa")
+  // struct.rc_section
+  rcSecBUnit?: string; // H13 — struct.rc_section b_unit ("mm" | "m"; default "mm")
+  rcSecHUnit?: string; // H13 — struct.rc_section h_unit ("mm" | "m"; default "mm")
+  rcSecDUnit?: string; // H13 — struct.rc_section d_unit ("mm" | "m"; default "mm")
+  rcSecCoverUnit?: string; // H13 — struct.rc_section cover_unit ("mm" | "m"; default "mm")
+  rcSecSUnit?: string; // H13 — struct.rc_section s_unit ("mm" | "m"; default "mm")
+  rcSecFckUnit?: string; // H13 — struct.rc_section fck_unit ("MPa" | "kPa"; default "MPa")
+  rcSecFykUnit?: string; // H13 — struct.rc_section fyk_unit ("MPa" | "kPa"; default "MPa")
+  rcSecNEdUnit?: string; // H13 — struct.rc_section N_Ed_unit ("kN" | "N"; default "kN")
+  rcSecMEdUnit?: string; // H13 — struct.rc_section M_Ed_unit ("kN·m" | "N·m"; default "kN·m")
+  rcSecVEdUnit?: string; // H13 — struct.rc_section V_Ed_unit ("kN" | "N"; default "kN")
+  // struct.column_buckling
+  colLengthUnit?: string; // H13 — struct.column_buckling length_unit ("mm" | "m"; default "mm")
+  colStressUnit?: string; // H13 — struct.column_buckling stress_unit ("MPa" | "kPa"; default "MPa")
+  colForceUnit?: string; // H13 — struct.column_buckling force_unit ("kN" | "N"; default "kN")
+  // struct.pad_footing
+  pdNEdUnit?: string; // H13 — struct.pad_footing N_Ed_unit ("kN" | "N"; default "kN")
+  pdQAllowUnit?: string; // H13 — struct.pad_footing q_allow_unit ("kPa" | "MPa"; default "kPa")
+  pdBUnit?: string; // H13 — struct.pad_footing B_unit ("mm" | "m"; default "mm")
+  pdLUnit?: string; // H13 — struct.pad_footing L_unit ("mm" | "m"; default "mm")
+  pdBcUnit?: string; // H13 — struct.pad_footing bc_unit ("mm" | "m"; default "mm")
+  pdHcUnit?: string; // H13 — struct.pad_footing hc_unit ("mm" | "m"; default "mm")
+  pdDUnit?: string; // H13 — struct.pad_footing d_unit ("mm" | "m"; default "mm")
+  pdHUnit?: string; // H13 — struct.pad_footing h_unit ("mm" | "m"; default "mm")
+  pdFckUnit?: string; // H13 — struct.pad_footing fck_unit ("MPa" | "kPa"; default "MPa")
+  pdFykUnit?: string; // H13 — struct.pad_footing fyk_unit ("MPa" | "kPa"; default "MPa")
+  // struct.strip_footing
+  stNEdUnit?: string; // H13 — struct.strip_footing N_Ed_unit ("kN/m" | "N/m"; default "kN/m")
+  stQAllowUnit?: string; // H13 — struct.strip_footing q_allow_unit ("kPa" | "MPa"; default "kPa")
+  stBUnit?: string; // H13 — struct.strip_footing B_unit ("mm" | "m"; default "mm")
+  stTUnit?: string; // H13 — struct.strip_footing t_unit ("mm" | "m"; default "mm")
+  stDUnit?: string; // H13 — struct.strip_footing d_unit ("mm" | "m"; default "mm")
+  stHUnit?: string; // H13 — struct.strip_footing h_unit ("mm" | "m"; default "mm")
+  stFckUnit?: string; // H13 — struct.strip_footing fck_unit ("MPa" | "kPa"; default "MPa")
+  stFykUnit?: string; // H13 — struct.strip_footing fyk_unit ("MPa" | "kPa"; default "MPa")
+  // struct.raft_foundation
+  rfNTotalUnit?: string; // H13 — struct.raft_foundation N_total_unit ("kN" | "N"; default "kN")
+  rfMXUnit?: string; // H13 — struct.raft_foundation M_x_unit ("kN·m" | "N·m"; default "kN·m")
+  rfMYUnit?: string; // H13 — struct.raft_foundation M_y_unit ("kN·m" | "N·m"; default "kN·m")
+  rfQAllowUnit?: string; // H13 — struct.raft_foundation q_allow_unit ("kPa" | "MPa"; default "kPa")
+  rfBUnit?: string; // H13 — struct.raft_foundation B_unit ("mm" | "m"; default "mm")
+  rfLUnit?: string; // H13 — struct.raft_foundation L_unit ("mm" | "m"; default "mm")
+  rfNColUnit?: string; // H13 — struct.raft_foundation N_col_unit ("kN" | "N"; default "kN")
+  rfBcUnit?: string; // H13 — struct.raft_foundation bc_unit ("mm" | "m"; default "mm")
+  rfHcUnit?: string; // H13 — struct.raft_foundation hc_unit ("mm" | "m"; default "mm")
+  rfEdgeBUnit?: string; // H13 — struct.raft_foundation edge_B_unit ("mm" | "m"; default "mm")
+  rfEdgeLUnit?: string; // H13 — struct.raft_foundation edge_L_unit ("mm" | "m"; default "mm")
+  rfDUnit?: string; // H13 — struct.raft_foundation d_unit ("mm" | "m"; default "mm")
+  rfHUnit?: string; // H13 — struct.raft_foundation h_unit ("mm" | "m"; default "mm")
+  rfFckUnit?: string; // H13 — struct.raft_foundation fck_unit ("MPa" | "kPa"; default "MPa")
+  rfFykUnit?: string; // H13 — struct.raft_foundation fyk_unit ("MPa" | "kPa"; default "MPa")
+  // struct.combined_footing
+  cbN1Unit?: string; // H13 — struct.combined_footing N1_unit ("kN" | "N"; default "kN")
+  cbN2Unit?: string; // H13 — struct.combined_footing N2_unit ("kN" | "N"; default "kN")
+  cbSUnit?: string; // H13 — struct.combined_footing s_unit ("mm" | "m"; default "mm")
+  cbQAllowUnit?: string; // H13 — struct.combined_footing q_allow_unit ("kPa" | "MPa"; default "kPa")
+  cbBUnit?: string; // H13 — struct.combined_footing B_unit ("mm" | "m"; default "mm")
+  cbLUnit?: string; // H13 — struct.combined_footing L_unit ("mm" | "m"; default "mm")
+  cbB1Unit?: string; // H13 — struct.combined_footing B1_unit ("mm" | "m"; default "mm")
+  cbB2Unit?: string; // H13 — struct.combined_footing B2_unit ("mm" | "m"; default "mm")
+  cbBc1Unit?: string; // H13 — struct.combined_footing bc1_unit ("mm" | "m"; default "mm")
+  cbHc1Unit?: string; // H13 — struct.combined_footing hc1_unit ("mm" | "m"; default "mm")
+  cbBc2Unit?: string; // H13 — struct.combined_footing bc2_unit ("mm" | "m"; default "mm")
+  cbHc2Unit?: string; // H13 — struct.combined_footing hc2_unit ("mm" | "m"; default "mm")
+  cbDUnit?: string; // H13 — struct.combined_footing d_unit ("mm" | "m"; default "mm")
+  cbHUnit?: string; // H13 — struct.combined_footing h_unit ("mm" | "m"; default "mm")
+  cbFckUnit?: string; // H13 — struct.combined_footing fck_unit ("MPa" | "kPa"; default "MPa")
+  cbFykUnit?: string; // H13 — struct.combined_footing fyk_unit ("MPa" | "kPa"; default "MPa")
+  // struct.rc_slab
+  slLUnit?: string; // H13 — struct.rc_slab L_unit ("mm" | "m"; default "mm")
+  slWEdUnit?: string; // H13 — struct.rc_slab w_Ed_unit ("kN/m²" | "N/m²"; default "kN/m²")
+  slMSpanUnit?: string; // H13 — struct.rc_slab M_span_unit ("kN·m/m" | "N·m/m"; default "kN·m/m")
+  slMSupUnit?: string; // H13 — struct.rc_slab M_sup_unit ("kN·m/m" | "N·m/m"; default "kN·m/m")
+  slDUnit?: string; // H13 — struct.rc_slab d_unit ("mm" | "m"; default "mm")
+  slHUnit?: string; // H13 — struct.rc_slab h_unit ("mm" | "m"; default "mm")
+  slNEdUnit?: string; // H13 — struct.rc_slab N_Ed_unit ("kN" | "N"; default "kN")
+  slBcUnit?: string; // H13 — struct.rc_slab bc_unit ("mm" | "m"; default "mm")
+  slHcUnit?: string; // H13 — struct.rc_slab hc_unit ("mm" | "m"; default "mm")
+  slFckUnit?: string; // H13 — struct.rc_slab fck_unit ("MPa" | "kPa"; default "MPa")
+  slFykUnit?: string; // H13 — struct.rc_slab fyk_unit ("MPa" | "kPa"; default "MPa")
+  // struct.rc_slab_two_way
+  twLxUnit?: string; // H13 — struct.rc_slab_two_way lx_unit ("mm" | "m"; default "mm")
+  twLyUnit?: string; // H13 — struct.rc_slab_two_way ly_unit ("mm" | "m"; default "mm")
+  twWEdUnit?: string; // H13 — struct.rc_slab_two_way w_Ed_unit ("kN/m²" | "N/m²"; default "kN/m²")
+  twMSxSupUnit?: string; // H13 — struct.rc_slab_two_way M_sx_sup_unit ("kN·m/m" | "N·m/m"; default "kN·m/m")
+  twMSxSpanUnit?: string; // H13 — struct.rc_slab_two_way M_sx_span_unit ("kN·m/m" | "N·m/m"; default "kN·m/m")
+  twMSySupUnit?: string; // H13 — struct.rc_slab_two_way M_sy_sup_unit ("kN·m/m" | "N·m/m"; default "kN·m/m")
+  twMSySpanUnit?: string; // H13 — struct.rc_slab_two_way M_sy_span_unit ("kN·m/m" | "N·m/m"; default "kN·m/m")
+  twDUnit?: string; // H13 — struct.rc_slab_two_way d_unit ("mm" | "m"; default "mm")
+  twDyUnit?: string; // H13 — struct.rc_slab_two_way dy_unit ("mm" | "m"; default "mm")
+  twHUnit?: string; // H13 — struct.rc_slab_two_way h_unit ("mm" | "m"; default "mm")
+  twFcuUnit?: string; // H13 — struct.rc_slab_two_way fcu_unit ("MPa" | "kPa"; default "MPa")
+  twFyUnit?: string; // H13 — struct.rc_slab_two_way fy_unit ("MPa" | "kPa"; default "MPa")
+  // struct.rc_slab_ddm
+  ddmL1Unit?: string; // H13 — struct.rc_slab_ddm l1_unit ("mm" | "m"; default "mm")
+  ddmL2Unit?: string; // H13 — struct.rc_slab_ddm l2_unit ("mm" | "m"; default "mm")
+  ddmC1Unit?: string; // H13 — struct.rc_slab_ddm c1_unit ("mm" | "m"; default "mm")
+  ddmC2Unit?: string; // H13 — struct.rc_slab_ddm c2_unit ("mm" | "m"; default "mm")
+  ddmQuUnit?: string; // H13 — struct.rc_slab_ddm qu_unit ("kN/m²" | "N/m²"; default "kN/m²")
+  ddmDeadUnit?: string; // H13 — struct.rc_slab_ddm D_unit ("kN/m²" | "N/m²"; default "kN/m²")
+  ddmLiveUnit?: string; // H13 — struct.rc_slab_ddm L_unit ("kN/m²" | "N/m²"; default "kN/m²")
+  ddmHUnit?: string; // H13 — struct.rc_slab_ddm h_unit ("mm" | "m"; default "mm")
+  ddmDUnit?: string; // H13 — struct.rc_slab_ddm d_unit ("mm" | "m"; default "mm")
+  ddmFcUnit?: string; // H13 — struct.rc_slab_ddm fc_unit ("MPa" | "kPa"; default "MPa")
+  ddmFyUnit?: string; // H13 — struct.rc_slab_ddm fy_unit ("MPa" | "kPa"; default "MPa")
+  // struct.steel_beam
+  sbLengthUnit?: string; // H13 — struct.steel_beam length_unit ("mm" | "m"; default "mm")
+  sbMomentUnit?: string; // H13 — struct.steel_beam moment_unit ("kN·m" | "N·m"; default "kN·m")
+  sbUdlUnit?: string; // H13 — struct.steel_beam udl_unit ("kN/m" | "N/m"; default "kN/m")
+  sbStressUnit?: string; // H13 — struct.steel_beam stress_unit ("MPa" | "kPa"; default "MPa")
+  // struct.steel_tension
+  tnLengthUnit?: string; // H13 — struct.steel_tension length_unit ("mm" | "m"; default "mm")
+  tnStressUnit?: string; // H13 — struct.steel_tension stress_unit ("MPa" | "kPa"; default "MPa")
+  // struct.steel_bolted_connection
+  cnLengthUnit?: string; // H13 — struct.steel_bolted_connection length_unit ("mm" | "m"; default "mm")
+  cnStressUnit?: string; // H13 — struct.steel_bolted_connection stress_unit ("MPa" | "kPa"; default "MPa")
+  cnForceUnit?: string; // H13 — struct.steel_bolted_connection force_unit ("kN" | "N"; default "kN")
+  // struct.wind_load
+  wlLengthUnit?: string; // H13 — struct.wind_load length_unit ("m" | "mm"; default "m")
+  // struct.seismic_base_shear
+  eqForceUnit?: string; // H13 — struct.seismic_base_shear force_unit ("kN" | "N"; default "kN")
+  eqLengthUnit?: string; // H13 — struct.seismic_base_shear length_unit ("m" | "mm"; default "m")
+  // struct.steel_column
+  scLengthUnit?: string; // H13 — struct.steel_column length_unit ("mm" | "m"; default "mm")
+  scStressUnit?: string; // H13 — struct.steel_column stress_unit ("MPa" | "kPa"; default "MPa")
+  scForceUnit?: string; // H13 — struct.steel_column force_unit ("kN" | "N"; default "kN")
+  // hyd.manning
+  mnBUnit?: string; // H13 — hyd.manning b_unit ("m" | "mm"; default "m")
+  mnDiameterUnit?: string; // H13 — hyd.manning diameter_unit ("m" | "mm"; default "m")
+  mnYUnit?: string; // H13 — hyd.manning y_unit ("m" | "mm"; default "m")
+  mnTargetQUnit?: string; // H13 — hyd.manning target_Q_unit ("m3/s" | "L/s"; default "m3/s")
+  // hyd.hydraulic_jump
+  hjY1Unit?: string; // H13 — hyd.hydraulic_jump y1_unit ("m" | "mm"; default "m")
+  // hyd.pipe_flow
+  pfLUnit?: string; // H13 — hyd.pipe_flow L_unit ("m" | "mm"; default "m")
+  pfDUnit?: string; // H13 — hyd.pipe_flow D_unit ("m" | "mm"; default "m")
+  pfQUnit?: string; // H13 — hyd.pipe_flow Q_unit ("m3/s" | "L/s"; default "m3/s")
+  pfHfAvailableUnit?: string; // H13 — hyd.pipe_flow hf_available_unit ("m" | "mm"; default "m")
+  // hyd.flood_frequency
+  hfMeanUnit?: string; // H13 — hyd.flood_frequency mean_unit ("m3/s" | "L/s"; default "m3/s")
+  hfStdDevUnit?: string; // H13 — hyd.flood_frequency std_dev_unit ("m3/s" | "L/s"; default "m3/s")
+  // hyd.hydrostatic_pressure
+  hpDepthUnit?: string; // H13 — hyd.hydrostatic_pressure depth_unit ("m" | "mm"; default "m")
+  hpTopDepthUnit?: string; // H13 — hyd.hydrostatic_pressure top_depth_unit ("m" | "mm"; default "m")
+  hpGateHeightUnit?: string; // H13 — hyd.hydrostatic_pressure gate_height_unit ("m" | "mm"; default "m")
+  hpGateWidthUnit?: string; // H13 — hyd.hydrostatic_pressure gate_width_unit ("m" | "mm"; default "m")
+  hpPAtmUnit?: string; // H13 — hyd.hydrostatic_pressure p_atm_unit ("kPa" | "MPa"; default "kPa")
+  // hyd.venturi_meter
+  vnD1Unit?: string; // H13 — hyd.venturi_meter D1_unit ("m" | "mm"; default "m")
+  vnD2Unit?: string; // H13 — hyd.venturi_meter D2_unit ("m" | "mm"; default "m")
+  vnQUnit?: string; // H13 — hyd.venturi_meter Q_unit ("m3/s" | "L/s"; default "m3/s")
+  // hyd.pump_sizing
+  puQUnit?: string; // H13 — hyd.pump_sizing Q_unit ("m3/s" | "L/s"; default "m3/s")
+  puLUnit?: string; // H13 — hyd.pump_sizing L_unit ("m" | "mm"; default "m")
+  puDUnit?: string; // H13 — hyd.pump_sizing D_unit ("m" | "mm"; default "m")
+  // mat.concrete_strength
+  csLoadUnit?: string; // H13 — mat.concrete_strength load_unit ("kN" | "N"; default "kN")
+  csSpecifiedStrengthUnit?: string; // H13 — mat.concrete_strength specified_strength_unit ("MPa" | "kPa"; default "MPa")
+  // mat.flexural_strength
+  flexSpanUnit?: string; // H13 — mat.flexural_strength span_unit ("mm" | "m"; default "mm")
+  flexWidthUnit?: string; // H13 — mat.flexural_strength width_unit ("mm" | "m"; default "mm")
+  flexDepthUnit?: string; // H13 — mat.flexural_strength depth_unit ("mm" | "m"; default "mm")
+  flexLoadUnit?: string; // H13 — mat.flexural_strength load_unit ("kN" | "N"; default "kN")
+  flexSpecifiedStrengthUnit?: string; // H13 — mat.flexural_strength specified_strength_unit ("MPa" | "kPa"; default "MPa")
+  // mat.concrete_mix_design
+  cmFckUnit?: string; // H13 — mat.concrete_mix_design fck_unit ("MPa" | "kPa"; default "MPa")
+  cmStdDevUnit?: string; // H13 — mat.concrete_mix_design std_dev_unit ("MPa" | "kPa"; default "MPa")
+  // mat.aggregate_grading
+  agSieveUnit?: string; // H13 — mat.aggregate_grading sieve_unit ("mm" | "m"; default "mm")
+  // mat.steel_tensile
+  tsDiameterUnit?: string; // H13 — mat.steel_tensile diameter_unit ("mm" | "m"; default "mm")
+  tsWidthUnit?: string; // H13 — mat.steel_tensile width_unit ("mm" | "m"; default "mm")
+  tsThicknessUnit?: string; // H13 — mat.steel_tensile thickness_unit ("mm" | "m"; default "mm")
+  tsGaugeLengthUnit?: string; // H13 — mat.steel_tensile gauge_length_unit ("mm" | "m"; default "mm")
+  tsYieldLoadUnit?: string; // H13 — mat.steel_tensile yield_load_unit ("kN" | "N"; default "kN")
+  tsMaxLoadUnit?: string; // H13 — mat.steel_tensile max_load_unit ("kN" | "N"; default "kN")
+  tsFinalLengthUnit?: string; // H13 — mat.steel_tensile final_length_unit ("mm" | "m"; default "mm")
+  tsMinYieldUnit?: string; // H13 — mat.steel_tensile min_yield_unit ("MPa" | "kPa"; default "MPa")
+  tsMinUltimateUnit?: string; // H13 — mat.steel_tensile min_ultimate_unit ("MPa" | "kPa"; default "MPa")
+  // mat.slump
+  smSlumpUnit?: string; // H13 — mat.slump slump_unit ("mm" | "m"; default "mm")
+  // svy.traverse_bowditch — lengthsUnit is shared with circular_curve + vertical_curve
+  lengthsUnit?: string; // H13 — traverse / circular / vertical lengths_unit ("m" | "mm"; default "m")
+  // transport.pavement_traffic
+  ptAxleLoadUnit?: string; // H13 — transport.pavement_traffic axle_load_unit ("kN" | "N"; default "kN")
+  // transport.pavement_flexible
+  pvD1Unit?: string; // H13 — transport.pavement_flexible D1_unit ("mm" | "m"; default "mm")
+  pvD2Unit?: string; // H13 — transport.pavement_flexible D2_unit ("mm" | "m"; default "mm")
+  pvD3Unit?: string; // H13 — transport.pavement_flexible D3_unit ("mm" | "m"; default "mm")
+  // transport.pavement_rigid
+  prEUnit?: string; // H13 — transport.pavement_rigid E_unit ("MPa" | "kPa"; default "MPa")
+  prHUnit?: string; // H13 — transport.pavement_rigid h_unit ("mm" | "m"; default "mm")
+  prPUnit?: string; // H13 — transport.pavement_rigid P_unit ("kN" | "N"; default "kN")
+  prAUnit?: string; // H13 — transport.pavement_rigid a_unit ("mm" | "m"; default "mm")
+  prFRUnit?: string; // H13 — transport.pavement_rigid f_r_unit ("MPa" | "kPa"; default "MPa")
+  // trn.signal_timing
+  sigCrossingUnit?: string; // H13 — trn.signal_timing crossing_unit ("m" | "mm"; default "m")
+  // env.sedimentation
+  sedDiameterUnit?: string; // H13 — env.sedimentation diameter_unit ("mm" | "m"; default "mm")
+  sedFlowUnit?: string; // H13 — env.sedimentation flow_unit ("m3/day" | "L/s" | "m3/s"; default "m3/day")
+  // env.water_disinfection
+  wdFlowUnit?: string; // H13 — env.water_disinfection flow_unit ("m3/day" | "L/s" | "m3/s"; default "m3/day")
+  // env.water_filtration
+  wfFlowUnit?: string; // H13 — env.water_filtration flow_unit ("m3/day" | "L/s" | "m3/s"; default "m3/day")
+  // general.bar_bending_schedule
+  bbSegmentUnit?: string; // H13 — general.bar_bending_schedule segment_unit ("mm" | "m"; default "mm")
+  // general.earthwork_volumes
+  ewLengthUnit?: string; // H13 — general.earthwork_volumes length_unit ("m" | "mm"; default "m")
   seQGross?: number | null; // H7 — settlement gross contact pressure q_gross (kPa) instead of net q
   fck?: number;
   fyk?: number;
@@ -3928,7 +4214,7 @@ const MODULES: Record<string, ModuleSpec> = {
         (s) => Number(s.cellPressure) > 0,
       );
       if (specimens.length < 2) return null; // need ≥2 specimens to fit an envelope
-      return {
+      const inputs: Record<string, unknown> = {
         initial_diameter: diameter,
         initial_length: length,
         proving_ring: ring,
@@ -3939,6 +4225,10 @@ const MODULES: Record<string, ModuleSpec> = {
           pore_pressure: Number(s.porePressure) || 0,
         })),
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.txSpecimenSizeUnit === "m") inputs.specimen_size_unit = "m";
+      if (b.txStressUnit === "MPa") inputs.stress_unit = "MPa";
+      return inputs;
     },
     inputsSummary: (b) => {
       const specimens = Array.isArray(b.specimens) ? b.specimens : [];
@@ -4165,12 +4455,15 @@ const MODULES: Record<string, ModuleSpec> = {
       const fb = b.finesBoundary != null && Number(b.finesBoundary) > 0 ? Number(b.finesBoundary) : 0.063;
       const sgb =
         b.sandGravelBoundary != null && Number(b.sandGravelBoundary) > 0 ? Number(b.sandGravelBoundary) : 2.0;
-      return {
+      const inputs: Record<string, unknown> = {
         sieves: sieves.map((s) => ({ size_mm: Number(s.size), mass_retained_g: Number(s.retained) })),
         pan_mass_g: pan,
         fines_boundary_mm: fb,
         sand_gravel_boundary_mm: sgb,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.psApertureUnit === "m") inputs.aperture_unit = "m";
+      return inputs;
     },
     inputsSummary: (b) => {
       const sieves = Array.isArray(b.sieves) ? b.sieves : [];
@@ -4194,7 +4487,7 @@ const MODULES: Record<string, ModuleSpec> = {
         (s) => Number(s.normalLoad) > 0 && Number(s.shearRingReading) > 0,
       );
       if (specimens.length < 2) return null; // need ≥2 specimens to fit the envelope
-      return {
+      const inputs: Record<string, unknown> = {
         box_side: boxSide,
         proving_ring: provingRing,
         specimens: specimens.map((s) => ({
@@ -4202,6 +4495,10 @@ const MODULES: Record<string, ModuleSpec> = {
           shear_ring_reading: Number(s.shearRingReading),
         })),
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.dsBoxSideUnit === "m") inputs.box_side_unit = "m";
+      if (b.dsNormalLoadUnit === "kN") inputs.normal_load_unit = "kN";
+      return inputs;
     },
     inputsSummary: (b) => {
       const specimens = Array.isArray(b.shearSpecimens) ? b.shearSpecimens : [];
@@ -4246,6 +4543,17 @@ const MODULES: Record<string, ModuleSpec> = {
       const shape = b.rcShape === "T" || b.rcShape === "L" ? b.rcShape : "rectangular";
       const solveFor = b.rcSolveFor === "steel" ? "steel" : "moment";
       const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, b: width, fck, fyk };
+      // H13 — unit fields (only sent when non-default).
+      if (b.rcBUnit === "m") inputs.b_unit = "m";
+      if (b.rcDUnit === "m") inputs.d_unit = "m";
+      if (b.rcHUnit === "m") inputs.h_unit = "m";
+      if (b.rcBfUnit === "m") inputs.bf_unit = "m";
+      if (b.rcHfUnit === "m") inputs.hf_unit = "m";
+      if (b.rcBwUnit === "m") inputs.bw_unit = "m";
+      if (b.rcDPrimeUnit === "m") inputs.d_prime_unit = "m";
+      if (b.rcMEdUnit === "N·m") inputs.M_Ed_unit = "N·m";
+      if (b.rcFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.rcFykUnit === "kPa") inputs.fyk_unit = "kPa";
       if (dFrom) inputs.d_from = dFrom;
       else inputs.d = depth;
 
@@ -4304,13 +4612,13 @@ const MODULES: Record<string, ModuleSpec> = {
       ];
       if (shape === "T" || shape === "L") {
         rows.push({ label: "Flange b_f × h_f", value: `${b.rcBf ?? "?"} × ${b.rcHf ?? "?"} mm` });
-        rows.push({ label: "Web width b_w", value: `${b.rcBw ?? "?"} mm` });
+        rows.push({ label: "Web width b_w", value: `${b.rcBw ?? "?"} ${b.rcBwUnit === "m" ? "m" : "mm"}` });
       } else {
-        rows.push({ label: "Section width b", value: `${b.b ?? "?"} mm` });
+        rows.push({ label: "Section width b", value: `${b.b ?? "?"} ${b.rcBUnit === "m" ? "m" : "mm"}` });
       }
-      rows.push({ label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.d ?? "?"} mm` });
+      rows.push({ label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.d ?? "?"} ${b.rcDUnit === "m" ? "m" : "mm"}` });
       if (solveFor === "steel") {
-        if (!buildLoadBuildup(b, "moment") && !buildSpanLoad(b, "moment")) rows.push({ label: "Design moment M_Ed", value: `${b.rcMEd ?? "?"} kN·m` });
+        if (!buildLoadBuildup(b, "moment") && !buildSpanLoad(b, "moment")) rows.push({ label: "Design moment M_Ed", value: `${b.rcMEd ?? "?"} ${b.rcMEdUnit === "N·m" ? "N·m" : "kN·m"}` });
       } else {
         rows.push({ label: "Tension steel A_s", value: `${b.As ?? b.barsText ?? "?"} mm²` });
         if (b.rcAsPrime != null && Number(b.rcAsPrime) > 0) {
@@ -4360,6 +4668,17 @@ const MODULES: Record<string, ModuleSpec> = {
       const code = b.pdCode === "ACI" ? "ACI" : b.pdCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.pdSolveFor === "check" ? "check" : "design";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, bc, fck, fyk };
+      // H13 — unit fields (only sent when non-default).
+      if (b.pdNEdUnit === "N") inputs.N_Ed_unit = "N";
+      if (b.pdQAllowUnit === "MPa") inputs.q_allow_unit = "MPa";
+      if (b.pdBUnit === "m") inputs.B_unit = "m";
+      if (b.pdLUnit === "m") inputs.L_unit = "m";
+      if (b.pdBcUnit === "m") inputs.bc_unit = "m";
+      if (b.pdHcUnit === "m") inputs.hc_unit = "m";
+      if (b.pdDUnit === "m") inputs.d_unit = "m";
+      if (b.pdHUnit === "m") inputs.h_unit = "m";
+      if (b.pdFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.pdFykUnit === "kPa") inputs.fyk_unit = "kPa";
       if (upstream) inputs.upstream = upstream;
       else inputs.q_allow = qAllow;
       if (buildup) inputs.load_buildup = buildup;
@@ -4401,17 +4720,17 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size plan + steel)" },
-        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Column load N_Ed", value: `${b.pdNEd ?? "?"} kN` }]),
-        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.pdQAllow ?? "?"} kPa` }]),
+        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Column load N_Ed", value: `${b.pdNEd ?? "?"} ${b.pdNEdUnit === "N" ? "N" : "kN"}` }]),
+        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.pdQAllow ?? "?"} ${b.pdQAllowUnit === "MPa" ? "MPa" : "kPa"}` }]),
         { label: "Column b_c × h_c", value: `${b.pdBc ?? "?"} × ${b.pdHc ?? b.pdBc ?? "?"} mm` },
-        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.pdD ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.pdD ?? b.d ?? "?"} ${b.pdDUnit === "m" ? "m" : "mm"}` },
         ...derivationSummaryRows(b),
       ];
       if (solveFor === "check") {
         rows.push({ label: "Footing B × L", value: `${b.pdB ?? "?"} × ${b.pdL ?? b.pdB ?? "?"} mm` });
         rows.push({ label: "Provided steel A_s,prov", value: `${b.pdAsProv ?? b.barsText ?? "?"} mm²` });
       }
-      if (b.pdH != null && Number(b.pdH) > 0) rows.push({ label: "Overall depth h", value: `${b.pdH} mm` });
+      if (b.pdH != null && Number(b.pdH) > 0) rows.push({ label: "Overall depth h", value: `${b.pdH} ${b.pdHUnit === "m" ? "m" : "mm"}` });
       rows.push({ label: b.pdCode === "ACI" ? "Concrete strength f′_c" : b.pdCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.pdCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
       return rows;
@@ -4455,6 +4774,15 @@ const MODULES: Record<string, ModuleSpec> = {
       const code = b.stCode === "ACI" ? "ACI" : b.stCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.stSolveFor === "check" ? "check" : "design";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, t, fck, fyk };
+      // H13 — unit fields (only sent when non-default).
+      if (b.stNEdUnit === "N/m") inputs.N_Ed_unit = "N/m";
+      if (b.stQAllowUnit === "MPa") inputs.q_allow_unit = "MPa";
+      if (b.stBUnit === "m") inputs.B_unit = "m";
+      if (b.stTUnit === "m") inputs.t_unit = "m";
+      if (b.stDUnit === "m") inputs.d_unit = "m";
+      if (b.stHUnit === "m") inputs.h_unit = "m";
+      if (b.stFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.stFykUnit === "kPa") inputs.fyk_unit = "kPa";
       if (upstream) inputs.upstream = upstream;
       else inputs.q_allow = qAllow;
       if (buildup) inputs.load_buildup = buildup;
@@ -4494,18 +4822,18 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size width + steel)" },
-        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Wall line load N_Ed", value: `${b.stNEd ?? "?"} kN/m` }]),
-        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.stQAllow ?? "?"} kPa` }]),
+        ...(buildLoadBuildup(b, "none") ? [] : [{ label: "Wall line load N_Ed", value: `${b.stNEd ?? "?"} ${b.stNEdUnit === "N/m" ? "N/m" : "kN/m"}` }]),
+        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.stQAllow ?? "?"} ${b.stQAllowUnit === "MPa" ? "MPa" : "kPa"}` }]),
         { label: "Wall thickness t", value: `${b.stT ?? "?"} mm` },
-        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.stD ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.stD ?? b.d ?? "?"} ${b.stDUnit === "m" ? "m" : "mm"}` },
         ...derivationSummaryRows(b),
       ];
       if (solveFor === "check") {
-        rows.push({ label: "Strip width B", value: `${b.stB ?? "?"} mm` });
+        rows.push({ label: "Strip width B", value: `${b.stB ?? "?"} ${b.stBUnit === "m" ? "m" : "mm"}` });
         rows.push({ label: "Provided steel A_s,prov", value: `${b.stAsProv ?? b.barsText ?? "?"} mm²/m` });
         if (b.stAsProvLong != null) rows.push({ label: "Provided longitudinal steel A_s,prov,long", value: `${b.stAsProvLong} mm²/m` });
       }
-      if (b.stH != null && Number(b.stH) > 0) rows.push({ label: "Overall depth h", value: `${b.stH} mm` });
+      if (b.stH != null && Number(b.stH) > 0) rows.push({ label: "Overall depth h", value: `${b.stH} ${b.stHUnit === "m" ? "m" : "mm"}` });
       rows.push({ label: b.stCode === "ACI" ? "Concrete strength f′_c" : b.stCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.stCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
       return rows;
@@ -4641,6 +4969,8 @@ const MODULES: Record<string, ModuleSpec> = {
         phases: phases.map((p) => ({ name: p.name, demand_flow: Number(p.demandFlow), saturation_flow: Number(p.saturationFlow) })),
         lost_time_total: lost,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.sigCrossingUnit === "mm") inputs.crossing_unit = "mm";
       if (b.sigPedPhase) inputs.pedestrian_phase = b.sigPedPhase;
       if (b.sigPedCrossing != null && Number(b.sigPedCrossing) > 0) inputs.pedestrian_crossing_distance = Number(b.sigPedCrossing);
       if (b.sigPedWalkSpeed != null && Number(b.sigPedWalkSpeed) > 0) inputs.pedestrian_walk_speed = Number(b.sigPedWalkSpeed);
@@ -4683,6 +5013,10 @@ const MODULES: Record<string, ModuleSpec> = {
         return null;
       }
       const inputs: Record<string, unknown> = { mode, standard };
+      // H13 — unit fields (only sent when non-default).
+      if (b.spRodLengthUnit === "mm") inputs.rod_length_unit = "mm";
+      if (b.spBoreholeDiameterUnit === "m") inputs.borehole_diameter_unit = "m";
+      if (b.spStressUnit === "MPa") inputs.stress_unit = "MPa";
       if (overburden) inputs.overburden = overburden;
       else inputs.sigma_v_eff = sigmaEff;
       if (mode === "spt") {
@@ -4719,15 +5053,15 @@ const MODULES: Record<string, ModuleSpec> = {
       rows.push({ label: "Mode", value: b.spMode === "cpt" ? "CPT interpretation" : "SPT corrections & correlations" });
       rows.push({ label: "Standard", value: b.spStandard === "ASTM" ? "ASTM (D1586 / D5778)" : "BS EN ISO 22476-3 / 22476-1" });
       if (b.spMode === "cpt") {
-        rows.push({ label: "Cone resistance qc", value: `${b.spQc ?? "?"} kPa` });
-        if (!buildOverburden(b)) rows.push({ label: "Total stress σv", value: `${b.spSigmaV ?? "?"} kPa` });
-        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} kPa` });
+        rows.push({ label: "Cone resistance qc", value: `${b.spQc ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
+        if (!buildOverburden(b)) rows.push({ label: "Total stress σv", value: `${b.spSigmaV ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
+        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
         rows.push({ label: "Soil", value: `${b.spSoil ?? "?"}` });
       } else {
         rows.push({ label: "Raw blow count N", value: `${b.spN ?? "?"} blows/300 mm` });
-        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} kPa` });
+        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
         rows.push({ label: "Energy ratio ER", value: `${b.spER ?? 60}%` });
-        rows.push({ label: "Rod length", value: `${b.spRod ?? 10} m` });
+        rows.push({ label: "Rod length", value: `${b.spRod ?? 10} ${b.spRodLengthUnit === "mm" ? "mm" : "m"}` });
       }
       rows.push(...derivationSummaryRows(b));
       return rows;
@@ -4755,6 +5089,8 @@ const MODULES: Record<string, ModuleSpec> = {
       const mode = b.pmMode === "falling_head" ? "falling_head" : b.pmMode === "hazen" ? "hazen" : "constant_head";
       const standard = b.pmStandard === "ASTM" ? "ASTM" : "BS";
       const inputs: Record<string, unknown> = { mode, standard };
+      // H13 — unit fields (only sent when non-default).
+      if (b.pmLengthUnit === "m") inputs.length_unit = "m";
       if (mode === "hazen") {
         const d10 = Number(b.pmD10);
         if (!(d10 > 0)) return null;
@@ -4789,12 +5125,12 @@ const MODULES: Record<string, ModuleSpec> = {
     inputsSummary: (b) => {
       const rows: { label: string; value: string }[] = [];
       if (b.pmMode === "hazen") {
-        rows.push({ label: "Effective grain size D10", value: `${b.pmD10 ?? "?"} mm` });
+        rows.push({ label: "Effective grain size D10", value: `${b.pmD10 ?? "?"} ${b.pmLengthUnit === "m" ? "m" : "mm"}` });
         rows.push({ label: "Hazen coefficient C", value: `${b.pmHazenC ?? 100}` });
         return rows;
       }
       rows.push({ label: "Mode", value: b.pmMode === "falling_head" ? "Falling-head test" : "Constant-head test" });
-      rows.push({ label: "Specimen length L", value: `${b.pmLength ?? "?"} mm` });
+      rows.push({ label: "Specimen length L", value: `${b.pmLength ?? "?"} ${b.pmLengthUnit === "m" ? "m" : "mm"}` });
       rows.push({ label: "Specimen area A", value: `${b.pmArea ?? "?"} mm²` });
       rows.push({ label: "Elapsed time t", value: `${b.pmTime ?? "?"} s` });
       if (b.pmMode === "falling_head") {
@@ -4802,7 +5138,7 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Heads h1 → h2", value: `${b.pmH1 ?? "?"} → ${b.pmH2 ?? "?"} mm` });
       } else {
         rows.push({ label: "Volume collected V", value: `${b.pmVolume ?? "?"} cm³` });
-        rows.push({ label: "Head difference h", value: `${b.pmHead ?? "?"} mm` });
+        rows.push({ label: "Head difference h", value: `${b.pmHead ?? "?"} ${b.pmLengthUnit === "m" ? "m" : "mm"}` });
       }
       return rows;
     },
@@ -4824,13 +5160,15 @@ const MODULES: Record<string, ModuleSpec> = {
         load_5_0: load50,
         repeat_confirmed: b.cbrRepeat === true,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.cbrLoadUnit === "N") inputs.load_unit = "N";
       if (b.cbrDryDensity != null && Number(b.cbrDryDensity) > 0) inputs.dry_density = Number(b.cbrDryDensity);
       if (b.cbrMoisture != null && Number(b.cbrMoisture) > 0) inputs.moisture_content = Number(b.cbrMoisture);
       return inputs;
     },
     inputsSummary: (b) => [
-      { label: "Plunger load at 2.5 mm", value: `${b.cbrLoad25 ?? "?"} kN` },
-      { label: "Plunger load at 5.0 mm", value: `${b.cbrLoad50 ?? "?"} kN` },
+      { label: "Plunger load at 2.5 mm", value: `${b.cbrLoad25 ?? "?"} ${b.cbrLoadUnit === "N" ? "N" : "kN"}` },
+      { label: "Plunger load at 5.0 mm", value: `${b.cbrLoad50 ?? "?"} ${b.cbrLoadUnit === "N" ? "N" : "kN"}` },
       { label: "Repeat confirmed", value: b.cbrRepeat ? "yes" : "no" },
     ],
   },
@@ -4852,6 +5190,8 @@ const MODULES: Record<string, ModuleSpec> = {
       if (!(v > 0 && h > 0 && w > 0)) return null;
       const code = b.wlCode === "EC1" ? "EC1" : "ASCE7";
       const inputs: Record<string, unknown> = { code, wind_speed: v, height: h, width: w };
+      // H13 — unit fields (only sent when non-default).
+      if (b.wlLengthUnit === "mm") inputs.length_unit = "mm";
       if (code === "ASCE7") {
         inputs.exposure = b.wlExposure === "B" || b.wlExposure === "D" ? b.wlExposure : "C";
         if (b.wlKzt != null && Number(b.wlKzt) > 0) inputs.Kzt = Number(b.wlKzt);
@@ -4874,8 +5214,8 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         { label: "Basic wind speed", value: `${b.wlWindSpeed ?? "?"} m/s` },
-        { label: "Building height H", value: `${b.wlHeight ?? "?"} m` },
-        { label: "Face width B", value: `${b.wlWidth ?? "?"} m` },
+        { label: "Building height H", value: `${b.wlHeight ?? "?"} ${b.wlLengthUnit === "mm" ? "mm" : "m"}` },
+        { label: "Face width B", value: `${b.wlWidth ?? "?"} ${b.wlLengthUnit === "mm" ? "mm" : "m"}` },
       ];
       if (b.wlCode === "EC1") {
         rows.push({ label: "Terrain category", value: `${b.wlTerrain ?? "II"}` });
@@ -4903,6 +5243,9 @@ const MODULES: Record<string, ModuleSpec> = {
         code,
         regular_in_elevation: b.eqRegular !== false,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.eqForceUnit === "N") inputs.force_unit = "N";
+      if (b.eqLengthUnit === "mm") inputs.length_unit = "mm";
       if (code === "ASCE7") {
         const ss = Number(b.eqSs);
         const s1 = Number(b.eqS1);
@@ -4968,7 +5311,7 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Ground type", value: `${b.eqGroundType ?? "C"}` });
         rows.push({ label: "Behaviour factor q", value: `${b.eqQ ?? "?"}` });
         rows.push({ label: "Total mass m", value: `${b.eqMass ?? "?"} t` });
-        rows.push({ label: "Building height H", value: `${b.eqHeight ?? "?"} m` });
+        rows.push({ label: "Building height H", value: `${b.eqHeight ?? "?"} ${b.eqLengthUnit === "mm" ? "mm" : "m"}` });
         rows.push({ label: "Storeys", value: `${b.eqNStoreys ?? "?"}` });
       } else {
         rows.push({ label: "S_s", value: `${b.eqSs ?? "?"} g` });
@@ -4986,9 +5329,9 @@ const MODULES: Record<string, ModuleSpec> = {
             value: b.eqStoreys.map((s, i) => `storey ${i + 1}: ${s.height} m, ${s.load} kN`).join("; "),
           });
         } else {
-          rows.push({ label: "Seismic weight W", value: `${b.eqW ?? "?"} kN` });
+          rows.push({ label: "Seismic weight W", value: `${b.eqW ?? "?"} ${b.eqForceUnit === "N" ? "N" : "kN"}` });
         }
-        rows.push({ label: "Height h_n", value: `${b.eqHn ?? "?"} m` });
+        rows.push({ label: "Height h_n", value: `${b.eqHn ?? "?"} ${b.eqLengthUnit === "mm" ? "mm" : "m"}` });
       }
       return rows;
     },
@@ -5006,6 +5349,10 @@ const MODULES: Record<string, ModuleSpec> = {
       if (!(lex > 0 && ley > 0)) return null;
       const designation = typeof b.sectionDesignation === "string" ? b.sectionDesignation.trim() : "";
       const inputs: Record<string, unknown> = { L_ex: lex, L_ey: ley };
+      // H13 — unit fields (only sent when non-default).
+      if (b.scLengthUnit === "m") inputs.length_unit = "m";
+      if (b.scStressUnit === "kPa") inputs.stress_unit = "kPa";
+      if (b.scForceUnit === "N") inputs.force_unit = "N";
       if (designation) {
         inputs.section = designation;
       } else {
@@ -5040,14 +5387,14 @@ const MODULES: Record<string, ModuleSpec> = {
               { label: "Radius of gyration r_x", value: `${b.scRx ?? "?"} mm` },
               { label: "Radius of gyration r_y", value: `${b.scRy ?? "?"} mm` },
             ]),
-        { label: "Effective length L_ex", value: `${b.scLex ?? "?"} mm` },
-        { label: "Effective length L_ey", value: `${b.scLey ?? "?"} mm` },
+        { label: "Effective length L_ex", value: `${b.scLex ?? "?"} ${b.scLengthUnit === "m" ? "m" : "mm"}` },
+        { label: "Effective length L_ey", value: `${b.scLey ?? "?"} ${b.scLengthUnit === "m" ? "m" : "mm"}` },
         { label: "Design strength p_y", value: `${b.scPy ?? "275"} N/mm²` },
         { label: "Strut curve x–x / y–y", value: `${b.scCurveX ?? "b"} / ${b.scCurveY ?? "c"}` },
         ...derivationSummaryRows(b),
       ];
       if (b.scAxialLoad != null && Number(b.scAxialLoad) > 0) {
-        rows.push({ label: "Applied axial load F_c", value: `${b.scAxialLoad} kN` });
+        rows.push({ label: "Applied axial load F_c", value: `${b.scAxialLoad} ${b.scForceUnit === "N" ? "N" : "kN"}` });
       }
       return rows;
     },
@@ -5082,6 +5429,8 @@ const MODULES: Record<string, ModuleSpec> = {
         .filter((x): x is Record<string, unknown> => x !== null);
       if (bars.length === 0) return null;
       const inputs: Record<string, unknown> = { bars };
+      // H13 — unit fields (only sent when non-default).
+      if (b.bbSegmentUnit === "m") inputs.segment_unit = "m";
       if (b.bbWastePct != null && Number(b.bbWastePct) >= 0) inputs.waste_pct = Number(b.bbWastePct);
       return inputs;
     },
@@ -5118,12 +5467,15 @@ const MODULES: Record<string, ModuleSpec> = {
         fck, std_dev: s, wc_ratio: wc, water_kg_m3: water, air_pct: air,
         sg_fine: sgFine, sg_coarse: sgCoarse, fine_fraction: fineFrac,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.cmFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.cmStdDevUnit === "kPa") inputs.std_dev_unit = "kPa";
       if (b.cmSgCement != null && Number(b.cmSgCement) > 0) inputs.sg_cement = Number(b.cmSgCement);
       return inputs;
     },
     inputsSummary: (b) => [
       { label: "Specified strength f′_c", value: `${b.cmFck ?? "?"} MPa` },
-      { label: "Standard deviation s", value: `${b.cmStdDev ?? "?"} MPa` },
+      { label: "Standard deviation s", value: `${b.cmStdDev ?? "?"} ${b.cmStdDevUnit === "kPa" ? "kPa" : "MPa"}` },
       { label: "Water–cement ratio w/c", value: `${b.cmWcRatio ?? "?"}` },
       { label: "Mixing water", value: `${b.cmWater ?? "?"} kg/m³` },
       { label: "Air content", value: `${b.cmAirPct ?? "?"}%` },
@@ -5153,7 +5505,10 @@ const MODULES: Record<string, ModuleSpec> = {
         })
         .filter((x): x is Record<string, unknown> => x !== null);
       if (segments.length === 0) return null;
-      return { segments };
+      const inputs: Record<string, unknown> = { segments };
+      // H13 — unit fields (only sent when non-default).
+      if (b.ewLengthUnit === "mm") inputs.length_unit = "mm";
+      return inputs;
     },
     inputsSummary: (b) => {
       const rows: { label: string; value: string }[] = [
@@ -5271,6 +5626,22 @@ const MODULES: Record<string, ModuleSpec> = {
       const code = b.rfCode === "ACI" ? "ACI" : b.rfCode === "EC2" ? "EC2" : "BS8110";
       const solveFor = b.rfSolveFor === "check" ? "check" : "design";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_col: nCol, bc, edge_B: edgeB, edge_L: edgeL, fck, fyk };
+      // H13 — unit fields (only sent when non-default).
+      if (b.rfNTotalUnit === "N") inputs.N_total_unit = "N";
+      if (b.rfMXUnit === "N·m") inputs.M_x_unit = "N·m";
+      if (b.rfMYUnit === "N·m") inputs.M_y_unit = "N·m";
+      if (b.rfQAllowUnit === "MPa") inputs.q_allow_unit = "MPa";
+      if (b.rfBUnit === "m") inputs.B_unit = "m";
+      if (b.rfLUnit === "m") inputs.L_unit = "m";
+      if (b.rfNColUnit === "N") inputs.N_col_unit = "N";
+      if (b.rfBcUnit === "m") inputs.bc_unit = "m";
+      if (b.rfHcUnit === "m") inputs.hc_unit = "m";
+      if (b.rfEdgeBUnit === "m") inputs.edge_B_unit = "m";
+      if (b.rfEdgeLUnit === "m") inputs.edge_L_unit = "m";
+      if (b.rfDUnit === "m") inputs.d_unit = "m";
+      if (b.rfHUnit === "m") inputs.h_unit = "m";
+      if (b.rfFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.rfFykUnit === "kPa") inputs.fyk_unit = "kPa";
       if (upstream) inputs.upstream = upstream;
       else inputs.q_allow = qAllow;
       if (buildup) inputs.load_buildup = buildup;
@@ -5323,12 +5694,12 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Mode", value: solveFor === "check" ? "check a given raft" : "design (size plan + steel)" },
         ...(buildLoadBuildup(b, "none") || buildRaftColumns(b)
           ? []
-          : [{ label: "Total load N_total", value: `${b.rfNTotal ?? "?"} kN` }]),
-        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.rfQAllow ?? "?"} kPa` }]),
-        { label: "Governing column N_col", value: `${b.rfNCol ?? "?"} kN` },
+          : [{ label: "Total load N_total", value: `${b.rfNTotal ?? "?"} ${b.rfNTotalUnit === "N" ? "N" : "kN"}` }]),
+        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.rfQAllow ?? "?"} ${b.rfQAllowUnit === "MPa" ? "MPa" : "kPa"}` }]),
+        { label: "Governing column N_col", value: `${b.rfNCol ?? "?"} ${b.rfNColUnit === "N" ? "N" : "kN"}` },
         { label: "Column b_c × h_c", value: `${b.rfBc ?? "?"} × ${b.rfHc ?? b.rfBc ?? "?"} mm` },
         { label: "Edge distances e_B / e_L", value: `${b.rfEdgeB ?? "?"} / ${b.rfEdgeL ?? "?"} mm` },
-        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.rfD ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.rfD ?? b.d ?? "?"} ${b.rfDUnit === "m" ? "m" : "mm"}` },
         ...derivationSummaryRows(b),
       ];
       if (solveFor === "design") {
@@ -5337,7 +5708,7 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Raft B × L", value: `${b.rfB ?? "?"} × ${b.rfL ?? "?"} mm` });
         rows.push({ label: "Provided steel A_s,prov", value: `${b.rfAsProv ?? "?"} mm²/m` });
       }
-      if (b.rfH != null && Number(b.rfH) > 0) rows.push({ label: "Overall depth h", value: `${b.rfH} mm` });
+      if (b.rfH != null && Number(b.rfH) > 0) rows.push({ label: "Overall depth h", value: `${b.rfH} ${b.rfHUnit === "m" ? "m" : "mm"}` });
       rows.push({ label: b.rfCode === "ACI" ? "Concrete strength f′_c" : b.rfCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.rfCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
       return rows;
@@ -5381,6 +5752,23 @@ const MODULES: Record<string, ModuleSpec> = {
       const solveFor = b.cbSolveFor === "check" ? "check" : "design";
       const shape = b.cbShape === "trapezoidal" ? "trapezoidal" : "rectangular";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, shape, N1: n1, N2: n2, s, bc1, fck, fyk };
+      // H13 — unit fields (only sent when non-default).
+      if (b.cbN1Unit === "N") inputs.N1_unit = "N";
+      if (b.cbN2Unit === "N") inputs.N2_unit = "N";
+      if (b.cbSUnit === "m") inputs.s_unit = "m";
+      if (b.cbQAllowUnit === "MPa") inputs.q_allow_unit = "MPa";
+      if (b.cbBUnit === "m") inputs.B_unit = "m";
+      if (b.cbLUnit === "m") inputs.L_unit = "m";
+      if (b.cbB1Unit === "m") inputs.B1_unit = "m";
+      if (b.cbB2Unit === "m") inputs.B2_unit = "m";
+      if (b.cbBc1Unit === "m") inputs.bc1_unit = "m";
+      if (b.cbHc1Unit === "m") inputs.hc1_unit = "m";
+      if (b.cbBc2Unit === "m") inputs.bc2_unit = "m";
+      if (b.cbHc2Unit === "m") inputs.hc2_unit = "m";
+      if (b.cbDUnit === "m") inputs.d_unit = "m";
+      if (b.cbHUnit === "m") inputs.h_unit = "m";
+      if (b.cbFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.cbFykUnit === "kPa") inputs.fyk_unit = "kPa";
       if (upstream) inputs.upstream = upstream;
       else inputs.q_allow = qAllow;
       if (dFrom) inputs.d_from = dFrom;
@@ -5439,26 +5827,26 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size plan + steel)" },
         { label: "Shape", value: shape },
-        { label: "Column 1 load N_1", value: `${b.cbN1 ?? "?"} kN` },
-        { label: "Column 2 load N_2", value: `${b.cbN2 ?? "?"} kN` },
+        { label: "Column 1 load N_1", value: `${b.cbN1 ?? "?"} ${b.cbN1Unit === "N" ? "N" : "kN"}` },
+        { label: "Column 2 load N_2", value: `${b.cbN2 ?? "?"} ${b.cbN2Unit === "N" ? "N" : "kN"}` },
         { label: "Column spacing s", value: `${b.cbS ?? "?"} mm` },
-        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.cbQAllow ?? "?"} kPa` }]),
+        ...(buildUpstream(b) ? [] : [{ label: "Bearing pressure q_allow", value: `${b.cbQAllow ?? "?"} ${b.cbQAllowUnit === "MPa" ? "MPa" : "kPa"}` }]),
         { label: "Column 1 b_c1 × h_c1", value: `${b.cbBc1 ?? "?"} × ${b.cbHc1 ?? b.cbBc1 ?? "?"} mm` },
         { label: "Column 2 b_c2 × h_c2", value: `${b.cbBc2 ?? b.cbBc1 ?? "?"} × ${b.cbHc2 ?? b.cbBc2 ?? b.cbBc1 ?? "?"} mm` },
-        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.cbD ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.cbD ?? b.d ?? "?"} ${b.cbDUnit === "m" ? "m" : "mm"}` },
         ...derivationSummaryRows(b),
       ];
       if (solveFor === "check") {
         if (shape === "trapezoidal") {
           rows.push({ label: "End widths B_1 / B_2", value: `${b.cbB1 ?? "?"} / ${b.cbB2 ?? "?"} mm` });
         } else {
-          rows.push({ label: "Footing width B", value: `${b.cbB ?? "?"} mm` });
+          rows.push({ label: "Footing width B", value: `${b.cbB ?? "?"} ${b.cbBUnit === "m" ? "m" : "mm"}` });
         }
-        rows.push({ label: "Footing length L", value: `${b.cbL ?? "?"} mm` });
+        rows.push({ label: "Footing length L", value: `${b.cbL ?? "?"} ${b.cbLUnit === "m" ? "m" : "mm"}` });
         rows.push({ label: "Provided long. steel A_s,prov", value: `${b.cbAsProvLong ?? b.barsTextLong ?? "?"} mm²` });
         rows.push({ label: "Provided trans. steel A_s,prov", value: `${b.cbAsProvTrans ?? b.barsTextTrans ?? "?"} mm²/m` });
       }
-      if (b.cbH != null && Number(b.cbH) > 0) rows.push({ label: "Overall depth h", value: `${b.cbH} mm` });
+      if (b.cbH != null && Number(b.cbH) > 0) rows.push({ label: "Overall depth h", value: `${b.cbH} ${b.cbHUnit === "m" ? "m" : "mm"}` });
       rows.push({ label: b.cbCode === "ACI" ? "Concrete strength f′_c" : b.cbCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.cbCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
       return rows;
@@ -5510,6 +5898,18 @@ const MODULES: Record<string, ModuleSpec> = {
               ? "cantilever"
               : "simply_supported";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, fck, fyk };
+      // H13 — unit fields (only sent when non-default).
+      if (b.slLUnit === "m") inputs.L_unit = "m";
+      if (b.slWEdUnit === "N/m²") inputs.w_Ed_unit = "N/m²";
+      if (b.slMSpanUnit === "N·m/m") inputs.M_span_unit = "N·m/m";
+      if (b.slMSupUnit === "N·m/m") inputs.M_sup_unit = "N·m/m";
+      if (b.slDUnit === "m") inputs.d_unit = "m";
+      if (b.slHUnit === "m") inputs.h_unit = "m";
+      if (b.slNEdUnit === "N") inputs.N_Ed_unit = "N";
+      if (b.slBcUnit === "m") inputs.bc_unit = "m";
+      if (b.slHcUnit === "m") inputs.hc_unit = "m";
+      if (b.slFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.slFykUnit === "kPa") inputs.fyk_unit = "kPa";
       if (buildup) inputs.load_buildup = buildup;
       else if (moments) Object.assign(inputs, moments);
       else inputs.w_Ed = wEd;
@@ -5565,23 +5965,23 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given slab" : "design (size depth + steel)" },
         { label: "Support condition", value: support },
-        { label: "Effective span L", value: `${b.slL ?? "?"} mm` },
+        { label: "Effective span L", value: `${b.slL ?? "?"} ${b.slLUnit === "m" ? "m" : "mm"}` },
         ...(buildLoadBuildup(b, "none")
           ? []
           : b.slMSpan != null && b.slMSup != null
             ? [{ label: "Moments M_span / M_sup", value: `${b.slMSpan} / ${b.slMSup} kN·m/m` }]
-            : [{ label: "Total design load w_Ed", value: `${b.slWEd ?? "?"} kN/m²` }]),
+            : [{ label: "Total design load w_Ed", value: `${b.slWEd ?? "?"} ${b.slWEdUnit === "N/m²" ? "N/m²" : "kN/m²"}` }]),
         ...(buildEffectiveDepth(b)
           ? []
-          : [{ label: "Effective depth d", value: `${b.slD ?? b.d ?? "?"} mm` }]),
+          : [{ label: "Effective depth d", value: `${b.slD ?? b.d ?? "?"} ${b.slDUnit === "m" ? "m" : "mm"}` }]),
         ...derivationSummaryRows(b),
       ];
-      if (b.slH != null && Number(b.slH) > 0) rows.push({ label: "Overall depth h", value: `${b.slH} mm` });
+      if (b.slH != null && Number(b.slH) > 0) rows.push({ label: "Overall depth h", value: `${b.slH} ${b.slHUnit === "m" ? "m" : "mm"}` });
       if (solveFor === "check") rows.push({ label: "Provided steel A_s,prov", value: `${b.slAsProv ?? b.barsText ?? "?"} mm²/m` });
       const nEd = Number(b.slNEd);
       const bc = Number(b.slBc);
       if (nEd > 0 && bc > 0) {
-        rows.push({ label: "Column load N_Ed (punching)", value: `${b.slNEd} kN` });
+        rows.push({ label: "Column load N_Ed (punching)", value: `${b.slNEd} ${b.slNEdUnit === "N" ? "N" : "kN"}` });
         rows.push({ label: "Column b_c × h_c", value: `${b.slBc} × ${b.slHc ?? b.slBc} mm` });
       }
       rows.push({ label: b.slCode === "ACI" ? "Concrete strength f′_c" : b.slCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
@@ -5644,6 +6044,19 @@ const MODULES: Record<string, ModuleSpec> = {
                             : null;
       if (edge === null) return null;
       const inputs: Record<string, unknown> = { edge_condition: edge, lx, ly, fcu: fck, fy: fyk };
+      // H13 — unit fields (only sent when non-default).
+      if (b.twLxUnit === "m") inputs.lx_unit = "m";
+      if (b.twLyUnit === "m") inputs.ly_unit = "m";
+      if (b.twWEdUnit === "N/m²") inputs.w_Ed_unit = "N/m²";
+      if (b.twMSxSupUnit === "N·m/m") inputs.M_sx_sup_unit = "N·m/m";
+      if (b.twMSxSpanUnit === "N·m/m") inputs.M_sx_span_unit = "N·m/m";
+      if (b.twMSySupUnit === "N·m/m") inputs.M_sy_sup_unit = "N·m/m";
+      if (b.twMSySpanUnit === "N·m/m") inputs.M_sy_span_unit = "N·m/m";
+      if (b.twDUnit === "m") inputs.d_unit = "m";
+      if (b.twDyUnit === "m") inputs.dy_unit = "m";
+      if (b.twHUnit === "m") inputs.h_unit = "m";
+      if (b.twFcuUnit === "kPa") inputs.fcu_unit = "kPa";
+      if (b.twFyUnit === "kPa") inputs.fy_unit = "kPa";
       if (buildup) inputs.load_buildup = buildup;
       else if (moments) Object.assign(inputs, moments);
       else inputs.w_Ed = wEd;
@@ -5688,14 +6101,14 @@ const MODULES: Record<string, ModuleSpec> = {
           ? []
           : b.twMSxSup != null && b.twMSxSpan != null && b.twMSySup != null && b.twMSySpan != null
             ? [{ label: "Moments M_sx,sup / M_sx,span / M_sy,sup / M_sy,span", value: `${b.twMSxSup} / ${b.twMSxSpan} / ${b.twMSySup} / ${b.twMSySpan} kN·m/m` }]
-            : [{ label: "Total design load w_Ed", value: `${b.twWEd ?? "?"} kN/m²` }]),
-        ...(buildEffectiveDepth(b) ? [] : [{ label: "Effective depth d", value: `${b.twD ?? b.d ?? "?"} mm` }]),
+            : [{ label: "Total design load w_Ed", value: `${b.twWEd ?? "?"} ${b.twWEdUnit === "N/m²" ? "N/m²" : "kN/m²"}` }]),
+        ...(buildEffectiveDepth(b) ? [] : [{ label: "Effective depth d", value: `${b.twD ?? b.d ?? "?"} ${b.twDUnit === "m" ? "m" : "mm"}` }]),
         ...derivationSummaryRows(b),
       ];
-      if (b.twDy != null && Number(b.twDy) > 0) rows.push({ label: "Inner-layer depth d_y", value: `${b.twDy} mm` });
-      if (b.twH != null && Number(b.twH) > 0) rows.push({ label: "Overall depth h", value: `${b.twH} mm` });
-      rows.push({ label: "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
-      rows.push({ label: "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
+      if (b.twDy != null && Number(b.twDy) > 0) rows.push({ label: "Inner-layer depth d_y", value: `${b.twDy} ${b.twDyUnit === "m" ? "m" : "mm"}` });
+      if (b.twH != null && Number(b.twH) > 0) rows.push({ label: "Overall depth h", value: `${b.twH} ${b.twHUnit === "m" ? "m" : "mm"}` });
+      rows.push({ label: "Concrete strength f_cu", value: `${b.fck ?? "?"} ${b.twFcuUnit === "kPa" ? "kPa" : "MPa"}` });
+      rows.push({ label: "Steel strength f_y", value: `${b.fyk ?? "?"} ${b.twFyUnit === "kPa" ? "kPa" : "MPa"}` });
       return rows;
     },
   },
@@ -5734,6 +6147,18 @@ const MODULES: Record<string, ModuleSpec> = {
         return null; // D and L come as a pair or not at all
       }
       const inputs: Record<string, unknown> = { l1, l2, c1, c2, h, fc, fy };
+      // H13 — unit fields (only sent when non-default).
+      if (b.ddmL1Unit === "m") inputs.l1_unit = "m";
+      if (b.ddmL2Unit === "m") inputs.l2_unit = "m";
+      if (b.ddmC1Unit === "m") inputs.c1_unit = "m";
+      if (b.ddmC2Unit === "m") inputs.c2_unit = "m";
+      if (b.ddmQuUnit === "N/m²") inputs.qu_unit = "N/m²";
+      if (b.ddmDeadUnit === "N/m²") inputs.D_unit = "N/m²";
+      if (b.ddmLiveUnit === "N/m²") inputs.L_unit = "N/m²";
+      if (b.ddmHUnit === "m") inputs.h_unit = "m";
+      if (b.ddmDUnit === "m") inputs.d_unit = "m";
+      if (b.ddmFcUnit === "kPa") inputs.fc_unit = "kPa";
+      if (b.ddmFyUnit === "kPa") inputs.fy_unit = "kPa";
       if (buildup) inputs.load_buildup = buildup;
       else {
         inputs.qu = qu;
@@ -5758,17 +6183,17 @@ const MODULES: Record<string, ModuleSpec> = {
         ...(buildLoadBuildup(b, "none")
           ? []
           : [
-              { label: "Total factored load q_u", value: `${b.ddmQu ?? "?"} kN/m²` },
+              { label: "Total factored load q_u", value: `${b.ddmQu ?? "?"} ${b.ddmQuUnit === "N/m²" ? "N/m²" : "kN/m²"}` },
               ...(b.ddmD != null && b.ddmL != null
                 ? [
-                    { label: "Unfactored dead load D", value: `${b.ddmD} kN/m²` },
-                    { label: "Unfactored live load L", value: `${b.ddmL} kN/m²` },
+                    { label: "Unfactored dead load D", value: `${b.ddmD} ${b.ddmDeadUnit === "N/m²" ? "N/m²" : "kN/m²"}` },
+                    { label: "Unfactored live load L", value: `${b.ddmL} ${b.ddmLiveUnit === "N/m²" ? "N/m²" : "kN/m²"}` },
                   ]
                 : []),
             ]),
         { label: "Continuous spans (l_1 × l_2)", value: `${b.ddmSpans1 ?? 3} × ${b.ddmSpans2 ?? 3}` },
         { label: "Overall thickness h", value: `${b.ddmH ?? "?"} mm` },
-        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.ddmDepth ?? b.d ?? "?"} mm` },
+        { label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.ddmDepth ?? b.d ?? "?"} ${b.ddmDUnit === "m" ? "m" : "mm"}` },
         ...derivationSummaryRows(b),
         { label: "Concrete strength f′_c", value: `${b.fck ?? "?"} MPa` },
         { label: "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` },
@@ -5819,6 +6244,11 @@ const MODULES: Record<string, ModuleSpec> = {
               ? "cantilever"
               : "simply_supported";
       const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, fy };
+      // H13 — unit fields (only sent when non-default).
+      if (b.sbLengthUnit === "m") inputs.length_unit = "m";
+      if (b.sbMomentUnit === "N·m") inputs.moment_unit = "N·m";
+      if (b.sbUdlUnit === "N/m") inputs.udl_unit = "N/m";
+      if (b.sbStressUnit === "kPa") inputs.stress_unit = "kPa";
       if (buildup) inputs.load_buildup = buildup;
       else if (solveFor === "design" && mEd > 0) inputs.M_Ed = mEd;
       else inputs.w_Ed = wEd;
@@ -5886,18 +6316,18 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Design code", value: code },
         { label: "Mode", value: solveFor === "check" ? "check a given section" : "design (required section)" },
         { label: "Support condition", value: support },
-        { label: "Span L", value: `${b.sbL ?? "?"} mm` },
+        { label: "Span L", value: `${b.sbL ?? "?"} ${b.sbLengthUnit === "m" ? "m" : "mm"}` },
       ];
-      if (b.sbLb != null && Number(b.sbLb) > 0) rows.push({ label: "Unrestrained length L_b", value: `${b.sbLb} mm` });
+      if (b.sbLb != null && Number(b.sbLb) > 0) rows.push({ label: "Unrestrained length L_b", value: `${b.sbLb} ${b.sbLengthUnit === "m" ? "m" : "mm"}` });
       if (!buildLoadBuildup(b, "none")) {
         if (solveFor === "design" && b.sbMEd != null && Number(b.sbMEd) > 0) {
-          rows.push({ label: "Design moment M_Ed", value: `${b.sbMEd} kN·m` });
+          rows.push({ label: "Design moment M_Ed", value: `${b.sbMEd} ${b.sbMomentUnit === "N·m" ? "N·m" : "kN·m"}` });
         } else {
-          rows.push({ label: "Total design load w_Ed", value: `${b.sbWEd ?? "?"} kN/m` });
+          rows.push({ label: "Total design load w_Ed", value: `${b.sbWEd ?? "?"} ${b.sbUdlUnit === "N/m" ? "N/m" : "kN/m"}` });
         }
       }
       rows.push(...derivationSummaryRows(b));
-      if (b.sbWSLS != null && Number(b.sbWSLS) > 0) rows.push({ label: "Service load w_SLS", value: `${b.sbWSLS} kN/m` });
+      if (b.sbWSLS != null && Number(b.sbWSLS) > 0) rows.push({ label: "Service load w_SLS", value: `${b.sbWSLS} ${b.sbUdlUnit === "N/m" ? "N/m" : "kN/m"}` });
       if (solveFor === "check" && !b.sectionDesignation) {
         rows.push({ label: "Section", value: `${b.sbD ?? "?"} × ${b.sbBf ?? "?"} mm, t_f ${b.sbTf ?? "?"}, t_w ${b.sbTw ?? "?"}` });
         rows.push({ label: "Plastic modulus S_x", value: `${b.sbSx ?? "?"} mm³` });
@@ -5945,6 +6375,9 @@ const MODULES: Record<string, ModuleSpec> = {
       // Holed bars need a hole diameter.
       if (holes > 0 && !(d0 > 0)) return null;
       const inputs: Record<string, unknown> = { code, b: width, t: thick, fy, fu, n_holes: holes };
+      // H13 — unit fields (only sent when non-default).
+      if (b.tnLengthUnit === "m") inputs.length_unit = "m";
+      if (b.tnStressUnit === "kPa") inputs.stress_unit = "kPa";
       if (holes > 0) inputs.d0 = d0;
       // EC3 partial factors only (the engine defaults are the recommended 1.0 / 1.25).
       if (code === "EC3") {
@@ -5966,7 +6399,7 @@ const MODULES: Record<string, ModuleSpec> = {
       ];
       rows.push(
         holes > 0
-          ? { label: "Holes across the section", value: `${holes} × ⌀${b.tnD0 ?? "?"} mm` }
+          ? { label: "Holes across the section", value: `${holes} × ⌀${b.tnD0 ?? "?"} ${b.tnLengthUnit === "m" ? "m" : "mm"}` }
           : { label: "Holes across the section", value: "none" },
       );
       return rows;
@@ -6018,6 +6451,10 @@ const MODULES: Record<string, ModuleSpec> = {
         e2,
         p1,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.cnLengthUnit === "m") inputs.length_unit = "m";
+      if (b.cnStressUnit === "kPa") inputs.stress_unit = "kPa";
+      if (b.cnForceUnit === "N") inputs.force_unit = "N";
       // EC3 / BS 5950 shear needs the bolt strength and, with the threads
       // in the plane, the stress area; AISC reads both from the bolt type.
       if (code !== "AISC") {
@@ -6069,7 +6506,7 @@ const MODULES: Record<string, ModuleSpec> = {
       if (up)
         rows.push({ label: "Carried forward", value: `${up.label ?? up.output_key} = ${up.value} ${up.unit} (from ${up.module_key})` });
       else if (b.cnMemberKn != null && Number(b.cnMemberKn) > 0)
-        rows.push({ label: "Member tension resistance", value: `${b.cnMemberKn} kN` });
+        rows.push({ label: "Member tension resistance", value: `${b.cnMemberKn} ${b.cnForceUnit === "N" ? "N" : "kN"}` });
       return rows;
     },
   },
@@ -6108,6 +6545,15 @@ const MODULES: Record<string, ModuleSpec> = {
       const shape = b.rsShape === "T" || b.rsShape === "L" ? b.rsShape : "rectangular";
       const solveFor = b.rsSolveFor === "links" ? "links" : "capacity";
       const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, fck, fyk };
+      // H13 — unit fields (only sent when non-default).
+      if (b.rsBUnit === "m") inputs.b_unit = "m";
+      if (b.rsDUnit === "m") inputs.d_unit = "m";
+      if (b.rsBwUnit === "m") inputs.bw_unit = "m";
+      if (b.rsSUnit === "m") inputs.s_unit = "m";
+      if (b.rsVEdUnit === "N") inputs.V_Ed_unit = "N";
+      if (b.rsNEdUnit === "N") inputs.N_Ed_unit = "N";
+      if (b.rsFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.rsFykUnit === "kPa") inputs.fyk_unit = "kPa";
       if (dFrom) inputs.d_from = dFrom;
       else inputs.d = depth;
 
@@ -6180,14 +6626,14 @@ const MODULES: Record<string, ModuleSpec> = {
         },
       ];
       if (shape === "T" || shape === "L") {
-        rows.push({ label: "Web width b_w", value: `${b.rsBw ?? "?"} mm` });
+        rows.push({ label: "Web width b_w", value: `${b.rsBw ?? "?"} ${b.rsBwUnit === "m" ? "m" : "mm"}` });
       } else {
-        rows.push({ label: "Section width b", value: `${b.b ?? "?"} mm` });
+        rows.push({ label: "Section width b", value: `${b.b ?? "?"} ${b.rsBUnit === "m" ? "m" : "mm"}` });
       }
-      rows.push({ label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.rsD ?? b.d ?? "?"} mm` });
+      rows.push({ label: "Effective depth d", value: buildEffectiveDepth(b) ? "derived from h / cover / Ø (see below)" : `${b.rsD ?? b.d ?? "?"} ${b.rsDUnit === "m" ? "m" : "mm"}` });
       rows.push(...derivationSummaryRows(b, "shear"));
       if (solveFor === "links") {
-        if (!buildLoadBuildup(b, "shear") && !buildSpanLoad(b, "shear")) rows.push({ label: "Design shear V_Ed", value: `${b.rsVEd ?? "?"} kN` });
+        if (!buildLoadBuildup(b, "shear") && !buildSpanLoad(b, "shear")) rows.push({ label: "Design shear V_Ed", value: `${b.rsVEd ?? "?"} ${b.rsVEdUnit === "N" ? "N" : "kN"}` });
       } else {
         rows.push({ label: "Links A_sw @ s", value: b.barsText ? `${b.barsText} (links)` : `${b.rsAsw ?? "?"} mm² @ ${b.rsS ?? "?"} mm` });
         if (code === "EC2" && b.rsTheta != null && Number(b.rsTheta) > 0) {
@@ -6258,6 +6704,17 @@ const MODULES: Record<string, ModuleSpec> = {
         fck,
         fyk,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.rcolBUnit === "m") inputs.b_unit = "m";
+      if (b.rcolHUnit === "m") inputs.h_unit = "m";
+      if (b.rcolDUnit === "m") inputs.D_unit = "m";
+      if (b.rcolCoverUnit === "m") inputs.cover_unit = "m";
+      if (b.rcolNEdUnit === "N") inputs.N_Ed_unit = "N";
+      if (b.rcolMEdUnit === "N·m") inputs.M_Ed_unit = "N·m";
+      if (b.rcolMEdxUnit === "N·m") inputs.M_Edx_unit = "N·m";
+      if (b.rcolMEdyUnit === "N·m") inputs.M_Edy_unit = "N·m";
+      if (b.rcolFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.rcolFykUnit === "kPa") inputs.fyk_unit = "kPa";
       if (buildup) inputs.load_buildup = buildup;
       else if (tributary) inputs.tributary = tributary;
       else inputs.N_Ed = nEdDirect;
@@ -6339,26 +6796,26 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Section b × h", value: `${b.rcolB ?? "?"} × ${b.rcolH ?? "?"} mm` });
         rows.push({ label: "Steel per face A_s", value: b.barsText ? `${b.barsText} (bars, split equally per face)` : `${b.rcolAs1 ?? "?"} mm²${b.rcolAs2 != null ? ` / ${b.rcolAs2} mm²` : ""}` });
       } else {
-        rows.push({ label: "Diameter D", value: `${b.rcolD ?? "?"} mm` });
+        rows.push({ label: "Diameter D", value: `${b.rcolD ?? "?"} ${b.rcolDUnit === "m" ? "m" : "mm"}` });
         rows.push({ label: "Bars", value: b.barsText ? `${b.barsText}` : `${b.rcolNBars ?? "?"} × total ${b.rcolAsTotal ?? "?"} mm²` });
       }
-      rows.push({ label: "Cover to bar centre", value: `${b.rcolCover ?? 40} mm` });
+      rows.push({ label: "Cover to bar centre", value: `${b.rcolCover ?? 40} ${b.rcolCoverUnit === "m" ? "m" : "mm"}` });
       if (b.rcolCode === "BS8110") {
         rows.push({
           label: "Cast direction",
           value: b.rcolCastDirection === "horizontal" ? "Horizontally cast (max 8% A_g)" : "Vertically cast (max 6% A_g)",
         });
       }
-      if (!buildLoadBuildup(b, "none") && !buildTributary(b)) rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} kN` });
+      if (!buildLoadBuildup(b, "none") && !buildTributary(b)) rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} ${b.rcolNEdUnit === "N" ? "N" : "kN"}` });
       rows.push(...derivationSummaryRows(b));
       if (solveFor === "check") {
-        rows.push({ label: "Moment demand M_Ed", value: `${b.rcolMEd ?? "?"} kN·m` });
+        rows.push({ label: "Moment demand M_Ed", value: `${b.rcolMEd ?? "?"} ${b.rcolMEdUnit === "N·m" ? "N·m" : "kN·m"}` });
       }
       if (solveFor === "biaxial") {
-        rows.push({ label: "Moment demand M_Edx", value: `${b.rcolMx ?? "?"} kN·m` });
-        rows.push({ label: "Moment demand M_Edy", value: `${b.rcolMy ?? "?"} kN·m` });
+        rows.push({ label: "Moment demand M_Edx", value: `${b.rcolMx ?? "?"} ${b.rcolMEdxUnit === "N·m" ? "N·m" : "kN·m"}` });
+        rows.push({ label: "Moment demand M_Edy", value: `${b.rcolMy ?? "?"} ${b.rcolMEdyUnit === "N·m" ? "N·m" : "kN·m"}` });
       }
-      rows.push({ label: b.rcolCode === "ACI" ? "Concrete strength f′_c" : b.rcolCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.rcolCode === "ACI" ? "Concrete strength f′_c" : b.rcolCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} ${b.rcolFckUnit === "kPa" ? "kPa" : "MPa"}` });
       rows.push({ label: b.rcolCode === "ACI" || b.rcolCode === "BS8110" ? "Steel yield f_y" : "Steel yield f_yk", value: `${b.fyk ?? "?"} MPa` });
       return rows;
     },
@@ -6848,6 +7305,10 @@ const MODULES: Record<string, ModuleSpec> = {
         diameter,
         length,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.pgLengthUnit === "mm") inputs.length_unit = "mm";
+      if (b.pgSingleCapacityUnit === "N") inputs.single_capacity_unit = "N";
+      if (b.pgStressUnit === "MPa") inputs.stress_unit = "MPa";
       if (ups) inputs.upstream = ups;
       if (!carried.has("Qult")) inputs.single_capacity = singleQu;
       if (!carried.has("fs")) inputs.shaft_friction = fs;
@@ -6860,16 +7321,16 @@ const MODULES: Record<string, ModuleSpec> = {
       return [
         { label: "Pile group", value: `${b.pgRows ?? "?"} × ${b.pgCols ?? "?"} piles, spacing s = ${b.pgSpacing ?? "?"} m` },
         { label: "Pile diameter D", value: `${b.pgDiameter ?? "?"} m` },
-        { label: "Pile length L", value: `${b.pgLength ?? "?"} m` },
+        { label: "Pile length L", value: `${b.pgLength ?? "?"} ${b.pgLengthUnit === "mm" ? "mm" : "m"}` },
         ...(carried.has("Qult")
           ? []
-          : [{ label: "Single-pile capacity Q_u", value: `${b.pgSingleQu ?? "?"} kN (given)` }]),
+          : [{ label: "Single-pile capacity Q_u", value: `${b.pgSingleQu ?? "?"} ${b.pgSingleCapacityUnit === "N" ? "N" : "kN"} (given)` }]),
         ...(carried.has("fs")
           ? []
-          : [{ label: "Unit shaft friction f_s", value: `${b.pgFs ?? "?"} kPa (given)` }]),
+          : [{ label: "Unit shaft friction f_s", value: `${b.pgFs ?? "?"} ${b.pgStressUnit === "MPa" ? "MPa" : "kPa"} (given)` }]),
         ...(carried.has("qb")
           ? []
-          : [{ label: "End-bearing pressure q_b", value: `${b.pgQb ?? "?"} kPa (given)` }]),
+          : [{ label: "End-bearing pressure q_b", value: `${b.pgQb ?? "?"} ${b.pgStressUnit === "MPa" ? "MPa" : "kPa"} (given)` }]),
         ...(ups
           ? [{ label: "Carried forward", value: ups.map((u) => `${u.label ?? u.output_key} = ${u.value} ${u.unit}`).join(" · ") }]
           : []),
@@ -6910,6 +7371,9 @@ const MODULES: Record<string, ModuleSpec> = {
         phi,
         c,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.lepLengthUnit === "mm") inputs.length_unit = "mm";
+      if (b.lepStressUnit === "MPa") inputs.stress_unit = "MPa";
       const beta = b.lepBeta != null ? Number(b.lepBeta) : 0;
       if (beta > 0) inputs.beta_deg = beta;
       if (method === "coulomb") {
@@ -6961,7 +7425,7 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Method", value: methodLabel },
         { label: "State / analysis", value: `${condition} · ${solveFor}` },
-        { label: "Retained height H", value: `${b.lepH ?? "?"} m` },
+        { label: "Retained height H", value: `${b.lepH ?? "?"} ${b.lepLengthUnit === "mm" ? "mm" : "m"}` },
         { label: "Unit weight γ", value: `${b.lepGamma ?? "?"} kN/m³` },
       ];
       if (b.lepCondition !== "at_rest" || b.lepK0 == null) {
@@ -6973,13 +7437,13 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Wall friction δ", value: `${b.lepDelta ?? 0}°` });
         if (b.lepWallBatter != null && Number(b.lepWallBatter) !== 0) rows.push({ label: "Wall batter θ", value: `${b.lepWallBatter}°` });
       }
-      if (b.lepSurcharge != null && Number(b.lepSurcharge) > 0) rows.push({ label: "Surcharge q", value: `${b.lepSurcharge} kPa` });
-      if (b.lepWaterTableDepth != null) rows.push({ label: "Water-table depth", value: `${b.lepWaterTableDepth} m` });
+      if (b.lepSurcharge != null && Number(b.lepSurcharge) > 0) rows.push({ label: "Surcharge q", value: `${b.lepSurcharge} ${b.lepStressUnit === "MPa" ? "MPa" : "kPa"}` });
+      if (b.lepWaterTableDepth != null) rows.push({ label: "Water-table depth", value: `${b.lepWaterTableDepth} ${b.lepLengthUnit === "mm" ? "mm" : "m"}` });
       if (b.lepCondition === "at_rest") {
         rows.push({ label: "At-rest K₀", value: b.lepK0 != null ? `${b.lepK0} (given)` : `Jaky, OCR = ${b.lepOCR ?? 1}` });
       }
       if (b.lepSolveFor === "wall_stability") {
-        rows.push({ label: "Wall base width B", value: `${b.lepBaseWidth ?? "?"} m` });
+        rows.push({ label: "Wall base width B", value: `${b.lepBaseWidth ?? "?"} ${b.lepLengthUnit === "mm" ? "mm" : "m"}` });
         rows.push({ label: "Wall unit weight", value: `${b.lepWallUnitWeight ?? 24} kN/m³` });
         if (
           b.lepFoundationPhi != null &&
@@ -7025,6 +7489,9 @@ const MODULES: Record<string, ModuleSpec> = {
         c,
         phi,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.ssLengthUnit === "mm") inputs.length_unit = "mm";
+      if (b.ssStressUnit === "MPa") inputs.stress_unit = "MPa";
 
       // Slip geometry by method: an infinite slope needs the slip depth z; a finite
       // slope (planar wedge or circular slices) needs the height H; slices also need
@@ -7091,15 +7558,15 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Unit weight γ", value: `${b.ssGamma ?? "?"} kN/m³` },
         { label: "Friction angle φ′", value: `${b.ssPhi ?? 0}°` },
       ];
-      if (b.ssC != null && Number(b.ssC) > 0) rows.push({ label: "Cohesion c′", value: `${b.ssC} kPa` });
+      if (b.ssC != null && Number(b.ssC) > 0) rows.push({ label: "Cohesion c′", value: `${b.ssC} ${b.ssStressUnit === "MPa" ? "MPa" : "kPa"}` });
       if (method === "infinite") {
-        rows.push({ label: "Slip depth z", value: `${b.ssZ ?? "?"} m` });
+        rows.push({ label: "Slip depth z", value: `${b.ssZ ?? "?"} ${b.ssLengthUnit === "mm" ? "mm" : "m"}` });
       } else {
-        rows.push({ label: "Slope height H", value: `${b.ssH ?? "?"} m` });
+        rows.push({ label: "Slope height H", value: `${b.ssH ?? "?"} ${b.ssLengthUnit === "mm" ? "mm" : "m"}` });
       }
       if (b.ssRu != null && Number(b.ssRu) > 0) rows.push({ label: "Pore-pressure ratio rᵤ", value: `${b.ssRu}` });
       if (b.ssSeepageParallel) rows.push({ label: "Seepage", value: "parallel to slope" });
-      if (b.ssSurcharge != null && Number(b.ssSurcharge) > 0) rows.push({ label: "Surcharge q", value: `${b.ssSurcharge} kPa` });
+      if (b.ssSurcharge != null && Number(b.ssSurcharge) > 0) rows.push({ label: "Surcharge q", value: `${b.ssSurcharge} ${b.ssStressUnit === "MPa" ? "MPa" : "kPa"}` });
       if (method === "slices") {
         rows.push({
           label: "Trial circle",
@@ -7142,6 +7609,10 @@ const MODULES: Record<string, ModuleSpec> = {
       const sigF = num(b.consSigmaF);
       const drainage = b.consDrainage === "single" ? "single" : "double";
       const inputs: Record<string, unknown> = { solve_for: solveFor, method, drainage };
+      // H13 — unit fields (only sent when non-default).
+      if (b.consH0Unit === "mm") inputs.H0_unit = "mm";
+      if (b.consStressUnit === "MPa") inputs.stress_unit = "MPa";
+      if (b.consSpecHeightUnit === "m") inputs.spec_height_unit = "m";
       // H7 — the initial effective stress comes from the soil layers OR
       // directly, never both; the overburden is attached wherever sigma0
       // would have been.
@@ -7292,6 +7763,10 @@ const MODULES: Record<string, ModuleSpec> = {
           : "custom";
       const solveFor = b.colSolveFor === "max_length" ? "max_length" : "capacity";
       const inputs: Record<string, unknown> = { E, method, shape, solve_for: solveFor };
+      // H13 — unit fields (only sent when non-default).
+      if (b.colLengthUnit === "m") inputs.length_unit = "m";
+      if (b.colStressUnit === "kPa") inputs.stress_unit = "kPa";
+      if (b.colForceUnit === "N") inputs.force_unit = "N";
 
       // Cross-section — either I & A directly, or the dimensions of a real section.
       if (shape === "custom") {
@@ -7375,26 +7850,26 @@ const MODULES: Record<string, ModuleSpec> = {
       } else if (shape === "rectangular") {
         rows.push({ label: "Rectangle b × h", value: `${b.colB ?? "?"} × ${b.colH ?? "?"} mm` });
       } else if (shape === "solid_circular") {
-        rows.push({ label: "Diameter D", value: `${b.colD ?? "?"} mm` });
+        rows.push({ label: "Diameter D", value: `${b.colD ?? "?"} ${b.colLengthUnit === "m" ? "m" : "mm"}` });
       } else {
         rows.push({ label: "Tube D × t", value: `${b.colD ?? "?"} × ${b.colT ?? "?"} mm` });
       }
       if (solveFor === "max_length") {
-        rows.push({ label: "Target axial load", value: `${b.colTargetLoad ?? "?"} kN` });
+        rows.push({ label: "Target axial load", value: `${b.colTargetLoad ?? "?"} ${b.colForceUnit === "N" ? "N" : "kN"}` });
       } else {
-        rows.push({ label: "Unbraced length L", value: `${b.colL ?? "?"} mm` });
+        rows.push({ label: "Unbraced length L", value: `${b.colL ?? "?"} ${b.colLengthUnit === "m" ? "m" : "mm"}` });
       }
       rows.push({ label: "End restraint", value: `${COLUMN_END_LABELS[b.colEndCondition ?? "pinned_pinned"] ?? b.colEndCondition}` });
       if (method === "ec3" || method === "aisc") {
-        rows.push({ label: method === "aisc" ? "Yield strength F_y" : "Yield strength f_y", value: `${b.colYieldStrength ?? "?"} MPa` });
+        rows.push({ label: method === "aisc" ? "Yield strength F_y" : "Yield strength f_y", value: `${b.colYieldStrength ?? "?"} ${b.colStressUnit === "kPa" ? "kPa" : "MPa"}` });
       } else if (b.colYieldStrength != null && Number(b.colYieldStrength) > 0) {
-        rows.push({ label: "Yield strength f_y", value: `${b.colYieldStrength} MPa` });
+        rows.push({ label: "Yield strength f_y", value: `${b.colYieldStrength} ${b.colStressUnit === "kPa" ? "kPa" : "MPa"}` });
       }
       if (method === "ec3") {
         rows.push({ label: "Buckling curve", value: `${(b.colBucklingCurve ?? "c").toUpperCase()}` });
       }
       if (solveFor === "capacity" && b.colAxialLoad != null && Number(b.colAxialLoad) > 0) {
-        rows.push({ label: "Applied load N_Ed", value: `${b.colAxialLoad} kN` });
+        rows.push({ label: "Applied load N_Ed", value: `${b.colAxialLoad} ${b.colForceUnit === "N" ? "N" : "kN"}` });
       }
       return rows;
     },
@@ -7497,7 +7972,7 @@ const MODULES: Record<string, ModuleSpec> = {
       const vEd = Number(b.rcSecVEd ?? 0);
       if (!Number.isFinite(nEd) || !(mEd >= 0 && Number.isFinite(mEd)) || !(vEd >= 0 && Number.isFinite(vEd))) return null;
       const code = b.rcCode === "ACI" ? "ACI" : b.rcCode === "BS8110" ? "BS8110" : "EC2";
-      return {
+      const inputs: Record<string, unknown> = {
         code,
         b: width,
         h: height,
@@ -7513,6 +7988,18 @@ const MODULES: Record<string, ModuleSpec> = {
         M_Ed: mEd,
         V_Ed: vEd,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.rcSecBUnit === "m") inputs.b_unit = "m";
+      if (b.rcSecHUnit === "m") inputs.h_unit = "m";
+      if (b.rcSecDUnit === "m") inputs.d_unit = "m";
+      if (b.rcSecCoverUnit === "m") inputs.cover_unit = "m";
+      if (b.rcSecSUnit === "m") inputs.s_unit = "m";
+      if (b.rcSecFckUnit === "kPa") inputs.fck_unit = "kPa";
+      if (b.rcSecFykUnit === "kPa") inputs.fyk_unit = "kPa";
+      if (b.rcSecNEdUnit === "N") inputs.N_Ed_unit = "N";
+      if (b.rcSecMEdUnit === "N·m") inputs.M_Ed_unit = "N·m";
+      if (b.rcSecVEdUnit === "N") inputs.V_Ed_unit = "N";
+      return inputs;
     },
     inputsSummary: (b) => {
       const code = b.rcCode === "ACI" ? "ACI 318" : b.rcCode === "BS8110" ? "BS 8110" : "EC2";
@@ -7522,7 +8009,7 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Reinforcement", value: `A_s ${b.rcSecAs ?? "?"} mm² · A_s′ ${b.rcSecAs2 ?? 0} mm² · links A_sw ${b.rcSecAsw ?? "?"} mm² @ ${b.rcSecS ?? "?"} mm` },
         {
           label: b.rcCode === "ACI" ? "Concrete strength f′_c" : b.rcCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck",
-          value: `${b.fck ?? "?"} MPa`,
+          value: `${b.fck ?? "?"} ${b.rcSecFckUnit === "kPa" ? "kPa" : "MPa"}`,
         },
         {
           label: b.rcCode === "ACI" || b.rcCode === "BS8110" ? "Steel strength f_y" : "Steel strength f_yk",
@@ -7553,6 +8040,11 @@ const MODULES: Record<string, ModuleSpec> = {
       const targetQ = Number(b.targetQ);
 
       const input: Record<string, unknown> = { shape, solve_for: solveFor };
+      // H13 — unit fields (only sent when non-default).
+      if (b.mnBUnit === "mm") input.b_unit = "mm";
+      if (b.mnDiameterUnit === "mm") input.diameter_unit = "mm";
+      if (b.mnYUnit === "mm") input.y_unit = "mm";
+      if (b.mnTargetQUnit === "L/s") input.target_Q_unit = "L/s";
 
       // Section geometry per shape — mirror the engine's per-shape guards so we
       // never post a degenerate section (which the engine would reject anyway).
@@ -7616,16 +8108,16 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Section", value: shape },
       ];
       if (shape === "circular") {
-        rows.push({ label: "Diameter D", value: `${b.channelDiameter ?? "?"} m` });
+        rows.push({ label: "Diameter D", value: `${b.channelDiameter ?? "?"} ${b.mnDiameterUnit === "mm" ? "mm" : "m"}` });
       } else {
-        if (shape !== "triangular") rows.push({ label: "Bottom width b", value: `${b.channelWidth ?? "?"} m` });
+        if (shape !== "triangular") rows.push({ label: "Bottom width b", value: `${b.channelWidth ?? "?"} ${b.mnBUnit === "mm" ? "mm" : "m"}` });
         if (shape !== "rectangular") rows.push({ label: "Side slope z (H:V)", value: `${b.sideSlope ?? 0}` });
       }
       rows.push({ label: "Solve for", value: solveLabel[solveFor] ?? solveFor });
-      if (solveFor !== "normal_depth") rows.push({ label: "Flow depth y", value: `${b.flowDepth ?? "?"} m` });
+      if (solveFor !== "normal_depth") rows.push({ label: "Flow depth y", value: `${b.flowDepth ?? "?"} ${b.mnYUnit === "mm" ? "mm" : "m"}` });
       if (solveFor !== "roughness") rows.push({ label: "Manning roughness n", value: `${b.roughness ?? "?"}` });
       if (solveFor !== "slope") rows.push({ label: "Bed slope S", value: `${b.bedSlope ?? "?"} m/m` });
-      if (solveFor !== "Q") rows.push({ label: "Target discharge Q", value: `${b.targetQ ?? "?"} m³/s` });
+      if (solveFor !== "Q") rows.push({ label: "Target discharge Q", value: `${b.targetQ ?? "?"} ${b.mnTargetQUnit === "L/s" ? "L/s" : "m³/s"}` });
       return rows;
     },
   },
@@ -7652,6 +8144,11 @@ const MODULES: Record<string, ModuleSpec> = {
       if (!(L > 0)) return null;
 
       const input: Record<string, unknown> = { method, solve_for: solveFor, L };
+      // H13 — unit fields (only sent when non-default).
+      if (b.pfLUnit === "mm") input.L_unit = "mm";
+      if (b.pfDUnit === "mm") input.D_unit = "mm";
+      if (b.pfQUnit === "L/s") input.Q_unit = "L/s";
+      if (b.pfHfAvailableUnit === "mm") input.hf_available_unit = "mm";
 
       // Head-loss law: Hazen–Williams needs its C coefficient; Darcy needs the
       // wall roughness (0 = smooth is valid), the fluid viscosity, and a choice
@@ -7701,18 +8198,18 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Solve for", value: solveLabel[solveFor] ?? solveFor },
         { label: "Length L", value: `${b.pfLength ?? "?"} m` },
       ];
-      if (solveFor !== "diameter") rows.push({ label: "Diameter D", value: `${b.pfDiameter ?? "?"} m` });
+      if (solveFor !== "diameter") rows.push({ label: "Diameter D", value: `${b.pfDiameter ?? "?"} ${b.pfDUnit === "mm" ? "mm" : "m"}` });
       if (solveFor === "head_loss") {
         rows.push({
           label: "Flow",
           value:
             b.pfDischarge != null
-              ? `Q = ${b.pfDischarge} m³/s`
+              ? `Q = ${b.pfDischarge} ${b.pfQUnit === "L/s" ? "L/s" : "m³/s"}`
               : `V = ${b.pfVelocity ?? "?"} m/s`,
         });
       }
-      if (solveFor === "diameter") rows.push({ label: "Discharge Q", value: `${b.pfDischarge ?? "?"} m³/s` });
-      if (solveFor !== "head_loss") rows.push({ label: "Available head", value: `${b.pfHfAvailable ?? "?"} m` });
+      if (solveFor === "diameter") rows.push({ label: "Discharge Q", value: `${b.pfDischarge ?? "?"} ${b.pfQUnit === "L/s" ? "L/s" : "m³/s"}` });
+      if (solveFor !== "head_loss") rows.push({ label: "Available head", value: `${b.pfHfAvailable ?? "?"} ${b.pfHfAvailableUnit === "mm" ? "mm" : "m"}` });
       if (hw) {
         rows.push({ label: "H–W coefficient C", value: `${b.pfHwC ?? "?"}` });
       } else {
@@ -7752,6 +8249,10 @@ const MODULES: Record<string, ModuleSpec> = {
       if (!(HStatic >= 0) || !(eta > 0 && eta <= 1)) return null;
 
       const input: Record<string, unknown> = { method, Q, H_static: HStatic, L, D };
+      // H13 — unit fields (only sent when non-default).
+      if (b.puQUnit === "L/s") input.Q_unit = "L/s";
+      if (b.puLUnit === "mm") input.L_unit = "mm";
+      if (b.puDUnit === "mm") input.D_unit = "mm";
       if (HResidual > 0) input.H_residual = HResidual;
       if (hw) {
         if (!(hwC > 0)) return null;
@@ -7925,6 +8426,9 @@ const MODULES: Record<string, ModuleSpec> = {
         specimens: specimens.map((s) => ({ failure_load: Number(s.failureLoad) })),
         fractile_k: b.fractileK != null && Number(b.fractileK) > 0 ? Number(b.fractileK) : 1.64,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.csLoadUnit === "N") inputs.load_unit = "N";
+      if (b.csSpecifiedStrengthUnit === "kPa") inputs.specified_strength_unit = "kPa";
       // Only run the EN 206 conformity check when a class is specified.
       if (b.specifiedStrength != null && Number(b.specifiedStrength) > 0) {
         inputs.specified_strength = Number(b.specifiedStrength);
@@ -7939,7 +8443,7 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Specimen type", value: label },
         { label: "Lower-fractile factor k", value: `${b.fractileK ?? 1.64}` },
         ...(b.specifiedStrength != null && Number(b.specifiedStrength) > 0
-          ? [{ label: "Specified strength f_ck", value: `${b.specifiedStrength} MPa` }]
+          ? [{ label: "Specified strength f_ck", value: `${b.specifiedStrength} ${b.csSpecifiedStrengthUnit === "kPa" ? "kPa" : "MPa"}` }]
           : []),
         ...specimens.map((s, i) => ({
           label: `Specimen ${i + 1} — failure load`,
@@ -7973,6 +8477,12 @@ const MODULES: Record<string, ModuleSpec> = {
         fractile_k:
           b.flexFractileK != null && Number(b.flexFractileK) > 0 ? Number(b.flexFractileK) : 1.64,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.flexSpanUnit === "m") inputs.span_unit = "m";
+      if (b.flexWidthUnit === "m") inputs.width_unit = "m";
+      if (b.flexDepthUnit === "m") inputs.depth_unit = "m";
+      if (b.flexLoadUnit === "N") inputs.load_unit = "N";
+      if (b.flexSpecifiedStrengthUnit === "kPa") inputs.specified_strength_unit = "kPa";
       // Only run the specified-minimum check when a value is supplied.
       if (b.flexSpecifiedStrength != null && Number(b.flexSpecifiedStrength) > 0) {
         inputs.specified_strength = Number(b.flexSpecifiedStrength);
@@ -7984,12 +8494,12 @@ const MODULES: Record<string, ModuleSpec> = {
       const loading = b.flexLoading ?? "third_point";
       return [
         { label: "Loading configuration", value: FLEX_LOADING_LABELS[loading] ?? loading },
-        { label: "Span L", value: `${b.flexSpan ?? "?"} mm` },
+        { label: "Span L", value: `${b.flexSpan ?? "?"} ${b.flexSpanUnit === "m" ? "m" : "mm"}` },
         { label: "Prism width b", value: `${b.flexWidth ?? "?"} mm` },
-        { label: "Prism depth d", value: `${b.flexDepth ?? "?"} mm` },
+        { label: "Prism depth d", value: `${b.flexDepth ?? "?"} ${b.flexDepthUnit === "m" ? "m" : "mm"}` },
         { label: "Lower-fractile factor k", value: `${b.flexFractileK ?? 1.64}` },
         ...(b.flexSpecifiedStrength != null && Number(b.flexSpecifiedStrength) > 0
-          ? [{ label: "Specified minimum f_r", value: `${b.flexSpecifiedStrength} MPa` }]
+          ? [{ label: "Specified minimum f_r", value: `${b.flexSpecifiedStrength} ${b.flexSpecifiedStrengthUnit === "kPa" ? "kPa" : "MPa"}` }]
           : []),
         ...specimens.map((s, i) => ({
           label: `Specimen ${i + 1} — failure load`,
@@ -8015,6 +8525,8 @@ const MODULES: Record<string, ModuleSpec> = {
         sieves: sieves.map((s) => ({ size_mm: Number(s.size), mass_retained_g: Number(s.retained) })),
         pan_mass_g: Number(b.agPan ?? 0),
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.agSieveUnit === "m") inputs.sieve_unit = "m";
       const envelope = (Array.isArray(b.agEnvelope) ? b.agEnvelope : []).filter(
         (e) => Number(e.size) > 0 && Number(e.minPassing) <= Number(e.maxPassing),
       );
@@ -8064,6 +8576,16 @@ const MODULES: Record<string, ModuleSpec> = {
         max_load_kN: pmax,
         final_length_mm: lu,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.tsDiameterUnit === "m") inputs.diameter_unit = "m";
+      if (b.tsWidthUnit === "m") inputs.width_unit = "m";
+      if (b.tsThicknessUnit === "m") inputs.thickness_unit = "m";
+      if (b.tsGaugeLengthUnit === "m") inputs.gauge_length_unit = "m";
+      if (b.tsYieldLoadUnit === "N") inputs.yield_load_unit = "N";
+      if (b.tsMaxLoadUnit === "N") inputs.max_load_unit = "N";
+      if (b.tsFinalLengthUnit === "m") inputs.final_length_unit = "m";
+      if (b.tsMinYieldUnit === "kPa") inputs.min_yield_unit = "kPa";
+      if (b.tsMinUltimateUnit === "kPa") inputs.min_ultimate_unit = "kPa";
       if (shape === "round") {
         if (!(Number(b.tsDiameter) > 0)) return null;
         inputs.diameter_mm = Number(b.tsDiameter);
@@ -8089,11 +8611,11 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Coupon shape", value: b.tsShape === "rectangular" ? "Rectangular (flat)" : "Round bar" },
         ...(b.tsShape === "rectangular"
           ? [{ label: "Section", value: `${b.tsWidth ?? "?"} × ${b.tsThickness ?? "?"} mm` }]
-          : [{ label: "Bar diameter d", value: `${b.tsDiameter ?? "?"} mm` }]),
-        { label: "Gauge length L_0", value: `${b.tsGaugeLength ?? "?"} mm` },
-        { label: "Yield load P_y", value: `${b.tsYieldLoad ?? "?"} kN` },
-        { label: "Maximum load P_max", value: `${b.tsMaxLoad ?? "?"} kN` },
-        { label: "Gauge length after fracture L_u", value: `${b.tsFinalLength ?? "?"} mm` },
+          : [{ label: "Bar diameter d", value: `${b.tsDiameter ?? "?"} ${b.tsDiameterUnit === "m" ? "m" : "mm"}` }]),
+        { label: "Gauge length L_0", value: `${b.tsGaugeLength ?? "?"} ${b.tsGaugeLengthUnit === "m" ? "m" : "mm"}` },
+        { label: "Yield load P_y", value: `${b.tsYieldLoad ?? "?"} ${b.tsYieldLoadUnit === "N" ? "N" : "kN"}` },
+        { label: "Maximum load P_max", value: `${b.tsMaxLoad ?? "?"} ${b.tsMaxLoadUnit === "N" ? "N" : "kN"}` },
+        { label: "Gauge length after fracture L_u", value: `${b.tsFinalLength ?? "?"} ${b.tsFinalLengthUnit === "m" ? "m" : "mm"}` },
         ...(elastic.length > 0
           ? [{ label: "Elastic readings", value: `${elastic.length} (load, extension) pairs` }]
           : []),
@@ -8101,8 +8623,8 @@ const MODULES: Record<string, ModuleSpec> = {
           ? [{
               label: "Specified minima",
               value: [
-                b.tsMinYield != null ? `f_y ≥ ${b.tsMinYield} MPa` : null,
-                b.tsMinUltimate != null ? `f_u ≥ ${b.tsMinUltimate} MPa` : null,
+                b.tsMinYield != null ? `f_y ≥ ${b.tsMinYield} ${b.tsMinYieldUnit === "kPa" ? "kPa" : "MPa"}` : null,
+                b.tsMinUltimate != null ? `f_u ≥ ${b.tsMinUltimate} ${b.tsMinUltimateUnit === "kPa" ? "kPa" : "MPa"}` : null,
                 b.tsMinElongation != null ? `A ≥ ${b.tsMinElongation}%` : null,
               ].filter(Boolean).join(" · "),
             }]
@@ -8122,11 +8644,13 @@ const MODULES: Record<string, ModuleSpec> = {
         slump_mm: slump,
         slump_type: b.smType === "shear" || b.smType === "collapse" ? b.smType : "true",
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.smSlumpUnit === "m") inputs.slump_unit = "m";
       if (b.smSpecifiedClass) inputs.specified_class = b.smSpecifiedClass;
       return inputs;
     },
     inputsSummary: (b) => [
-      { label: "Measured slump", value: `${b.smSlump ?? "?"} mm` },
+      { label: "Measured slump", value: `${b.smSlump ?? "?"} ${b.smSlumpUnit === "m" ? "m" : "mm"}` },
       { label: "Slump type", value: b.smType === "shear" ? "Shear" : b.smType === "collapse" ? "Collapse" : "True" },
       ...(b.smSpecifiedClass ? [{ label: "Specified class", value: `${b.smSpecifiedClass}` }] : []),
     ],
@@ -8148,6 +8672,8 @@ const MODULES: Record<string, ModuleSpec> = {
         start_e: b.startEasting != null ? Number(b.startEasting) : 0,
         start_n: b.startNorthing != null ? Number(b.startNorthing) : 0,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.lengthsUnit === "mm") inputs.lengths_unit = "mm";
       if (b.lengthUnit) inputs.length_unit = b.lengthUnit;
       // A project-specified minimum relative precision (1:X) is optional: the
       // engine judges the RAW closure against it and withholds the adjustment
@@ -8196,6 +8722,8 @@ const MODULES: Record<string, ModuleSpec> = {
         pvi_station: b.pviStation != null ? Number(b.pviStation) : 0,
         pvi_elevation: b.pviElevation != null ? Number(b.pviElevation) : 0,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.lengthsUnit === "mm") inputs.lengths_unit = "mm";
       if (b.lengthUnit) inputs.length_unit = b.lengthUnit;
       return inputs;
     },
@@ -8319,6 +8847,8 @@ const MODULES: Record<string, ModuleSpec> = {
         growth_rate: growth,
         design_life: life,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.ptAxleLoadUnit === "N") inputs.axle_load_unit = "N";
       if (axles) inputs.axles = axles;
       else inputs.truck_factor = tf;
       if (b.ptDD != null && Number(b.ptDD) > 0 && Number(b.ptDD) <= 1)
@@ -8366,6 +8896,10 @@ const MODULES: Record<string, ModuleSpec> = {
         a1,
         D1_mm: d1,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.pvD1Unit === "m") inputs.D1_unit = "m";
+      if (b.pvD2Unit === "m") inputs.D2_unit = "m";
+      if (b.pvD3Unit === "m") inputs.D3_unit = "m";
       if (upstream) inputs.upstream = upstream;
       else inputs.W18 = w18;
       if (b.pvReliability != null && Number(b.pvReliability) > 0)
@@ -8425,6 +8959,12 @@ const MODULES: Record<string, ModuleSpec> = {
         P,
         f_r: fr,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.prEUnit === "kPa") inputs.E_unit = "kPa";
+      if (b.prHUnit === "m") inputs.h_unit = "m";
+      if (b.prPUnit === "N") inputs.P_unit = "N";
+      if (b.prAUnit === "m") inputs.a_unit = "m";
+      if (b.prFRUnit === "kPa") inputs.f_r_unit = "kPa";
       if (b.prE != null && Number(b.prE) > 0) inputs.E = Number(b.prE);
       if (b.prMu != null && Number(b.prMu) >= 0 && Number(b.prMu) < 0.5)
         inputs.mu = Number(b.prMu);
@@ -8434,13 +8974,13 @@ const MODULES: Record<string, ModuleSpec> = {
     inputsSummary: (b) => {
       const rows: { label: string; value: string }[] = [
         { label: "Design standard", value: "AASHTO 1993" },
-        { label: "Concrete modulus E", value: `${b.prE ?? 30000} MPa` },
-        { label: "Slab thickness h", value: `${b.prH ?? "?"} mm` },
+        { label: "Concrete modulus E", value: `${b.prE ?? 30000} ${b.prEUnit === "kPa" ? "kPa" : "MPa"}` },
+        { label: "Slab thickness h", value: `${b.prH ?? "?"} ${b.prHUnit === "m" ? "m" : "mm"}` },
         { label: "Subgrade reaction k", value: `${b.prK ?? "?"} MPa/mm` },
         { label: "Poisson's ratio μ", value: `${b.prMu ?? 0.15}` },
-        { label: "Wheel load P", value: `${b.prP ?? "?"} kN` },
-        { label: "Contact radius a", value: `${b.prA ?? 150} mm` },
-        { label: "Flexural strength f_r", value: `${b.prFr ?? "?"} MPa` },
+        { label: "Wheel load P", value: `${b.prP ?? "?"} ${b.prPUnit === "N" ? "N" : "kN"}` },
+        { label: "Contact radius a", value: `${b.prA ?? 150} ${b.prAUnit === "m" ? "m" : "mm"}` },
+        { label: "Flexural strength f_r", value: `${b.prFr ?? "?"} ${b.prFRUnit === "kPa" ? "kPa" : "MPa"}` },
       ];
       return rows;
     },
@@ -8470,6 +9010,8 @@ const MODULES: Record<string, ModuleSpec> = {
         pi_station: piStation,
         peg_interval: interval,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.lengthsUnit === "mm") inputs.lengths_unit = "mm";
       if (b.lengthUnit) inputs.length_unit = b.lengthUnit;
       return inputs;
     },
@@ -8537,6 +9079,8 @@ const MODULES: Record<string, ModuleSpec> = {
       // judge — a subcritical-but-complete run returns its own "anomaly" state.
       if (!(y1 > 0 && q > 0)) return null;
       const inputs: Record<string, unknown> = { y1, q };
+      // H13 — unit fields (only sent when non-default).
+      if (b.hjY1Unit === "mm") inputs.y1_unit = "mm";
       if (b.g != null && Number(b.g) > 0) inputs.g = Number(b.g);
       return inputs;
     },
@@ -8576,6 +9120,9 @@ const MODULES: Record<string, ModuleSpec> = {
         drag_law: b.sedDragLaw === "stokes" ? "stokes" : "auto",
         particle_density: rhoP,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.sedDiameterUnit === "m") inputs.diameter_unit = "m";
+      if (b.sedFlowUnit === "L/s" || b.sedFlowUnit === "m3/s") inputs.flow_unit = b.sedFlowUnit;
       // Fluid: the temperature sets the water properties unless they are overridden.
       if (b.sedTemperature != null && Number(b.sedTemperature) >= 0) inputs.temperature = Number(b.sedTemperature);
       if (fluidRho > 0) inputs.fluid_density = fluidRho;
@@ -8619,7 +9166,7 @@ const MODULES: Record<string, ModuleSpec> = {
       const rows: { label: string; value: string }[] = [
         { label: "Solve for", value: solveLabel[solveFor] ?? solveFor },
       ];
-      if (solveFor !== "diameter") rows.push({ label: "Particle diameter d", value: `${b.sedDiameter ?? "?"} mm` });
+      if (solveFor !== "diameter") rows.push({ label: "Particle diameter d", value: `${b.sedDiameter ?? "?"} ${b.sedDiameterUnit === "m" ? "m" : "mm"}` });
       rows.push({ label: "Particle density ρp", value: `${b.sedParticleDensity ?? "?"} kg/m³` });
       if (b.sedFluidViscosity != null && Number(b.sedFluidViscosity) > 0) {
         rows.push({ label: "Fluid viscosity μ", value: `${b.sedFluidViscosity} Pa·s` });
@@ -8667,6 +9214,8 @@ const MODULES: Record<string, ModuleSpec> = {
         filtration_rate: rate,
         n_beds: n,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.wfFlowUnit === "L/s" || b.wfFlowUnit === "m3/s") inputs.flow_unit = b.wfFlowUnit;
       if (solveFor === "check") {
         const bedArea = Number(b.wfBedArea);
         if (!(bedArea > 0)) return null;
@@ -8683,7 +9232,7 @@ const MODULES: Record<string, ModuleSpec> = {
     inputsSummary: (b) => {
       const rows: { label: string; value: string }[] = [
         { label: "Mode", value: b.wfSolveFor === "check" ? "Check given beds" : "Design — size the beds" },
-        { label: "Design flow Q", value: `${b.wfFlow ?? "?"} m³/day` },
+        { label: "Design flow Q", value: `${b.wfFlow ?? "?"} ${b.wfFlowUnit === "L/s" ? "L/s" : b.wfFlowUnit === "m3/s" ? "m³/s" : "m³/day"}` },
         { label: "Filtration rate v", value: `${b.wfRate ?? "?"} m/h` },
         { label: "Number of filter beds", value: `${b.wfNBeds ?? "?"}` },
       ];
@@ -8712,12 +9261,14 @@ const MODULES: Record<string, ModuleSpec> = {
       // temperature and pH — one of the two paths must be supplied.
       if (!(flow > 0 && t > 0)) return null;
       if (!(demand >= 0 && residual >= 0)) return null;
-      const inputs: Record<string, number> = {
+      const inputs: Record<string, unknown> = {
         flow_m3_day: flow,
         chlorine_demand: demand,
         residual_required: residual,
         contact_time_min: t,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.wdFlowUnit === "L/s" || b.wdFlowUnit === "m3/s") inputs.flow_unit = b.wdFlowUnit;
       if (ctReq > 0) {
         inputs.ct_required = ctReq;
       } else if (
@@ -8737,7 +9288,7 @@ const MODULES: Record<string, ModuleSpec> = {
       return inputs;
     },
     inputsSummary: (b) => [
-      { label: "Design flow Q", value: `${b.wdFlow ?? "?"} m³/day` },
+      { label: "Design flow Q", value: `${b.wdFlow ?? "?"} ${b.wdFlowUnit === "L/s" ? "L/s" : b.wdFlowUnit === "m3/s" ? "m³/s" : "m³/day"}` },
       { label: "Chlorine demand", value: `${b.wdDemand ?? "?"} mg/L` },
       { label: "Required residual", value: `${b.wdResidual ?? "?"} mg/L at the tap` },
       { label: "Contact time t", value: `${b.wdContactMin ?? "?"} minutes` },
@@ -8845,16 +9396,20 @@ const MODULES: Record<string, ModuleSpec> = {
       // least 2 years.
       if (!(mean > 0 && std > 0 && t > 1)) return null;
       if (!(Number.isInteger(n) && n >= 2)) return null;
-      return {
+      const inputs: Record<string, unknown> = {
         mean,
         std_dev: std,
         return_period: t,
         n_years: n,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.hfMeanUnit === "L/s") inputs.mean_unit = "L/s";
+      if (b.hfStdDevUnit === "L/s") inputs.std_dev_unit = "L/s";
+      return inputs;
     },
     inputsSummary: (b) => [
-      { label: "Mean annual maximum", value: `${b.hfMean ?? "?"} m³/s` },
-      { label: "Standard deviation", value: `${b.hfStd ?? "?"} m³/s` },
+      { label: "Mean annual maximum", value: `${b.hfMean ?? "?"} ${b.hfMeanUnit === "L/s" ? "L/s" : "m³/s"}` },
+      { label: "Standard deviation", value: `${b.hfStd ?? "?"} ${b.hfStdDevUnit === "L/s" ? "L/s" : "m³/s"}` },
       { label: "Return period T", value: `${b.hfReturnPeriod ?? "?"} years` },
       { label: "Record length", value: `${b.hfNYears ?? "?"} years` },
     ],
@@ -8902,7 +9457,7 @@ const MODULES: Record<string, ModuleSpec> = {
       // the gate top may sit at the surface (0) but not above it.
       if (!(rho > 0 && g > 0 && depth > 0 && top >= 0 && height > 0 && width > 0 && pAtm > 0))
         return null;
-      return {
+      const inputs: Record<string, unknown> = {
         rho,
         g,
         depth,
@@ -8911,14 +9466,21 @@ const MODULES: Record<string, ModuleSpec> = {
         gate_width: width,
         p_atm: pAtm,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.hpDepthUnit === "mm") inputs.depth_unit = "mm";
+      if (b.hpTopDepthUnit === "mm") inputs.top_depth_unit = "mm";
+      if (b.hpGateHeightUnit === "mm") inputs.gate_height_unit = "mm";
+      if (b.hpGateWidthUnit === "mm") inputs.gate_width_unit = "mm";
+      if (b.hpPAtmUnit === "MPa") inputs.p_atm_unit = "MPa";
+      return inputs;
     },
     inputsSummary: (b) => [
       { label: "Fluid density ρ", value: `${b.hpRho ?? 1000} kg/m³` },
       { label: "Gravity g", value: `${b.hpG ?? 9.81} m/s²` },
-      { label: "Depth h", value: `${b.hpDepth ?? "?"} m` },
-      { label: "Gate top depth", value: `${b.hpTopDepth ?? "?"} m` },
-      { label: "Gate height", value: `${b.hpGateHeight ?? "?"} m` },
-      { label: "Gate width", value: `${b.hpGateWidth ?? "?"} m` },
+      { label: "Depth h", value: `${b.hpDepth ?? "?"} ${b.hpDepthUnit === "mm" ? "mm" : "m"}` },
+      { label: "Gate top depth", value: `${b.hpTopDepth ?? "?"} ${b.hpTopDepthUnit === "mm" ? "mm" : "m"}` },
+      { label: "Gate height", value: `${b.hpGateHeight ?? "?"} ${b.hpGateHeightUnit === "mm" ? "mm" : "m"}` },
+      { label: "Gate width", value: `${b.hpGateWidth ?? "?"} ${b.hpGateWidthUnit === "mm" ? "mm" : "m"}` },
       { label: "Atmospheric pressure", value: `${b.hpPatm ?? 101.3} kPa` },
     ],
   },
@@ -8937,7 +9499,12 @@ const MODULES: Record<string, ModuleSpec> = {
       // throat must be narrower than the pipe (the engine refuses a
       // throat as wide as the pipe or wider).
       if (!(D1 > 0 && D2 > 0 && D2 < D1 && Q > 0 && rho > 0 && g > 0)) return null;
-      return { D1, D2, Q, rho, g };
+      const inputs: Record<string, unknown> = { D1, D2, Q, rho, g };
+      // H13 — unit fields (only sent when non-default).
+      if (b.vnD1Unit === "mm") inputs.D1_unit = "mm";
+      if (b.vnD2Unit === "mm") inputs.D2_unit = "mm";
+      if (b.vnQUnit === "L/s") inputs.Q_unit = "L/s";
+      return inputs;
     },
     inputsSummary: (b) => [
       { label: "Upstream diameter D₁", value: `${b.vnD1 ?? "?"} m` },
@@ -8969,18 +9536,22 @@ const MODULES: Record<string, ModuleSpec> = {
         length_m: length,
         yield_mpa: yieldMpa,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.axForceUnit === "N") inputs.force_unit = "N";
+      if (b.axLengthUnit === "mm") inputs.length_unit = "mm";
+      if (b.axStressUnit === "kPa") inputs.stress_unit = "kPa";
       if (section) inputs.section = section;
       else inputs.area_mm2 = area;
       return inputs;
     },
     inputsSummary: (b) => [
-      { label: "Axial load P", value: `${b.axLoad ?? "?"} kN (${Number(b.axLoad) < 0 ? "compression" : "tension"})` },
+      { label: "Axial load P", value: `${b.axLoad ?? "?"} ${b.axForceUnit === "N" ? "N" : "kN"} (${Number(b.axLoad) < 0 ? "compression" : "tension"})` },
       ...(buildSection(b)
         ? []
         : [{ label: "Cross-sectional area A", value: `${b.axArea ?? "?"} mm²` }]),
       { label: "Modulus of elasticity E", value: `${b.axModulus ?? "?"} GPa (steel)` },
-      { label: "Bar length L", value: `${b.axLength ?? "?"} m` },
-      { label: "Yield strength f_y", value: `${b.axYield ?? "?"} MPa (S275 steel)` },
+      { label: "Bar length L", value: `${b.axLength ?? "?"} ${b.axLengthUnit === "mm" ? "mm" : "m"}` },
+      { label: "Yield strength f_y", value: `${b.axYield ?? "?"} ${b.axStressUnit === "kPa" ? "kPa" : "MPa"} (S275 steel)` },
       ...derivationSummaryRows(b),
     ],
   },
@@ -9003,6 +9574,9 @@ const MODULES: Record<string, ModuleSpec> = {
         width_mm: width,
         depth_mm: depth,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.bnMomentUnit === "N·m") inputs.moment_unit = "N·m";
+      if (b.bnLengthUnit === "m") inputs.length_unit = "m";
       if (spanLoad) inputs.span_load = spanLoad;
       else inputs.moment_knm = moment;
       return inputs;
@@ -9010,7 +9584,7 @@ const MODULES: Record<string, ModuleSpec> = {
     inputsSummary: (b) => [
       ...(buildSpanLoad(b, "moment")
         ? []
-        : [{ label: "Bending moment M", value: `${b.bnMoment ?? "?"} kN·m (${Number(b.bnMoment) < 0 ? "hogging" : "sagging"})` }]),
+        : [{ label: "Bending moment M", value: `${b.bnMoment ?? "?"} ${b.bnMomentUnit === "N·m" ? "N·m" : "kN·m"} (${Number(b.bnMoment) < 0 ? "hogging" : "sagging"})` }]),
       { label: "Section", value: `Rectangle, b = ${b.bnWidth ?? "?"} mm, d = ${b.bnDepth ?? "?"} mm` },
       ...derivationSummaryRows(b),
     ],
@@ -9034,6 +9608,9 @@ const MODULES: Record<string, ModuleSpec> = {
         width_mm: width,
         depth_mm: depth,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.shrForceUnit === "N") inputs.force_unit = "N";
+      if (b.shrLengthUnit === "m") inputs.length_unit = "m";
       if (spanLoad) inputs.span_load = spanLoad;
       else inputs.shear_kn = shear;
       return inputs;
@@ -9041,7 +9618,7 @@ const MODULES: Record<string, ModuleSpec> = {
     inputsSummary: (b) => [
       ...(buildSpanLoad(b, "shear")
         ? []
-        : [{ label: "Shear force V", value: `${b.ssShear ?? "?"} kN` }]),
+        : [{ label: "Shear force V", value: `${b.ssShear ?? "?"} ${b.shrForceUnit === "N" ? "N" : "kN"}` }]),
       { label: "Section", value: `Rectangle, b = ${b.ssWidth ?? "?"} mm, d = ${b.ssDepth ?? "?"} mm` },
       ...derivationSummaryRows(b, "shear"),
     ],
@@ -9059,18 +9636,23 @@ const MODULES: Record<string, ModuleSpec> = {
       // Torque must be non-zero; diameter, shear modulus and length must
       // all be positive (solid circular shaft only).
       if (!(torque !== 0 && diameter > 0 && modulus > 0 && length > 0)) return null;
-      return {
+      const inputs: Record<string, unknown> = {
         torque_knm: torque,
         diameter_mm: diameter,
         shear_modulus_gpa: modulus,
         length_m: length,
       };
+      // H13 — unit fields (only sent when non-default).
+      if (b.toMomentUnit === "N·m") inputs.moment_unit = "N·m";
+      if (b.toDiameterUnit === "m") inputs.diameter_unit = "m";
+      if (b.toLengthUnit === "mm") inputs.length_unit = "mm";
+      return inputs;
     },
     inputsSummary: (b) => [
-      { label: "Torque T", value: `${b.toTorque ?? "?"} kN·m` },
-      { label: "Shaft diameter d", value: `${b.toDiameter ?? "?"} mm (solid circular)` },
+      { label: "Torque T", value: `${b.toTorque ?? "?"} ${b.toMomentUnit === "N·m" ? "N·m" : "kN·m"}` },
+      { label: "Shaft diameter d", value: `${b.toDiameter ?? "?"} ${b.toDiameterUnit === "m" ? "m" : "mm"} (solid circular)` },
       { label: "Shear modulus G", value: `${b.toShearModulus ?? "?"} GPa (steel)` },
-      { label: "Shaft length L", value: `${b.toLength ?? "?"} m` },
+      { label: "Shaft length L", value: `${b.toLength ?? "?"} ${b.toLengthUnit === "mm" ? "mm" : "m"}` },
     ],
   },
   "math.beam_calculus": {

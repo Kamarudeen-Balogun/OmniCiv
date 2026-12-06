@@ -3004,6 +3004,282 @@ export function NewAnalysisWizard({
   const [swQUnit, setSwQUnit] = useState<"m3/s" | "L/s" | "m3/day">("m3/s");
   const [bcDfUnit, setBcDfUnit] = useState<"m" | "mm">("m");
   const [seDfUnit, setSeDfUnit] = useState<"m" | "mm">("m");
+  // H13 units — env.sedimentation.
+  const [sedDiameterUnit, setSedDiameterUnit] = useState<"mm" | "m">("mm");
+  const [sedFlowUnit, setSedFlowUnit] = useState<"m3/day" | "L/s" | "m3/s">("m3/day");
+  // H13 units — env.water_disinfection.
+  const [wdFlowUnit, setWdFlowUnit] = useState<"m3/day" | "L/s" | "m3/s">("m3/day");
+  // H13 units — env.water_filtration.
+  const [wfFlowUnit, setWfFlowUnit] = useState<"m3/day" | "L/s" | "m3/s">("m3/day");
+  // H13 units — geotech.cbr.
+  const [cbrLoadUnit, setCbrLoadUnit] = useState<"kN" | "N">("kN");
+  // H13 units — geotech.consolidation.
+  const [consH0Unit, setConsH0Unit] = useState<"m" | "mm">("m");
+  const [consSpecHeightUnit, setConsSpecHeightUnit] = useState<"mm" | "m">("mm");
+  const [consStressUnit, setConsStressUnit] = useState<"kPa" | "MPa">("kPa");
+  // H13 units — geotech.direct_shear.
+  const [dsBoxSideUnit, setDsBoxSideUnit] = useState<"mm" | "m">("mm");
+  // H13 units — geotech.lateral_earth_pressure.
+  const [lepLengthUnit, setLepLengthUnit] = useState<"m" | "mm">("m");
+  const [lepStressUnit, setLepStressUnit] = useState<"kPa" | "MPa">("kPa");
+  // H13 units — geotech.permeability.
+  const [pmLengthUnit, setPmLengthUnit] = useState<"mm" | "m">("mm");
+  // H13 units — geotech.pile_group.
+  const [pgLengthUnit, setPgLengthUnit] = useState<"m" | "mm">("m");
+  const [pgSingleCapacityUnit, setPgSingleCapacityUnit] = useState<"kN" | "N">("kN");
+  const [pgStressUnit, setPgStressUnit] = useState<"kPa" | "MPa">("kPa");
+  // H13 units — geotech.slope_stability.
+  const [ssLengthUnit, setSsLengthUnit] = useState<"m" | "mm">("m");
+  const [ssStressUnit, setSsStressUnit] = useState<"kPa" | "MPa">("kPa");
+  // H13 units — geotech.spt_cpt_correlation.
+  const [spBoreholeDiameterUnit, setSpBoreholeDiameterUnit] = useState<"mm" | "m">("mm");
+  const [spRodLengthUnit, setSpRodLengthUnit] = useState<"m" | "mm">("m");
+  const [spStressUnit, setSpStressUnit] = useState<"kPa" | "MPa">("kPa");
+  // H13 units — geotech.triaxial.
+  const [txSpecimenSizeUnit, setTxSpecimenSizeUnit] = useState<"mm" | "m">("mm");
+  // H13 units — hyd.flood_frequency.
+  const [hfMeanUnit, setHfMeanUnit] = useState<"m3/s" | "L/s">("m3/s");
+  const [hfStdDevUnit, setHfStdDevUnit] = useState<"m3/s" | "L/s">("m3/s");
+  // H13 units — hyd.hydraulic_jump.
+  const [hjY1Unit, setHjY1Unit] = useState<"m" | "mm">("m");
+  // H13 units — hyd.hydrostatic_pressure.
+  const [hpDepthUnit, setHpDepthUnit] = useState<"m" | "mm">("m");
+  const [hpGateHeightUnit, setHpGateHeightUnit] = useState<"m" | "mm">("m");
+  const [hpGateWidthUnit, setHpGateWidthUnit] = useState<"m" | "mm">("m");
+  const [hpPAtmUnit, setHpPAtmUnit] = useState<"kPa" | "MPa">("kPa");
+  const [hpTopDepthUnit, setHpTopDepthUnit] = useState<"m" | "mm">("m");
+  // H13 units — hyd.manning.
+  const [mnBUnit, setMnBUnit] = useState<"m" | "mm">("m");
+  const [mnDiameterUnit, setMnDiameterUnit] = useState<"m" | "mm">("m");
+  const [mnTargetQUnit, setMnTargetQUnit] = useState<"m3/s" | "L/s">("m3/s");
+  const [mnYUnit, setMnYUnit] = useState<"m" | "mm">("m");
+  // H13 units — hyd.pipe_flow.
+  const [pfDUnit, setPfDUnit] = useState<"m" | "mm">("m");
+  const [pfHfAvailableUnit, setPfHfAvailableUnit] = useState<"m" | "mm">("m");
+  const [pfLUnit, setPfLUnit] = useState<"m" | "mm">("m");
+  const [pfQUnit, setPfQUnit] = useState<"m3/s" | "L/s">("m3/s");
+  // H13 units — hyd.pump_sizing.
+  const [puDUnit, setPuDUnit] = useState<"m" | "mm">("m");
+  const [puLUnit, setPuLUnit] = useState<"m" | "mm">("m");
+  const [puQUnit, setPuQUnit] = useState<"m3/s" | "L/s">("m3/s");
+  // H13 units — hyd.venturi_meter.
+  const [vnD1Unit, setVnD1Unit] = useState<"m" | "mm">("m");
+  const [vnD2Unit, setVnD2Unit] = useState<"m" | "mm">("m");
+  const [vnQUnit, setVnQUnit] = useState<"m3/s" | "L/s">("m3/s");
+  // H13 units — mat.concrete_mix_design.
+  const [cmFckUnit, setCmFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [cmStdDevUnit, setCmStdDevUnit] = useState<"MPa" | "kPa">("MPa");
+  // H13 units — mat.concrete_strength.
+  const [csSpecifiedStrengthUnit, setCsSpecifiedStrengthUnit] = useState<"MPa" | "kPa">("MPa");
+  // H13 units — mat.flexural_strength.
+  const [flexDepthUnit, setFlexDepthUnit] = useState<"mm" | "m">("mm");
+  const [flexSpanUnit, setFlexSpanUnit] = useState<"mm" | "m">("mm");
+  const [flexSpecifiedStrengthUnit, setFlexSpecifiedStrengthUnit] = useState<"MPa" | "kPa">("MPa");
+  const [flexWidthUnit, setFlexWidthUnit] = useState<"mm" | "m">("mm");
+  // H13 units — mat.slump.
+  const [smSlumpUnit, setSmSlumpUnit] = useState<"mm" | "m">("mm");
+  // H13 units — mat.steel_tensile.
+  const [tsDiameterUnit, setTsDiameterUnit] = useState<"mm" | "m">("mm");
+  const [tsFinalLengthUnit, setTsFinalLengthUnit] = useState<"mm" | "m">("mm");
+  const [tsGaugeLengthUnit, setTsGaugeLengthUnit] = useState<"mm" | "m">("mm");
+  const [tsMaxLoadUnit, setTsMaxLoadUnit] = useState<"kN" | "N">("kN");
+  const [tsMinUltimateUnit, setTsMinUltimateUnit] = useState<"MPa" | "kPa">("MPa");
+  const [tsMinYieldUnit, setTsMinYieldUnit] = useState<"MPa" | "kPa">("MPa");
+  const [tsThicknessUnit, setTsThicknessUnit] = useState<"mm" | "m">("mm");
+  const [tsWidthUnit, setTsWidthUnit] = useState<"mm" | "m">("mm");
+  const [tsYieldLoadUnit, setTsYieldLoadUnit] = useState<"kN" | "N">("kN");
+  // H13 units — struct.axial_stress.
+  const [axForceUnit, setAxForceUnit] = useState<"kN" | "N">("kN");
+  const [axLengthUnit, setAxLengthUnit] = useState<"m" | "mm">("m");
+  const [axStressUnit, setAxStressUnit] = useState<"MPa" | "kPa">("MPa");
+  // H13 units — struct.bending_stress.
+  const [bnLengthUnit, setBnLengthUnit] = useState<"mm" | "m">("mm");
+  const [bnMomentUnit, setBnMomentUnit] = useState<"kN·m" | "N·m">("kN·m");
+  // H13 units — struct.column_buckling.
+  const [colForceUnit, setColForceUnit] = useState<"kN" | "N">("kN");
+  const [colLengthUnit, setColLengthUnit] = useState<"mm" | "m">("mm");
+  const [colStressUnit, setColStressUnit] = useState<"MPa" | "kPa">("MPa");
+  // H13 units — struct.combined_footing.
+  const [cbB1Unit, setCbB1Unit] = useState<"mm" | "m">("mm");
+  const [cbB2Unit, setCbB2Unit] = useState<"mm" | "m">("mm");
+  const [cbBUnit, setCbBUnit] = useState<"mm" | "m">("mm");
+  const [cbBc1Unit, setCbBc1Unit] = useState<"mm" | "m">("mm");
+  const [cbBc2Unit, setCbBc2Unit] = useState<"mm" | "m">("mm");
+  const [cbDUnit, setCbDUnit] = useState<"mm" | "m">("mm");
+  const [cbFckUnit, setCbFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [cbFykUnit, setCbFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [cbHUnit, setCbHUnit] = useState<"mm" | "m">("mm");
+  const [cbHc1Unit, setCbHc1Unit] = useState<"mm" | "m">("mm");
+  const [cbHc2Unit, setCbHc2Unit] = useState<"mm" | "m">("mm");
+  const [cbLUnit, setCbLUnit] = useState<"mm" | "m">("mm");
+  const [cbN1Unit, setCbN1Unit] = useState<"kN" | "N">("kN");
+  const [cbN2Unit, setCbN2Unit] = useState<"kN" | "N">("kN");
+  const [cbQAllowUnit, setCbQAllowUnit] = useState<"kPa" | "MPa">("kPa");
+  const [cbSUnit, setCbSUnit] = useState<"mm" | "m">("mm");
+  // H13 units — struct.pad_footing.
+  const [pdBUnit, setPdBUnit] = useState<"mm" | "m">("mm");
+  const [pdBcUnit, setPdBcUnit] = useState<"mm" | "m">("mm");
+  const [pdDUnit, setPdDUnit] = useState<"mm" | "m">("mm");
+  const [pdFckUnit, setPdFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [pdFykUnit, setPdFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [pdHUnit, setPdHUnit] = useState<"mm" | "m">("mm");
+  const [pdHcUnit, setPdHcUnit] = useState<"mm" | "m">("mm");
+  const [pdLUnit, setPdLUnit] = useState<"mm" | "m">("mm");
+  const [pdNEdUnit, setPdNEdUnit] = useState<"kN" | "N">("kN");
+  const [pdQAllowUnit, setPdQAllowUnit] = useState<"kPa" | "MPa">("kPa");
+  // H13 units — struct.raft_foundation.
+  const [rfBUnit, setRfBUnit] = useState<"mm" | "m">("mm");
+  const [rfBcUnit, setRfBcUnit] = useState<"mm" | "m">("mm");
+  const [rfDUnit, setRfDUnit] = useState<"mm" | "m">("mm");
+  const [rfEdgeBUnit, setRfEdgeBUnit] = useState<"mm" | "m">("mm");
+  const [rfEdgeLUnit, setRfEdgeLUnit] = useState<"mm" | "m">("mm");
+  const [rfFckUnit, setRfFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rfFykUnit, setRfFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rfHUnit, setRfHUnit] = useState<"mm" | "m">("mm");
+  const [rfHcUnit, setRfHcUnit] = useState<"mm" | "m">("mm");
+  const [rfLUnit, setRfLUnit] = useState<"mm" | "m">("mm");
+  const [rfMXUnit, setRfMXUnit] = useState<"kN·m" | "N·m">("kN·m");
+  const [rfMYUnit, setRfMYUnit] = useState<"kN·m" | "N·m">("kN·m");
+  const [rfNColUnit, setRfNColUnit] = useState<"kN" | "N">("kN");
+  const [rfNTotalUnit, setRfNTotalUnit] = useState<"kN" | "N">("kN");
+  const [rfQAllowUnit, setRfQAllowUnit] = useState<"kPa" | "MPa">("kPa");
+  // H13 units — struct.rc_beam_flexure.
+  const [rcBUnit, setRcBUnit] = useState<"mm" | "m">("mm");
+  const [rcBfUnit, setRcBfUnit] = useState<"mm" | "m">("mm");
+  const [rcBwUnit, setRcBwUnit] = useState<"mm" | "m">("mm");
+  const [rcDPrimeUnit, setRcDPrimeUnit] = useState<"mm" | "m">("mm");
+  const [rcDUnit, setRcDUnit] = useState<"mm" | "m">("mm");
+  const [rcFckUnit, setRcFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rcFykUnit, setRcFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rcHfUnit, setRcHfUnit] = useState<"mm" | "m">("mm");
+  const [rcMEdUnit, setRcMEdUnit] = useState<"kN·m" | "N·m">("kN·m");
+  // H13 units — struct.rc_beam_shear.
+  const [rsBwUnit, setRsBwUnit] = useState<"mm" | "m">("mm");
+  const [rsDUnit, setRsDUnit] = useState<"mm" | "m">("mm");
+  const [rsFckUnit, setRsFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rsFykUnit, setRsFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rsSUnit, setRsSUnit] = useState<"mm" | "m">("mm");
+  const [rsVEdUnit, setRsVEdUnit] = useState<"kN" | "N">("kN");
+  // H13 units — struct.rc_column.
+  const [rcolBUnit, setRcolBUnit] = useState<"mm" | "m">("mm");
+  const [rcolCoverUnit, setRcolCoverUnit] = useState<"mm" | "m">("mm");
+  const [rcolDUnit, setRcolDUnit] = useState<"mm" | "m">("mm");
+  const [rcolFckUnit, setRcolFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rcolFykUnit, setRcolFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rcolHUnit, setRcolHUnit] = useState<"mm" | "m">("mm");
+  const [rcolMEdUnit, setRcolMEdUnit] = useState<"kN·m" | "N·m">("kN·m");
+  const [rcolMEdxUnit, setRcolMEdxUnit] = useState<"kN·m" | "N·m">("kN·m");
+  const [rcolMEdyUnit, setRcolMEdyUnit] = useState<"kN·m" | "N·m">("kN·m");
+  const [rcolNEdUnit, setRcolNEdUnit] = useState<"kN" | "N">("kN");
+  // H13 units — struct.rc_section.
+  const [rcSecBUnit, setRcSecBUnit] = useState<"mm" | "m">("mm");
+  const [rcSecCoverUnit, setRcSecCoverUnit] = useState<"mm" | "m">("mm");
+  const [rcSecDUnit, setRcSecDUnit] = useState<"mm" | "m">("mm");
+  const [rcSecFckUnit, setRcSecFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rcSecFykUnit, setRcSecFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [rcSecHUnit, setRcSecHUnit] = useState<"mm" | "m">("mm");
+  const [rcSecMEdUnit, setRcSecMEdUnit] = useState<"kN·m" | "N·m">("kN·m");
+  const [rcSecNEdUnit, setRcSecNEdUnit] = useState<"kN" | "N">("kN");
+  const [rcSecSUnit, setRcSecSUnit] = useState<"mm" | "m">("mm");
+  const [rcSecVEdUnit, setRcSecVEdUnit] = useState<"kN" | "N">("kN");
+  // H13 units — struct.rc_slab.
+  const [slBcUnit, setSlBcUnit] = useState<"mm" | "m">("mm");
+  const [slDUnit, setSlDUnit] = useState<"mm" | "m">("mm");
+  const [slFckUnit, setSlFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [slFykUnit, setSlFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [slHUnit, setSlHUnit] = useState<"mm" | "m">("mm");
+  const [slHcUnit, setSlHcUnit] = useState<"mm" | "m">("mm");
+  const [slLUnit, setSlLUnit] = useState<"mm" | "m">("mm");
+  const [slMSpanUnit, setSlMSpanUnit] = useState<"kN·m/m" | "N·m/m">("kN·m/m");
+  const [slMSupUnit, setSlMSupUnit] = useState<"kN·m/m" | "N·m/m">("kN·m/m");
+  const [slNEdUnit, setSlNEdUnit] = useState<"kN" | "N">("kN");
+  const [slWEdUnit, setSlWEdUnit] = useState<"kN/m²" | "N/m²">("kN/m²");
+  // H13 units — struct.rc_slab_ddm.
+  const [ddmC1Unit, setDdmC1Unit] = useState<"mm" | "m">("mm");
+  const [ddmC2Unit, setDdmC2Unit] = useState<"mm" | "m">("mm");
+  const [ddmDUnit, setDdmDUnit] = useState<"mm" | "m">("mm");
+  const [ddmDeadUnit, setDdmDeadUnit] = useState<"kN/m²" | "N/m²">("kN/m²");
+  const [ddmFcUnit, setDdmFcUnit] = useState<"MPa" | "kPa">("MPa");
+  const [ddmFyUnit, setDdmFyUnit] = useState<"MPa" | "kPa">("MPa");
+  const [ddmHUnit, setDdmHUnit] = useState<"mm" | "m">("mm");
+  const [ddmL1Unit, setDdmL1Unit] = useState<"mm" | "m">("mm");
+  const [ddmL2Unit, setDdmL2Unit] = useState<"mm" | "m">("mm");
+  const [ddmLiveUnit, setDdmLiveUnit] = useState<"kN/m²" | "N/m²">("kN/m²");
+  const [ddmQuUnit, setDdmQuUnit] = useState<"kN/m²" | "N/m²">("kN/m²");
+  // H13 units — struct.rc_slab_two_way.
+  const [twDUnit, setTwDUnit] = useState<"mm" | "m">("mm");
+  const [twDyUnit, setTwDyUnit] = useState<"mm" | "m">("mm");
+  const [twFcuUnit, setTwFcuUnit] = useState<"MPa" | "kPa">("MPa");
+  const [twFyUnit, setTwFyUnit] = useState<"MPa" | "kPa">("MPa");
+  const [twHUnit, setTwHUnit] = useState<"mm" | "m">("mm");
+  const [twLxUnit, setTwLxUnit] = useState<"mm" | "m">("mm");
+  const [twLyUnit, setTwLyUnit] = useState<"mm" | "m">("mm");
+  const [twMSxSpanUnit, setTwMSxSpanUnit] = useState<"kN·m/m" | "N·m/m">("kN·m/m");
+  const [twMSxSupUnit, setTwMSxSupUnit] = useState<"kN·m/m" | "N·m/m">("kN·m/m");
+  const [twMSySpanUnit, setTwMSySpanUnit] = useState<"kN·m/m" | "N·m/m">("kN·m/m");
+  const [twMSySupUnit, setTwMSySupUnit] = useState<"kN·m/m" | "N·m/m">("kN·m/m");
+  const [twWEdUnit, setTwWEdUnit] = useState<"kN/m²" | "N/m²">("kN/m²");
+  // H13 units — struct.seismic_base_shear.
+  const [eqForceUnit, setEqForceUnit] = useState<"kN" | "N">("kN");
+  const [eqLengthUnit, setEqLengthUnit] = useState<"m" | "mm">("m");
+  // H13 units — struct.shear_stress.
+  const [shrForceUnit, setShrForceUnit] = useState<"kN" | "N">("kN");
+  const [shrLengthUnit, setShrLengthUnit] = useState<"mm" | "m">("mm");
+  // H13 units — struct.steel_beam.
+  const [sbLengthUnit, setSbLengthUnit] = useState<"mm" | "m">("mm");
+  const [sbMomentUnit, setSbMomentUnit] = useState<"kN·m" | "N·m">("kN·m");
+  const [sbStressUnit, setSbStressUnit] = useState<"MPa" | "kPa">("MPa");
+  const [sbUdlUnit, setSbUdlUnit] = useState<"kN/m" | "N/m">("kN/m");
+  // H13 units — struct.steel_bolted_connection.
+  const [cnForceUnit, setCnForceUnit] = useState<"kN" | "N">("kN");
+  const [cnLengthUnit, setCnLengthUnit] = useState<"mm" | "m">("mm");
+  const [cnStressUnit, setCnStressUnit] = useState<"MPa" | "kPa">("MPa");
+  // H13 units — struct.steel_column.
+  const [scForceUnit, setScForceUnit] = useState<"kN" | "N">("kN");
+  const [scLengthUnit, setScLengthUnit] = useState<"mm" | "m">("mm");
+  const [scStressUnit, setScStressUnit] = useState<"MPa" | "kPa">("MPa");
+  // H13 units — struct.steel_tension.
+  const [tnLengthUnit, setTnLengthUnit] = useState<"mm" | "m">("mm");
+  const [tnStressUnit, setTnStressUnit] = useState<"MPa" | "kPa">("MPa");
+  // H13 units — struct.strip_footing.
+  const [stBUnit, setStBUnit] = useState<"mm" | "m">("mm");
+  const [stDUnit, setStDUnit] = useState<"mm" | "m">("mm");
+  const [stFckUnit, setStFckUnit] = useState<"MPa" | "kPa">("MPa");
+  const [stFykUnit, setStFykUnit] = useState<"MPa" | "kPa">("MPa");
+  const [stHUnit, setStHUnit] = useState<"mm" | "m">("mm");
+  const [stNEdUnit, setStNEdUnit] = useState<"kN/m" | "N/m">("kN/m");
+  const [stQAllowUnit, setStQAllowUnit] = useState<"kPa" | "MPa">("kPa");
+  const [stTUnit, setStTUnit] = useState<"mm" | "m">("mm");
+  // H13 units — struct.torsion.
+  const [toDiameterUnit, setToDiameterUnit] = useState<"mm" | "m">("mm");
+  const [toLengthUnit, setToLengthUnit] = useState<"m" | "mm">("m");
+  const [toMomentUnit, setToMomentUnit] = useState<"kN·m" | "N·m">("kN·m");
+  // H13 units — struct.wind_load.
+  const [wlLengthUnit, setWlLengthUnit] = useState<"m" | "mm">("m");
+  // H13 units — svy.traverse_bowditch.
+  const [lengthsUnit, setLengthsUnit] = useState<"m" | "mm">("m");
+  // H13 units — transport.pavement_flexible.
+  const [pvD1Unit, setPvD1Unit] = useState<"mm" | "m">("mm");
+  const [pvD2Unit, setPvD2Unit] = useState<"mm" | "m">("mm");
+  const [pvD3Unit, setPvD3Unit] = useState<"mm" | "m">("mm");
+  // H13 units — transport.pavement_rigid.
+  const [prAUnit, setPrAUnit] = useState<"mm" | "m">("mm");
+  const [prEUnit, setPrEUnit] = useState<"MPa" | "kPa">("MPa");
+  const [prFRUnit, setPrFRUnit] = useState<"MPa" | "kPa">("MPa");
+  const [prHUnit, setPrHUnit] = useState<"mm" | "m">("mm");
+  const [prPUnit, setPrPUnit] = useState<"kN" | "N">("kN");
+  // H13 units — trn.signal_timing.
+  const [sigCrossingUnit, setSigCrossingUnit] = useState<"m" | "mm">("m");
+
+  // H13 units — table-based (one select per table, not per row).
+  const [txStressUnit, setTxStressUnit] = useState<"kPa" | "MPa">("kPa");
+  const [dsNormalLoadUnit, setDsNormalLoadUnit] = useState<"N" | "kN">("N");
+  const [csLoadUnit, setCsLoadUnit] = useState<"kN" | "N">("kN");
+  const [flexLoadUnit, setFlexLoadUnit] = useState<"kN" | "N">("kN");
+  const [agSieveUnit, setAgSieveUnit] = useState<"mm" | "m">("mm");
+  const [ptAxleLoadUnit, setPtAxleLoadUnit] = useState<"kN" | "N">("kN");
+  const [bbSegmentUnit, setBbSegmentUnit] = useState<"mm" | "m">("mm");
+  const [ewLengthUnit, setEwLengthUnit] = useState<"m" | "mm">("m");
 
   // H9 — do_sag temperature, rational_runoff IDF, highway geometry,
   // pavement_traffic axles, seismic ductility + storeys.
@@ -7842,6 +8118,9 @@ export function NewAnalysisWizard({
         provingRing: triaxRing ?? 0,
         specimens: specimens.map((s) => ({ cellPressure: s.cellPressure ?? 0, ringReading: s.ringReading ?? 0, axialDeformation: s.axialDeformation ?? 0, porePressure: s.porePressure ?? 0 })),
         standard,
+        // H13 units
+        ...(txSpecimenSizeUnit === "m" ? { txSpecimenSizeUnit: txSpecimenSizeUnit } : {}),
+        ...(txStressUnit === "MPa" ? { txStressUnit: txStressUnit } : {}),
       };
     if (method === "beam") {
       const body: ComputeBody = {
@@ -7873,7 +8152,7 @@ export function NewAnalysisWizard({
       return { module: "compaction", mouldMass: mouldMass ?? 0, mouldVolume: mouldVolume ?? 0, compTrials: compTrials.map((t) => ({ mouldSoilMass: t.mouldSoilMass ?? 0, tinMass: t.tinMass ?? 0, tinWetMass: t.tinWetMass ?? 0, tinDryMass: t.tinDryMass ?? 0 })), specificGravity: specificGravity ?? 0, waterDensity: waterDensity ?? 0, standard };
     if (method === "particle-size")
       return { module: "particle-size", sieves: sieves.map((s) => ({ size: s.size ?? 0, retained: s.retained ?? 0 })), panMass: isPos(panMass) ? panMass : null, standard };
-    if (method === "direct-shear") return { module: "direct-shear", boxSide: boxSide ?? 0, provingRing: provingRing ?? 0, shearSpecimens: shearSpecimens.map((s) => ({ normalLoad: s.normalLoad ?? 0, shearRingReading: s.shearRingReading ?? 0 })), standard };
+    if (method === "direct-shear") return { module: "direct-shear", boxSide: boxSide ?? 0, provingRing: provingRing ?? 0, shearSpecimens: shearSpecimens.map((s) => ({ normalLoad: s.normalLoad ?? 0, shearRingReading: s.shearRingReading ?? 0 })), standard, ...(dsBoxSideUnit === "m" ? { dsBoxSideUnit: dsBoxSideUnit } : {}), ...(dsNormalLoadUnit === "kN" ? { dsNormalLoadUnit: dsNormalLoadUnit } : {}) };
     if (method === "rc-beam-flexure") {
       const body: ComputeBody = {
         module: "rc-beam-flexure",
@@ -7886,6 +8165,16 @@ export function NewAnalysisWizard({
         fyk: rcFyk ?? 0,
         standard,
       };
+      // H13 units
+      if (rcBUnit === "m") body.rcBUnit = rcBUnit;
+      if (rcBfUnit === "m") body.rcBfUnit = rcBfUnit;
+      if (rcBwUnit === "m") body.rcBwUnit = rcBwUnit;
+      if (rcDPrimeUnit === "m") body.rcDPrimeUnit = rcDPrimeUnit;
+      if (rcDUnit === "m") body.rcDUnit = rcDUnit;
+      if (rcFckUnit === "kPa") body.rcFckUnit = rcFckUnit;
+      if (rcFykUnit === "kPa") body.rcFykUnit = rcFykUnit;
+      if (rcHfUnit === "m") body.rcHfUnit = rcHfUnit;
+      if (rcMEdUnit === "N·m") body.rcMEdUnit = rcMEdUnit;
       if (rcShape === "T" || rcShape === "L") {
         body.rcBf = rcBf ?? 0;
         body.rcHf = rcHf ?? 0;
@@ -7924,6 +8213,17 @@ export function NewAnalysisWizard({
         fyk: pdFyk ?? 0,
         standard,
       };
+      // H13 units
+      if (pdBUnit === "m") body.pdBUnit = pdBUnit;
+      if (pdBcUnit === "m") body.pdBcUnit = pdBcUnit;
+      if (pdDUnit === "m") body.pdDUnit = pdDUnit;
+      if (pdFckUnit === "kPa") body.pdFckUnit = pdFckUnit;
+      if (pdFykUnit === "kPa") body.pdFykUnit = pdFykUnit;
+      if (pdHUnit === "m") body.pdHUnit = pdHUnit;
+      if (pdHcUnit === "m") body.pdHcUnit = pdHcUnit;
+      if (pdLUnit === "m") body.pdLUnit = pdLUnit;
+      if (pdNEdUnit === "N") body.pdNEdUnit = pdNEdUnit;
+      if (pdQAllowUnit === "MPa") body.pdQAllowUnit = pdQAllowUnit;
       // H6 — the bearing pressure comes from the carried result OR directly.
       if (carriedActive("pad-footing")) body.upstream = carriedBody();
       else body.pdQAllow = pdQAllow ?? 0;
@@ -7953,6 +8253,15 @@ export function NewAnalysisWizard({
         fyk: stFyk ?? 0,
         standard,
       };
+      // H13 units
+      if (stBUnit === "m") body.stBUnit = stBUnit;
+      if (stDUnit === "m") body.stDUnit = stDUnit;
+      if (stFckUnit === "kPa") body.stFckUnit = stFckUnit;
+      if (stFykUnit === "kPa") body.stFykUnit = stFykUnit;
+      if (stHUnit === "m") body.stHUnit = stHUnit;
+      if (stNEdUnit === "N/m") body.stNEdUnit = stNEdUnit;
+      if (stQAllowUnit === "MPa") body.stQAllowUnit = stQAllowUnit;
+      if (stTUnit === "m") body.stTUnit = stTUnit;
       // H6 — the bearing pressure comes from the carried result OR directly.
       if (carriedActive("strip-footing")) body.upstream = carriedBody();
       else body.stQAllow = stQAllow ?? 0;
@@ -7974,6 +8283,10 @@ export function NewAnalysisWizard({
         spStandard,
         standard,
       };
+      // H13 units
+      if (spBoreholeDiameterUnit === "m") body.spBoreholeDiameterUnit = spBoreholeDiameterUnit;
+      if (spRodLengthUnit === "mm") body.spRodLengthUnit = spRodLengthUnit;
+      if (spStressUnit === "MPa") body.spStressUnit = spStressUnit;
       // H7 — the stresses come from the soil layers OR directly.
       if (obReady) Object.assign(body, obBodyFields());
       else body.spSigmaEff = spSigmaEff ?? 0;
@@ -7998,6 +8311,8 @@ export function NewAnalysisWizard({
     }
     if (method === "permeability") {
       const body: ComputeBody = { module: "permeability", pmMode, pmStandard, standard };
+      // H13 units
+      if (pmLengthUnit === "m") body.pmLengthUnit = pmLengthUnit;
       if (pmMode === "hazen") {
         body.pmD10 = pmD10 ?? 0;
         body.pmHazenC = pmHazenC ?? 100;
@@ -8025,6 +8340,8 @@ export function NewAnalysisWizard({
         cbrRepeat,
         standard,
       };
+      // H13 units
+      if (cbrLoadUnit === "N") body.cbrLoadUnit = cbrLoadUnit;
       if (isPos(cbrDryDensity)) body.cbrDryDensity = cbrDryDensity;
       if (isPos(cbrMoisture)) body.cbrMoisture = cbrMoisture;
       return body;
@@ -8035,6 +8352,8 @@ export function NewAnalysisWizard({
         bbBars,
         standard,
       };
+      // H13 units
+      if (bbSegmentUnit === "m") body.bbSegmentUnit = bbSegmentUnit;
       if (bbWastePct != null && bbWastePct >= 0) body.bbWastePct = bbWastePct;
       return body;
     }
@@ -8051,6 +8370,9 @@ export function NewAnalysisWizard({
         cmFineFraction: cmFineFraction ?? 0,
         standard,
       };
+      // H13 units
+      if (cmFckUnit === "kPa") body.cmFckUnit = cmFckUnit;
+      if (cmStdDevUnit === "kPa") body.cmStdDevUnit = cmStdDevUnit;
       if (isPos(cmSgCement)) body.cmSgCement = cmSgCement;
       return body;
     }
@@ -8060,6 +8382,8 @@ export function NewAnalysisWizard({
         ewSegments,
         standard,
       };
+      // H13 units
+      if (ewLengthUnit === "mm") body.ewLengthUnit = ewLengthUnit;
       return body;
     }
     if (method === "beam-deflection") {
@@ -8099,6 +8423,8 @@ export function NewAnalysisWizard({
         wlTerrain,
         standard,
       };
+      // H13 units
+      if (wlLengthUnit === "mm") body.wlLengthUnit = wlLengthUnit;
       // ASCE factors and the EC1 orography factor stay at the engine
       // defaults — they have no form fields, so they are never sent.
       if (isPos(wlHOverD)) body.wlHOverD = wlHOverD;
@@ -8111,6 +8437,9 @@ export function NewAnalysisWizard({
         eqRegular,
         standard,
       };
+      // H13 units
+      if (eqForceUnit === "N") body.eqForceUnit = eqForceUnit;
+      if (eqLengthUnit === "mm") body.eqLengthUnit = eqLengthUnit;
       if (eqCode === "EC8") {
         body.eqAg = eqAg ?? 0;
         body.eqGroundType = eqGroundType;
@@ -8152,6 +8481,10 @@ export function NewAnalysisWizard({
         scSectionType,
         standard,
       };
+      // H13 units
+      if (scForceUnit === "N") body.scForceUnit = scForceUnit;
+      if (scLengthUnit === "m") body.scLengthUnit = scLengthUnit;
+      if (scStressUnit === "kPa") body.scStressUnit = scStressUnit;
       // E stays at the engine default (205000 N/mm²) — never sent.
       if (isPos(scPy)) body.scPy = scPy;
       if (isPos(scAxialLoad)) body.scAxialLoad = scAxialLoad;
@@ -8175,6 +8508,22 @@ export function NewAnalysisWizard({
         fyk: rfFyk ?? 0,
         standard,
       };
+      // H13 units
+      if (rfBUnit === "m") body.rfBUnit = rfBUnit;
+      if (rfBcUnit === "m") body.rfBcUnit = rfBcUnit;
+      if (rfDUnit === "m") body.rfDUnit = rfDUnit;
+      if (rfEdgeBUnit === "m") body.rfEdgeBUnit = rfEdgeBUnit;
+      if (rfEdgeLUnit === "m") body.rfEdgeLUnit = rfEdgeLUnit;
+      if (rfFckUnit === "kPa") body.rfFckUnit = rfFckUnit;
+      if (rfFykUnit === "kPa") body.rfFykUnit = rfFykUnit;
+      if (rfHUnit === "m") body.rfHUnit = rfHUnit;
+      if (rfHcUnit === "m") body.rfHcUnit = rfHcUnit;
+      if (rfLUnit === "m") body.rfLUnit = rfLUnit;
+      if (rfMXUnit === "N·m") body.rfMXUnit = rfMXUnit;
+      if (rfMYUnit === "N·m") body.rfMYUnit = rfMYUnit;
+      if (rfNColUnit === "N") body.rfNColUnit = rfNColUnit;
+      if (rfNTotalUnit === "N") body.rfNTotalUnit = rfNTotalUnit;
+      if (rfQAllowUnit === "MPa") body.rfQAllowUnit = rfQAllowUnit;
       // H6 — the bearing pressure comes from the carried result OR directly.
       if (carriedActive("raft-foundation")) body.upstream = carriedBody();
       else body.rfQAllow = rfQAllow ?? 0;
@@ -8221,6 +8570,23 @@ export function NewAnalysisWizard({
         fyk: cbFyk ?? 0,
         standard,
       };
+      // H13 units
+      if (cbB1Unit === "m") body.cbB1Unit = cbB1Unit;
+      if (cbB2Unit === "m") body.cbB2Unit = cbB2Unit;
+      if (cbBUnit === "m") body.cbBUnit = cbBUnit;
+      if (cbBc1Unit === "m") body.cbBc1Unit = cbBc1Unit;
+      if (cbBc2Unit === "m") body.cbBc2Unit = cbBc2Unit;
+      if (cbDUnit === "m") body.cbDUnit = cbDUnit;
+      if (cbFckUnit === "kPa") body.cbFckUnit = cbFckUnit;
+      if (cbFykUnit === "kPa") body.cbFykUnit = cbFykUnit;
+      if (cbHUnit === "m") body.cbHUnit = cbHUnit;
+      if (cbHc1Unit === "m") body.cbHc1Unit = cbHc1Unit;
+      if (cbHc2Unit === "m") body.cbHc2Unit = cbHc2Unit;
+      if (cbLUnit === "m") body.cbLUnit = cbLUnit;
+      if (cbN1Unit === "N") body.cbN1Unit = cbN1Unit;
+      if (cbN2Unit === "N") body.cbN2Unit = cbN2Unit;
+      if (cbQAllowUnit === "MPa") body.cbQAllowUnit = cbQAllowUnit;
+      if (cbSUnit === "m") body.cbSUnit = cbSUnit;
       // H6 — the bearing pressure comes from the carried result OR directly.
       if (carriedActive("combined-footing")) body.upstream = carriedBody();
       else body.cbQAllow = cbQAllow ?? 0;
@@ -8258,6 +8624,18 @@ export function NewAnalysisWizard({
         fyk: slFyk ?? 0,
         standard,
       };
+      // H13 units
+      if (slBcUnit === "m") body.slBcUnit = slBcUnit;
+      if (slDUnit === "m") body.slDUnit = slDUnit;
+      if (slFckUnit === "kPa") body.slFckUnit = slFckUnit;
+      if (slFykUnit === "kPa") body.slFykUnit = slFykUnit;
+      if (slHUnit === "m") body.slHUnit = slHUnit;
+      if (slHcUnit === "m") body.slHcUnit = slHcUnit;
+      if (slLUnit === "m") body.slLUnit = slLUnit;
+      if (slMSpanUnit === "N·m/m") body.slMSpanUnit = slMSpanUnit;
+      if (slMSupUnit === "N·m/m") body.slMSupUnit = slMSupUnit;
+      if (slNEdUnit === "N") body.slNEdUnit = slNEdUnit;
+      if (slWEdUnit === "N/m²") body.slWEdUnit = slWEdUnit;
       // H11 — the load comes from the design moments (M_span + M_sup, 0
       // allowed) OR a direct w_Ed (the build-up is added below).
       if (slMomentsReady) {
@@ -8305,6 +8683,18 @@ export function NewAnalysisWizard({
         fck: ddmFck ?? 0,
         fyk: ddmFyk ?? 0,
         standard,
+        // H13 units
+        ...(ddmC1Unit === "m" ? { ddmC1Unit: ddmC1Unit } : {}),
+        ...(ddmC2Unit === "m" ? { ddmC2Unit: ddmC2Unit } : {}),
+        ...(ddmDUnit === "m" ? { ddmDUnit: ddmDUnit } : {}),
+        ...(ddmDeadUnit === "N/m²" ? { ddmDeadUnit: ddmDeadUnit } : {}),
+        ...(ddmFcUnit === "kPa" ? { ddmFcUnit: ddmFcUnit } : {}),
+        ...(ddmFyUnit === "kPa" ? { ddmFyUnit: ddmFyUnit } : {}),
+        ...(ddmHUnit === "m" ? { ddmHUnit: ddmHUnit } : {}),
+        ...(ddmL1Unit === "m" ? { ddmL1Unit: ddmL1Unit } : {}),
+        ...(ddmL2Unit === "m" ? { ddmL2Unit: ddmL2Unit } : {}),
+        ...(ddmLiveUnit === "N/m²" ? { ddmLiveUnit: ddmLiveUnit } : {}),
+        ...(ddmQuUnit === "N/m²" ? { ddmQuUnit: ddmQuUnit } : {}),
       };
     if (method === "rc-slab-two-way") {
       const body: ComputeBody = {
@@ -8317,6 +8707,20 @@ export function NewAnalysisWizard({
         fyk: twFyk ?? 0,
         standard,
       };
+      // H13 units
+      if (twDUnit === "m") body.twDUnit = twDUnit;
+      if (twDyUnit === "m") body.twDyUnit = twDyUnit;
+      if (twFcuUnit === "kPa") body.twFcuUnit = twFcuUnit;
+      if (twFyUnit === "kPa") body.twFyUnit = twFyUnit;
+      if (twHUnit === "m") body.twHUnit = twHUnit;
+      if (twLxUnit === "m") body.twLxUnit = twLxUnit;
+      if (twLyUnit === "m") body.twLyUnit = twLyUnit;
+      if (twMSxSpanUnit === "N·m/m") body.twMSxSpanUnit = twMSxSpanUnit;
+      if (twMSxSupUnit === "N·m/m") body.twMSxSupUnit = twMSxSupUnit;
+      if (twMSySpanUnit === "N·m/m") body.twMSySpanUnit = twMSySpanUnit;
+      if (twMSySupUnit === "N·m/m") body.twMSySupUnit = twMSySupUnit;
+      if (twWEdUnit === "N/m²") body.twWEdUnit = twWEdUnit;
+      // H13 units
       // H11 — the load comes from the four design moments (0 allowed) OR a
       // direct w_Ed.
       if (twMomentsReady) {
@@ -8346,6 +8750,11 @@ export function NewAnalysisWizard({
         sbFy: sbFy ?? 0,
         standard,
       };
+      // H13 units
+      if (sbLengthUnit === "m") body.sbLengthUnit = sbLengthUnit;
+      if (sbMomentUnit === "N·m") body.sbMomentUnit = sbMomentUnit;
+      if (sbStressUnit === "kPa") body.sbStressUnit = sbStressUnit;
+      if (sbUdlUnit === "N/m") body.sbUdlUnit = sbUdlUnit;
       // H11 — in design mode the demand comes from a direct M_Ed OR a direct
       // w_Ed (the build-up is added below by derivationBodyFields).
       if (sbSolveFor === "design" && sbUseMEd && isPos(sbMEd)) body.sbMEd = sbMEd;
@@ -8398,6 +8807,9 @@ export function NewAnalysisWizard({
         tnHoles: tnHoles ?? 0,
         standard,
       };
+      // H13 units
+      if (tnLengthUnit === "m") body.tnLengthUnit = tnLengthUnit;
+      if (tnStressUnit === "kPa") body.tnStressUnit = tnStressUnit;
       // A hole diameter is only sent for a holed bar; the EC3 partial
       // factors and the AISC shear-lag factor are left unset — the engine
       // defaults (γ_M0 1.0, γ_M2 1.25, U 1.0) apply.
@@ -8421,6 +8833,10 @@ export function NewAnalysisWizard({
         cnP1: cnP1 ?? 0,
         standard,
       };
+      // H13 units
+      if (cnForceUnit === "N") body.cnForceUnit = cnForceUnit;
+      if (cnLengthUnit === "m") body.cnLengthUnit = cnLengthUnit;
+      if (cnStressUnit === "kPa") body.cnStressUnit = cnStressUnit;
       // EC3 / BS 5950 shear needs the bolt strength and, with the threads
       // in the plane, the stress area; AISC reads both from the bolt type.
       if (cnCode !== "AISC") {
@@ -8459,6 +8875,13 @@ export function NewAnalysisWizard({
         fyk: rsFywk ?? 0,
         standard,
       };
+      // H13 units
+      if (rsBwUnit === "m") { body.rsBUnit = rsBwUnit; body.rsBwUnit = rsBwUnit; }
+      if (rsDUnit === "m") body.rsDUnit = rsDUnit;
+      if (rsFckUnit === "kPa") body.rsFckUnit = rsFckUnit;
+      if (rsFykUnit === "kPa") body.rsFykUnit = rsFykUnit;
+      if (rsSUnit === "m") body.rsSUnit = rsSUnit;
+      if (rsVEdUnit === "N") body.rsVEdUnit = rsVEdUnit;
       if (rsSolveFor === "links") {
         // H8 — the demand comes from the span load OR a direct V_Ed (the
         // build-up is added below by derivationBodyFields).
@@ -8503,6 +8926,10 @@ export function NewAnalysisWizard({
         colEndCondition: colEnd,
         standard,
       };
+      // H13 units
+      if (colForceUnit === "N") body.colForceUnit = colForceUnit;
+      if (colLengthUnit === "m") body.colLengthUnit = colLengthUnit;
+      if (colStressUnit === "kPa") body.colStressUnit = colStressUnit;
       // Section — I & A directly, or the dimensions of a real section.
       if (colShape === "custom") {
         body.colI = colI ?? 0;
@@ -8563,6 +8990,17 @@ export function NewAnalysisWizard({
         fyk: rcolFyk ?? 0,
         standard,
       };
+      // H13 units
+      if (rcolBUnit === "m") body.rcolBUnit = rcolBUnit;
+      if (rcolCoverUnit === "m") body.rcolCoverUnit = rcolCoverUnit;
+      if (rcolDUnit === "m") body.rcolDUnit = rcolDUnit;
+      if (rcolFckUnit === "kPa") body.rcolFckUnit = rcolFckUnit;
+      if (rcolFykUnit === "kPa") body.rcolFykUnit = rcolFykUnit;
+      if (rcolHUnit === "m") body.rcolHUnit = rcolHUnit;
+      if (rcolMEdUnit === "N·m") body.rcolMEdUnit = rcolMEdUnit;
+      if (rcolMEdxUnit === "N·m") body.rcolMEdxUnit = rcolMEdxUnit;
+      if (rcolMEdyUnit === "N·m") body.rcolMEdyUnit = rcolMEdyUnit;
+      if (rcolNEdUnit === "N") body.rcolNEdUnit = rcolNEdUnit;
       // H10 — the axial demand comes from the tributary area OR directly.
       if (rcolTributaryReady) {
         body.rcolTributary = {
@@ -8617,6 +9055,17 @@ export function NewAnalysisWizard({
         rcSecVEd: rcSecVEd ?? 0,
         standard,
       };
+      // H13 units
+      if (rcSecBUnit === "m") body.rcSecBUnit = rcSecBUnit;
+      if (rcSecCoverUnit === "m") body.rcSecCoverUnit = rcSecCoverUnit;
+      if (rcSecDUnit === "m") body.rcSecDUnit = rcSecDUnit;
+      if (rcSecFckUnit === "kPa") body.rcSecFckUnit = rcSecFckUnit;
+      if (rcSecFykUnit === "kPa") body.rcSecFykUnit = rcSecFykUnit;
+      if (rcSecHUnit === "m") body.rcSecHUnit = rcSecHUnit;
+      if (rcSecMEdUnit === "N·m") body.rcSecMEdUnit = rcSecMEdUnit;
+      if (rcSecNEdUnit === "N") body.rcSecNEdUnit = rcSecNEdUnit;
+      if (rcSecSUnit === "m") body.rcSecSUnit = rcSecSUnit;
+      if (rcSecVEdUnit === "N") body.rcSecVEdUnit = rcSecVEdUnit;
       return body;
     }
     if (method === "bearing-capacity") {
@@ -8776,6 +9225,10 @@ export function NewAnalysisWizard({
         pgQb: carriedKeyActive("pile-group", "qb") ? undefined : pgQb ?? 0,
         standard,
       };
+      // H13 units
+      if (pgLengthUnit === "mm") body.pgLengthUnit = pgLengthUnit;
+      if (pgSingleCapacityUnit === "N") body.pgSingleCapacityUnit = pgSingleCapacityUnit;
+      if (pgStressUnit === "MPa") body.pgStressUnit = pgStressUnit;
       if (carriedActive("pile-group")) body.upstreamList = [carriedBody()!];
       return body;
     }
@@ -8790,6 +9243,9 @@ export function NewAnalysisWizard({
         lepPhi,
         standard,
       };
+      // H13 units
+      if (lepLengthUnit === "mm") body.lepLengthUnit = lepLengthUnit;
+      if (lepStressUnit === "MPa") body.lepStressUnit = lepStressUnit;
       // At-rest may be driven by an explicit K₀, else Jaky from φ′ and the OCR.
       if (lepCondition === "at_rest") {
         if (isPos(lepK0)) body.lepK0 = lepK0;
@@ -8840,6 +9296,9 @@ export function NewAnalysisWizard({
         ssPhi,
         standard,
       };
+      // H13 units
+      if (ssLengthUnit === "mm") body.ssLengthUnit = ssLengthUnit;
+      if (ssStressUnit === "MPa") body.ssStressUnit = ssStressUnit;
       if (isPos(ssC)) body.ssC = ssC; // cohesive soil (else purely frictional)
       // Slip geometry by method: infinite → slip depth z; finite → height H (+ circle for slices).
       if (ssMethod === "infinite") {
@@ -8873,6 +9332,10 @@ export function NewAnalysisWizard({
         consSolveFor,
         standard,
       };
+      // H13 units
+      if (consH0Unit === "mm") body.consH0Unit = consH0Unit;
+      if (consSpecHeightUnit === "m") body.consSpecHeightUnit = consSpecHeightUnit;
+      if (consStressUnit === "MPa") body.consStressUnit = consStressUnit;
       // H7 — the initial stress comes from the soil layers OR directly.
       const consSigma0Send = obReady ? null : consSigma0;
       if (obReady) Object.assign(body, obBodyFields());
@@ -8939,6 +9402,11 @@ export function NewAnalysisWizard({
         channelDiameter: mnDiameter ?? 0,
         targetQ: mnTargetQ ?? 0,
         standard,
+        // H13 units
+        ...(mnBUnit === "mm" ? { mnBUnit: mnBUnit } : {}),
+        ...(mnDiameterUnit === "mm" ? { mnDiameterUnit: mnDiameterUnit } : {}),
+        ...(mnTargetQUnit === "L/s" ? { mnTargetQUnit: mnTargetQUnit } : {}),
+        ...(mnYUnit === "mm" ? { mnYUnit: mnYUnit } : {}),
       };
     if (method === "concrete-strength")
       return {
@@ -8948,6 +9416,9 @@ export function NewAnalysisWizard({
         specifiedStrength: isPos(csSpecified) ? csSpecified : null,
         fractileK: csFractileK ?? 0,
         standard,
+        // H13 units
+        ...(csSpecifiedStrengthUnit === "kPa" ? { csSpecifiedStrengthUnit: csSpecifiedStrengthUnit } : {}),
+        ...(csLoadUnit === "N" ? { csLoadUnit: csLoadUnit } : {}),
       };
     if (method === "flexural-strength")
       return {
@@ -8960,12 +9431,19 @@ export function NewAnalysisWizard({
         flexSpecifiedStrength: isPos(flexSpecified) ? flexSpecified : null,
         flexFractileK: flexFractileK ?? 0,
         standard,
+        // H13 units
+        ...(flexDepthUnit === "m" ? { flexDepthUnit: flexDepthUnit } : {}),
+        ...(flexSpanUnit === "m" ? { flexSpanUnit: flexSpanUnit } : {}),
+        ...(flexSpecifiedStrengthUnit === "kPa" ? { flexSpecifiedStrengthUnit: flexSpecifiedStrengthUnit } : {}),
+        ...(flexLoadUnit === "N" ? { flexLoadUnit: flexLoadUnit } : {}),
+        ...(flexWidthUnit === "m" ? { flexWidthUnit: flexWidthUnit } : {}),
       };
     if (method === "aggregate-grading")
       return {
         module: "aggregate-grading",
         agType,
         agSieves: agSieves.map((s) => ({ size: s.size ?? 0, retained: s.retained ?? 0 })),
+        ...(agSieveUnit === "m" ? { agSieveUnit: agSieveUnit } : {}),
         agPan: agPan ?? 0,
         agEnvelope: agEnvelope.map((e) => ({ size: e.size ?? 0, minPassing: e.minPassing ?? 0, maxPassing: e.maxPassing ?? 0 })),
         agFmMin: isPos(agFmMin) ? agFmMin : null,
@@ -8988,6 +9466,16 @@ export function NewAnalysisWizard({
         tsMinUltimate: isPos(tsMinUltimate) ? tsMinUltimate : null,
         tsMinElongation: isPos(tsMinElongation) ? tsMinElongation : null,
         standard,
+        // H13 units
+        ...(tsDiameterUnit === "m" ? { tsDiameterUnit: tsDiameterUnit } : {}),
+        ...(tsFinalLengthUnit === "m" ? { tsFinalLengthUnit: tsFinalLengthUnit } : {}),
+        ...(tsGaugeLengthUnit === "m" ? { tsGaugeLengthUnit: tsGaugeLengthUnit } : {}),
+        ...(tsMaxLoadUnit === "N" ? { tsMaxLoadUnit: tsMaxLoadUnit } : {}),
+        ...(tsMinUltimateUnit === "kPa" ? { tsMinUltimateUnit: tsMinUltimateUnit } : {}),
+        ...(tsMinYieldUnit === "kPa" ? { tsMinYieldUnit: tsMinYieldUnit } : {}),
+        ...(tsThicknessUnit === "m" ? { tsThicknessUnit: tsThicknessUnit } : {}),
+        ...(tsWidthUnit === "m" ? { tsWidthUnit: tsWidthUnit } : {}),
+        ...(tsYieldLoadUnit === "N" ? { tsYieldLoadUnit: tsYieldLoadUnit } : {}),
       };
     if (method === "slump-workability")
       return {
@@ -8996,6 +9484,8 @@ export function NewAnalysisWizard({
         smType,
         smSpecifiedClass: smSpecifiedClass ?? null,
         standard,
+        // H13 units
+        ...(smSlumpUnit === "m" ? { smSlumpUnit: smSlumpUnit } : {}),
       };
     if (method === "traverse-bowditch")
       return {
@@ -9006,6 +9496,8 @@ export function NewAnalysisWizard({
         lengthUnit: "m",
         travMinPrecision: isPos(travMinPrecision) ? travMinPrecision : null,
         standard,
+        // H13 units
+        ...(lengthsUnit === "mm" ? { lengthsUnit: lengthsUnit } : {}),
       };
     if (method === "circular-curve")
       return {
@@ -9016,6 +9508,8 @@ export function NewAnalysisWizard({
         pegInterval: ccInterval ?? 0,
         lengthUnit: "m",
         standard,
+        // H13 units
+        ...(lengthsUnit === "mm" ? { lengthsUnit: lengthsUnit } : {}),
       };
     if (method === "vertical-curve")
       return {
@@ -9027,6 +9521,8 @@ export function NewAnalysisWizard({
         pviElevation: vcPviElev ?? 0,
         lengthUnit: "m",
         standard,
+        // H13 units
+        ...(lengthsUnit === "mm" ? { lengthsUnit: lengthsUnit } : {}),
       };
     if (method === "horizontal-curve")
       return {
@@ -9114,6 +9610,8 @@ export function NewAnalysisWizard({
         sigPedCrossing: isPos(sigPedCrossing) ? sigPedCrossing : null,
         sigPedWalkSpeed: sigPedWalkSpeed ?? 1.2,
         standard,
+        // H13 units
+        ...(sigCrossingUnit === "mm" ? { sigCrossingUnit: sigCrossingUnit } : {}),
       };
     if (method === "pavement-traffic")
       return {
@@ -9127,6 +9625,7 @@ export function NewAnalysisWizard({
         ...(ptAxlesReady
           ? { ptAxles: ptAxles.filter((a) => a.load_kn != null && a.load_kn > 0).map((a) => ({ kind: a.kind, load_kn: Number(a.load_kn) })) }
           : { ptTF: ptTF ?? 0 }),
+        ...(ptAxleLoadUnit === "N" ? { ptAxleLoadUnit: ptAxleLoadUnit } : {}),
         ptGrowth: ptGrowth ?? 0,
         ptLife: ptLife ?? 0,
         standard,
@@ -9161,6 +9660,10 @@ export function NewAnalysisWizard({
             }
           : {}),
         standard,
+        // H13 units
+        ...(pvD1Unit === "m" ? { pvD1Unit: pvD1Unit } : {}),
+        ...(pvD2Unit === "m" ? { pvD2Unit: pvD2Unit } : {}),
+        ...(pvD3Unit === "m" ? { pvD3Unit: pvD3Unit } : {}),
       };
     if (method === "pavement-rigid")
       return {
@@ -9175,6 +9678,12 @@ export function NewAnalysisWizard({
         prA: isPos(prA) ? prA : null,
         prFr: prFr ?? 0,
         standard,
+        // H13 units
+        ...(prAUnit === "m" ? { prAUnit: prAUnit } : {}),
+        ...(prEUnit === "kPa" ? { prEUnit: prEUnit } : {}),
+        ...(prFRUnit === "kPa" ? { prFRUnit: prFRUnit } : {}),
+        ...(prHUnit === "m" ? { prHUnit: prHUnit } : {}),
+        ...(prPUnit === "N" ? { prPUnit: prPUnit } : {}),
       };
     if (method === "rapid-sand-filter")
       return {
@@ -9193,6 +9702,8 @@ export function NewAnalysisWizard({
         wfBackwashesPerDay:
           wfBackwashesPerDay != null && wfBackwashesPerDay >= 0 ? wfBackwashesPerDay : null,
         standard,
+        // H13 units
+        ...(wfFlowUnit === "L/s" || wfFlowUnit === "m3/s" ? { wfFlowUnit: wfFlowUnit } : {}),
       };
     if (method === "disinfection-ct")
       return {
@@ -9205,6 +9716,8 @@ export function NewAnalysisWizard({
         wdTemperature: wdTemperature ?? 0,
         wdPh: wdPh ?? 0,
         standard,
+        // H13 units
+        ...(wdFlowUnit === "L/s" || wdFlowUnit === "m3/s" ? { wdFlowUnit: wdFlowUnit } : {}),
       };
     if (method === "rational-runoff")
       return {
@@ -9237,6 +9750,9 @@ export function NewAnalysisWizard({
         hfReturnPeriod: hfReturnPeriod ?? 0,
         hfNYears: hfNYears ?? 0,
         standard,
+        // H13 units
+        ...(hfMeanUnit === "L/s" ? { hfMeanUnit: hfMeanUnit } : {}),
+        ...(hfStdDevUnit === "L/s" ? { hfStdDevUnit: hfStdDevUnit } : {}),
       };
     if (method === "infiltration")
       return {
@@ -9257,6 +9773,12 @@ export function NewAnalysisWizard({
         hpGateWidth: hpGateWidth ?? 0,
         hpPatm: hpPatm ?? 0,
         standard,
+        // H13 units
+        ...(hpDepthUnit === "mm" ? { hpDepthUnit: hpDepthUnit } : {}),
+        ...(hpGateHeightUnit === "mm" ? { hpGateHeightUnit: hpGateHeightUnit } : {}),
+        ...(hpGateWidthUnit === "mm" ? { hpGateWidthUnit: hpGateWidthUnit } : {}),
+        ...(hpPAtmUnit === "MPa" ? { hpPAtmUnit: hpPAtmUnit } : {}),
+        ...(hpTopDepthUnit === "mm" ? { hpTopDepthUnit: hpTopDepthUnit } : {}),
       };
     if (method === "venturi-meter")
       return {
@@ -9267,6 +9789,10 @@ export function NewAnalysisWizard({
         vnRho: vnRho ?? 0,
         vnG: vnG ?? 0,
         standard,
+        // H13 units
+        ...(vnD1Unit === "mm" ? { vnD1Unit: vnD1Unit } : {}),
+        ...(vnD2Unit === "mm" ? { vnD2Unit: vnD2Unit } : {}),
+        ...(vnQUnit === "L/s" ? { vnQUnit: vnQUnit } : {}),
       };
     if (method === "axial-stress")
       return {
@@ -9280,6 +9806,10 @@ export function NewAnalysisWizard({
         axLength: axLength ?? 0,
         axYield: axYield ?? 0,
         standard,
+        // H13 units
+        ...(axForceUnit === "N" ? { axForceUnit: axForceUnit } : {}),
+        ...(axLengthUnit === "mm" ? { axLengthUnit: axLengthUnit } : {}),
+        ...(axStressUnit === "kPa" ? { axStressUnit: axStressUnit } : {}),
       };
     if (method === "bending-stress")
       return {
@@ -9291,6 +9821,9 @@ export function NewAnalysisWizard({
         bnWidth: bnWidth ?? 0,
         bnDepth: bnDepth ?? 0,
         standard,
+        // H13 units
+        ...(bnLengthUnit === "m" ? { bnLengthUnit: bnLengthUnit } : {}),
+        ...(bnMomentUnit === "N·m" ? { bnMomentUnit: bnMomentUnit } : {}),
       };
     if (method === "shear-stress")
       return {
@@ -9302,6 +9835,9 @@ export function NewAnalysisWizard({
         ssWidth: ssWidth ?? 0,
         ssDepth: ssDepth ?? 0,
         standard,
+        // H13 units
+        ...(shrForceUnit === "N" ? { shrForceUnit: shrForceUnit } : {}),
+        ...(shrLengthUnit === "m" ? { shrLengthUnit: shrLengthUnit } : {}),
       };
     if (method === "torsion")
       return {
@@ -9311,6 +9847,10 @@ export function NewAnalysisWizard({
         toShearModulus: toShearModulus ?? 0,
         toLength: toLength ?? 0,
         standard,
+        // H13 units
+        ...(toDiameterUnit === "m" ? { toDiameterUnit: toDiameterUnit } : {}),
+        ...(toLengthUnit === "mm" ? { toLengthUnit: toLengthUnit } : {}),
+        ...(toMomentUnit === "N·m" ? { toMomentUnit: toMomentUnit } : {}),
       };
     if (method === "beam-calculus")
       return {
@@ -9363,6 +9903,8 @@ export function NewAnalysisWizard({
         q: hjQ ?? 0,
         g: isPos(hjG) ? hjG : 9.81,
         standard,
+        // H13 units
+        ...(hjY1Unit === "mm" ? { hjY1Unit: hjY1Unit } : {}),
       };
     if (method === "pipe-flow")
       return {
@@ -9388,6 +9930,11 @@ export function NewAnalysisWizard({
         pfHfAvailable: pfSolveFor === "head_loss" ? null : pfHfAvailable,
         pfMinorK: isPos(pfMinorK) ? pfMinorK : null,
         standard,
+        // H13 units
+        ...(pfDUnit === "mm" ? { pfDUnit: pfDUnit } : {}),
+        ...(pfHfAvailableUnit === "mm" ? { pfHfAvailableUnit: pfHfAvailableUnit } : {}),
+        ...(pfLUnit === "mm" ? { pfLUnit: pfLUnit } : {}),
+        ...(pfQUnit === "L/s" ? { pfQUnit: pfQUnit } : {}),
       };
     if (method === "pump-sizing") {
       const body: ComputeBody = {
@@ -9401,6 +9948,11 @@ export function NewAnalysisWizard({
         puEfficiency: puEfficiency ?? 0.7,
         standard,
       };
+      // H13 units
+      if (puDUnit === "mm") body.puDUnit = puDUnit;
+      if (puLUnit === "mm") body.puLUnit = puLUnit;
+      if (puQUnit === "L/s") body.puQUnit = puQUnit;
+      // H13 units
       if (isPos(puResidualHead)) body.puResidualHead = puResidualHead;
       if (puNu != null && puNu > 0) body.puNu = puNu;
       if (puMethod === "hazen_williams" && isPos(puHwC)) body.puHwC = puHwC;
@@ -9483,6 +10035,9 @@ export function NewAnalysisWizard({
           : {}),
         sedDepth: isPos(sedDepth) ? sedDepth : null,
         standard,
+        // H13 units
+        ...(sedDiameterUnit === "m" ? { sedDiameterUnit: sedDiameterUnit } : {}),
+        ...(sedFlowUnit === "L/s" || sedFlowUnit === "m3/s" ? { sedFlowUnit: sedFlowUnit } : {}),
       };
     if (method === "levelling")
       return {
@@ -10165,24 +10720,46 @@ export function NewAnalysisWizard({
             {/* Specimen geometry + ring are constant across every stage (one apparatus, reused). */}
             <div className="grid gap-4 sm:grid-cols-3">
               <label className="block">
-                <span className="text-xs font-medium text-faint">Initial diameter D₀ (mm)</span>
-                <NumberField
-                  step="0.1"
-                  value={triaxDiameter}
-                  min={1}
-                  onChange={setTriaxDiameter}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Initial diameter D₀ ({txSpecimenSizeUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="0.1"
+                    value={triaxDiameter}
+                    min={1}
+                    onChange={setTriaxDiameter}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={txSpecimenSizeUnit}
+                    onChange={(e) => setTxSpecimenSizeUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Initial diameter D₀ unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Initial length L₀ (mm)</span>
-                <NumberField
-                  step="0.1"
-                  value={triaxLength}
-                  min={1}
-                  onChange={setTriaxLength}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Initial length L₀ ({txSpecimenSizeUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="0.1"
+                    value={triaxLength}
+                    min={1}
+                    onChange={setTriaxLength}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={txSpecimenSizeUnit}
+                    onChange={(e) => setTxSpecimenSizeUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Initial length L₀ unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-faint">Proving-ring calibration C (N/div)</span>
@@ -10198,12 +10775,24 @@ export function NewAnalysisWizard({
 
             <div>
               <p className="mb-2 text-xs font-medium text-faint">
-                Specimens (CU) — raw bench readings per stage: cell pressure σ₃ (kPa), the peak proving-ring
-                reading R (divisions), the axial deformation ΔL (mm) at failure and the pore pressure u (kPa)
+                Specimens (CU) — raw bench readings per stage: cell pressure σ₃ ({txStressUnit}), the peak proving-ring
+                reading R (divisions), the axial deformation ΔL (mm) at failure and the pore pressure u ({txStressUnit})
                 at failure. The engine derives A₀ = πD₀²/4, εₐ = ΔL/L₀, the corrected area A_c = A₀/(1−εₐ), the
                 axial force P = R·C, the deviator q = P/A_c, the principal stresses and the effective stresses
                 σ′ = σ − u — then fits BOTH the effective (σ′) and total (σ) Mohr–Coulomb envelopes.
               </p>
+              <label className="mb-2 block">
+                <span className="text-xs font-medium text-faint">Specimen stress unit</span>
+                <select
+                  value={txStressUnit}
+                  onChange={(e) => setTxStressUnit(e.target.value as "kPa" | "MPa")}
+                  className="mt-1 h-9 w-20 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                  aria-label="Specimen stress unit"
+                >
+                <option value="kPa">kPa</option>
+                <option value="MPa">MPa</option>
+                </select>
+              </label>
               <div className="mb-2">
                 <ImportTrials method={method} onImport={importTrials} />
               </div>
@@ -10212,10 +10801,10 @@ export function NewAnalysisWizard({
                   <thead>
                     <tr className="text-left text-xs text-faint">
                       <th className="pb-2 font-medium">#</th>
-                      <th className="pb-2 font-medium">Cell σ₃ (kPa)</th>
+                      <th className="pb-2 font-medium">Cell σ₃ ({txStressUnit})</th>
                       <th className="pb-2 font-medium">Ring R (div)</th>
                       <th className="pb-2 font-medium">ΔL (mm)</th>
-                      <th className="pb-2 font-medium">Pore u (kPa)</th>
+                      <th className="pb-2 font-medium">Pore u ({txStressUnit})</th>
                       <th className="pb-2" />
                     </tr>
                   </thead>
@@ -11366,14 +11955,25 @@ export function NewAnalysisWizard({
             {/* Box + ring are constant across every specimen (one apparatus, reused). */}
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block">
-                <span className="text-xs font-medium text-faint">Shear-box side L (mm)</span>
-                <NumberField
-                  step="1"
-                  value={boxSide}
-                  min={1}
-                  onChange={setBoxSide}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Shear-box side L ({dsBoxSideUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="1"
+                    value={boxSide}
+                    min={1}
+                    onChange={setBoxSide}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={dsBoxSideUnit}
+                    onChange={(e) => setDsBoxSideUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Shear-box side L unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-faint">Proving-ring calibration C (N/div)</span>
@@ -11389,9 +11989,22 @@ export function NewAnalysisWizard({
 
             <div>
               <p className="mb-2 text-xs font-medium text-faint">
-                Specimens — raw bench readings per specimen: the applied normal load N (N) and the peak
+                Specimens — raw bench readings per specimen: the applied normal load N ({dsNormalLoadUnit}) and the peak
                 proving-ring reading R (divisions). The engine derives σₙ = N/A, F = R·C and τ = F/A.
               </p>
+              <label className="mb-2 block">
+                <span className="text-xs font-medium text-faint">Normal load unit</span>
+                <select
+                  value={dsNormalLoadUnit}
+                  onChange={(e) => setDsNormalLoadUnit(e.target.value as "N" | "kN")}
+                  className="mt-1 h-9 w-16 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                  aria-label="Normal load unit"
+                >
+                <option value="N">N</option>
+                <option value="kN">kN</option>
+                </select>
+              </label>
+
               <div className="mb-2">
                 <ImportTrials method={method} onImport={importTrials} />
               </div>
@@ -11400,7 +12013,7 @@ export function NewAnalysisWizard({
                   <thead>
                     <tr className="text-left text-xs text-faint">
                       <th className="pb-2 font-medium">#</th>
-                      <th className="pb-2 font-medium">Normal load N (N)</th>
+                      <th className="pb-2 font-medium">Normal load N ({dsNormalLoadUnit})</th>
                       <th className="pb-2 font-medium">Ring reading R (div)</th>
                       <th className="pb-2" />
                     </tr>
@@ -11538,58 +12151,113 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-3">
                 {rcShape === "rectangular" ? (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Width b (mm)</span>
-                    <NumberField
-                      step="10"
-                      value={rcB}
-                      min={0}
-                      onChange={setRcB}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Width b ({rcBUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={rcB}
+                        min={0}
+                        onChange={setRcB}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rcBUnit}
+                        onChange={(e) => setRcBUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Width b unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                 ) : (
                   <>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Flange width b_f (mm)</span>
-                      <NumberField
-                        step="10"
-                        value={rcBf}
-                        min={0}
-                        onChange={setRcBf}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Flange width b_f ({rcBfUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={rcBf}
+                          min={0}
+                          onChange={setRcBf}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcBfUnit}
+                          onChange={(e) => setRcBfUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Flange width b_f unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Flange thickness h_f (mm)</span>
-                      <NumberField
-                        step="10"
-                        value={rcHf}
-                        min={0}
-                        onChange={setRcHf}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Flange thickness h_f ({rcHfUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={rcHf}
+                          min={0}
+                          onChange={setRcHf}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcHfUnit}
+                          onChange={(e) => setRcHfUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Flange thickness h_f unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Web width b_w (mm)</span>
-                      <NumberField
-                        step="10"
-                        value={rcBw}
-                        min={0}
-                        onChange={setRcBw}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Web width b_w ({rcBwUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={rcBw}
+                          min={0}
+                          onChange={setRcBw}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcBwUnit}
+                          onChange={(e) => setRcBwUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Web width b_w unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                   </>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rcD}
-                    min={0}
-                    onChange={setRcD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({rcDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcD}
+                      min={0}
+                      onChange={setRcD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcDUnit}
+                      onChange={(e) => setRcDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -11623,24 +12291,46 @@ export function NewAnalysisWizard({
               {rcSolveFor === "steel" ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Design moment M_Ed (kN·m)</span>
-                    <NumberField
-                      step="10"
-                      value={rcMEd}
-                      min={0}
-                      onChange={setRcMEd}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Design moment M_Ed ({rcMEdUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={rcMEd}
+                        min={0}
+                        onChange={setRcMEd}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rcMEdUnit}
+                        onChange={(e) => setRcMEdUnit(e.target.value as "kN·m" | "N·m")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Design moment M_Ed unit"
+                      >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">d′ to compression steel (mm, optional)</span>
-                    <NumberField
-                      step="5"
-                      value={rcDPrime}
-                      min={0}
-                      onChange={setRcDPrime}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">d′ to compression steel ({rcDPrimeUnit}, optional)</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="5"
+                        value={rcDPrime}
+                        min={0}
+                        onChange={setRcDPrime}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rcDPrimeUnit}
+                        onChange={(e) => setRcDPrimeUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="d′ to compression steel unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Used only if the section must be doubly-reinforced; 0.1 d assumed if left blank.</span>
                   </label>
                 </div>
@@ -11668,14 +12358,25 @@ export function NewAnalysisWizard({
                   </label>
                   {isPos(rcAsPrime) && (
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">d′ to compression steel (mm)</span>
-                      <NumberField
-                        step="5"
-                        value={rcDPrime}
-                        min={0}
-                        onChange={setRcDPrime}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">d′ to compression steel ({rcDPrimeUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="5"
+                          value={rcDPrime}
+                          min={0}
+                          onChange={setRcDPrime}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcDPrimeUnit}
+                          onChange={(e) => setRcDPrimeUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="d′ to compression steel unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                   )}
                 </div>
@@ -11712,24 +12413,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" ? "Concrete f′_c (MPa)" : rcCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
-                  <NumberField
-                    step="1"
-                    value={rcFck}
-                    min={0}
-                    onChange={setRcFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" ? "Concrete f′_c ({rcFckUnit})" : rcCode === "BS8110" ? "Concrete f_cu ({rcFckUnit})" : "Concrete f_ck ({rcFckUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={rcFck}
+                      min={0}
+                      onChange={setRcFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcFckUnit}
+                      onChange={(e) => setRcFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" || rcCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
-                  <NumberField
-                    step="10"
-                    value={rcFyk}
-                    min={0}
-                    onChange={setRcFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" || rcCode === "BS8110" ? "Steel f_y ({rcFykUnit})" : "Steel f_yk ({rcFykUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcFyk}
+                      min={0}
+                      onChange={setRcFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcFykUnit}
+                      onChange={(e) => setRcFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -11823,24 +12546,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Load and bearing pressure</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column load N_Ed (kN)</span>
-                  <NumberField
-                    step="10"
-                    value={pdNEd}
-                    min={0}
-                    onChange={setPdNEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column load N_Ed ({pdNEdUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={pdNEd}
+                      min={0}
+                      onChange={setPdNEd}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pdNEdUnit}
+                      onChange={(e) => setPdNEdUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column load N_Ed unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow (kPa)</span>
-                  <NumberField
-                    step="10"
-                    value={pdQAllow}
-                    min={0}
-                    onChange={setPdQAllow}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow ({pdQAllowUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={pdQAllow}
+                      min={0}
+                      onChange={setPdQAllow}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pdQAllowUnit}
+                      onChange={(e) => setPdQAllowUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Allowable bearing pressure q_allow unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -11855,68 +12600,134 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Column and footing geometry</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column width b_c (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={pdBc}
-                    min={0}
-                    onChange={setPdBc}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column width b_c ({pdBcUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={pdBc}
+                      min={0}
+                      onChange={setPdBc}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pdBcUnit}
+                      onChange={(e) => setPdBcUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column width b_c unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column depth h_c (mm, optional)</span>
-                  <NumberField
-                    step="10"
-                    value={pdHc}
-                    min={0}
-                    onChange={setPdHc}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column depth h_c ({pdHcUnit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={pdHc}
+                      min={0}
+                      onChange={setPdHc}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pdHcUnit}
+                      onChange={(e) => setPdHcUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column depth h_c unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Square column when left blank.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={pdD}
-                    min={0}
-                    onChange={setPdD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({pdDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={pdD}
+                      min={0}
+                      onChange={setPdD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pdDUnit}
+                      onChange={(e) => setPdDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={pdH}
-                    min={0}
-                    onChange={setPdH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Overall depth h ({pdHUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={pdH}
+                      min={0}
+                      onChange={setPdH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pdHUnit}
+                      onChange={(e) => setPdHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Overall depth h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Enables the gross-area minimum steel; leave blank to skip it.</span>
                 </label>
                 {pdSolveFor === "check" && (
                   <>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Footing width B (mm)</span>
-                      <NumberField
-                        step="10"
-                        value={pdB}
-                        min={0}
-                        onChange={setPdB}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Footing width B ({pdBUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={pdB}
+                          min={0}
+                          onChange={setPdB}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={pdBUnit}
+                          onChange={(e) => setPdBUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Footing width B unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Footing length L (mm, optional)</span>
-                      <NumberField
-                        step="10"
-                        value={pdL}
-                        min={0}
-                        onChange={setPdL}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Footing length L ({pdLUnit}, optional)</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={pdL}
+                          min={0}
+                          onChange={setPdL}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={pdLUnit}
+                          onChange={(e) => setPdLUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Footing length L unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                       <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Square footing (L = B) when left blank.</span>
                     </label>
                   </>
@@ -11959,24 +12770,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{pdCode === "ACI" ? "Concrete f′_c (MPa)" : pdCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
-                  <NumberField
-                    step="1"
-                    value={pdFck}
-                    min={0}
-                    onChange={setPdFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{pdCode === "ACI" ? "Concrete f′_c ({pdFckUnit})" : pdCode === "BS8110" ? "Concrete f_cu ({pdFckUnit})" : "Concrete f_ck ({pdFckUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={pdFck}
+                      min={0}
+                      onChange={setPdFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pdFckUnit}
+                      onChange={(e) => setPdFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{pdCode === "ACI" || pdCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
-                  <NumberField
-                    step="10"
-                    value={pdFyk}
-                    min={0}
-                    onChange={setPdFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{pdCode === "ACI" || pdCode === "BS8110" ? "Steel f_y ({pdFykUnit})" : "Steel f_yk ({pdFykUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={pdFyk}
+                      min={0}
+                      onChange={setPdFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pdFykUnit}
+                      onChange={(e) => setPdFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -12069,24 +12902,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Load and bearing pressure</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Wall line load N_Ed (kN/m)</span>
-                  <NumberField
-                    step="10"
-                    value={stNEd}
-                    min={0}
-                    onChange={setStNEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Wall line load N_Ed ({stNEdUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={stNEd}
+                      min={0}
+                      onChange={setStNEd}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={stNEdUnit}
+                      onChange={(e) => setStNEdUnit(e.target.value as "kN/m" | "N/m")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Wall line load N_Ed unit"
+                    >
+                      <option value="kN/m">kN/m</option>
+                      <option value="N/m">N/m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow (kPa)</span>
-                  <NumberField
-                    step="10"
-                    value={stQAllow}
-                    min={0}
-                    onChange={setStQAllow}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow ({stQAllowUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={stQAllow}
+                      min={0}
+                      onChange={setStQAllow}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={stQAllowUnit}
+                      onChange={(e) => setStQAllowUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Allowable bearing pressure q_allow unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -12101,46 +12956,90 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Wall and footing geometry</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Wall thickness t (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={stT}
-                    min={0}
-                    onChange={setStT}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Wall thickness t ({stTUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={stT}
+                      min={0}
+                      onChange={setStT}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={stTUnit}
+                      onChange={(e) => setStTUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Wall thickness t unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={stD}
-                    min={0}
-                    onChange={setStD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({stDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={stD}
+                      min={0}
+                      onChange={setStD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={stDUnit}
+                      onChange={(e) => setStDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={stH}
-                    min={0}
-                    onChange={setStH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Overall depth h ({stHUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={stH}
+                      min={0}
+                      onChange={setStH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={stHUnit}
+                      onChange={(e) => setStHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Overall depth h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Enables the gross-area minimum steel; leave blank to skip it.</span>
                 </label>
                 {stSolveFor === "check" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Strip width B (mm)</span>
-                    <NumberField
-                      step="10"
-                      value={stB}
-                      min={0}
-                      onChange={setStB}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Strip width B ({stBUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={stB}
+                        min={0}
+                        onChange={setStB}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={stBUnit}
+                        onChange={(e) => setStBUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Strip width B unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                 )}
               </div>
@@ -12184,24 +13083,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{stCode === "ACI" ? "Concrete f′_c (MPa)" : stCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
-                  <NumberField
-                    step="1"
-                    value={stFck}
-                    min={0}
-                    onChange={setStFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{stCode === "ACI" ? "Concrete f′_c ({stFckUnit})" : stCode === "BS8110" ? "Concrete f_cu ({stFckUnit})" : "Concrete f_ck ({stFckUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={stFck}
+                      min={0}
+                      onChange={setStFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={stFckUnit}
+                      onChange={(e) => setStFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{stCode === "ACI" || stCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
-                  <NumberField
-                    step="10"
-                    value={stFyk}
-                    min={0}
-                    onChange={setStFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{stCode === "ACI" || stCode === "BS8110" ? "Steel f_y ({stFykUnit})" : "Steel f_yk ({stFykUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={stFyk}
+                      min={0}
+                      onChange={setStFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={stFykUnit}
+                      onChange={(e) => setStFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -12307,14 +13228,25 @@ export function NewAnalysisWizard({
                   </label>
                   {!obUse && (
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′v (kPa)</span>
-                      <NumberField
-                        step="10"
-                        value={spSigmaEff}
-                        min={0}
-                        onChange={setSpSigmaEff}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′v ({spStressUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={spSigmaEff}
+                          min={0}
+                          onChange={setSpSigmaEff}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={spStressUnit}
+                          onChange={(e) => setSpStressUnit(e.target.value as "kPa" | "MPa")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Effective vertical stress σ′v unit"
+                        >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                        </select>
+                      </div>
                       <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Overburden less pore pressure, at the test depth.</span>
                     </label>
                   )}
@@ -12330,24 +13262,46 @@ export function NewAnalysisWizard({
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">60 is the reference energy; the usual donut/auto-trip range is 55–80.</span>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Rod length (m)</span>
-                    <NumberField
-                      step="1"
-                      value={spRod}
-                      min={0}
-                      onChange={setSpRod}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Rod length ({spRodLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1"
+                        value={spRod}
+                        min={0}
+                        onChange={setSpRod}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={spRodLengthUnit}
+                        onChange={(e) => setSpRodLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Rod length unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Borehole diameter (mm)</span>
-                    <NumberField
-                      step="10"
-                      value={spBorehole}
-                      min={0}
-                      onChange={setSpBorehole}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Borehole diameter ({spBoreholeDiameterUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={spBorehole}
+                        min={0}
+                        onChange={setSpBorehole}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={spBoreholeDiameterUnit}
+                        onChange={(e) => setSpBoreholeDiameterUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Borehole diameter unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                 </div>
                 <label className="mt-4 flex items-start gap-2.5">
@@ -12379,37 +13333,70 @@ export function NewAnalysisWizard({
                 <p className="mb-2 text-xs font-medium text-faint">CPT — sounding at the depth of interest</p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Cone resistance qc (kPa)</span>
-                    <NumberField
-                      step="100"
-                      value={spQc}
-                      min={0}
-                      onChange={setSpQc}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Cone resistance qc ({spStressUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="100"
+                        value={spQc}
+                        min={0}
+                        onChange={setSpQc}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={spStressUnit}
+                        onChange={(e) => setSpStressUnit(e.target.value as "kPa" | "MPa")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Cone resistance qc unit"
+                      >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                      </select>
+                    </div>
                   </label>
                   {!obUse && (
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Total vertical stress σv (kPa)</span>
-                      <NumberField
-                        step="10"
-                        value={spSigmaV}
-                        min={0}
-                        onChange={setSpSigmaV}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Total vertical stress σv ({spStressUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={spSigmaV}
+                          min={0}
+                          onChange={setSpSigmaV}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={spStressUnit}
+                          onChange={(e) => setSpStressUnit(e.target.value as "kPa" | "MPa")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Total vertical stress σv unit"
+                        >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                        </select>
+                      </div>
                     </label>
                   )}
                   {!obUse && (
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′v (kPa)</span>
-                      <NumberField
-                        step="10"
-                        value={spSigmaEff}
-                        min={0}
-                        onChange={setSpSigmaEff}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′v ({spStressUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={spSigmaEff}
+                          min={0}
+                          onChange={setSpSigmaEff}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={spStressUnit}
+                          onChange={(e) => setSpStressUnit(e.target.value as "kPa" | "MPa")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Effective vertical stress σ′v unit"
+                        >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                        </select>
+                      </div>
                       <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Must be no greater than σv.</span>
                     </label>
                   )}
@@ -12448,25 +13435,47 @@ export function NewAnalysisWizard({
                     </label>
                   )}
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Sleeve friction fs (kPa) — optional</span>
-                    <NumberField
-                      step="10"
-                      value={spFs}
-                      min={0}
-                      onChange={setSpFs}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Sleeve friction fs ({spStressUnit}) — optional</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={spFs}
+                        min={0}
+                        onChange={setSpFs}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={spStressUnit}
+                        onChange={(e) => setSpStressUnit(e.target.value as "kPa" | "MPa")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Sleeve friction fs unit"
+                      >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">If given, the Robertson (1990) behaviour-type index Ic is reported. Leave blank to skip it.</span>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Pore pressure u2 (kPa) — optional</span>
-                    <NumberField
-                      step="10"
-                      value={spU2}
-                      min={0}
-                      onChange={setSpU2}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Pore pressure u2 ({spStressUnit}) — optional</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={spU2}
+                        min={0}
+                        onChange={setSpU2}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={spStressUnit}
+                        onChange={(e) => setSpStressUnit(e.target.value as "kPa" | "MPa")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Pore pressure u2 unit"
+                      >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">If given, qt = qc + u2·(1 − a) is used. Leave blank and qt = qc.</span>
                   </label>
                   {isPos(spU2) && (
@@ -12570,24 +13579,46 @@ export function NewAnalysisWizard({
                 <p className="mb-2 text-xs font-medium text-faint">Specimen and test</p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Specimen length L (mm)</span>
-                    <NumberField
-                      step="10"
-                      value={pmLength}
-                      min={0}
-                      onChange={setPmLength}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Specimen length L ({pmLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={pmLength}
+                        min={0}
+                        onChange={setPmLength}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={pmLengthUnit}
+                        onChange={(e) => setPmLengthUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Specimen length L unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Specimen area A (mm²)</span>
-                    <NumberField
-                      step="100"
-                      value={pmArea}
-                      min={0}
-                      onChange={setPmArea}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Specimen area A (mm²) ({pmLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="100"
+                        value={pmArea}
+                        min={0}
+                        onChange={setPmArea}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={pmLengthUnit}
+                        onChange={(e) => setPmLengthUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Specimen area A unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Elapsed time t (s)</span>
@@ -12612,47 +13643,91 @@ export function NewAnalysisWizard({
                         />
                       </label>
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Head difference h (mm)</span>
-                        <NumberField
-                          step="10"
-                          value={pmHead}
-                          min={0}
-                          onChange={setPmHead}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Head difference h ({pmLengthUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            value={pmHead}
+                            min={0}
+                            onChange={setPmHead}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={pmLengthUnit}
+                            onChange={(e) => setPmLengthUnit(e.target.value as "mm" | "m")}
+                            className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Head difference h unit"
+                          >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                          </select>
+                        </div>
                       </label>
                     </>
                   ) : (
                     <>
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Standpipe area a (mm²)</span>
-                        <NumberField
-                          step="10"
-                          value={pmStandpipeArea}
-                          min={0}
-                          onChange={setPmStandpipeArea}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Standpipe area a (mm²) ({pmLengthUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            value={pmStandpipeArea}
+                            min={0}
+                            onChange={setPmStandpipeArea}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={pmLengthUnit}
+                            onChange={(e) => setPmLengthUnit(e.target.value as "mm" | "m")}
+                            className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Standpipe area a unit"
+                          >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                          </select>
+                        </div>
                       </label>
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Head at start h1 (mm)</span>
-                        <NumberField
-                          step="10"
-                          value={pmH1}
-                          min={0}
-                          onChange={setPmH1}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Head at start h1 ({pmLengthUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            value={pmH1}
+                            min={0}
+                            onChange={setPmH1}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={pmLengthUnit}
+                            onChange={(e) => setPmLengthUnit(e.target.value as "mm" | "m")}
+                            className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Head at start h1 unit"
+                          >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                          </select>
+                        </div>
                       </label>
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Head at end h2 (mm)</span>
-                        <NumberField
-                          step="10"
-                          value={pmH2}
-                          min={0}
-                          onChange={setPmH2}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Head at end h2 ({pmLengthUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            value={pmH2}
+                            min={0}
+                            onChange={setPmH2}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={pmLengthUnit}
+                            onChange={(e) => setPmLengthUnit(e.target.value as "mm" | "m")}
+                            className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Head at end h2 unit"
+                          >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                          </select>
+                        </div>
                         <span className="mt-1 block text-[0.65rem] leading-snug text-faint">h2 must be less than h1.</span>
                       </label>
                     </>
@@ -12672,14 +13747,25 @@ export function NewAnalysisWizard({
                 <p className="mb-2 text-xs font-medium text-faint">Grading curve — Hazen estimate</p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Effective grain size D10 (mm)</span>
-                    <NumberField
-                      step="0.05"
-                      value={pmD10}
-                      min={0}
-                      onChange={setPmD10}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Effective grain size D10 ({pmLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.05"
+                        value={pmD10}
+                        min={0}
+                        onChange={setPmD10}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={pmLengthUnit}
+                        onChange={(e) => setPmLengthUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Effective grain size D10 unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">From the grading curve; valid 0.1–3.0 mm for clean sands.</span>
                   </label>
                   <label className="block">
@@ -12755,24 +13841,46 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Plunger load at 2.5 mm (kN)</span>
-                  <NumberField
-                    step="0.1"
-                    value={cbrLoad25}
-                    min={0}
-                    onChange={setCbrLoad25}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Plunger load at 2.5 mm ({cbrLoadUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={cbrLoad25}
+                      min={0}
+                      onChange={setCbrLoad25}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbrLoadUnit}
+                      onChange={(e) => setCbrLoadUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Plunger load at 2.5 mm unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Plunger load at 5.0 mm (kN)</span>
-                  <NumberField
-                    step="0.1"
-                    value={cbrLoad50}
-                    min={0}
-                    onChange={setCbrLoad50}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Plunger load at 5.0 mm ({cbrLoadUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={cbrLoad50}
+                      min={0}
+                      onChange={setCbrLoad50}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbrLoadUnit}
+                      onChange={(e) => setCbrLoadUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Plunger load at 5.0 mm unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <label className="mt-4 flex items-start gap-2.5">
@@ -12884,24 +13992,46 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Building height H (m)</span>
-                  <NumberField
-                    step="1"
-                    value={wlHeight}
-                    min={0}
-                    onChange={setWlHeight}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Building height H ({wlLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={wlHeight}
+                      min={0}
+                      onChange={setWlHeight}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={wlLengthUnit}
+                      onChange={(e) => setWlLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Building height H unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Face width B (m)</span>
-                  <NumberField
-                    step="1"
-                    value={wlWidth}
-                    min={0}
-                    onChange={setWlWidth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Face width B ({wlLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={wlWidth}
+                      min={0}
+                      onChange={setWlWidth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={wlLengthUnit}
+                      onChange={(e) => setWlLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Face width B unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -13099,25 +14229,47 @@ export function NewAnalysisWizard({
                   </label>
                   {!eqUseStoreys && (
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Seismic weight W (kN)</span>
-                      <NumberField
-                        step="100"
-                        value={eqW}
-                        min={0}
-                        onChange={setEqW}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Seismic weight W ({eqForceUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="100"
+                          value={eqW}
+                          min={0}
+                          onChange={setEqW}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={eqForceUnit}
+                          onChange={(e) => setEqForceUnit(e.target.value as "kN" | "N")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Seismic weight W unit"
+                        >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                        </select>
+                      </div>
                     </label>
                   )}
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Structural height h_n (m)</span>
-                    <NumberField
-                      step="1"
-                      value={eqHn}
-                      min={0}
-                      onChange={setEqHn}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Structural height h_n ({eqLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1"
+                        value={eqHn}
+                        min={0}
+                        onChange={setEqHn}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={eqLengthUnit}
+                        onChange={(e) => setEqLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Structural height h_n unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                 </div>
                 <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -13297,14 +14449,25 @@ export function NewAnalysisWizard({
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Building height H (m)</span>
-                    <NumberField
-                      step="1"
-                      value={eqHeight}
-                      min={0}
-                      onChange={setEqHeight}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Building height H ({eqLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1"
+                        value={eqHeight}
+                        min={0}
+                        onChange={setEqHeight}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={eqLengthUnit}
+                        onChange={(e) => setEqLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Building height H unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Storeys</span>
@@ -13400,34 +14563,67 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective length L_ex (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={scLex}
-                    min={0}
-                    onChange={setScLex}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective length L_ex ({scLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={scLex}
+                      min={0}
+                      onChange={setScLex}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={scLengthUnit}
+                      onChange={(e) => setScLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective length L_ex unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective length L_ey (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={scLey}
-                    min={0}
-                    onChange={setScLey}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective length L_ey ({scLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={scLey}
+                      min={0}
+                      onChange={setScLey}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={scLengthUnit}
+                      onChange={(e) => setScLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective length L_ey unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Design strength p_y (N/mm²)</span>
-                  <NumberField
-                    step="5"
-                    value={scPy}
-                    min={0}
-                    onChange={setScPy}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Design strength p_y (N/mm²) ({scStressUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={scPy}
+                      min={0}
+                      onChange={setScPy}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={scStressUnit}
+                      onChange={(e) => setScStressUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Design strength p_y unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -13483,14 +14679,25 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Applied load and section classification</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Applied axial load F_c (kN)</span>
-                  <NumberField
-                    step="10"
-                    value={scAxialLoad}
-                    min={0}
-                    onChange={setScAxialLoad}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Applied axial load F_c ({scForceUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={scAxialLoad}
+                      min={0}
+                      onChange={setScAxialLoad}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={scForceUnit}
+                      onChange={(e) => setScForceUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Applied axial load F_c unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Enables the utilisation; leave blank for the resistance alone.
                   </span>
@@ -13521,44 +14728,88 @@ export function NewAnalysisWizard({
               </div>
               <div className="mt-4 grid gap-4 sm:grid-cols-4">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Flange outstand b (mm)</span>
-                  <NumberField
-                    step="0.1"
-                    value={scBOutstand}
-                    min={0}
-                    onChange={setScBOutstand}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Flange outstand b ({scLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={scBOutstand}
+                      min={0}
+                      onChange={setScBOutstand}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={scLengthUnit}
+                      onChange={(e) => setScLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Flange outstand b unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Flange thickness T (mm)</span>
-                  <NumberField
-                    step="0.1"
-                    value={scT}
-                    min={0}
-                    onChange={setScT}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Flange thickness T ({scLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={scT}
+                      min={0}
+                      onChange={setScT}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={scLengthUnit}
+                      onChange={(e) => setScLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Flange thickness T unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Web depth d (mm)</span>
-                  <NumberField
-                    step="0.1"
-                    value={scWebD}
-                    min={0}
-                    onChange={setScWebD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Web depth d ({scLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={scWebD}
+                      min={0}
+                      onChange={setScWebD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={scLengthUnit}
+                      onChange={(e) => setScLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Web depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Web thickness t (mm)</span>
-                  <NumberField
-                    step="0.1"
-                    value={scWebT}
-                    min={0}
-                    onChange={setScWebT}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Web thickness t ({scLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={scWebT}
+                      min={0}
+                      onChange={setScWebT}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={scLengthUnit}
+                      onChange={(e) => setScLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Web thickness t unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -13595,6 +14846,19 @@ export function NewAnalysisWizard({
                 w = d²/162 kg/m. Shape codes (e.g. BS 8666) are labels only — the segment lengths are the
                 geometry. Lap lengths are a detailing decision and are not computed.
               </p>
+              <label className="mb-2 block">
+                <span className="text-xs font-medium text-faint">Segment length unit</span>
+                <select
+                  value={bbSegmentUnit}
+                  onChange={(e) => setBbSegmentUnit(e.target.value as "mm" | "m")}
+                  className="mt-1 h-9 w-16 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                  aria-label="Segment length unit"
+                >
+                <option value="mm">mm</option>
+                <option value="m">m</option>
+                </select>
+              </label>
+
               <div className="space-y-3">
                 {bbBars.map((r, i) => (
                   <div key={i} className="rounded-md border border-border p-3">
@@ -13643,7 +14907,7 @@ export function NewAnalysisWizard({
                         />
                       </label>
                       <label className="block sm:col-span-2">
-                        <span className="text-xs font-medium text-faint">Segment lengths (mm, comma-separated)</span>
+                        <span className="text-xs font-medium text-faint">Segment lengths ({bbSegmentUnit}, comma-separated)</span>
                         <input
                           type="text"
                           value={r.segmentsMm}
@@ -13722,27 +14986,49 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Target strength</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Specified strength f′_c (MPa)</span>
-                  <NumberField
-                    step="1"
-                    value={cmFck}
-                    min={0}
-                    onChange={setCmFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Specified strength f′_c ({cmFckUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cmFck}
+                      min={0}
+                      onChange={setCmFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cmFckUnit}
+                      onChange={(e) => setCmFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Specified strength f′_c unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    Standard deviation s (MPa) — from at least 30 prior tests; without test data, agree a
+                    Standard deviation s ({cmStdDevUnit}) — from at least 30 prior tests; without test data, agree a
                     conservative s with the engineer
                   </span>
-                  <NumberField
-                    step="0.1"
-                    value={cmStdDev}
-                    min={0}
-                    onChange={setCmStdDev}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={cmStdDev}
+                      min={0}
+                      onChange={setCmStdDev}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cmStdDevUnit}
+                      onChange={(e) => setCmStdDevUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Standard deviation s unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -13860,6 +15146,19 @@ export function NewAnalysisWizard({
                 blank mid-section means no prismoidal volume for that segment. Cut and fill stay separate
                 throughout.
               </p>
+              <label className="mb-2 block">
+                <span className="text-xs font-medium text-faint">Segment length unit</span>
+                <select
+                  value={ewLengthUnit}
+                  onChange={(e) => setEwLengthUnit(e.target.value as "m" | "mm")}
+                  className="mt-1 h-9 w-16 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                  aria-label="Segment length unit"
+                >
+                <option value="m">m</option>
+                <option value="mm">mm</option>
+                </select>
+              </label>
+
               <div className="space-y-3">
                 {ewSegments.map((r, i) => (
                   <div key={i} className="rounded-md border border-border p-3">
@@ -13878,7 +15177,7 @@ export function NewAnalysisWizard({
                     </div>
                     <div className="grid gap-4 sm:grid-cols-3">
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Length L (m)</span>
+                        <span className="text-xs font-medium text-faint">Length L ({ewLengthUnit})</span>
                         <NumberField
                           step="1"
                           value={r.lengthM}
@@ -14233,49 +15532,93 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 {!rfUseColumns && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Total vertical load N_total (kN)</span>
-                    <NumberField
-                      step="10"
-                      value={rfNTotal}
-                      min={0}
-                      onChange={setRfNTotal}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Total vertical load N_total ({rfNTotalUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={rfNTotal}
+                        min={0}
+                        onChange={setRfNTotal}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rfNTotalUnit}
+                        onChange={(e) => setRfNTotalUnit(e.target.value as "kN" | "N")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Total vertical load N_total unit"
+                      >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow (kPa)</span>
-                  <NumberField
-                    step="10"
-                    value={rfQAllow}
-                    min={0}
-                    onChange={setRfQAllow}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow ({rfQAllowUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfQAllow}
+                      min={0}
+                      onChange={setRfQAllow}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfQAllowUnit}
+                      onChange={(e) => setRfQAllowUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Allowable bearing pressure q_allow unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
                 {!rfUseColumns && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Moment about x-axis M_x (kN·m, optional)</span>
-                    <NumberField
-                      step="10"
-                      value={rfMx}
-                      min={0}
-                      onChange={setRfMx}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Moment about x-axis M_x ({rfMXUnit}, optional)</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={rfMx}
+                        min={0}
+                        onChange={setRfMx}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rfMXUnit}
+                        onChange={(e) => setRfMXUnit(e.target.value as "kN·m" | "N·m")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Moment about x-axis M_x unit"
+                      >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Concentric when left blank; only the magnitude matters.</span>
                   </label>
                 )}
                 {!rfUseColumns && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Moment about y-axis M_y (kN·m, optional)</span>
-                    <NumberField
-                      step="10"
-                      value={rfMy}
-                      min={0}
-                      onChange={setRfMy}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Moment about y-axis M_y ({rfMYUnit}, optional)</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={rfMy}
+                        min={0}
+                        onChange={setRfMy}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rfMYUnit}
+                        onChange={(e) => setRfMYUnit(e.target.value as "kN·m" | "N·m")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Moment about y-axis M_y unit"
+                      >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Concentric when left blank; only the magnitude matters.</span>
                   </label>
                 )}
@@ -14373,24 +15716,46 @@ export function NewAnalysisWizard({
                 ) : (
                   <>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Raft width B (mm)</span>
-                      <NumberField
-                        step="10"
-                        value={rfB}
-                        min={0}
-                        onChange={setRfB}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Raft width B ({rfBUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={rfB}
+                          min={0}
+                          onChange={setRfB}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rfBUnit}
+                          onChange={(e) => setRfBUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Raft width B unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Raft length L (mm)</span>
-                      <NumberField
-                        step="10"
-                        value={rfL}
-                        min={0}
-                        onChange={setRfL}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Raft length L ({rfLUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={rfL}
+                          min={0}
+                          onChange={setRfL}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rfLUnit}
+                          onChange={(e) => setRfLUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Raft length L unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                   </>
                 )}
@@ -14402,78 +15767,155 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Governing column and edge distances</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Governing column load N_col (kN)</span>
-                  <NumberField
-                    step="10"
-                    value={rfNCol}
-                    min={0}
-                    onChange={setRfNCol}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Governing column load N_col ({rfNColUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfNCol}
+                      min={0}
+                      onChange={setRfNCol}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfNColUnit}
+                      onChange={(e) => setRfNColUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Governing column load N_col unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">The largest single column load; drives punching and face shear.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column width b_c (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rfBc}
-                    min={0}
-                    onChange={setRfBc}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column width b_c ({rfBcUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfBc}
+                      min={0}
+                      onChange={setRfBc}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfBcUnit}
+                      onChange={(e) => setRfBcUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column width b_c unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column depth h_c (mm, optional)</span>
-                  <NumberField
-                    step="10"
-                    value={rfHc}
-                    min={0}
-                    onChange={setRfHc}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column depth h_c ({rfHcUnit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfHc}
+                      min={0}
+                      onChange={setRfHc}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfHcUnit}
+                      onChange={(e) => setRfHcUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column depth h_c unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Square column when left blank.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Edge distance e_B (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rfEdgeB}
-                    min={0}
-                    onChange={setRfEdgeB}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Edge distance e_B ({rfEdgeBUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfEdgeB}
+                      min={0}
+                      onChange={setRfEdgeB}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfEdgeBUnit}
+                      onChange={(e) => setRfEdgeBUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Edge distance e_B unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Column face to raft edge, B-direction.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Edge distance e_L (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rfEdgeL}
-                    min={0}
-                    onChange={setRfEdgeL}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Edge distance e_L ({rfEdgeLUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfEdgeL}
+                      min={0}
+                      onChange={setRfEdgeL}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfEdgeLUnit}
+                      onChange={(e) => setRfEdgeLUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Edge distance e_L unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Column face to raft edge, L-direction.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rfD}
-                    min={0}
-                    onChange={setRfD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({rfDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfD}
+                      min={0}
+                      onChange={setRfD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfDUnit}
+                      onChange={(e) => setRfDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rfH}
-                    min={0}
-                    onChange={setRfH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Overall depth h ({rfHUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfH}
+                      min={0}
+                      onChange={setRfH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfHUnit}
+                      onChange={(e) => setRfHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Overall depth h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Enables the gross-area minimum steel; leave blank to skip it.</span>
                 </label>
               </div>
@@ -14503,24 +15945,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rfCode === "ACI" ? "Concrete f′_c (MPa)" : rfCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
-                  <NumberField
-                    step="1"
-                    value={rfFck}
-                    min={0}
-                    onChange={setRfFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{rfCode === "ACI" ? "Concrete f′_c ({rfFckUnit})" : rfCode === "BS8110" ? "Concrete f_cu ({rfFckUnit})" : "Concrete f_ck ({rfFckUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={rfFck}
+                      min={0}
+                      onChange={setRfFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfFckUnit}
+                      onChange={(e) => setRfFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rfCode === "ACI" || rfCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
-                  <NumberField
-                    step="10"
-                    value={rfFyk}
-                    min={0}
-                    onChange={setRfFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{rfCode === "ACI" || rfCode === "BS8110" ? "Steel f_y ({rfFykUnit})" : "Steel f_yk ({rfFykUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rfFyk}
+                      min={0}
+                      onChange={setRfFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rfFykUnit}
+                      onChange={(e) => setRfFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -14644,45 +16108,89 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Column loads, spacing and bearing pressure</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column 1 load N_1 (kN, left)</span>
-                  <NumberField
-                    step="10"
-                    value={cbN1}
-                    min={0}
-                    onChange={setCbN1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column 1 load N_1 ({cbN1Unit}, left)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbN1}
+                      min={0}
+                      onChange={setCbN1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbN1Unit}
+                      onChange={(e) => setCbN1Unit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column 1 load N_1 unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column 2 load N_2 (kN, right)</span>
-                  <NumberField
-                    step="10"
-                    value={cbN2}
-                    min={0}
-                    onChange={setCbN2}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column 2 load N_2 ({cbN2Unit}, right)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbN2}
+                      min={0}
+                      onChange={setCbN2}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbN2Unit}
+                      onChange={(e) => setCbN2Unit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column 2 load N_2 unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column spacing s (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={cbS}
-                    min={0}
-                    onChange={setCbS}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column spacing s ({cbSUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbS}
+                      min={0}
+                      onChange={setCbS}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbSUnit}
+                      onChange={(e) => setCbSUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column spacing s unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Centre to centre.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow (kPa)</span>
-                  <NumberField
-                    step="10"
-                    value={cbQAllow}
-                    min={0}
-                    onChange={setCbQAllow}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow ({cbQAllowUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbQAllow}
+                      min={0}
+                      onChange={setCbQAllow}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbQAllowUnit}
+                      onChange={(e) => setCbQAllowUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Allowable bearing pressure q_allow unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -14698,67 +16206,133 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Columns and depths</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column 1 width b_c1 (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={cbBc1}
-                    min={0}
-                    onChange={setCbBc1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column 1 width b_c1 ({cbBc1Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbBc1}
+                      min={0}
+                      onChange={setCbBc1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbBc1Unit}
+                      onChange={(e) => setCbBc1Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column 1 width b_c1 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column 1 depth h_c1 (mm, optional)</span>
-                  <NumberField
-                    step="10"
-                    value={cbHc1}
-                    min={0}
-                    onChange={setCbHc1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column 1 depth h_c1 ({cbHc1Unit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbHc1}
+                      min={0}
+                      onChange={setCbHc1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbHc1Unit}
+                      onChange={(e) => setCbHc1Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column 1 depth h_c1 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Square column when left blank.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column 2 width b_c2 (mm, optional)</span>
-                  <NumberField
-                    step="10"
-                    value={cbBc2}
-                    min={0}
-                    onChange={setCbBc2}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column 2 width b_c2 ({cbBc2Unit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbBc2}
+                      min={0}
+                      onChange={setCbBc2}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbBc2Unit}
+                      onChange={(e) => setCbBc2Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column 2 width b_c2 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Same as column 1 when left blank.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column 2 depth h_c2 (mm, optional)</span>
-                  <NumberField
-                    step="10"
-                    value={cbHc2}
-                    min={0}
-                    onChange={setCbHc2}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column 2 depth h_c2 ({cbHc2Unit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbHc2}
+                      min={0}
+                      onChange={setCbHc2}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbHc2Unit}
+                      onChange={(e) => setCbHc2Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column 2 depth h_c2 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Same as column 2 width when left blank.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={cbD}
-                    min={0}
-                    onChange={setCbD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({cbDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbD}
+                      min={0}
+                      onChange={setCbD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbDUnit}
+                      onChange={(e) => setCbDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={cbH}
-                    min={0}
-                    onChange={setCbH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Overall depth h ({cbHUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbH}
+                      min={0}
+                      onChange={setCbH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbHUnit}
+                      onChange={(e) => setCbHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Overall depth h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Enables the gross-area minimum steel; leave blank to skip it.</span>
                 </label>
               </div>
@@ -14772,47 +16346,91 @@ export function NewAnalysisWizard({
                   {cbShape === "trapezoidal" ? (
                     <>
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">End width B_1 (mm, under column 1)</span>
-                        <NumberField
-                          step="10"
-                          value={cbB1}
-                          min={0}
-                          onChange={setCbB1}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">End width B_1 (mm, under column 1) ({cbB1Unit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            value={cbB1}
+                            min={0}
+                            onChange={setCbB1}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={cbB1Unit}
+                            onChange={(e) => setCbB1Unit(e.target.value as "mm" | "m")}
+                            className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="End width B_1 unit"
+                          >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                          </select>
+                        </div>
                       </label>
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">End width B_2 (mm, under column 2)</span>
-                        <NumberField
-                          step="10"
-                          value={cbB2}
-                          min={0}
-                          onChange={setCbB2}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">End width B_2 (mm, under column 2) ({cbB2Unit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            value={cbB2}
+                            min={0}
+                            onChange={setCbB2}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={cbB2Unit}
+                            onChange={(e) => setCbB2Unit(e.target.value as "mm" | "m")}
+                            className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="End width B_2 unit"
+                          >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                          </select>
+                        </div>
                       </label>
                     </>
                   ) : (
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Footing width B (mm)</span>
-                      <NumberField
-                        step="10"
-                        value={cbB}
-                        min={0}
-                        onChange={setCbB}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Footing width B ({cbBUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={cbB}
+                          min={0}
+                          onChange={setCbB}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={cbBUnit}
+                          onChange={(e) => setCbBUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Footing width B unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                   )}
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Footing length L (mm)</span>
-                    <NumberField
-                      step="10"
-                      value={cbL}
-                      min={0}
-                      onChange={setCbL}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Footing length L ({cbLUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={cbL}
+                        min={0}
+                        onChange={setCbL}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={cbLUnit}
+                        onChange={(e) => setCbLUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Footing length L unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                 </div>
               </div>
@@ -14852,24 +16470,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{cbCode === "ACI" ? "Concrete f′_c (MPa)" : cbCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
-                  <NumberField
-                    step="1"
-                    value={cbFck}
-                    min={0}
-                    onChange={setCbFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{cbCode === "ACI" ? "Concrete f′_c ({cbFckUnit})" : cbCode === "BS8110" ? "Concrete f_cu ({cbFckUnit})" : "Concrete f_ck ({cbFckUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cbFck}
+                      min={0}
+                      onChange={setCbFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbFckUnit}
+                      onChange={(e) => setCbFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{cbCode === "ACI" || cbCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
-                  <NumberField
-                    step="10"
-                    value={cbFyk}
-                    min={0}
-                    onChange={setCbFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{cbCode === "ACI" || cbCode === "BS8110" ? "Steel f_y ({cbFykUnit})" : "Steel f_yk ({cbFykUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cbFyk}
+                      min={0}
+                      onChange={setCbFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cbFykUnit}
+                      onChange={(e) => setCbFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -14996,25 +16636,47 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Span and load</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective span L (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={slL}
-                    min={0}
-                    onChange={setSlL}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective span L ({slLUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={slL}
+                      min={0}
+                      onChange={setSlL}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={slLUnit}
+                      onChange={(e) => setSlLUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective span L unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 {!slUseMoments && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²)</span>
-                    <NumberField
-                      step="1"
-                      value={slWEd}
-                      min={0}
-                      onChange={setSlWEd}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²) ({slWEdUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1"
+                        value={slWEd}
+                        min={0}
+                        onChange={setSlWEd}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={slWEdUnit}
+                        onChange={(e) => setSlWEdUnit(e.target.value as "kN/m²" | "N/m²")}
+                        className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Total design load w_Ed unit"
+                      >
+                      <option value="kN/m²">kN/m²</option>
+                      <option value="N/m²">N/m²</option>
+                      </select>
+                    </div>
                   </label>
                 )}
               </div>
@@ -15040,24 +16702,46 @@ export function NewAnalysisWizard({
                 {slUseMoments && (
                   <div className="mt-3 grid gap-4 sm:grid-cols-2">
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Span moment M_span (kN·m/m)</span>
-                      <NumberField
-                        step="1"
-                        value={slMSpan}
-                        min={0}
-                        onChange={setSlMSpan}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Span moment M_span ({slMSpanUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="1"
+                          value={slMSpan}
+                          min={0}
+                          onChange={setSlMSpan}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={slMSpanUnit}
+                          onChange={(e) => setSlMSpanUnit(e.target.value as "kN·m/m" | "N·m/m")}
+                          className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Span moment M_span unit"
+                        >
+                      <option value="kN·m/m">kN·m/m</option>
+                      <option value="N·m/m">N·m/m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Support moment M_sup (kN·m/m)</span>
-                      <NumberField
-                        step="1"
-                        value={slMSup}
-                        min={0}
-                        onChange={setSlMSup}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Support moment M_sup ({slMSupUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="1"
+                          value={slMSup}
+                          min={0}
+                          onChange={setSlMSup}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={slMSupUnit}
+                          onChange={(e) => setSlMSupUnit(e.target.value as "kN·m/m" | "N·m/m")}
+                          className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Support moment M_sup unit"
+                        >
+                      <option value="kN·m/m">kN·m/m</option>
+                      <option value="N·m/m">N·m/m</option>
+                        </select>
+                      </div>
                     </label>
                   </div>
                 )}
@@ -15079,24 +16763,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Slab geometry</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="5"
-                    value={slD}
-                    min={0}
-                    onChange={setSlD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({slDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={slD}
+                      min={0}
+                      onChange={setSlD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={slDUnit}
+                      onChange={(e) => setSlDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
-                  <NumberField
-                    step="5"
-                    value={slH}
-                    min={0}
-                    onChange={setSlH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Overall depth h ({slHUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={slH}
+                      min={0}
+                      onChange={setSlH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={slHUnit}
+                      onChange={(e) => setSlHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Overall depth h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Enables the gross-area minimum steel and the ACI minimum-thickness deflection check; leave
                     blank to skip them.
@@ -15145,34 +16851,67 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Punching shear — internal column (optional)</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column load N_Ed (kN)</span>
-                  <NumberField
-                    step="10"
-                    value={slNEd}
-                    min={0}
-                    onChange={setSlNEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column load N_Ed ({slNEdUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={slNEd}
+                      min={0}
+                      onChange={setSlNEd}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={slNEdUnit}
+                      onChange={(e) => setSlNEdUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column load N_Ed unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column width b_c (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={slBc}
-                    min={0}
-                    onChange={setSlBc}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column width b_c ({slBcUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={slBc}
+                      min={0}
+                      onChange={setSlBc}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={slBcUnit}
+                      onChange={(e) => setSlBcUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column width b_c unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column depth h_c (mm, optional)</span>
-                  <NumberField
-                    step="10"
-                    value={slHc}
-                    min={0}
-                    onChange={setSlHc}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column depth h_c ({slHcUnit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={slHc}
+                      min={0}
+                      onChange={setSlHc}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={slHcUnit}
+                      onChange={(e) => setSlHcUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column depth h_c unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Square column when left blank.</span>
                 </label>
               </div>
@@ -15187,24 +16926,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{slCode === "ACI" ? "Concrete f′_c (MPa)" : slCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
-                  <NumberField
-                    step="1"
-                    value={slFck}
-                    min={0}
-                    onChange={setSlFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{slCode === "ACI" ? "Concrete f′_c ({slFckUnit})" : slCode === "BS8110" ? "Concrete f_cu ({slFckUnit})" : "Concrete f_ck ({slFckUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={slFck}
+                      min={0}
+                      onChange={setSlFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={slFckUnit}
+                      onChange={(e) => setSlFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{slCode === "ACI" || slCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
-                  <NumberField
-                    step="10"
-                    value={slFyk}
-                    min={0}
-                    onChange={setSlFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{slCode === "ACI" || slCode === "BS8110" ? "Steel f_y ({slFykUnit})" : "Steel f_yk ({slFykUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={slFyk}
+                      min={0}
+                      onChange={setSlFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={slFykUnit}
+                      onChange={(e) => setSlFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -15258,44 +17019,88 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Span in the direction of the moments l_1 (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={ddmL1}
-                    min={0}
-                    onChange={setDdmL1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Span in the direction of the moments l_1 ({ddmL1Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={ddmL1}
+                      min={0}
+                      onChange={setDdmL1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmL1Unit}
+                      onChange={(e) => setDdmL1Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Span in the direction of the moments l_1 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Transverse span l_2 — design-strip width (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={ddmL2}
-                    min={0}
-                    onChange={setDdmL2}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Transverse span l_2 — design-strip width ({ddmL2Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={ddmL2}
+                      min={0}
+                      onChange={setDdmL2}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmL2Unit}
+                      onChange={(e) => setDdmL2Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Transverse span l_2 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column dimension c_1 (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={ddmC1}
-                    min={0}
-                    onChange={setDdmC1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column dimension c_1 ({ddmC1Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={ddmC1}
+                      min={0}
+                      onChange={setDdmC1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmC1Unit}
+                      onChange={(e) => setDdmC1Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column dimension c_1 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Column dimension c_2 (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={ddmC2}
-                    min={0}
-                    onChange={setDdmC2}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Column dimension c_2 ({ddmC2Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={ddmC2}
+                      min={0}
+                      onChange={setDdmC2}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmC2Unit}
+                      onChange={(e) => setDdmC2Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Column dimension c_2 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Continuous spans in the l_1 direction</span>
@@ -15330,34 +17135,67 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Total factored load q_u (kN/m²)</span>
-                  <NumberField
-                    step="0.1"
-                    value={ddmQu}
-                    min={0}
-                    onChange={setDdmQu}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Total factored load q_u (kN/m²) ({ddmQuUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={ddmQu}
+                      min={0}
+                      onChange={setDdmQu}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmQuUnit}
+                      onChange={(e) => setDdmQuUnit(e.target.value as "kN/m²" | "N/m²")}
+                      className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Total factored load q_u unit"
+                    >
+                      <option value="kN/m²">kN/m²</option>
+                      <option value="N/m²">N/m²</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Unfactored dead load D (kN/m²)</span>
-                  <NumberField
-                    step="0.1"
-                    value={ddmD}
-                    min={0}
-                    onChange={setDdmD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Unfactored dead load D (kN/m²) ({ddmDeadUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={ddmD}
+                      min={0}
+                      onChange={setDdmD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmDeadUnit}
+                      onChange={(e) => setDdmDeadUnit(e.target.value as "kN/m²" | "N/m²")}
+                      className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Unfactored dead load D unit"
+                    >
+                      <option value="kN/m²">kN/m²</option>
+                      <option value="N/m²">N/m²</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Unfactored live load L (kN/m²)</span>
-                  <NumberField
-                    step="0.1"
-                    value={ddmL}
-                    min={0}
-                    onChange={setDdmL}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Unfactored live load L (kN/m²) ({ddmLiveUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={ddmL}
+                      min={0}
+                      onChange={setDdmL}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmLiveUnit}
+                      onChange={(e) => setDdmLiveUnit(e.target.value as "kN/m²" | "N/m²")}
+                      className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Unfactored live load L unit"
+                    >
+                      <option value="kN/m²">kN/m²</option>
+                      <option value="N/m²">N/m²</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -15371,44 +17209,88 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Section and materials</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Overall slab thickness h (mm)</span>
-                  <NumberField
-                    step="5"
-                    value={ddmH}
-                    min={0}
-                    onChange={setDdmH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Overall slab thickness h ({ddmHUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={ddmH}
+                      min={0}
+                      onChange={setDdmH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmHUnit}
+                      onChange={(e) => setDdmHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Overall slab thickness h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="5"
-                    value={ddmDepth}
-                    min={0}
-                    onChange={setDdmDepth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({ddmDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={ddmDepth}
+                      min={0}
+                      onChange={setDdmDepth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmDUnit}
+                      onChange={(e) => setDdmDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Concrete cylinder strength f′_c (MPa)</span>
-                  <NumberField
-                    step="1"
-                    value={ddmFck}
-                    min={0}
-                    onChange={setDdmFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Concrete cylinder strength f′_c ({ddmFcUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={ddmFck}
+                      min={0}
+                      onChange={setDdmFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmFcUnit}
+                      onChange={(e) => setDdmFcUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Concrete cylinder strength f′_c unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Steel yield strength f_y (MPa)</span>
-                  <NumberField
-                    step="5"
-                    value={ddmFyk}
-                    min={0}
-                    onChange={setDdmFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Steel yield strength f_y ({ddmFyUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={ddmFyk}
+                      min={0}
+                      onChange={setDdmFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ddmFyUnit}
+                      onChange={(e) => setDdmFyUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Steel yield strength f_y unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -15487,35 +17369,68 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Short span l_x (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={twLx}
-                    min={0}
-                    onChange={setTwLx}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Short span l_x ({twLxUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={twLx}
+                      min={0}
+                      onChange={setTwLx}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={twLxUnit}
+                      onChange={(e) => setTwLxUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Short span l_x unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Long span l_y (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={twLy}
-                    min={0}
-                    onChange={setTwLy}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Long span l_y ({twLyUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={twLy}
+                      min={0}
+                      onChange={setTwLy}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={twLyUnit}
+                      onChange={(e) => setTwLyUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Long span l_y unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 {!twUseMoments && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²)</span>
-                    <NumberField
-                      step="1"
-                      value={twWEd}
-                      min={0}
-                      onChange={setTwWEd}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²) ({twWEdUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1"
+                        value={twWEd}
+                        min={0}
+                        onChange={setTwWEd}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={twWEdUnit}
+                        onChange={(e) => setTwWEdUnit(e.target.value as "kN/m²" | "N/m²")}
+                        className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Total design load w_Ed unit"
+                      >
+                      <option value="kN/m²">kN/m²</option>
+                      <option value="N/m²">N/m²</option>
+                      </select>
+                    </div>
                   </label>
                 )}
               </div>
@@ -15537,44 +17452,88 @@ export function NewAnalysisWizard({
                 {twUseMoments && (
                   <div className="mt-3 grid gap-4 sm:grid-cols-2">
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Support moment, short span M_sx,sup (kN·m/m)</span>
-                      <NumberField
-                        step="1"
-                        value={twMSxSup}
-                        min={0}
-                        onChange={setTwMSxSup}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Support moment, short span M_sx,sup ({twMSxSupUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="1"
+                          value={twMSxSup}
+                          min={0}
+                          onChange={setTwMSxSup}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={twMSxSupUnit}
+                          onChange={(e) => setTwMSxSupUnit(e.target.value as "kN·m/m" | "N·m/m")}
+                          className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Support moment, short span M_sx,sup unit"
+                        >
+                      <option value="kN·m/m">kN·m/m</option>
+                      <option value="N·m/m">N·m/m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Span moment, short span M_sx,span (kN·m/m)</span>
-                      <NumberField
-                        step="1"
-                        value={twMSxSpan}
-                        min={0}
-                        onChange={setTwMSxSpan}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Span moment, short span M_sx,span ({twMSxSpanUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="1"
+                          value={twMSxSpan}
+                          min={0}
+                          onChange={setTwMSxSpan}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={twMSxSpanUnit}
+                          onChange={(e) => setTwMSxSpanUnit(e.target.value as "kN·m/m" | "N·m/m")}
+                          className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Span moment, short span M_sx,span unit"
+                        >
+                      <option value="kN·m/m">kN·m/m</option>
+                      <option value="N·m/m">N·m/m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Support moment, long span M_sy,sup (kN·m/m)</span>
-                      <NumberField
-                        step="1"
-                        value={twMSySup}
-                        min={0}
-                        onChange={setTwMSySup}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Support moment, long span M_sy,sup ({twMSySupUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="1"
+                          value={twMSySup}
+                          min={0}
+                          onChange={setTwMSySup}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={twMSySupUnit}
+                          onChange={(e) => setTwMSySupUnit(e.target.value as "kN·m/m" | "N·m/m")}
+                          className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Support moment, long span M_sy,sup unit"
+                        >
+                      <option value="kN·m/m">kN·m/m</option>
+                      <option value="N·m/m">N·m/m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Span moment, long span M_sy,span (kN·m/m)</span>
-                      <NumberField
-                        step="1"
-                        value={twMSySpan}
-                        min={0}
-                        onChange={setTwMSySpan}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Span moment, long span M_sy,span ({twMSySpanUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="1"
+                          value={twMSySpan}
+                          min={0}
+                          onChange={setTwMSySpan}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={twMSySpanUnit}
+                          onChange={(e) => setTwMSySpanUnit(e.target.value as "kN·m/m" | "N·m/m")}
+                          className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Span moment, long span M_sy,span unit"
+                        >
+                      <option value="kN·m/m">kN·m/m</option>
+                      <option value="N·m/m">N·m/m</option>
+                        </select>
+                      </div>
                     </label>
                   </div>
                 )}
@@ -15592,54 +17551,109 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="5"
-                    value={twD}
-                    min={0}
-                    onChange={setTwD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({twDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={twD}
+                      min={0}
+                      onChange={setTwD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={twDUnit}
+                      onChange={(e) => setTwDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Inner-layer depth d_y (mm) — optional</span>
-                  <NumberField
-                    step="5"
-                    value={twDy}
-                    min={0}
-                    onChange={setTwDy}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Inner-layer depth d_y ({twDyUnit}) — optional</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={twDy}
+                      min={0}
+                      onChange={setTwDy}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={twDyUnit}
+                      onChange={(e) => setTwDyUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Inner-layer depth d_y unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Overall depth h (mm) — optional</span>
-                  <NumberField
-                    step="5"
-                    value={twH}
-                    min={0}
-                    onChange={setTwH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Overall depth h ({twHUnit}) — optional</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={twH}
+                      min={0}
+                      onChange={setTwH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={twHUnit}
+                      onChange={(e) => setTwHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Overall depth h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Concrete cube strength f_cu (MPa)</span>
-                  <NumberField
-                    step="1"
-                    value={twFck}
-                    min={0}
-                    onChange={setTwFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Concrete cube strength f_cu ({twFcuUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={twFck}
+                      min={0}
+                      onChange={setTwFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={twFcuUnit}
+                      onChange={(e) => setTwFcuUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Concrete cube strength f_cu unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Steel yield strength f_y (MPa)</span>
-                  <NumberField
-                    step="5"
-                    value={twFyk}
-                    min={0}
-                    onChange={setTwFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Steel yield strength f_y ({twFyUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={twFyk}
+                      min={0}
+                      onChange={setTwFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={twFyUnit}
+                      onChange={(e) => setTwFyUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Steel yield strength f_y unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <p className="mt-1 text-[0.65rem] leading-snug text-faint">
@@ -15768,49 +17782,93 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Span and load</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Span L (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={sbL}
-                    min={0}
-                    onChange={setSbL}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Span L ({sbLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={sbL}
+                      min={0}
+                      onChange={setSbL}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={sbLengthUnit}
+                      onChange={(e) => setSbLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Span L unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Unrestrained length L_b (mm)</span>
-                  <NumberField
-                    step="100"
-                    value={sbLb}
-                    min={0}
-                    onChange={setSbLb}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Unrestrained length L_b ({sbLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      value={sbLb}
+                      min={0}
+                      onChange={setSbLb}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={sbLengthUnit}
+                      onChange={(e) => setSbLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Unrestrained length L_b unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Length between points of lateral restraint; defaults to the span.
                   </span>
                 </label>
                 {!(sbSolveFor === "design" && sbUseMEd) && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m)</span>
-                    <NumberField
-                      step="1"
-                      value={sbWEd}
-                      min={0}
-                      onChange={setSbWEd}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Total design load w_Ed ({sbUdlUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1"
+                        value={sbWEd}
+                        min={0}
+                        onChange={setSbWEd}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={sbUdlUnit}
+                        onChange={(e) => setSbUdlUnit(e.target.value as "kN/m" | "N/m")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Total design load w_Ed unit"
+                      >
+                      <option value="kN/m">kN/m</option>
+                      <option value="N/m">N/m</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Service load w_SLS (kN/m, optional)</span>
-                  <NumberField
-                    step="1"
-                    value={sbWSLS}
-                    min={0}
-                    onChange={setSbWSLS}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Service load w_SLS ({sbUdlUnit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={sbWSLS}
+                      min={0}
+                      onChange={setSbWSLS}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={sbUdlUnit}
+                      onChange={(e) => setSbUdlUnit(e.target.value as "kN/m" | "N/m")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Service load w_SLS unit"
+                    >
+                      <option value="kN/m">kN/m</option>
+                      <option value="N/m">N/m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Enables the deflection check and I_req; leave 0 to skip deflection.
                   </span>
@@ -15838,14 +17896,25 @@ export function NewAnalysisWizard({
                   {sbUseMEd && (
                     <div className="mt-3 grid gap-4 sm:grid-cols-2">
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Design moment M_Ed (kN·m)</span>
-                        <NumberField
-                          step="10"
-                          value={sbMEd}
-                          min={0}
-                          onChange={setSbMEd}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Design moment M_Ed ({sbMomentUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            value={sbMEd}
+                            min={0}
+                            onChange={setSbMEd}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={sbMomentUnit}
+                            onChange={(e) => setSbMomentUnit(e.target.value as "kN·m" | "N·m")}
+                            className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Design moment M_Ed unit"
+                          >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                          </select>
+                        </div>
                       </label>
                     </div>
                   )}
@@ -16041,27 +18110,49 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material &amp; limits</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{sbCode === "AISC" ? "Steel strength F_y (MPa)" : sbCode === "EC3" ? "Steel strength f_y (MPa)" : "Steel design strength p_y (MPa)"}</span>
-                  <NumberField
-                    step="5"
-                    value={sbFy}
-                    min={0}
-                    onChange={setSbFy}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{sbCode === "AISC" ? "Steel strength F_y ({sbStressUnit})" : sbCode === "EC3" ? "Steel strength f_y ({sbStressUnit})" : "Steel design strength p_y ({sbStressUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={sbFy}
+                      min={0}
+                      onChange={setSbFy}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={sbStressUnit}
+                      onChange={(e) => setSbStressUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="AISC unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     {sbCode === "BS5950" ? "p_y is the BS 5950 Table 9 design strength for the section thickness." : sbCode === "EC3" ? "f_y is the characteristic yield strength (S275 = 275 MPa)." : "F_y is the specified minimum yield stress (A992 = 345 MPa)."}
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Modulus E (MPa, optional)</span>
-                  <NumberField
-                    step="1000"
-                    value={sbE}
-                    min={0}
-                    onChange={setSbE}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Modulus E ({sbStressUnit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1000"
+                      value={sbE}
+                      min={0}
+                      onChange={setSbE}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={sbStressUnit}
+                      onChange={(e) => setSbStressUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Modulus E unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Leave 0 for the per-code default: 205000 (BS 5950), 210000 (EC3), 200000 (AISC).
                   </span>
@@ -16219,47 +18310,91 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Bar</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Bar width b (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={tnB}
-                    min={0}
-                    onChange={setTnB}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Bar width b ({tnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={tnB}
+                      min={0}
+                      onChange={setTnB}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={tnLengthUnit}
+                      onChange={(e) => setTnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Bar width b unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Bar thickness t (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={tnT}
-                    min={0}
-                    onChange={setTnT}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Bar thickness t ({tnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={tnT}
+                      min={0}
+                      onChange={setTnT}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={tnLengthUnit}
+                      onChange={(e) => setTnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Bar thickness t unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{tnCode === "AISC" ? "Yield strength F_y (MPa)" : tnCode === "BS5950" ? "Yield strength p_y (MPa)" : "Yield strength f_y (MPa)"}</span>
-                  <NumberField
-                    step="5"
-                    value={tnFy}
-                    min={0}
-                    onChange={setTnFy}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{tnCode === "AISC" ? "Yield strength F_y ({tnStressUnit})" : tnCode === "BS5950" ? "Yield strength p_y ({tnStressUnit})" : "Yield strength f_y ({tnStressUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={tnFy}
+                      min={0}
+                      onChange={setTnFy}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={tnStressUnit}
+                      onChange={(e) => setTnStressUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="AISC unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     S275 = 275 MPa (BS 5950 / EC3); A992 = 345 MPa (AISC).
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{tnCode === "AISC" ? "Ultimate strength F_u (MPa)" : "Ultimate strength f_u (MPa)"}</span>
-                  <NumberField
-                    step="5"
-                    value={tnFu}
-                    min={0}
-                    onChange={setTnFu}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{tnCode === "AISC" ? "Ultimate strength F_u ({tnStressUnit})" : "Ultimate strength f_u ({tnStressUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={tnFu}
+                      min={0}
+                      onChange={setTnFu}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={tnStressUnit}
+                      onChange={(e) => setTnStressUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="AISC unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     S275 = 430 MPa; the engine refuses f_u below f_y.
                   </span>
@@ -16285,14 +18420,25 @@ export function NewAnalysisWizard({
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Hole diameter d_0 (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={tnD0}
-                    min={0}
-                    onChange={setTnD0}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Hole diameter d_0 ({tnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={tnD0}
+                      min={0}
+                      onChange={setTnD0}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={tnLengthUnit}
+                      onChange={(e) => setTnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Hole diameter d_0 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Required when the bar has holes; ignored for a hole-less bar.
                   </span>
@@ -16393,24 +18539,46 @@ export function NewAnalysisWizard({
                   </div>
                 </div>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Bolt diameter d (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={cnD}
-                    min={0}
-                    onChange={setCnD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Bolt diameter d ({cnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cnD}
+                      min={0}
+                      onChange={setCnD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnLengthUnit}
+                      onChange={(e) => setCnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Bolt diameter d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Hole diameter d_0 (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={cnD0}
-                    min={0}
-                    onChange={setCnD0}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Hole diameter d_0 ({cnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cnD0}
+                      min={0}
+                      onChange={setCnD0}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnLengthUnit}
+                      onChange={(e) => setCnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Hole diameter d_0 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Must be larger than the bolt diameter.
                   </span>
@@ -16436,14 +18604,25 @@ export function NewAnalysisWizard({
                       </span>
                     </div>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Bolt ultimate strength f_ub (MPa)</span>
-                      <NumberField
-                        step="10"
-                        value={cnFub}
-                        min={0}
-                        onChange={setCnFub}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Bolt ultimate strength f_ub ({cnStressUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={cnFub}
+                          min={0}
+                          onChange={setCnFub}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={cnStressUnit}
+                          onChange={(e) => setCnStressUnit(e.target.value as "MPa" | "kPa")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Bolt ultimate strength f_ub unit"
+                        >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                        </select>
+                      </div>
                       <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                         Grade 8.8 = 800 MPa; 10.9 = 1000 MPa.
                       </span>
@@ -16508,48 +18687,92 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Plate</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Plate width b (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={cnB}
-                    min={0}
-                    onChange={setCnB}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Plate width b ({cnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={cnB}
+                      min={0}
+                      onChange={setCnB}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnLengthUnit}
+                      onChange={(e) => setCnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Plate width b unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Plate thickness t (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={cnT}
-                    min={0}
-                    onChange={setCnT}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Plate thickness t ({cnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cnT}
+                      min={0}
+                      onChange={setCnT}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnLengthUnit}
+                      onChange={(e) => setCnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Plate thickness t unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{cnCode === "AISC" ? "Plate ultimate strength F_u (MPa)" : "Plate ultimate strength f_u (MPa)"}</span>
-                  <NumberField
-                    step="5"
-                    value={cnFu}
-                    min={0}
-                    onChange={setCnFu}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{cnCode === "AISC" ? "Plate ultimate strength F_u ({cnStressUnit})" : "Plate ultimate strength f_u ({cnStressUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={cnFu}
+                      min={0}
+                      onChange={setCnFu}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnStressUnit}
+                      onChange={(e) => setCnStressUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="AISC unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     S275 = 430 MPa.
                   </span>
                 </label>
                 {cnCode === "BS5950" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Plate yield strength p_y (MPa)</span>
-                    <NumberField
-                      step="5"
-                      value={cnPlateFy}
-                      min={0}
-                      onChange={setCnPlateFy}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Plate yield strength p_y ({cnStressUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="5"
+                        value={cnPlateFy}
+                        min={0}
+                        onChange={setCnPlateFy}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={cnStressUnit}
+                        onChange={(e) => setCnStressUnit(e.target.value as "MPa" | "kPa")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Plate yield strength p_y unit"
+                      >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                       Sets the BS 5950 bearing grade (p_bs = 460 N/mm² for S275 / 550 for S355).
                     </span>
@@ -16563,53 +18786,97 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Geometry</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">End distance e_1 (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={cnE1}
-                    min={0}
-                    onChange={setCnE1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">End distance e_1 ({cnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cnE1}
+                      min={0}
+                      onChange={setCnE1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnLengthUnit}
+                      onChange={(e) => setCnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="End distance e_1 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Must exceed d_0/2 — the bolt must clear the plate end.
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Edge distance e_2 (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={cnE2}
-                    min={0}
-                    onChange={setCnE2}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Edge distance e_2 ({cnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cnE2}
+                      min={0}
+                      onChange={setCnE2}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnLengthUnit}
+                      onChange={(e) => setCnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Edge distance e_2 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     2·e_2 must be less than the plate width — the gauge p_2 = b − 2·e_2 must stay positive.
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Pitch along the load p_1 (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={cnP1}
-                    min={0}
-                    onChange={setCnP1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Pitch along the load p_1 ({cnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cnP1}
+                      min={0}
+                      onChange={setCnP1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnLengthUnit}
+                      onChange={(e) => setCnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Pitch along the load p_1 unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     Must exceed the hole diameter d_0.
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Member tension resistance (kN, optional)</span>
-                  <NumberField
-                    step="1"
-                    value={cnMemberKn}
-                    min={0}
-                    onChange={setCnMemberKn}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Member tension resistance ({cnForceUnit}, optional)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={cnMemberKn}
+                      min={0}
+                      onChange={setCnMemberKn}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={cnForceUnit}
+                      onChange={(e) => setCnForceUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Member tension resistance unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
                     The connected member&apos;s own design tension resistance, to check whether the connection
                     or the member governs the joint. Clear to skip the member check.
@@ -16703,25 +18970,47 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    {rsShape === "rectangular" ? "Web width b_w (mm)" : "Web width b_w (mm)"}
+                    {rsShape === "rectangular" ? "Web width b_w ({rsBwUnit})" : "Web width b_w ({rsBwUnit})"}
                   </span>
-                  <NumberField
-                    step="10"
-                    value={rsBw}
-                    min={0}
-                    onChange={setRsBw}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rsBw}
+                      min={0}
+                      onChange={setRsBw}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rsBwUnit}
+                      onChange={(e) => setRsBwUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="rectangular unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rsD}
-                    min={0}
-                    onChange={setRsD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({rsDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rsD}
+                      min={0}
+                      onChange={setRsD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rsDUnit}
+                      onChange={(e) => setRsDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -16756,15 +19045,26 @@ export function NewAnalysisWizard({
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
                     <span className="text-xs font-medium text-faint">
-                      {rsCode === "ACI" ? "Design shear V_u (kN)" : "Design shear V_Ed (kN)"}
+                      {rsCode === "ACI" ? "Design shear V_u ({rsVEdUnit})" : "Design shear V_Ed ({rsVEdUnit})"}
                     </span>
-                    <NumberField
-                      step="10"
-                      value={rsVEd}
-                      min={0}
-                      onChange={setRsVEd}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={rsVEd}
+                        min={0}
+                        onChange={setRsVEd}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rsVEdUnit}
+                        onChange={(e) => setRsVEdUnit(e.target.value as "kN" | "N")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="ACI unit"
+                      >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                      </select>
+                    </div>
                   </label>
                 </div>
               ) : (
@@ -16781,14 +19081,25 @@ export function NewAnalysisWizard({
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Two legs of an 8 mm link ≈ 100 mm²; of a 10 mm link ≈ 157 mm².</span>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Link spacing s (mm)</span>
-                    <NumberField
-                      step="25"
-                      value={rsS}
-                      min={0}
-                      onChange={setRsS}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Link spacing s ({rsSUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="25"
+                        value={rsS}
+                        min={0}
+                        onChange={setRsS}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rsSUnit}
+                        onChange={(e) => setRsSUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Link spacing s unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                 </div>
               )}
@@ -16830,24 +19141,46 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Concrete f′_c (MPa)" : rsCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
-                  <NumberField
-                    step="1"
-                    value={rsFck}
-                    min={0}
-                    onChange={setRsFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Concrete f′_c ({rsFckUnit})" : rsCode === "BS8110" ? "Concrete f_cu ({rsFckUnit})" : "Concrete f_ck ({rsFckUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={rsFck}
+                      min={0}
+                      onChange={setRsFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rsFckUnit}
+                      onChange={(e) => setRsFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Stirrup yield f_yt (MPa)" : rsCode === "BS8110" ? "Link yield f_yv (MPa)" : "Link yield f_ywk (MPa)"}</span>
-                  <NumberField
-                    step="10"
-                    value={rsFywk}
-                    min={0}
-                    onChange={setRsFywk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Stirrup yield f_yt ({rsFykUnit})" : rsCode === "BS8110" ? "Link yield f_yv ({rsFykUnit})" : "Link yield f_ywk ({rsFykUnit})"}</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rsFywk}
+                      min={0}
+                      onChange={setRsFywk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rsFykUnit}
+                      onChange={(e) => setRsFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 {(rsCode === "EC2" || rsCode === "BS8110") && (
                   <label className="block">
@@ -17011,60 +19344,115 @@ export function NewAnalysisWizard({
                 {colShape === "rectangular" && (
                   <>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Width b (mm)</span>
-                      <NumberField
-                        step="5"
-                        value={colB}
-                        min={0}
-                        onChange={setColB}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Width b ({colLengthUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="5"
+                          value={colB}
+                          min={0}
+                          onChange={setColB}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={colLengthUnit}
+                          onChange={(e) => setColLengthUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Width b unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Depth h (mm)</span>
-                      <NumberField
-                        step="5"
-                        value={colH}
-                        min={0}
-                        onChange={setColH}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Depth h ({colLengthUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="5"
+                          value={colH}
+                          min={0}
+                          onChange={setColH}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={colLengthUnit}
+                          onChange={(e) => setColLengthUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Depth h unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                   </>
                 )}
                 {colShape === "solid_circular" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Diameter D (mm)</span>
-                    <NumberField
-                      step="1"
-                      value={colD}
-                      min={0}
-                      onChange={setColD}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                )}
-                {colShape === "hollow_circular" && (
-                  <>
-                    <label className="block">
-                      <span className="text-xs font-medium text-faint">Outer diameter D (mm)</span>
+                    <span className="text-xs font-medium text-faint">Diameter D ({colLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
                       <NumberField
                         step="1"
                         value={colD}
                         min={0}
                         onChange={setColD}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                       />
+                      <select
+                        value={colLengthUnit}
+                        onChange={(e) => setColLengthUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Diameter D unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
+                  </label>
+                )}
+                {colShape === "hollow_circular" && (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Outer diameter D ({colLengthUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="1"
+                          value={colD}
+                          min={0}
+                          onChange={setColD}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={colLengthUnit}
+                          onChange={(e) => setColLengthUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Outer diameter D unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Wall thickness t (mm)</span>
-                      <NumberField
-                        step="0.5"
-                        value={colT}
-                        min={0}
-                        onChange={setColT}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Wall thickness t ({colLengthUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="0.5"
+                          value={colT}
+                          min={0}
+                          onChange={setColT}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={colLengthUnit}
+                          onChange={(e) => setColLengthUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Wall thickness t unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                       <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                         Must be less than D/2 so the bore is positive.
                       </span>
@@ -17104,24 +19492,46 @@ export function NewAnalysisWizard({
                 {colSolveFor === "capacity" ? (
                   <>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Unbraced length L (mm)</span>
-                      <NumberField
-                        step="100"
-                        value={colL}
-                        min={0}
-                        onChange={setColL}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Unbraced length L ({colLengthUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="100"
+                          value={colL}
+                          min={0}
+                          onChange={setColL}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={colLengthUnit}
+                          onChange={(e) => setColLengthUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Unbraced length L unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Applied axial load N_Ed (kN, optional)</span>
-                      <NumberField
-                        step="10"
-                        value={colAxial}
-                        min={0}
-                        onChange={setColAxial}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Applied axial load N_Ed ({colForceUnit}, optional)</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={colAxial}
+                          min={0}
+                          onChange={setColAxial}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={colForceUnit}
+                          onChange={(e) => setColForceUnit(e.target.value as "kN" | "N")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Applied axial load N_Ed unit"
+                        >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                        </select>
+                      </div>
                       <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                         Adds a utilisation check N_Ed / capacity. Leave 0 to skip.
                       </span>
@@ -17129,14 +19539,25 @@ export function NewAnalysisWizard({
                   </>
                 ) : (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Target axial load (kN)</span>
-                    <NumberField
-                      step="10"
-                      value={colTarget}
-                      min={0}
-                      onChange={setColTarget}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Target axial load ({colForceUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={colTarget}
+                        min={0}
+                        onChange={setColTarget}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={colForceUnit}
+                        onChange={(e) => setColForceUnit(e.target.value as "kN" | "N")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Target axial load unit"
+                      >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                       The longest column that still carries this load is returned as L_max.
                     </span>
@@ -17168,16 +19589,27 @@ export function NewAnalysisWizard({
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    {colMethod === "aisc" ? "Yield strength F_y (MPa)" : "Yield strength f_y (MPa)"}
+                    {colMethod === "aisc" ? "Yield strength F_y ({colStressUnit})" : "Yield strength f_y ({colStressUnit})"}
                     {colMethod === "euler" ? ", optional" : ""}
                   </span>
-                  <NumberField
-                    step="5"
-                    value={colYield}
-                    min={0}
-                    onChange={setColYield}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={colYield}
+                      min={0}
+                      onChange={setColYield}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={colStressUnit}
+                      onChange={(e) => setColStressUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="aisc unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                     {colMethod === "euler"
                       ? "Enables the slenderness check λ vs λ₁ = π√(E/f_y) — elastic buckling or squashing. Leave 0 to skip."
@@ -17615,24 +20047,46 @@ export function NewAnalysisWizard({
                 {rcolShape === "rectangular" ? (
                   <>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Width b (mm)</span>
-                      <NumberField
-                        step="5"
-                        value={rcolB}
-                        min={0}
-                        onChange={setRcolB}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Width b ({rcolBUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="5"
+                          value={rcolB}
+                          min={0}
+                          onChange={setRcolB}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcolBUnit}
+                          onChange={(e) => setRcolBUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Width b unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Depth h (mm)</span>
-                      <NumberField
-                        step="5"
-                        value={rcolH}
-                        min={0}
-                        onChange={setRcolH}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Depth h ({rcolHUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="5"
+                          value={rcolH}
+                          min={0}
+                          onChange={setRcolH}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcolHUnit}
+                          onChange={(e) => setRcolHUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Depth h unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
                       <span className="text-xs font-medium text-faint">Tension-face steel A_s1 (mm²)</span>
@@ -17661,14 +20115,25 @@ export function NewAnalysisWizard({
                 ) : (
                   <>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Diameter D (mm)</span>
-                      <NumberField
-                        step="5"
-                        value={rcolD}
-                        min={0}
-                        onChange={setRcolD}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Diameter D ({rcolDUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="5"
+                          value={rcolD}
+                          min={0}
+                          onChange={setRcolD}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcolDUnit}
+                          onChange={(e) => setRcolDUnit(e.target.value as "mm" | "m")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Diameter D unit"
+                        >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
                       <span className="text-xs font-medium text-faint">Number of bars on the ring</span>
@@ -17696,14 +20161,25 @@ export function NewAnalysisWizard({
                   </>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Cover to bar centre (mm)</span>
-                  <NumberField
-                    step="5"
-                    value={rcolCover}
-                    min={0}
-                    onChange={setRcolCover}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Cover to bar centre ({rcolCoverUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={rcolCover}
+                      min={0}
+                      onChange={setRcolCover}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcolCoverUnit}
+                      onChange={(e) => setRcolCoverUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Cover to bar centre unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -17714,27 +20190,49 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    {rcolCode === "ACI" ? "Concrete strength f′_c (MPa)" : rcolCode === "BS8110" ? "Concrete strength f_cu (MPa)" : "Concrete strength f_ck (MPa)"}
+                    {rcolCode === "ACI" ? "Concrete strength f′_c ({rcolFckUnit})" : rcolCode === "BS8110" ? "Concrete strength f_cu ({rcolFckUnit})" : "Concrete strength f_ck ({rcolFckUnit})"}
                   </span>
-                  <NumberField
-                    step="1"
-                    value={rcolFck}
-                    min={0}
-                    onChange={setRcolFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={rcolFck}
+                      min={0}
+                      onChange={setRcolFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcolFckUnit}
+                      onChange={(e) => setRcolFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    {rcolCode === "ACI" || rcolCode === "BS8110" ? "Steel yield f_y (MPa)" : "Steel yield f_yk (MPa)"}
+                    {rcolCode === "ACI" || rcolCode === "BS8110" ? "Steel yield f_y ({rcolFykUnit})" : "Steel yield f_yk ({rcolFykUnit})"}
                   </span>
-                  <NumberField
-                    step="10"
-                    value={rcolFyk}
-                    min={0}
-                    onChange={setRcolFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcolFyk}
+                      min={0}
+                      onChange={setRcolFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcolFykUnit}
+                      onChange={(e) => setRcolFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -17772,48 +20270,92 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 {!rcolUseTributary && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Axial load N_Ed (kN, + compression)</span>
-                    <NumberField
-                      step="10"
-                      value={rcolNEd}
-                      onChange={setRcolNEd}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Axial load N_Ed ({rcolNEdUnit}, + compression)</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={rcolNEd}
+                        onChange={setRcolNEd}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rcolNEdUnit}
+                        onChange={(e) => setRcolNEdUnit(e.target.value as "kN" | "N")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Axial load N_Ed unit"
+                      >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 {rcolSolveFor === "check" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Moment demand M_Ed (kN·m)</span>
-                    <NumberField
-                      step="10"
-                      value={rcolMEd}
-                      min={0}
-                      onChange={setRcolMEd}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Moment demand M_Ed ({rcolMEdUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="10"
+                        value={rcolMEd}
+                        min={0}
+                        onChange={setRcolMEd}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={rcolMEdUnit}
+                        onChange={(e) => setRcolMEdUnit(e.target.value as "kN·m" | "N·m")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Moment demand M_Ed unit"
+                      >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 {rcolSolveFor === "biaxial" && (
                   <>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Moment demand M_Edx (kN·m, x-axis)</span>
-                      <NumberField
-                        step="10"
-                        value={rcolMx}
-                        min={0}
-                        onChange={setRcolMx}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Moment demand M_Edx ({rcolMEdxUnit}, x-axis)</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={rcolMx}
+                          min={0}
+                          onChange={setRcolMx}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcolMEdxUnit}
+                          onChange={(e) => setRcolMEdxUnit(e.target.value as "kN·m" | "N·m")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Moment demand M_Edx unit"
+                        >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Moment demand M_Edy (kN·m, y-axis)</span>
-                      <NumberField
-                        step="10"
-                        value={rcolMy}
-                        min={0}
-                        onChange={setRcolMy}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Moment demand M_Edy ({rcolMEdyUnit}, y-axis)</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          value={rcolMy}
+                          min={0}
+                          onChange={setRcolMy}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={rcolMEdyUnit}
+                          onChange={(e) => setRcolMEdyUnit(e.target.value as "kN·m" | "N·m")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Moment demand M_Edy unit"
+                        >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                        </select>
+                      </div>
                     </label>
                   </>
                 )}
@@ -17949,47 +20491,91 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Section geometry (rectangular)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Width b (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rcSecB}
-                    min={0}
-                    onChange={setRcSecB}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Width b ({rcSecBUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcSecB}
+                      min={0}
+                      onChange={setRcSecB}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecBUnit}
+                      onChange={(e) => setRcSecBUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Width b unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rcSecH}
-                    min={0}
-                    onChange={setRcSecH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Overall depth h ({rcSecHUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcSecH}
+                      min={0}
+                      onChange={setRcSecH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecHUnit}
+                      onChange={(e) => setRcSecHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Overall depth h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    value={rcSecD}
-                    min={0}
-                    onChange={setRcSecD}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Effective depth d ({rcSecDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcSecD}
+                      min={0}
+                      onChange={setRcSecD}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecDUnit}
+                      onChange={(e) => setRcSecDUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Effective depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                     Depth to the tension-steel centroid — must be less than h.
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Cover to bar centroid (mm)</span>
-                  <NumberField
-                    step="5"
-                    value={rcSecCover}
-                    min={0}
-                    onChange={setRcSecCover}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Cover to bar centroid ({rcSecCoverUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={rcSecCover}
+                      min={0}
+                      onChange={setRcSecCover}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecCoverUnit}
+                      onChange={(e) => setRcSecCoverUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Cover to bar centroid unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                     Compression steel sits at d′ = cover.
                   </span>
@@ -18039,14 +20625,25 @@ export function NewAnalysisWizard({
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Link spacing s (mm)</span>
-                  <NumberField
-                    step="5"
-                    value={rcSecS}
-                    min={0}
-                    onChange={setRcSecS}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Link spacing s ({rcSecSUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={rcSecS}
+                      min={0}
+                      onChange={setRcSecS}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecSUnit}
+                      onChange={(e) => setRcSecSUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Link spacing s unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -18057,27 +20654,49 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    Concrete strength {rcSecCode === "ACI" ? "f′_c" : rcSecCode === "BS8110" ? "f_cu" : "f_ck"} (MPa)
+                    Concrete strength {rcSecCode === "ACI" ? "f′_c" : rcSecCode === "BS8110" ? "f_cu" : "f_ck"} ({rcSecFckUnit})
                   </span>
-                  <NumberField
-                    step="5"
-                    value={rcSecFck}
-                    min={0}
-                    onChange={setRcSecFck}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={rcSecFck}
+                      min={0}
+                      onChange={setRcSecFck}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecFckUnit}
+                      onChange={(e) => setRcSecFckUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    Steel yield {rcSecCode === "ACI" || rcSecCode === "BS8110" ? "f_y" : "f_yk"} (MPa)
+                    Steel yield {rcSecCode === "ACI" || rcSecCode === "BS8110" ? "f_y" : "f_yk"} ({rcSecFykUnit})
                   </span>
-                  <NumberField
-                    step="5"
-                    value={rcSecFyk}
-                    min={0}
-                    onChange={setRcSecFyk}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={rcSecFyk}
+                      min={0}
+                      onChange={setRcSecFyk}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecFykUnit}
+                      onChange={(e) => setRcSecFykUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="ACI unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                     One yield strength for longitudinal and link steel.
                   </span>
@@ -18095,33 +20714,66 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Axial load N_Ed (kN, + compression)</span>
-                  <NumberField
-                    step="10"
-                    value={rcSecNEd}
-                    onChange={setRcSecNEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Axial load N_Ed ({rcSecNEdUnit}, + compression)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcSecNEd}
+                      onChange={setRcSecNEd}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecNEdUnit}
+                      onChange={(e) => setRcSecNEdUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Axial load N_Ed unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Moment M_Ed (kN·m)</span>
-                  <NumberField
-                    step="10"
-                    value={rcSecMEd}
-                    min={0}
-                    onChange={setRcSecMEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Moment M_Ed ({rcSecMEdUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcSecMEd}
+                      min={0}
+                      onChange={setRcSecMEd}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecMEdUnit}
+                      onChange={(e) => setRcSecMEdUnit(e.target.value as "kN·m" | "N·m")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Moment M_Ed unit"
+                    >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Shear V_Ed (kN)</span>
-                  <NumberField
-                    step="10"
-                    value={rcSecVEd}
-                    min={0}
-                    onChange={setRcSecVEd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Shear V_Ed ({rcSecVEdUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={rcSecVEd}
+                      min={0}
+                      onChange={setRcSecVEd}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={rcSecVEdUnit}
+                      onChange={(e) => setRcSecVEdUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Shear V_Ed unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -19559,14 +22211,25 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Pile spacing s (m)</span>
-                  <NumberField
-                    step="0.1"
-                    min={0}
-                    value={pgSpacing}
-                    onChange={setPgSpacing}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Pile spacing s ({pgLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      min={0}
+                      value={pgSpacing}
+                      onChange={setPgSpacing}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pgLengthUnit}
+                      onChange={(e) => setPgLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Pile spacing s unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -19583,54 +22246,109 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Pile diameter D (m)</span>
-                  <NumberField
-                    step="0.05"
-                    min={0}
-                    value={pgDiameter}
-                    onChange={setPgDiameter}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Pile diameter D ({pgLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.05"
+                      min={0}
+                      value={pgDiameter}
+                      onChange={setPgDiameter}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pgLengthUnit}
+                      onChange={(e) => setPgLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Pile diameter D unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Pile length L (m)</span>
-                  <NumberField
-                    step="0.5"
-                    min={0}
-                    value={pgLength}
-                    onChange={setPgLength}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Pile length L ({pgLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.5"
+                      min={0}
+                      value={pgLength}
+                      onChange={setPgLength}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pgLengthUnit}
+                      onChange={(e) => setPgLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Pile length L unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Single-pile capacity Q_u (kN, given)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={pgSingleQu}
-                    onChange={setPgSingleQu}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Single-pile capacity Q_u ({pgSingleCapacityUnit}, given)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={pgSingleQu}
+                      onChange={setPgSingleQu}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pgSingleCapacityUnit}
+                      onChange={(e) => setPgSingleCapacityUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Single-pile capacity Q_u unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Unit shaft friction f_s (kPa, given)</span>
-                  <NumberField
-                    step="1"
-                    min={0}
-                    value={pgFs}
-                    onChange={setPgFs}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Unit shaft friction f_s ({pgStressUnit}, given)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      min={0}
+                      value={pgFs}
+                      onChange={setPgFs}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pgStressUnit}
+                      onChange={(e) => setPgStressUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Unit shaft friction f_s unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">End-bearing pressure q_b (kPa, given)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={pgQb}
-                    onChange={setPgQb}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">End-bearing pressure q_b ({pgStressUnit}, given)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={pgQb}
+                      onChange={setPgQb}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pgStressUnit}
+                      onChange={(e) => setPgStressUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="End-bearing pressure q_b unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -19745,14 +22463,25 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Wall &amp; backfill</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Retained height H (m)</span>
-                  <NumberField
-                    step="0.5"
-                    value={lepH}
-                    min={0}
-                    onChange={setLepH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Retained height H ({lepLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.5"
+                      value={lepH}
+                      min={0}
+                      onChange={setLepH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lepLengthUnit}
+                      onChange={(e) => setLepLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Retained height H unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Backfill unit weight γ (kN/m³)</span>
@@ -19778,14 +22507,25 @@ export function NewAnalysisWizard({
                   </label>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Cohesion c′ (kPa)</span>
-                  <NumberField
-                    step="5"
-                    value={lepC}
-                    min={0}
-                    onChange={setLepC}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Cohesion c′ ({lepStressUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={lepC}
+                      min={0}
+                      onChange={setLepC}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lepStressUnit}
+                      onChange={(e) => setLepStressUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Cohesion c′ unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                     A cohesive active backfill opens a tension crack over the top z_c = 2c/(γ√K_a).
                   </span>
@@ -19882,23 +22622,45 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Surface surcharge q (kPa)</span>
-                  <NumberField
-                    step="5"
-                    value={lepSurcharge}
-                    min={0}
-                    onChange={setLepSurcharge}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Surface surcharge q ({lepStressUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={lepSurcharge}
+                      min={0}
+                      onChange={setLepSurcharge}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lepStressUnit}
+                      onChange={(e) => setLepStressUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Surface surcharge q unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Water-table depth d_w (m); &lt; 0 = deep</span>
-                  <NumberField
-                    step="0.5"
-                    value={lepWaterTableDepth}
-                    onChange={setLepWaterTableDepth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Water-table depth d_w ({lepLengthUnit}); &lt; 0 = deep</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.5"
+                      value={lepWaterTableDepth}
+                      onChange={setLepWaterTableDepth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lepLengthUnit}
+                      onChange={(e) => setLepLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Water-table depth d_w ; &lt; 0 = deep unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 {isNonNeg(lepWaterTableDepth) && (
                   <label className="block">
@@ -19925,14 +22687,25 @@ export function NewAnalysisWizard({
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Base width B (m)</span>
-                    <NumberField
-                      step="0.1"
-                      value={lepBaseWidth}
-                      min={0}
-                      onChange={setLepBaseWidth}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Base width B ({lepLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.1"
+                        value={lepBaseWidth}
+                        min={0}
+                        onChange={setLepBaseWidth}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={lepLengthUnit}
+                        onChange={(e) => setLepLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Base width B unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Wall unit weight γ_wall (kN/m³)</span>
@@ -19954,24 +22727,46 @@ export function NewAnalysisWizard({
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Base adhesion c_b (kPa)</span>
-                    <NumberField
-                      step="5"
-                      value={lepBaseAdhesion}
-                      min={0}
-                      onChange={setLepBaseAdhesion}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Base adhesion c_b ({lepStressUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="5"
+                        value={lepBaseAdhesion}
+                        min={0}
+                        onChange={setLepBaseAdhesion}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={lepStressUnit}
+                        onChange={(e) => setLepStressUnit(e.target.value as "kPa" | "MPa")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Base adhesion c_b unit"
+                      >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Toe embedment D_p (m)</span>
-                    <NumberField
-                      step="0.1"
-                      value={lepPassiveToeDepth}
-                      min={0}
-                      onChange={setLepPassiveToeDepth}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Toe embedment D_p ({lepLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.1"
+                        value={lepPassiveToeDepth}
+                        min={0}
+                        onChange={setLepPassiveToeDepth}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={lepLengthUnit}
+                        onChange={(e) => setLepLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Toe embedment D_p unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                       Depth of soil in front of the toe giving passive resistance; 0 = ignore.
                     </span>
@@ -19995,14 +22790,25 @@ export function NewAnalysisWizard({
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Foundation cohesion c_f (kPa)</span>
-                    <NumberField
-                      step="5"
-                      value={lepFoundationC}
-                      min={0}
-                      onChange={setLepFoundationC}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Foundation cohesion c_f ({lepStressUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="5"
+                        value={lepFoundationC}
+                        min={0}
+                        onChange={setLepFoundationC}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={lepStressUnit}
+                        onChange={(e) => setLepStressUnit(e.target.value as "kPa" | "MPa")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Foundation cohesion c_f unit"
+                      >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Foundation unit weight γ_f (kN/m³)</span>
@@ -20015,14 +22821,25 @@ export function NewAnalysisWizard({
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Foundation depth D_f (m)</span>
-                    <NumberField
-                      step="0.1"
-                      value={lepFoundationDepth}
-                      min={0}
-                      onChange={setLepFoundationDepth}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Foundation depth D_f ({lepLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.1"
+                        value={lepFoundationDepth}
+                        min={0}
+                        onChange={setLepFoundationDepth}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={lepLengthUnit}
+                        onChange={(e) => setLepLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Foundation depth D_f unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                       Depth of the wall base below the ground surface in front of the wall.
                     </span>
@@ -20158,42 +22975,75 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Cohesion c′ (kPa)</span>
-                  <NumberField
-                    step="5"
-                    value={ssC}
-                    min={0}
-                    onChange={setSsC}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Cohesion c′ ({ssStressUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={ssC}
+                      min={0}
+                      onChange={setSsC}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ssStressUnit}
+                      onChange={(e) => setSsStressUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Cohesion c′ unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                   <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                     0 for a cohesionless sand; a slope needs φ′ &gt; 0 and/or c′ &gt; 0.
                   </span>
                 </label>
                 {ssMethod === "infinite" ? (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Slip depth z (m)</span>
-                    <NumberField
-                      step="0.5"
-                      value={ssZ}
-                      min={0}
-                      onChange={setSsZ}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Slip depth z ({ssLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.5"
+                        value={ssZ}
+                        min={0}
+                        onChange={setSsZ}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={ssLengthUnit}
+                        onChange={(e) => setSsLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Slip depth z unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                       Depth to the slip plane below the surface (often a soil/rock interface).
                     </span>
                   </label>
                 ) : (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Slope height H (m)</span>
-                    <NumberField
-                      step="0.5"
-                      value={ssH}
-                      min={0}
-                      onChange={setSsH}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Slope height H ({ssLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.5"
+                        value={ssH}
+                        min={0}
+                        onChange={setSsH}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={ssLengthUnit}
+                        onChange={(e) => setSsLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Slope height H unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                     <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
                       Vertical height of the slope face, toe to crest.
                     </span>
@@ -20213,32 +23063,65 @@ export function NewAnalysisWizard({
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Centre x (m)</span>
-                    <NumberField
-                      step="0.5"
-                      value={ssCircleX}
-                      onChange={setSsCircleX}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Centre x ({ssLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.5"
+                        value={ssCircleX}
+                        onChange={setSsCircleX}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={ssLengthUnit}
+                        onChange={(e) => setSsLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Centre x unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Centre y (m)</span>
-                    <NumberField
-                      step="0.5"
-                      value={ssCircleY}
-                      onChange={setSsCircleY}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Centre y ({ssLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.5"
+                        value={ssCircleY}
+                        onChange={setSsCircleY}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={ssLengthUnit}
+                        onChange={(e) => setSsLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Centre y unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Radius R (m)</span>
-                    <NumberField
-                      step="0.5"
-                      value={ssCircleR}
-                      min={0}
-                      onChange={setSsCircleR}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Radius R ({ssLengthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.5"
+                        value={ssCircleR}
+                        min={0}
+                        onChange={setSsCircleR}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={ssLengthUnit}
+                        onChange={(e) => setSsLengthUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Radius R unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Number of slices</span>
@@ -20275,14 +23158,25 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Surcharge q (kPa)</span>
-                  <NumberField
-                    step="5"
-                    value={ssSurcharge}
-                    min={0}
-                    onChange={setSsSurcharge}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Surcharge q ({ssStressUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={ssSurcharge}
+                      min={0}
+                      onChange={setSsSurcharge}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ssStressUnit}
+                      onChange={(e) => setSsStressUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Surcharge q unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               <div className="mt-3">
@@ -20436,27 +23330,49 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-3">
                 {mnShape === "circular" ? (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Pipe diameter D (m)</span>
-                    <NumberField
-                      step="0.1"
-                      value={mnDiameter}
-                      min={0}
-                      onChange={setMnDiameter}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Pipe diameter D ({mnDiameterUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.1"
+                        value={mnDiameter}
+                        min={0}
+                        onChange={setMnDiameter}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={mnDiameterUnit}
+                        onChange={(e) => setMnDiameterUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Pipe diameter D unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                 ) : (
                   <>
                     {mnShape !== "triangular" && (
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Bottom width b (m)</span>
-                        <NumberField
-                          step="0.5"
-                          value={mnB}
-                          min={0}
-                          onChange={setMnB}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Bottom width b ({mnBUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="0.5"
+                            value={mnB}
+                            min={0}
+                            onChange={setMnB}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={mnBUnit}
+                            onChange={(e) => setMnBUnit(e.target.value as "m" | "mm")}
+                            className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Bottom width b unit"
+                          >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                          </select>
+                        </div>
                       </label>
                     )}
                     {mnShape !== "rectangular" && (
@@ -20507,28 +23423,50 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 {mnSolveFor !== "Q" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Target discharge Q (m³/s)</span>
-                    <NumberField
-                      step="0.1"
-                      value={mnTargetQ}
-                      min={0}
-                      onChange={setMnTargetQ}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Target discharge Q (m³/s) ({mnTargetQUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.1"
+                        value={mnTargetQ}
+                        min={0}
+                        onChange={setMnTargetQ}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={mnTargetQUnit}
+                        onChange={(e) => setMnTargetQUnit(e.target.value as "m3/s" | "L/s")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Target discharge Q unit"
+                      >
+                      <option value="m3/s">m³/s</option>
+                      <option value="L/s">L/s</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 {mnSolveFor !== "normal_depth" && (
                   <label className="block">
                     <span className="text-xs font-medium text-faint">
-                      Flow depth y (m){mnShape === "circular" ? " — must be ≤ D" : ""}
+                      Flow depth y ({mnYUnit}){mnShape === "circular" ? " — must be ≤ D" : ""}
                     </span>
-                    <NumberField
-                      step="0.1"
-                      value={mnY}
-                      min={0}
-                      onChange={setMnY}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.1"
+                        value={mnY}
+                        min={0}
+                        onChange={setMnY}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={mnYUnit}
+                        onChange={(e) => setMnYUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="circular unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 {mnSolveFor !== "roughness" && (
@@ -20618,32 +23556,65 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Curve length L (m)</span>
-                  <NumberField
-                    step="5"
-                    value={vcLength}
-                    min={0}
-                    onChange={setVcLength}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Curve length L ({lengthsUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={vcLength}
+                      min={0}
+                      onChange={setVcLength}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lengthsUnit}
+                      onChange={(e) => setLengthsUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Curve length L unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">PVI station (m)</span>
-                  <NumberField
-                    step="10"
-                    value={vcPviSta}
-                    onChange={setVcPviSta}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">PVI station ({lengthsUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={vcPviSta}
+                      onChange={setVcPviSta}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lengthsUnit}
+                      onChange={(e) => setLengthsUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="PVI station unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">PVI elevation (m)</span>
-                  <NumberField
-                    step="0.5"
-                    value={vcPviElev}
-                    onChange={setVcPviElev}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">PVI elevation ({lengthsUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.5"
+                      value={vcPviElev}
+                      onChange={setVcPviElev}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lengthsUnit}
+                      onChange={(e) => setLengthsUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="PVI elevation unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -20744,46 +23715,90 @@ export function NewAnalysisWizard({
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Layer thickness H₀ (m)</span>
-                      <NumberField
-                        step="0.5"
-                        min={0}
-                        value={consH0}
-                        onChange={setConsH0}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Layer thickness H₀ ({consH0Unit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="0.5"
+                          min={0}
+                          value={consH0}
+                          onChange={setConsH0}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={consH0Unit}
+                          onChange={(e) => setConsH0Unit(e.target.value as "m" | "mm")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Layer thickness H₀ unit"
+                        >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                        </select>
+                      </div>
                     </label>
                     {!obUse && (
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ (kPa)</span>
-                        <NumberField
-                          step="10"
-                          min={0}
-                          value={consSigma0}
-                          onChange={setConsSigma0}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ ({consStressUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            min={0}
+                            value={consSigma0}
+                            onChange={setConsSigma0}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={consStressUnit}
+                            onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
+                            className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Initial effective stress σ'₀ unit"
+                          >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                          </select>
+                        </div>
                       </label>
                     )}
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Stress increment Δσ' (kPa)</span>
-                      <NumberField
-                        step="10"
-                        min={0}
-                        value={consDeltaSigma}
-                        onChange={setConsDeltaSigma}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Stress increment Δσ' ({consStressUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          min={0}
+                          value={consDeltaSigma}
+                          onChange={setConsDeltaSigma}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={consStressUnit}
+                          onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Stress increment Δσ' unit"
+                        >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Final stress σ'f (kPa; 0 ⇒ use Δσ')</span>
-                      <NumberField
-                        step="10"
-                        min={0}
-                        value={consSigmaF}
-                        onChange={setConsSigmaF}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Final stress σ'f (kPa; 0 ⇒ use Δσ') ({consStressUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          min={0}
+                          value={consSigmaF}
+                          onChange={setConsSigmaF}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={consStressUnit}
+                          onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Final stress σ'f unit"
+                        >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                        </select>
+                      </div>
                     </label>
                   </div>
                 </div>
@@ -20829,14 +23844,25 @@ export function NewAnalysisWizard({
                         />
                       </label>
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Preconsolidation σ'p (kPa; 0 ⇒ NC)</span>
-                        <NumberField
-                          step="10"
-                          min={0}
-                          value={consSigmaP}
-                          onChange={setConsSigmaP}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Preconsolidation σ'p (kPa; 0 ⇒ NC) ({consStressUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            min={0}
+                            value={consSigmaP}
+                            onChange={setConsSigmaP}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={consStressUnit}
+                            onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
+                            className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Preconsolidation σ'p unit"
+                          >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                          </select>
+                        </div>
                       </label>
                     </div>
                   </div>
@@ -20876,14 +23902,25 @@ export function NewAnalysisWizard({
                   </p>
                   <div className="grid gap-4 sm:grid-cols-3">
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Layer thickness H₀ (m)</span>
-                      <NumberField
-                        step="0.5"
-                        min={0}
-                        value={consH0}
-                        onChange={setConsH0}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Layer thickness H₀ ({consH0Unit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="0.5"
+                          min={0}
+                          value={consH0}
+                          onChange={setConsH0}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={consH0Unit}
+                          onChange={(e) => setConsH0Unit(e.target.value as "m" | "mm")}
+                          className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Layer thickness H₀ unit"
+                        >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                        </select>
+                      </div>
                     </label>
                     <label className="block">
                       <span className="text-xs font-medium text-faint">Coefficient cv (m²/yr)</span>
@@ -20975,25 +24012,47 @@ export function NewAnalysisWizard({
                     </label>
                     {!obUse && (
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ (kPa)</span>
-                        <NumberField
-                          step="10"
-                          min={0}
-                          value={consSigma0}
-                          onChange={setConsSigma0}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ ({consStressUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="10"
+                            min={0}
+                            value={consSigma0}
+                            onChange={setConsSigma0}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={consStressUnit}
+                            onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
+                            className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Initial effective stress σ'₀ unit"
+                          >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                          </select>
+                        </div>
                       </label>
                     )}
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Stress increment Δσ' (kPa)</span>
-                      <NumberField
-                        step="10"
-                        min={0}
-                        value={consDeltaSigma}
-                        onChange={setConsDeltaSigma}
-                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                      />
+                      <span className="text-xs font-medium text-faint">Stress increment Δσ' ({consStressUnit})</span>
+                      <div className="mt-1 flex gap-2">
+                        <NumberField
+                          step="10"
+                          min={0}
+                          value={consDeltaSigma}
+                          onChange={setConsDeltaSigma}
+                          className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <select
+                          value={consStressUnit}
+                          onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
+                          className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                          aria-label="Stress increment Δσ' unit"
+                        >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                        </select>
+                      </div>
                     </label>
                   </div>
                 </div>
@@ -21012,14 +24071,25 @@ export function NewAnalysisWizard({
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Specimen height (mm)</span>
-                    <NumberField
-                      step="1"
-                      min={0}
-                      value={consSpecHeight}
-                      onChange={setConsSpecHeight}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Specimen height ({consSpecHeightUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1"
+                        min={0}
+                        value={consSpecHeight}
+                        onChange={setConsSpecHeight}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={consSpecHeightUnit}
+                        onChange={(e) => setConsSpecHeightUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Specimen height unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Fitting time (min)</span>
@@ -21153,49 +24223,93 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Length L (m)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={pfLength}
-                    onChange={setPfLength}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Length L ({pfLUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={pfLength}
+                      onChange={setPfLength}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pfLUnit}
+                      onChange={(e) => setPfLUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Length L unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 {pfSolveFor !== "diameter" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Diameter D (m)</span>
-                    <NumberField
-                      step="0.05"
-                      min={0}
-                      value={pfDiameter}
-                      onChange={setPfDiameter}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Diameter D ({pfDUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.05"
+                        min={0}
+                        value={pfDiameter}
+                        onChange={setPfDiameter}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={pfDUnit}
+                        onChange={(e) => setPfDUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Diameter D unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 {pfSolveFor === "diameter" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Required discharge Q (m³/s)</span>
-                    <NumberField
-                      step="0.01"
-                      min={0}
-                      value={pfDischarge}
-                      onChange={setPfDischarge}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Required discharge Q (m³/s) ({pfQUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.01"
+                        min={0}
+                        value={pfDischarge}
+                        onChange={setPfDischarge}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={pfQUnit}
+                        onChange={(e) => setPfQUnit(e.target.value as "m3/s" | "L/s")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Required discharge Q unit"
+                      >
+                      <option value="m3/s">m³/s</option>
+                      <option value="L/s">L/s</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 {pfSolveFor !== "head_loss" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Available head hf (m)</span>
-                    <NumberField
-                      step="0.5"
-                      min={0}
-                      value={pfHfAvailable}
-                      onChange={setPfHfAvailable}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Available head hf ({pfHfAvailableUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.5"
+                        min={0}
+                        value={pfHfAvailable}
+                        onChange={setPfHfAvailable}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={pfHfAvailableUnit}
+                        onChange={(e) => setPfHfAvailableUnit(e.target.value as "m" | "mm")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Available head hf unit"
+                      >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                      </select>
+                    </div>
                   </label>
                 )}
               </div>
@@ -21224,14 +24338,25 @@ export function NewAnalysisWizard({
                   <div className="mt-3 grid gap-4 sm:grid-cols-2">
                     {pfFlowInput === "Q" ? (
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Discharge Q (m³/s)</span>
-                        <NumberField
-                          step="0.01"
-                          min={0}
-                          value={pfDischarge}
-                          onChange={setPfDischarge}
-                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                        />
+                        <span className="text-xs font-medium text-faint">Discharge Q (m³/s) ({pfQUnit})</span>
+                        <div className="mt-1 flex gap-2">
+                          <NumberField
+                            step="0.01"
+                            min={0}
+                            value={pfDischarge}
+                            onChange={setPfDischarge}
+                            className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                          <select
+                            value={pfQUnit}
+                            onChange={(e) => setPfQUnit(e.target.value as "m3/s" | "L/s")}
+                            className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                            aria-label="Discharge Q unit"
+                          >
+                      <option value="m3/s">m³/s</option>
+                      <option value="L/s">L/s</option>
+                          </select>
+                        </div>
                       </label>
                     ) : (
                       <label className="block">
@@ -21398,14 +24523,25 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Duty discharge Q (m³/s)</span>
-                  <NumberField
-                    step="0.01"
-                    min={0}
-                    value={puDischarge}
-                    onChange={setPuDischarge}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Duty discharge Q (m³/s) ({puQUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.01"
+                      min={0}
+                      value={puDischarge}
+                      onChange={setPuDischarge}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={puQUnit}
+                      onChange={(e) => setPuQUnit(e.target.value as "m3/s" | "L/s")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Duty discharge Q unit"
+                    >
+                      <option value="m3/s">m³/s</option>
+                      <option value="L/s">L/s</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Static lift H_static (m)</span>
@@ -21428,24 +24564,46 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Length L (m)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={puLength}
-                    onChange={setPuLength}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Length L ({puLUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={puLength}
+                      onChange={setPuLength}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={puLUnit}
+                      onChange={(e) => setPuLUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Length L unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Diameter D (m)</span>
-                  <NumberField
-                    step="0.01"
-                    min={0}
-                    value={puDiameter}
-                    onChange={setPuDiameter}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Diameter D ({puDUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.01"
+                      min={0}
+                      value={puDiameter}
+                      onChange={setPuDiameter}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={puDUnit}
+                      onChange={(e) => setPuDUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Diameter D unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -21977,14 +25135,25 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 {sedSolveFor !== "diameter" && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Particle diameter d (mm)</span>
-                    <NumberField
-                      step="0.005"
-                      min={0}
-                      value={sedDiameter}
-                      onChange={setSedDiameter}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Particle diameter d ({sedDiameterUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.005"
+                        min={0}
+                        value={sedDiameter}
+                        onChange={setSedDiameter}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={sedDiameterUnit}
+                        onChange={(e) => setSedDiameterUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Particle diameter d unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 <label className="block">
@@ -22054,14 +25223,26 @@ export function NewAnalysisWizard({
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Design flow Q (m³/d)</span>
-                    <NumberField
-                      step="100"
-                      min={0}
-                      value={sedFlow}
-                      onChange={setSedFlow}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Design flow Q (m³/d) ({sedFlowUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="100"
+                        min={0}
+                        value={sedFlow}
+                        onChange={setSedFlow}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={sedFlowUnit}
+                        onChange={(e) => setSedFlowUnit(e.target.value as "m3/day" | "L/s" | "m3/s")}
+                        className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Design flow Q unit"
+                      >
+                      <option value="m3/day">m³/day</option>
+                      <option value="L/s">L/s</option>
+                      <option value="m3/s">m³/s</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
                     <span className="text-xs font-medium text-faint">Side water depth H (m) — 0 skips detention time</span>
@@ -23350,14 +26531,25 @@ export function NewAnalysisWizard({
                   </select>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Crossing distance (m)</span>
-                  <NumberField
-                    step="1"
-                    min={0}
-                    value={sigPedCrossing}
-                    onChange={setSigPedCrossing}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Crossing distance ({sigCrossingUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      min={0}
+                      value={sigPedCrossing}
+                      onChange={setSigPedCrossing}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={sigCrossingUnit}
+                      onChange={(e) => setSigCrossingUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Crossing distance unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Walking speed (m/s) — assumed</span>
@@ -23467,6 +26659,18 @@ export function NewAnalysisWizard({
                 </button>
                 {ptUseAxles && (
                   <div className="mt-3 space-y-2">
+                    <label className="mb-2 block">
+                      <span className="text-xs font-medium text-faint">Axle load unit</span>
+                      <select
+                        value={ptAxleLoadUnit}
+                        onChange={(e) => setPtAxleLoadUnit(e.target.value as "kN" | "N")}
+                        className="mt-1 h-9 w-16 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Axle load unit"
+                      >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                      </select>
+                    </label>
                     {ptAxles.map((a, i) => (
                       <div key={i} className="grid grid-cols-[1fr_1fr_28px] items-end gap-2">
                         <label className="block">
@@ -23484,7 +26688,7 @@ export function NewAnalysisWizard({
                           </select>
                         </label>
                         <label className="block">
-                          <span className="text-xs font-medium text-faint">Load (kN)</span>
+                          <span className="text-xs font-medium text-faint">Load ({ptAxleLoadUnit})</span>
                           <NumberField
                             step="5"
                             value={a.load_kn}
@@ -23657,14 +26861,25 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Surface thickness D₁ (mm)</span>
-                  <NumberField
-                    step="5"
-                    min={0}
-                    value={pvD1}
-                    onChange={setPvD1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Surface thickness D₁ ({pvD1Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={pvD1}
+                      onChange={setPvD1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pvD1Unit}
+                      onChange={(e) => setPvD1Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Surface thickness D₁ unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <span className="hidden sm:block" />
                 <label className="block">
@@ -23678,14 +26893,25 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Base thickness D₂ (mm)</span>
-                  <NumberField
-                    step="5"
-                    min={0}
-                    value={pvD2}
-                    onChange={setPvD2}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Base thickness D₂ ({pvD2Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={pvD2}
+                      onChange={setPvD2}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pvD2Unit}
+                      onChange={(e) => setPvD2Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Base thickness D₂ unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Base drainage m₂</span>
@@ -23708,14 +26934,25 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Subbase thickness D₃ (mm)</span>
-                  <NumberField
-                    step="5"
-                    min={0}
-                    value={pvD3}
-                    onChange={setPvD3}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Subbase thickness D₃ ({pvD3Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={pvD3}
+                      onChange={setPvD3}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={pvD3Unit}
+                      onChange={(e) => setPvD3Unit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Subbase thickness D₃ unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Subbase drainage m₃</span>
@@ -23758,24 +26995,46 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Concrete modulus E (MPa)</span>
-                  <NumberField
-                    step="1000"
-                    min={0}
-                    value={prE}
-                    onChange={setPrE}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Concrete modulus E ({prEUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1000"
+                      min={0}
+                      value={prE}
+                      onChange={setPrE}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={prEUnit}
+                      onChange={(e) => setPrEUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Concrete modulus E unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Slab thickness h (mm)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={prH}
-                    onChange={setPrH}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Slab thickness h ({prHUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={prH}
+                      onChange={setPrH}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={prHUnit}
+                      onChange={(e) => setPrHUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Slab thickness h unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Subgrade reaction k (MPa/mm)</span>
@@ -23805,34 +27064,67 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Load</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Wheel load P (kN)</span>
-                  <NumberField
-                    step="5"
-                    min={0}
-                    value={prP}
-                    onChange={setPrP}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Wheel load P ({prPUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={prP}
+                      onChange={setPrP}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={prPUnit}
+                      onChange={(e) => setPrPUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Wheel load P unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Contact radius a (mm)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={prA}
-                    onChange={setPrA}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Contact radius a ({prAUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={prA}
+                      onChange={setPrA}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={prAUnit}
+                      onChange={(e) => setPrAUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Contact radius a unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Flexural strength f_r (MPa)</span>
-                  <NumberField
-                    step="0.1"
-                    min={0}
-                    value={prFr}
-                    onChange={setPrFr}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Flexural strength f_r ({prFRUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      min={0}
+                      value={prFr}
+                      onChange={setPrFr}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={prFRUnit}
+                      onChange={(e) => setPrFRUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Flexural strength f_r unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -23876,14 +27168,25 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Radius R (m)</span>
-                  <NumberField
-                    step="10"
-                    value={ccRadius}
-                    min={0}
-                    onChange={setCcRadius}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Radius R ({lengthsUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={ccRadius}
+                      min={0}
+                      onChange={setCcRadius}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lengthsUnit}
+                      onChange={(e) => setLengthsUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Radius R unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -23898,23 +27201,45 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">PI chainage (m)</span>
-                  <NumberField
-                    step="10"
-                    value={ccPiStation}
-                    onChange={setCcPiStation}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">PI chainage ({lengthsUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={ccPiStation}
+                      onChange={setCcPiStation}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lengthsUnit}
+                      onChange={(e) => setLengthsUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="PI chainage unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Peg interval (m)</span>
-                  <NumberField
-                    step="5"
-                    value={ccInterval}
-                    min={0}
-                    onChange={setCcInterval}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Peg interval ({lengthsUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      value={ccInterval}
+                      min={0}
+                      onChange={setCcInterval}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lengthsUnit}
+                      onChange={(e) => setLengthsUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Peg interval unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -23975,14 +27300,26 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Design flow Q (m³/day)</span>
-                  <NumberField
-                    step="100"
-                    min={0}
-                    value={wfFlow}
-                    onChange={setWfFlow}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Design flow Q (m³/day) ({wfFlowUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      min={0}
+                      value={wfFlow}
+                      onChange={setWfFlow}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={wfFlowUnit}
+                      onChange={(e) => setWfFlowUnit(e.target.value as "m3/day" | "L/s" | "m3/s")}
+                      className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Design flow Q unit"
+                    >
+                      <option value="m3/day">m³/day</option>
+                      <option value="L/s">L/s</option>
+                      <option value="m3/s">m³/s</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Filtration rate v (m/h)</span>
@@ -24088,14 +27425,26 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Design flow Q (m³/day)</span>
-                  <NumberField
-                    step="100"
-                    min={0}
-                    value={wdFlow}
-                    onChange={setWdFlow}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Design flow Q (m³/day) ({wdFlowUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="100"
+                      min={0}
+                      value={wdFlow}
+                      onChange={setWdFlow}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={wdFlowUnit}
+                      onChange={(e) => setWdFlowUnit(e.target.value as "m3/day" | "L/s" | "m3/s")}
+                      className="h-9 w-24 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Design flow Q unit"
+                    >
+                      <option value="m3/day">m³/day</option>
+                      <option value="L/s">L/s</option>
+                      <option value="m3/s">m³/s</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Chlorine demand (mg/L)</span>
@@ -24439,24 +27788,46 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Mean annual maximum (m³/s)</span>
-                  <NumberField
-                    step="1"
-                    min={0}
-                    value={hfMean}
-                    onChange={setHfMean}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Mean annual maximum (m³/s) ({hfMeanUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      min={0}
+                      value={hfMean}
+                      onChange={setHfMean}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={hfMeanUnit}
+                      onChange={(e) => setHfMeanUnit(e.target.value as "m3/s" | "L/s")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Mean annual maximum unit"
+                    >
+                      <option value="m3/s">m³/s</option>
+                      <option value="L/s">L/s</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Standard deviation (m³/s)</span>
-                  <NumberField
-                    step="1"
-                    min={0}
-                    value={hfStd}
-                    onChange={setHfStd}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Standard deviation (m³/s) ({hfStdDevUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      min={0}
+                      value={hfStd}
+                      onChange={setHfStd}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={hfStdDevUnit}
+                      onChange={(e) => setHfStdDevUnit(e.target.value as "m3/s" | "L/s")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Standard deviation unit"
+                    >
+                      <option value="m3/s">m³/s</option>
+                      <option value="L/s">L/s</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Record length n (years)</span>
@@ -24600,24 +27971,46 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Depth h at which the gauge pressure is reported (m)</span>
-                  <NumberField
-                    step="0.5"
-                    min={0}
-                    value={hpDepth}
-                    onChange={setHpDepth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Depth h at which the gauge pressure is reported ({hpDepthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.5"
+                      min={0}
+                      value={hpDepth}
+                      onChange={setHpDepth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={hpDepthUnit}
+                      onChange={(e) => setHpDepthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Depth h at which the gauge pressure is reported unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Atmospheric pressure p_atm (kPa)</span>
-                  <NumberField
-                    step="0.1"
-                    min={0}
-                    value={hpPatm}
-                    onChange={setHpPatm}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Atmospheric pressure p_atm ({hpPAtmUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      min={0}
+                      value={hpPatm}
+                      onChange={setHpPatm}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={hpPAtmUnit}
+                      onChange={(e) => setHpPAtmUnit(e.target.value as "kPa" | "MPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Atmospheric pressure p_atm unit"
+                    >
+                      <option value="kPa">kPa</option>
+                      <option value="MPa">MPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -24633,34 +28026,67 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Gate top depth (m, 0 = at the surface)</span>
-                  <NumberField
-                    step="0.5"
-                    min={0}
-                    value={hpTopDepth}
-                    onChange={setHpTopDepth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Gate top depth (m, 0 = at the surface) ({hpTopDepthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.5"
+                      min={0}
+                      value={hpTopDepth}
+                      onChange={setHpTopDepth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={hpTopDepthUnit}
+                      onChange={(e) => setHpTopDepthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Gate top depth unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Gate height (m)</span>
-                  <NumberField
-                    step="0.5"
-                    min={0}
-                    value={hpGateHeight}
-                    onChange={setHpGateHeight}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Gate height ({hpGateHeightUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.5"
+                      min={0}
+                      value={hpGateHeight}
+                      onChange={setHpGateHeight}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={hpGateHeightUnit}
+                      onChange={(e) => setHpGateHeightUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Gate height unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Gate width (m)</span>
-                  <NumberField
-                    step="0.5"
-                    min={0}
-                    value={hpGateWidth}
-                    onChange={setHpGateWidth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Gate width ({hpGateWidthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.5"
+                      min={0}
+                      value={hpGateWidth}
+                      onChange={setHpGateWidth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={hpGateWidthUnit}
+                      onChange={(e) => setHpGateWidthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Gate width unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -24694,34 +28120,67 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Upstream diameter D₁ (m)</span>
-                  <NumberField
-                    step="0.05"
-                    min={0}
-                    value={vnD1}
-                    onChange={setVnD1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Upstream diameter D₁ ({vnD1Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.05"
+                      min={0}
+                      value={vnD1}
+                      onChange={setVnD1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={vnD1Unit}
+                      onChange={(e) => setVnD1Unit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Upstream diameter D₁ unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Throat diameter D₂ (m, must be &lt; D₁)</span>
-                  <NumberField
-                    step="0.05"
-                    min={0}
-                    value={vnD2}
-                    onChange={setVnD2}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Throat diameter D₂ (m, must be &lt; D₁) ({vnD2Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.05"
+                      min={0}
+                      value={vnD2}
+                      onChange={setVnD2}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={vnD2Unit}
+                      onChange={(e) => setVnD2Unit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Throat diameter D₂ unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Discharge Q (m³/s)</span>
-                  <NumberField
-                    step="0.01"
-                    min={0}
-                    value={vnDischarge}
-                    onChange={setVnDischarge}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Discharge Q (m³/s) ({vnQUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.01"
+                      min={0}
+                      value={vnDischarge}
+                      onChange={setVnDischarge}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={vnQUnit}
+                      onChange={(e) => setVnQUnit(e.target.value as "m3/s" | "L/s")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Discharge Q unit"
+                    >
+                      <option value="m3/s">m³/s</option>
+                      <option value="L/s">L/s</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -24786,13 +28245,24 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Axial load P (kN, + tension / − compression)</span>
-                  <NumberField
-                    step="10"
-                    value={axLoad}
-                    onChange={setAxLoad}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Axial load P ({axForceUnit}, + tension / − compression)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      value={axLoad}
+                      onChange={setAxLoad}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={axForceUnit}
+                      onChange={(e) => setAxForceUnit(e.target.value as "kN" | "N")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Axial load P unit"
+                    >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
                 </label>
                 {!axSectionMode && (
                   <label className="block">
@@ -24807,14 +28277,25 @@ export function NewAnalysisWizard({
                   </label>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Bar length L (m)</span>
-                  <NumberField
-                    step="0.1"
-                    min={0}
-                    value={axLength}
-                    onChange={setAxLength}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Bar length L ({axLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      min={0}
+                      value={axLength}
+                      onChange={setAxLength}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={axLengthUnit}
+                      onChange={(e) => setAxLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Bar length L unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               {/* H12 — section dimensions instead of the area */}
@@ -24853,14 +28334,25 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Yield strength f_y (MPa)</span>
-                  <NumberField
-                    step="5"
-                    min={0}
-                    value={axYield}
-                    onChange={setAxYield}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Yield strength f_y ({axStressUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={axYield}
+                      onChange={setAxYield}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={axStressUnit}
+                      onChange={(e) => setAxStressUnit(e.target.value as "MPa" | "kPa")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Yield strength f_y unit"
+                    >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -24894,34 +28386,67 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-3">
                 {!bnUseSpanLoad && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Bending moment M (kN·m, + sagging / − hogging)</span>
-                    <NumberField
-                      step="5"
-                      value={bnMoment}
-                      onChange={setBnMoment}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Bending moment M ({bnMomentUnit}, + sagging / − hogging)</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="5"
+                        value={bnMoment}
+                        onChange={setBnMoment}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={bnMomentUnit}
+                        onChange={(e) => setBnMomentUnit(e.target.value as "kN·m" | "N·m")}
+                        className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Bending moment M unit"
+                      >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Section width b (mm)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={bnWidth}
-                    onChange={setBnWidth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Section width b ({bnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={bnWidth}
+                      onChange={setBnWidth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={bnLengthUnit}
+                      onChange={(e) => setBnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Section width b unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Section depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={bnDepth}
-                    onChange={setBnDepth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Section depth d ({bnLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={bnDepth}
+                      onChange={setBnDepth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={bnLengthUnit}
+                      onChange={(e) => setBnLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Section depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               {/* H8 — span load instead of the moment */}
@@ -24968,34 +28493,67 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-3">
                 {!ssUseSpanLoad && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Shear force V (kN, negative if reversed)</span>
-                    <NumberField
-                      step="5"
-                      value={ssShear}
-                      onChange={setSsShear}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Shear force V ({shrForceUnit}, negative if reversed)</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="5"
+                        value={ssShear}
+                        onChange={setSsShear}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={shrForceUnit}
+                        onChange={(e) => setShrForceUnit(e.target.value as "kN" | "N")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Shear force V unit"
+                      >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                      </select>
+                    </div>
                   </label>
                 )}
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Section width b (mm)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={ssWidth}
-                    onChange={setSsWidth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Section width b ({shrLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={ssWidth}
+                      onChange={setSsWidth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={shrLengthUnit}
+                      onChange={(e) => setShrLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Section width b unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Section depth d (mm)</span>
-                  <NumberField
-                    step="10"
-                    min={0}
-                    value={ssDepth}
-                    onChange={setSsDepth}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Section depth d ({shrLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="10"
+                      min={0}
+                      value={ssDepth}
+                      onChange={setSsDepth}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={shrLengthUnit}
+                      onChange={(e) => setShrLengthUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Section depth d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
               </div>
               {/* H8 — span load instead of the shear */}
@@ -25041,23 +28599,45 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Torque T (kN·m, negative if reversed)</span>
-                  <NumberField
-                    step="0.1"
-                    value={toTorque}
-                    onChange={setToTorque}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Torque T ({toMomentUnit}, negative if reversed)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={toTorque}
+                      onChange={setToTorque}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={toMomentUnit}
+                      onChange={(e) => setToMomentUnit(e.target.value as "kN·m" | "N·m")}
+                      className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Torque T unit"
+                    >
+                      <option value="kN·m">kN·m</option>
+                      <option value="N·m">N·m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Shaft diameter d (mm, solid circular)</span>
-                  <NumberField
-                    step="5"
-                    min={0}
-                    value={toDiameter}
-                    onChange={setToDiameter}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Shaft diameter d ({toDiameterUnit}, solid circular)</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={toDiameter}
+                      onChange={setToDiameter}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={toDiameterUnit}
+                      onChange={(e) => setToDiameterUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Shaft diameter d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Shear modulus G (GPa)</span>
@@ -25070,14 +28650,25 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Shaft length L (m)</span>
-                  <NumberField
-                    step="0.1"
-                    min={0}
-                    value={toLength}
-                    onChange={setToLength}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Shaft length L ({toLengthUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      min={0}
+                      value={toLength}
+                      onChange={setToLength}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={toLengthUnit}
+                      onChange={(e) => setToLengthUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Shaft length L unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>
@@ -25447,14 +29038,25 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Approach depth y₁ (m)</span>
-                  <NumberField
-                    step="0.1"
-                    value={hjY1}
-                    min={0}
-                    onChange={setHjY1}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Approach depth y₁ ({hjY1Unit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="0.1"
+                      value={hjY1}
+                      min={0}
+                      onChange={setHjY1}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={hjY1Unit}
+                      onChange={(e) => setHjY1Unit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Approach depth y₁ unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Unit discharge q (m²/s)</span>
@@ -25513,14 +29115,25 @@ export function NewAnalysisWizard({
                 </select>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Specified class f_ck (MPa)</span>
-                <NumberField
-                  step="1"
-                  value={csSpecified}
-                  min={0}
-                  onChange={setCsSpecified}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Specified class f_ck ({csSpecifiedStrengthUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="1"
+                    value={csSpecified}
+                    min={0}
+                    onChange={setCsSpecified}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={csSpecifiedStrengthUnit}
+                    onChange={(e) => setCsSpecifiedStrengthUnit(e.target.value as "MPa" | "kPa")}
+                    className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Specified class f_ck unit"
+                  >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-faint">Fractile factor k</span>
@@ -25541,10 +29154,23 @@ export function NewAnalysisWizard({
 
             <div>
               <p className="mb-2 text-xs font-medium text-faint">
-                Specimens — the peak failure load P (kN) recorded on the compression machine for each cube or
+                Specimens — the peak failure load P ({csLoadUnit}) recorded on the compression machine for each cube or
                 cylinder. The engine derives the loaded area A from the geometry, the strength f_c = P/A per
                 specimen, the mean f_cm, the sample standard deviation s and the characteristic strength f_ck.
               </p>
+              <label className="mb-2 block">
+                <span className="text-xs font-medium text-faint">Failure load unit</span>
+                <select
+                  value={csLoadUnit}
+                  onChange={(e) => setCsLoadUnit(e.target.value as "kN" | "N")}
+                  className="mt-1 h-9 w-16 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                  aria-label="Failure load unit"
+                >
+                <option value="kN">kN</option>
+                <option value="N">N</option>
+                </select>
+              </label>
+
               <div className="mb-2">
                 <ImportTrials method={method} onImport={importTrials} />
               </div>
@@ -25553,7 +29179,7 @@ export function NewAnalysisWizard({
                   <thead>
                     <tr className="text-left text-xs text-faint">
                       <th className="pb-2 font-medium">#</th>
-                      <th className="pb-2 font-medium">Failure load P (kN)</th>
+                      <th className="pb-2 font-medium">Failure load P ({csLoadUnit})</th>
                       <th className="pb-2" />
                     </tr>
                   </thead>
@@ -25633,44 +29259,88 @@ export function NewAnalysisWizard({
                 </select>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Span L (mm)</span>
-                <NumberField
-                  step="10"
-                  value={flexSpan}
-                  min={0}
-                  onChange={setFlexSpan}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Span L ({flexSpanUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="10"
+                    value={flexSpan}
+                    min={0}
+                    onChange={setFlexSpan}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={flexSpanUnit}
+                    onChange={(e) => setFlexSpanUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Span L unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Prism width b (mm)</span>
-                <NumberField
-                  step="5"
-                  value={flexWidth}
-                  min={0}
-                  onChange={setFlexWidth}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Prism width b ({flexWidthUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="5"
+                    value={flexWidth}
+                    min={0}
+                    onChange={setFlexWidth}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={flexWidthUnit}
+                    onChange={(e) => setFlexWidthUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Prism width b unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Prism depth d (mm)</span>
-                <NumberField
-                  step="5"
-                  value={flexDepth}
-                  min={0}
-                  onChange={setFlexDepth}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Prism depth d ({flexDepthUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="5"
+                    value={flexDepth}
+                    min={0}
+                    onChange={setFlexDepth}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={flexDepthUnit}
+                    onChange={(e) => setFlexDepthUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Prism depth d unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Specified min f_r (MPa)</span>
-                <NumberField
-                  step="0.5"
-                  value={flexSpecified}
-                  min={0}
-                  onChange={setFlexSpecified}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Specified min f_r ({flexSpecifiedStrengthUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="0.5"
+                    value={flexSpecified}
+                    min={0}
+                    onChange={setFlexSpecified}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={flexSpecifiedStrengthUnit}
+                    onChange={(e) => setFlexSpecifiedStrengthUnit(e.target.value as "MPa" | "kPa")}
+                    className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Specified min f_r unit"
+                  >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-faint">Fractile factor k</span>
@@ -25691,10 +29361,23 @@ export function NewAnalysisWizard({
 
             <div>
               <p className="mb-2 text-xs font-medium text-faint">
-                Specimens — the peak failure load F (kN) recorded in the flexure rig for each prism. The
+                Specimens — the peak failure load F ({flexLoadUnit}) recorded in the flexure rig for each prism. The
                 engine derives the section modulus Z = b·d²/6, the modulus of rupture f_r per specimen, the
                 mean f_rm, the sample standard deviation s and the characteristic value f_rk.
               </p>
+              <label className="mb-2 block">
+                <span className="text-xs font-medium text-faint">Failure load unit</span>
+                <select
+                  value={flexLoadUnit}
+                  onChange={(e) => setFlexLoadUnit(e.target.value as "kN" | "N")}
+                  className="mt-1 h-9 w-16 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                  aria-label="Failure load unit"
+                >
+                <option value="kN">kN</option>
+                <option value="N">N</option>
+                </select>
+              </label>
+
               <div className="mb-2">
                 <ImportTrials method={method} onImport={importTrials} />
               </div>
@@ -25703,7 +29386,7 @@ export function NewAnalysisWizard({
                   <thead>
                     <tr className="text-left text-xs text-faint">
                       <th className="pb-2 font-medium">#</th>
-                      <th className="pb-2 font-medium">Failure load F (kN)</th>
+                      <th className="pb-2 font-medium">Failure load F ({flexLoadUnit})</th>
                       <th className="pb-2" />
                     </tr>
                   </thead>
@@ -25797,9 +29480,22 @@ export function NewAnalysisWizard({
 
             <div>
               <p className="mb-2 text-xs font-medium text-faint">
-                Sieves — the aperture (mm) and the mass retained on each sieve (g), coarsest first. The engine
+                Sieves — the aperture ({agSieveUnit}) and the mass retained on each sieve (g), coarsest first. The engine
                 derives the cumulative retained masses, the percent passing each sieve and the fineness modulus.
               </p>
+              <label className="mb-2 block">
+                <span className="text-xs font-medium text-faint">Sieve aperture unit</span>
+                <select
+                  value={agSieveUnit}
+                  onChange={(e) => setAgSieveUnit(e.target.value as "mm" | "m")}
+                  className="mt-1 h-9 w-16 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                  aria-label="Sieve aperture unit"
+                >
+                <option value="mm">mm</option>
+                <option value="m">m</option>
+                </select>
+              </label>
+
               <div className="mb-2">
                 <ImportTrials method={method} onImport={importTrials} />
               </div>
@@ -25808,7 +29504,7 @@ export function NewAnalysisWizard({
                   <thead>
                     <tr className="text-left text-xs text-faint">
                       <th className="pb-2 font-medium">#</th>
-                      <th className="pb-2 font-medium">Aperture (mm)</th>
+                      <th className="pb-2 font-medium">Aperture ({agSieveUnit})</th>
                       <th className="pb-2 font-medium">Retained (g)</th>
                       <th className="pb-2" />
                     </tr>
@@ -26013,78 +29709,155 @@ export function NewAnalysisWizard({
             <div className="grid gap-4 sm:grid-cols-3">
               {tsShape === "round" ? (
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Bar diameter d (mm)</span>
-                  <NumberField
-                    step="1"
-                    value={tsDiameter}
-                    min={0}
-                    onChange={setTsDiameter}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Bar diameter d ({tsDiameterUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={tsDiameter}
+                      min={0}
+                      onChange={setTsDiameter}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={tsDiameterUnit}
+                      onChange={(e) => setTsDiameterUnit(e.target.value as "mm" | "m")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Bar diameter d unit"
+                    >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                    </select>
+                  </div>
                 </label>
               ) : (
                 <>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Flat width b (mm)</span>
-                    <NumberField
-                      step="1"
-                      value={tsWidth}
-                      min={0}
-                      onChange={setTsWidth}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Flat width b ({tsWidthUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="1"
+                        value={tsWidth}
+                        min={0}
+                        onChange={setTsWidth}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={tsWidthUnit}
+                        onChange={(e) => setTsWidthUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Flat width b unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Flat thickness t (mm)</span>
-                    <NumberField
-                      step="0.5"
-                      value={tsThickness}
-                      min={0}
-                      onChange={setTsThickness}
-                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                    />
+                    <span className="text-xs font-medium text-faint">Flat thickness t ({tsThicknessUnit})</span>
+                    <div className="mt-1 flex gap-2">
+                      <NumberField
+                        step="0.5"
+                        value={tsThickness}
+                        min={0}
+                        onChange={setTsThickness}
+                        className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <select
+                        value={tsThicknessUnit}
+                        onChange={(e) => setTsThicknessUnit(e.target.value as "mm" | "m")}
+                        className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                        aria-label="Flat thickness t unit"
+                      >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                      </select>
+                    </div>
                   </label>
                 </>
               )}
               <label className="block">
-                <span className="text-xs font-medium text-faint">Gauge length L_0 (mm)</span>
-                <NumberField
-                  step="1"
-                  value={tsGaugeLength}
-                  min={0}
-                  onChange={setTsGaugeLength}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Gauge length L_0 ({tsGaugeLengthUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="1"
+                    value={tsGaugeLength}
+                    min={0}
+                    onChange={setTsGaugeLength}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={tsGaugeLengthUnit}
+                    onChange={(e) => setTsGaugeLengthUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Gauge length L_0 unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Yield load P_y (kN)</span>
-                <NumberField
-                  step="1"
-                  value={tsYieldLoad}
-                  min={0}
-                  onChange={setTsYieldLoad}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Yield load P_y ({tsYieldLoadUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="1"
+                    value={tsYieldLoad}
+                    min={0}
+                    onChange={setTsYieldLoad}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={tsYieldLoadUnit}
+                    onChange={(e) => setTsYieldLoadUnit(e.target.value as "kN" | "N")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Yield load P_y unit"
+                  >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Maximum load P_max (kN)</span>
-                <NumberField
-                  step="1"
-                  value={tsMaxLoad}
-                  min={0}
-                  onChange={setTsMaxLoad}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Maximum load P_max ({tsMaxLoadUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="1"
+                    value={tsMaxLoad}
+                    min={0}
+                    onChange={setTsMaxLoad}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={tsMaxLoadUnit}
+                    onChange={(e) => setTsMaxLoadUnit(e.target.value as "kN" | "N")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Maximum load P_max unit"
+                  >
+                      <option value="kN">kN</option>
+                      <option value="N">N</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Gauge length after fracture L_u (mm)</span>
-                <NumberField
-                  step="1"
-                  value={tsFinalLength}
-                  min={0}
-                  onChange={setTsFinalLength}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Gauge length after fracture L_u ({tsFinalLengthUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="1"
+                    value={tsFinalLength}
+                    min={0}
+                    onChange={setTsFinalLength}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={tsFinalLengthUnit}
+                    onChange={(e) => setTsFinalLengthUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Gauge length after fracture L_u unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
             </div>
 
@@ -26154,24 +29927,46 @@ export function NewAnalysisWizard({
 
             <div className="grid gap-4 sm:grid-cols-3">
               <label className="block">
-                <span className="text-xs font-medium text-faint">Specified min f_y (MPa)</span>
-                <NumberField
-                  step="1"
-                  value={tsMinYield}
-                  min={0}
-                  onChange={setTsMinYield}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Specified min f_y ({tsMinYieldUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="1"
+                    value={tsMinYield}
+                    min={0}
+                    onChange={setTsMinYield}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={tsMinYieldUnit}
+                    onChange={(e) => setTsMinYieldUnit(e.target.value as "MPa" | "kPa")}
+                    className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Specified min f_y unit"
+                  >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Specified min f_u (MPa)</span>
-                <NumberField
-                  step="1"
-                  value={tsMinUltimate}
-                  min={0}
-                  onChange={setTsMinUltimate}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Specified min f_u ({tsMinUltimateUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="1"
+                    value={tsMinUltimate}
+                    min={0}
+                    onChange={setTsMinUltimate}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={tsMinUltimateUnit}
+                    onChange={(e) => setTsMinUltimateUnit(e.target.value as "MPa" | "kPa")}
+                    className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Specified min f_u unit"
+                  >
+                      <option value="MPa">MPa</option>
+                      <option value="kPa">kPa</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-faint">Specified min elongation (%)</span>
@@ -26209,14 +30004,25 @@ export function NewAnalysisWizard({
           <div className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-3">
               <label className="block">
-                <span className="text-xs font-medium text-faint">Measured slump (mm)</span>
-                <NumberField
-                  step="5"
-                  value={smSlump}
-                  min={0}
-                  onChange={setSmSlump}
-                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                />
+                <span className="text-xs font-medium text-faint">Measured slump ({smSlumpUnit})</span>
+                <div className="mt-1 flex gap-2">
+                  <NumberField
+                    step="5"
+                    value={smSlump}
+                    min={0}
+                    onChange={setSmSlump}
+                    className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <select
+                    value={smSlumpUnit}
+                    onChange={(e) => setSmSlumpUnit(e.target.value as "mm" | "m")}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                    aria-label="Measured slump unit"
+                  >
+                      <option value="mm">mm</option>
+                      <option value="m">m</option>
+                  </select>
+                </div>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-faint">Specified class</span>
@@ -26297,22 +30103,44 @@ export function NewAnalysisWizard({
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Easting E₀ (m)</span>
-                  <NumberField
-                    step="1"
-                    value={travStartE}
-                    onChange={setTravStartE}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Easting E₀ ({lengthsUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={travStartE}
+                      onChange={setTravStartE}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lengthsUnit}
+                      onChange={(e) => setLengthsUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Easting E₀ unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Northing N₀ (m)</span>
-                  <NumberField
-                    step="1"
-                    value={travStartN}
-                    onChange={setTravStartN}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
+                  <span className="text-xs font-medium text-faint">Northing N₀ ({lengthsUnit})</span>
+                  <div className="mt-1 flex gap-2">
+                    <NumberField
+                      step="1"
+                      value={travStartN}
+                      onChange={setTravStartN}
+                      className="mono h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <select
+                      value={lengthsUnit}
+                      onChange={(e) => setLengthsUnit(e.target.value as "m" | "mm")}
+                      className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
+                      aria-label="Northing N₀ unit"
+                    >
+                      <option value="m">m</option>
+                      <option value="mm">mm</option>
+                    </select>
+                  </div>
                 </label>
               </div>
             </div>

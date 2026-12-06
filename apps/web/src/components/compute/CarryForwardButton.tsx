@@ -10,21 +10,13 @@ import { useState } from "react";
  * whose engine input accepts that (module_key, output_key) pair. This
  * button is the only writer. A carried value is a snapshot, not a live
  * link — the wizard's banner says so, and the engine step states it.
+ *
+ * The carryable map itself lives in `@/lib/compute/carry-forward`
+ * (server-safe): VerifiablePanel is a server component and calls
+ * `isCarryable` during render, so the map must NOT live in this
+ * "use client" file — a plain function exported from a client module is
+ * `undefined` on the server and broke the production build.
  */
-const CARRYABLE: Record<string, string[]> = {
-  "geotech.consolidation": ["Sc"],
-  "hyd.pipe_flow": ["hf"],
-  "hyd.rational_runoff": ["Qp"],
-  "struct.rc_beam_flexure": ["A_s_req"],
-  "struct.steel_tension": ["N_t_Rd"],
-  "struct.pavement_traffic": ["W18"],
-  "geotech.bearing_capacity": ["q_allow"],
-  "geotech.pile_capacity": ["Qult", "fs", "qb"],
-};
-
-export function isCarryable(moduleKey: string, outputKey: string): boolean {
-  return (CARRYABLE[moduleKey] ?? []).includes(outputKey);
-}
 
 export function CarryForwardButton({
   moduleKey,

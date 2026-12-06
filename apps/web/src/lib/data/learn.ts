@@ -1108,6 +1108,28 @@ const MOHR_COULOMB: Course = {
       explanation:
         "σ₁′ = σ₁ − u = 400 − 40 = 360 kPa — Terzaghi's principle: the pore pressure carries none of the shear strength.",
     },
+    {
+      id: "units-stress-kpa",
+      topic: "effective-stress",
+      prompt:
+        "A triaxial cell pressure is stated as 30,000 kPa. In MPa — the unit the Mohr–Coulomb criterion is usually written in — it is:",
+      choices: ["30 MPa", "300 MPa", "3 MPa", "0.03 MPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "1 MPa = 1000 kPa, so 30,000 ÷ 1000 = 30 MPa. A pressure left in kPa while the cohesion is in MPa mixes units by 1000×.",
+    },
+    {
+      id: "units-strength-mpa",
+      topic: "effective-stress",
+      prompt:
+        "Concrete strength f_ck is 30 MPa. In kPa it is:",
+      choices: ["30,000 kPa", "3,000 kPa", "300,000 kPa", "30 kPa"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "1 MPa = 1000 kPa, so 30 × 1000 = 30,000 kPa. Strengths are stated in MPa, but a formula in kPa needs the conversion first.",
+    },
   ],
   status: "available",
 };
@@ -1646,6 +1668,50 @@ const BEAM_STATICS: Course = {
       answer: 0,
       points: 20,
       explanation: "I = bh³/12 = 0.1 · 0.3³/12 = 0.1 · 0.027/12 = 2.25 × 10⁻⁴ m⁴.",
+    },
+    {
+      id: "units-span-mm",
+      topic: "reactions",
+      prompt:
+        "A simply supported beam spans 8000 mm and carries a 12 kN point load at midspan. The moment formula needs the span in metres. The span in metres is:",
+      choices: ["8 m", "80 m", "0.8 m", "800 m"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "8000 mm ÷ 1000 = 8 m. A span left in mm and fed straight into M = PL/4 gives a moment 1000× too big.",
+    },
+    {
+      id: "units-load-n",
+      topic: "reactions",
+      prompt:
+        "A column load is stated as 120,000 N. In kN — the unit footing and frame formulas use — it is:",
+      choices: ["120 kN", "12 kN", "1200 kN", "0.12 kN"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "120,000 N ÷ 1000 = 120 kN. A load in newtons combined with a pressure in kPa (kN/m²) must be converted first.",
+    },
+    {
+      id: "units-moment-knm",
+      topic: "sfd-bmd",
+      prompt:
+        "A design moment is stated as 250 kN·m. In N·m it is:",
+      choices: ["250,000 N·m", "25,000 N·m", "2,500,000 N·m", "250 N·m"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "1 kN·m = 1000 N·m, so 250 × 1000 = 250,000 N·m. The kN·m in the question and the N·m a stress formula expects differ by 1000×.",
+    },
+    {
+      id: "units-inertia-mm4",
+      topic: "indeterminate-deflection",
+      prompt:
+        "A section's second moment of area is given as 200 × 10⁶ mm⁴. In m⁴ — the unit E·I needs for a deflection in metres — it is:",
+      choices: ["2 × 10⁻⁴ m⁴", "2 × 10⁻² m⁴", "2 × 10⁻⁶ m⁴", "200 m⁴"],
+      answer: 0,
+      points: 20,
+      explanation:
+        "1 mm⁴ = (10⁻³ m)⁴ = 10⁻¹² m⁴, so 200 × 10⁶ × 10⁻¹² = 2 × 10⁻⁴ m⁴. Mixing mm⁴ with E in Pa (N/m²) is the classic deflection error — convert I to m⁴ first.",
     },
   ],
   status: "available",
