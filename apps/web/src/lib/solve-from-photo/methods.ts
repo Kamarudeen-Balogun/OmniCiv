@@ -484,9 +484,9 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       { name: "dead_load", label: "Dead load (components)", unit: "kN/m", required: false, kind: "number", hint: "Self-weight + finishes + partitions as one dead total — combined with the imposed load instead of a direct M_Ed." },
       { name: "imposed_load", label: "Imposed load", unit: "kN/m", required: false, kind: "number", hint: "Combined with the dead load instead of a direct M_Ed." },
       { name: "w", label: "Total uniform load w", unit: "kN/m", required: false, kind: "number", aliases: ["udl"], hint: "The whole UDL as one total — converted to the design moment (wL²/8) instead of a direct M_Ed or component loads." },
-      { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true, aliases: ["f_cu"] },
       { name: "fck_unit", label: "Concrete fck unit", unit: "", required: false, kind: "text", options: ["MPa", "kPa"], defaultValue: "MPa" },
-      { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true, aliases: ["f_y"] },
       { name: "fyk_unit", label: "Steel fyk unit", unit: "", required: false, kind: "text", options: ["MPa", "kPa"], defaultValue: "MPa" },
       // Either the steel or the moment — never both demanded, never either
       // invented. Steel given → analysis (moment capacity); moment given
@@ -625,9 +625,9 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       { name: "w", label: "Total uniform load w", unit: "kN/m", required: false, kind: "number", aliases: ["udl"], hint: "The whole UDL as one total — converted to the design shear (wL/2) instead of a direct V_Ed or component loads." },
       { name: "V_Ed", label: "Design shear V_Ed", unit: "kN", required: false, kind: "number", hint: "Leave blank when the question gives component loads + a span — V_Ed is derived." },
       { name: "V_Ed_unit", label: "Design shear V_Ed unit", unit: "", required: false, kind: "text", options: ["kN", "N"], defaultValue: "kN" },
-      { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true, aliases: ["f_cu"] },
       { name: "fck_unit", label: "Concrete fck unit", unit: "", required: false, kind: "text", options: ["MPa", "kPa"], defaultValue: "MPa" },
-      { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true, aliases: ["f_y"] },
       { name: "fyk_unit", label: "Steel fyk unit", unit: "", required: false, kind: "text", options: ["MPa", "kPa"], defaultValue: "MPa" },
       {
         name: "Asl",

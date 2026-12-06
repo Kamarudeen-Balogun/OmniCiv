@@ -59,6 +59,7 @@ import {
   wantsStandards,
 } from "@/lib/orchestrator/route-text";
 import type { Extraction } from "@/lib/orchestrator/extract";
+import { extractStatedValues, supplementKnown } from "@/lib/orchestrator/extract-text";
 import type { PickResponse, PickChoice } from "@/lib/orchestrator/pick";
 import { suitabilitySuggestion, type SuitabilitySuggestion } from "@/lib/orchestrator/suitability";
 import type { FollowUpAnswer } from "@/lib/orchestrator/followup";
@@ -1350,20 +1351,36 @@ export function ChatThread({
     // pre-filled, code-standard values assumed (labelled as assumed,
     // editable). `question` points at the first missing parameter so a
     // value typed in the composer lands in the form.
-    const firstMissing = data.missing.length > 0 ? data.missing[0].param : null;
-    setPicker({ ...base, question: firstMissing ? { param: firstMissing, question: "" } : null });
-    const assumedNote = buildAssumedNote(data.code, data.region, data.assumed, PHOTO_METHODS, spec.key);
+    //
+    // D2: the picker's `known` is only what the orchestrator's model
+    // extracted — a small free model can miss numbers the question
+    // states plainly ("10 kN/m", "40 kN at 4 m"). The deterministic
+    // text extraction fills what the question states and the model
+    // missed; a stated value always beats an assumed one, and the
+    // model's values are never overridden. `firstMissing` skips a
+    // parameter the extraction just filled, so the question and the
+    // form never disagree.
+    const supplemented = supplementKnown(spec, problem, data.known, data.assumed ?? {});
+    const known2 = supplemented.known;
+    const assumed2 = supplemented.assumed;
+    const firstMissing =
+      data.missing.find((m) => known2[m.param] === undefined && assumed2[m.param] === undefined)
+        ?.param ?? null;
+    setPicker({ ...base, question: firstMissing ? { param: firstMissing, question: "" } : null, assumed: assumed2 });
+    const assumedNote = buildAssumedNote(data.code, data.region, assumed2, PHOTO_METHODS, spec.key);
     const freshValues = valuesFromExtraction(
       spec,
-      Object.entries({ ...data.known, ...data.assumed }).map(([name, value]) => ({ name, value })),
+      Object.entries({ ...known2, ...assumed2 }).map(([name, value]) => ({ name, value })),
     );
     const last = turns[turns.length - 1];
     if (last?.kind === "assistant-confirm" && last.specKey === spec.key && last.source === "picker") {
       // The form is already open (a value typed in the composer while it
       // was open): merge the newly known values in, keeping anything
       // already typed into the form — the form is the source of truth.
+      // Supplemented values (D2) ride along so an assumed default can
+      // never clobber a value the question stated.
       updateTurn(last.id, {
-        values: { ...last.values, ...data.known, ...data.assumed },
+        values: { ...last.values, ...known2, ...assumed2 },
         code: data.code,
         assumedNote: assumedNote || undefined,
         region: data.region,
@@ -1403,16 +1420,24 @@ export function ChatThread({
     }
     const code = picker?.code ?? "EC2";
     const strengths = CODE_STRENGTHS[code];
+    // D2: the choice turn's `known` is empty on the low-confidence path
+    // (the web never asked the orchestrator to extract there), so the
+    // form opened with only the code defaults. The deterministic
+    // extraction reads the numbers straight from the question text the
+    // choice turn kept — and a stated value is never left as an
+    // assumption, so the code defaults below are only built for what
+    // the question truly did not state.
+    const known2 = { ...turn.known, ...extractStatedValues(spec, turn.problem, turn.known) };
     const assumed: Record<string, number | string> = {};
     for (const p of spec.params) {
-      if (p.codeDefault && turn.known[p.name] === undefined) {
+      if (p.codeDefault && known2[p.name] === undefined) {
         assumed[p.name] = p.name === "fck" ? strengths.fck : strengths.fyk;
       }
     }
     const assumedNote = buildAssumedNote(code, picker?.region ?? null, assumed, PHOTO_METHODS, spec.key);
     const values = valuesFromExtraction(
       spec,
-      Object.entries({ ...turn.known, ...assumed }).map(([name, value]) => ({ name, value })),
+      Object.entries({ ...known2, ...assumed }).map(([name, value]) => ({ name, value })),
     );
     // The first still-missing parameter, group-aware (a flexure section
     // needs steel OR a design moment — the question points at the first
@@ -1424,7 +1449,7 @@ export function ChatThread({
         ? {
             ...p,
             methodKey: spec.key,
-            known: { ...turn.known, ...assumed },
+            known: { ...known2, ...assumed },
             choice: null,
             question: firstMissing ? { param: firstMissing, question: "" } : null,
             assumed,
