@@ -162,3 +162,28 @@ The undrained assertions ("undrained: φ = 0 ⇒ …") still pass unchanged.
   the audit did not flag it. The engine result symbols take precedence
   over RESULT_META in `run.ts` `mapEngine` (engine symbol first), so
   the primed engine symbols will display once the engine redeploys.
+
+## Parent follow-up (2026-12-06 ~12:41 WAT)
+
+- PUSHED `3c21f2c0` (13 files, manifest
+  `~/workspace/omniciv-diagnosis/symbols-c1-c4-engine-manifest.txt`).
+  Parent re-verified: engine module tests 158 passed, web typecheck 0,
+  web build 0.
+- Fallback regen DONE from the local engine (new code):
+  102 examples, 1,052,479 bytes, `--check` now reports "Verified 102
+  reproducible fallback examples". Direct shear shows
+  "φ′ = arctan(0.50000) = 26.57 °"; bearing capacity shows
+  "φ′ = 30.00° → N_c = 30.14, N_q = 18.40, N_γ = 15.67"; lateral earth
+  pressure shows "φ′ = 30° → K_a = 0.3333". The pile-capacity
+  fallback entry is the CLAY branch (α-method, no φ anywhere), so it is
+  unchanged by this batch — the C3 sand-branch fix lives in the web
+  example copy and in the engine, not in that fallback entry.
+- Refresh NOT run: `apps/web/.env.local` is absent from this tree, so
+  no service_role key is available to the script; the Supabase
+  Management API only returns masked new-style keys that cannot
+  authenticate (legacy-key warning). The refresh must wait until a full
+  legacy service_role JWT is secured (e.g. from the Vercel env) and the
+  owner has redeployed the Render engine — then run
+  `refresh-testing-account --apply` against the redeployed engine.
+- The LIVE engine still shows the old symbols until the owner manually
+  redeploys the Render `omniciv-engine` service (auto-deploy OFF).
