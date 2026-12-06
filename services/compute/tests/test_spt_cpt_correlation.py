@@ -12,34 +12,34 @@ instead of extrapolating, (f) returns a Worked Calculation trace,
 
 Hand calculations
 ------------------
-SPT golden 1 — clean corrections (N = 20, σ'v = 100 kPa, ER = 60 %,
+SPT golden 1 — clean corrections (N = 20, σ′_v = 100 kPa, ER = 60 %,
 rod 12 m, liners, borehole 100 mm):
 
     CE = 60/60 = 1.00;  CR = 1.00 (rod > 10 m);  CS = 1.00;  CB = 1.00
     Cn = √(100/100) = 1.0000
     N60 = 20·1·1·1·1 = 20.00;  (N1)60 = 20.00·1.00 = 20.00
-    φ' = 27.1 + 0.3·20 − 0.00054·20² = 27.1 + 6 − 0.216 = 32.884 ≈ 32.9°
+    φ′ = 27.1 + 0.3·20 − 0.00054·20² = 27.1 + 6 − 0.216 = 32.884 ≈ 32.9°
     Dr = √(20/60) = 0.5774 = 57.7 %
 
-SPT golden 2 — every correction active (N = 25, σ'v = 200 kPa, ER = 55 %,
+SPT golden 2 — every correction active (N = 25, σ′_v = 200 kPa, ER = 55 %,
 rod 5 m, NO liners, borehole 150 mm):
 
     CE = 55/60 = 0.91667;  CR = 0.85 (rod 4–6 m);  CS = 1.20;  CB = 1.05
     Cn = √(100/200) = 0.70711
     N60 = 25·0.91667·0.85·1.20·1.05 = 24.54
     (N1)60 = 24.54·0.70711 = 17.36
-    φ' = 27.1 + 0.3·17.36 − 0.00054·17.36² = 27.1 + 5.207 − 0.163 = 32.14 ≈ 32.1°
+    φ′ = 27.1 + 0.3·17.36 − 0.00054·17.36² = 27.1 + 5.207 − 0.163 = 32.14 ≈ 32.1°
     Dr = √(17.36/60) = 0.5378 = 53.8 %
 
-CPT sand golden (qc = 8000 kPa, σv = 150 kPa, σ'v = 100 kPa, fs = 80 kPa):
+CPT sand golden (qc = 8000 kPa, σv = 150 kPa, σ′_v = 100 kPa, fs = 80 kPa):
 
-    qt = qc = 8000 kPa (no u2 supplied);  qt/σ'v = 80
-    φ' = arctan[0.1 + 0.38·log10(80)] = arctan(0.8232) ≈ 39.5°
+    qt = qc = 8000 kPa (no u2 supplied);  qt/σ′_v = 80
+    φ′ = arctan[0.1 + 0.38·log10(80)] = arctan(0.8232) ≈ 39.5°
     Qt = (8000 − 150)/100 = 78.5;  Fr = 80/(8000 − 150)·100 = 1.019 %
     Ic = √((3.47 − log10 78.5)² + (log10 1.019 + 1.22)²)
        = √(1.5751² + 1.2282²) = √3.9896 ≈ 2.00 → "Sand" zone
 
-CPT clay golden (qc = 1200 kPa, σv = 150 kPa, σ'v = 100 kPa, Nk = 15):
+CPT clay golden (qc = 1200 kPa, σv = 150 kPa, σ′_v = 100 kPa, Nk = 15):
 
     su = (1200 − 150)/15 = 1050/15 = 70.0 kPa
 """
@@ -129,14 +129,14 @@ def test_spt_golden_2_every_correction_active():
 
 
 def test_spt_overburden_cap_cn_max_2():
-    # σ'v = 20 kPa → Cn_raw = √5 = 2.236, capped at 2.0: (N1)60 = 10·2 = 20.
+    # σ′_v = 20 kPa → Cn_raw = √5 = 2.236, capped at 2.0: (N1)60 = 10·2 = 20.
     out = _run({**SPT_GOLDEN_1, "N": 10.0, "sigma_v_eff": 20.0})
     assert out["status"] == "ok"
     assert math.isclose(_vals(out)["N1_60"], 20.00, abs_tol=0.01)
 
 
 def test_spt_phi_refused_outside_range():
-    # (N1)60 = 60: φ' (range 4–50) is withheld, Dr (range ≤ 60) is kept,
+    # (N1)60 = 60: φ′ (range 4–50) is withheld, Dr (range ≤ 60) is kept,
     # the corrections are still returned, and the run is an anomaly.
     out = _run({**SPT_GOLDEN_1, "N": 60.0})
     assert out["status"] == "anomaly"
@@ -174,7 +174,7 @@ def test_cpt_u2_corrects_qt():
 
 
 def test_cpt_phi_refused_outside_range():
-    # qt/σ'v = 5 < 10: the Robertson & Campanella correlation is refused.
+    # qt/σ′_v = 5 < 10: the Robertson & Campanella correlation is refused.
     out = _run({**CPT_SAND, "qc": 500.0, "fs": None})
     assert out["status"] == "anomaly"
     assert "phi" not in _vals(out)
@@ -191,9 +191,9 @@ def test_reproducible():
 def test_validation_rejects_bad_inputs():
     module = registry.get("geotech.spt_cpt_correlation")
     # Module.run returns a validation_error envelope (it does not raise).
-    assert module.run({"mode": "spt", "N": 20.0})["status"] == "validation_error"  # σ'v missing
+    assert module.run({"mode": "spt", "N": 20.0})["status"] == "validation_error"  # σ′_v missing
     assert module.run({**CPT_CLAY, "soil": None})["status"] == "validation_error"  # soil missing
-    assert module.run({**CPT_CLAY, "sigma_v_eff": 200.0})["status"] == "validation_error"  # σ'v > σv
+    assert module.run({**CPT_CLAY, "sigma_v_eff": 200.0})["status"] == "validation_error"  # σ′_v > σv
     assert module.run({**SPT_GOLDEN_1, "N": -5.0})["status"] == "validation_error"  # negative blow count
 
 

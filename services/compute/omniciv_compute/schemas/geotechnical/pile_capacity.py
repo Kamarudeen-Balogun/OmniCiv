@@ -21,12 +21,12 @@ Soil model
   deep-foundation ``N_c = 9`` by default. ``c_u`` is the average along the
   shaft; ``cu_base`` is the strength at the base (defaults to ``c_u``).
 * ``sand`` — drained (effective stress). Shaft friction by the **β-method**,
-  ``f_s = β·σ'_v`` with the average over the pile length
-  ``f_s,avg = β·γ'·L/2``; end bearing ``q_b = N_q·σ'_v(L)`` with the
+  ``f_s = β·σ′_v`` with the average over the pile length
+  ``f_s,avg = β·γ′·L/2``; end bearing ``q_b = N_q·σ′_v(L)`` with the
   Prandtl–Reissner ``N_q`` (Meyerhof form, shared with
   ``geotech.bearing_capacity``). ``beta`` may be supplied; when omitted it
-  defaults to Burland's ``β = (1 − sinφ')·tanφ'`` (``K = 1 − sinφ'``,
-  ``δ = φ'``), stated in the trace. No critical-depth cap is applied to
+  defaults to Burland's ``β = (1 − sinφ′)·tanφ′`` (``K = 1 − sinφ′``,
+  ``δ = φ′``), stated in the trace. No critical-depth cap is applied to
   ``q_b`` — for piles longer than about 15–20 diameters in sand, check the
   result against a method with a limiting end-bearing pressure.
 
@@ -37,7 +37,7 @@ Code
   BS 8110-1 §3.11 (bases) with punching on the 1.5d perimeter (§3.7.7).
 * ``EC7`` — BS EN 1997-1 §7 (pile foundations), **Design Approach 1,
   Combination 2 (DA1-C2, UK National Annex)**: partial factors on the
-  ground strength (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'`` — the M2
+  ground strength (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ′`` — the M2
   set), the correlation factor ``ξ`` on the calculated resistance, then
   the total resistance factor ``γ_t`` and the model factor ``γ_Rd``
   (UK NA A.3.3.2) — giving a **design** resistance

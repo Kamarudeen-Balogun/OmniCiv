@@ -30,7 +30,7 @@ Coulomb active, δ=20°, φ=30°, θ=β=0:
     K_a = cos²30 / [cos20·(1+√(sin50·sin30/cos20))²] = 0.75/2.5227 = 0.2973
 
 Water table at top — H=5, γ_sat=20, φ=30°, K_a=0.3333:
-    γ' = 20−9.81 = 10.19 ;  P_soil = ½·0.3333·10.19·25 = 42.46 ;  P_water = ½·9.81·25 = 122.63
+    γ′ = 20−9.81 = 10.19 ;  P_soil = ½·0.3333·10.19·25 = 42.46 ;  P_water = ½·9.81·25 = 122.63
     P = 165.08 kN/m  (> 75 dry: hydrostatic pressure dominates)
 
 Gravity-wall stability — H=5, γ=18, φ=30°, active; B=2.5, γ_wall=24:

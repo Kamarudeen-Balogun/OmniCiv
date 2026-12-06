@@ -27,10 +27,10 @@ Methods
   code values. A circular footing uses the equal-area square.
 * ``schmertmann`` — Schmertmann (1970, as modified 1978) strain-influence
   factor method for sands: S = C1·C2·Δp·Σ(I_z/E_s·Δz). The I_z triangle peaks
-  at I_zp = 0.5 + 0.1·√(Δp/σ'_vp) at depth B/2 below the base (square /
+  at I_zp = 0.5 + 0.1·√(Δp/σ′_vp) at depth B/2 below the base (square /
   circular) or B (strip), falling to zero at 2B (square) or 4B (strip);
   rectangular footings interpolate linearly in L/B between the two, which is
-  Schmertmann's own recommendation. C1 = 1 − 0.5·σ'_v0/Δp (≥ 0.5) corrects
+  Schmertmann's own recommendation. C1 = 1 − 0.5·σ′_v0/Δp (≥ 0.5) corrects
   for embedment; C2 = 1 + 0.2·log₁₀(t/0.1) allows for creep with time. The
   I_z integral over each layer is exact for the piecewise-linear profile.
 
@@ -114,7 +114,7 @@ class SettlementInput(BaseModel):
     # ── Soil ──────────────────────────────────────────────────────────────────
     gamma: Optional[float] = Field(
         default=None,
-        description="Bulk unit weight of the soil γ (kN/m³) — required for the Schmertmann method (overburden stresses σ'_v0 and σ'_vp)",
+        description="Bulk unit weight of the soil γ (kN/m³) — required for the Schmertmann method (overburden stresses σ′_v0 and σ′_vp)",
         gt=0, le=30,
     )
     E_s: Optional[float] = Field(

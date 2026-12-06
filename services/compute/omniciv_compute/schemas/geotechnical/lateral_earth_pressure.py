@@ -5,11 +5,11 @@ state, answering **whichever question is asked**.
 
 The lateral earth pressure of a cohesionless backfill grows linearly with depth,
 
-    σ_h(z) = K·σ'_v(z)             P = ½·K·γ·H²   (per metre run)
+    σ_h(z) = K·σ′_v(z)             P = ½·K·γ·H²   (per metre run)
 
 where ``K`` is the earth-pressure coefficient (a function of the friction angle
 ``φ`` and — for the general case — the backfill slope ``β``, the wall friction
-``δ`` and the wall batter ``θ``), ``σ'_v`` is the vertical effective stress and
+``δ`` and the wall batter ``θ``), ``σ′_v`` is the vertical effective stress and
 ``H`` the retained height. A uniform surcharge adds ``K·q`` over the full height,
 cohesion subtracts ``2c√K`` (opening a tension crack in the active case) and a
 water table adds full hydrostatic pressure below it. This engine assembles the

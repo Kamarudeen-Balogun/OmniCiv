@@ -432,7 +432,7 @@ def test_cpt_phi_withheld_outside_range():
     out = _cpt(qc=800)
     assert out["status"] == "anomaly"
     txt = _text(out, "Friction angle — NOT computed (outside stated range)")
-    assert "qt/σ'v = 8.0 is outside the Robertson & Campanella (1983) range of 10–1000" in txt
+    assert "qt/σ′_v = 8.0 is outside the Robertson & Campanella (1983) range of 10–1000" in txt  # symbols audit 2026-12-06, batch 4: engine step primed
     assert "phi" not in _vals(out)
 
 

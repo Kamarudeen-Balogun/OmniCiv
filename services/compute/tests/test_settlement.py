@@ -32,7 +32,7 @@ ELASTIC, strip B = 1.5 m, L = 20 m, q = 120 kPa, E_s = 25 MPa, ν = 0.35 (centre
 SCHMERTMANN, square B = 2 m, q = 100 kPa, γ = 18 kN/m³, D_f = 1 m,
 layers 0–2 m E = 10 MPa, 2–4 m E = 20 MPa (t = 0.1 yr → C2 = 1):
     z_p = B/2 = 1.0 m, z_inf = 2B = 4.0 m
-    σ'_v0 = 18·1 = 18 kPa;  σ'_vp = 18·(1+1) = 36 kPa
+    σ′_v0 = 18·1 = 18 kPa;  σ′_vp = 18·(1+1) = 36 kPa
     I_zp = 0.5 + 0.1·√(100/36) = 0.5 + 0.1667 = 0.6667
     C1 = 1 − 0.5·18/100 = 0.91 (above the 0.5 floor)
     I_z (1978 profile): 0.1 at z=0 → 0.6667 at z=1 → 0 at z=4.
@@ -47,7 +47,7 @@ layers 0–2 m E = 10 MPa, 2–4 m E = 20 MPa (t = 0.1 yr → C2 = 1):
 SCHMERTMANN, strip B = 1.5 m, L = 20 m, q = 120 kPa, γ = 18, D_f = 1 m,
 layers 0–3 m E = 12 MPa, 3–6 m E = 25 MPa (t = 0.1 yr):
     L/B = 13.3 → strip profile: z_p = B = 1.5 m, z_inf = 4B = 6.0 m
-    σ'_v0 = 18 kPa;  σ'_vp = 18·(1+1.5) = 45 kPa
+    σ′_v0 = 18 kPa;  σ′_vp = 18·(1+1.5) = 45 kPa
     I_zp = 0.5 + 0.1·√(120/45) = 0.5 + 0.1633 = 0.6633
     C1 = 1 − 0.5·18/120 = 0.925
     I_z (1978 profile): 0.2 at z=0 → 0.6633 at z=1.5 → 0 at z=6.
@@ -62,8 +62,8 @@ TOTAL, elastic square golden + supplied S_c = 45 mm (from geotech.consolidation)
     S = 10.21 + 45 = 55.21 mm; utilisation = 55.21/25 = 2.208 → ANOMALY
 
 C1 FLOOR, Schmertmann square B = 2 m, q = 50 kPa, γ = 18, D_f = 5 m, E_s = 10 MPa:
-    σ'_v0 = 90 kPa → C1_raw = 1 − 0.5·90/50 = 0.10 → clamped to 0.5
-    σ'_vp = 18·6 = 108 kPa; I_zp = 0.5 + 0.1·√(50/108) = 0.5680
+    σ′_v0 = 90 kPa → C1_raw = 1 − 0.5·90/50 = 0.10 → clamped to 0.5
+    σ′_vp = 18·6 = 108 kPa; I_zp = 0.5 + 0.1·√(50/108) = 0.5680
     ∫I_z over 0–4 m (1978 profile, 0.1 at the base): ∫₀¹(0.1+0.468z) dz = 0.3340;
     I_z falls 0.5680 → 0 over 1–4 m: ½·0.5680·3 = 0.8520 → total 1.1860 m
     → /10000 = 1.1860e-4 m/kPa

@@ -19,7 +19,7 @@ with the Skempton (1986) correction factors, each stated in the steps:
 * sampler ``CS`` — 1.00 with liners, 1.20 without;
 * borehole diameter ``CB`` — 1.00 at 65–115 mm, 1.05 at 150 mm,
   1.15 at 200 mm;
-* overburden ``Cn = sqrt(pa/σ'v)``, pa = 100 kPa (Liao & Whitman
+* overburden ``Cn = sqrt(pa/σ′_v)``, pa = 100 kPa (Liao & Whitman
   1986), capped at 2.0.
 
 Correlations from (N1)60, both EMPIRICAL and labelled as such:
@@ -27,7 +27,7 @@ Correlations from (N1)60, both EMPIRICAL and labelled as such:
 * friction angle, Wolff (1989) fit to the Peck, Hanson & Thornburn
   (1974) chart::
 
-      φ' = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60²   (degrees)
+      φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60²   (degrees)
 
   stated range (N1)60 = 4–50;
 * relative density, Skempton (1986), normally consolidated quartz
@@ -45,9 +45,9 @@ supplied (a = cone area ratio, default 0.8); otherwise qt = qc.
 
 * sand — friction angle, Robertson & Campanella (1983), EMPIRICAL::
 
-      φ' = arctan(0.1 + 0.38·log10(qt/σ'v))   (degrees)
+      φ′ = arctan(0.1 + 0.38·log10(qt/σ′_v))   (degrees)
 
-  stated range qt/σ'v = 10–1000, uncemented predominantly quartz
+  stated range qt/σ′_v = 10–1000, uncemented predominantly quartz
   sands;
 * clay — undrained shear strength, EMPIRICAL::
 
@@ -57,7 +57,7 @@ supplied (a = cone area ratio, default 0.8); otherwise qt = qc.
 * with sleeve friction fs — soil behaviour type index, Robertson
   (1990)::
 
-      Qt = (qt − σv)/σ'v,   Fr = fs/(qt − σv)·100 (%)
+      Qt = (qt − σv)/σ′_v,   Fr = fs/(qt − σv)·100 (%)
       Ic = sqrt((3.47 − log10 Qt)² + (log10 Fr + 1.22)²)
 
   and its behaviour-type zone (Ic > 3.60 organic clay; 2.95–3.60
@@ -224,7 +224,7 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
     if stress_converted:
         updates: dict = {}
         parts = []
-        for name, sym in (("sigma_v_eff", "σ'v"), ("sigma_v", "σv"), ("qc", "qc"), ("fs", "fs"), ("u2", "u2")):
+        for name, sym in (("sigma_v_eff", "σ′_v"), ("sigma_v", "σv"), ("qc", "qc"), ("fs", "fs"), ("u2", "u2")):
             v = getattr(model, name)
             if v is not None:
                 updates[name] = v * 1000.0
@@ -312,7 +312,7 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             steps.append(_step(
                 "Friction angle — EMPIRICAL (Wolff 1989)",
                 r"\phi' = 27.1 + 0.3\,(N_1)_{60} - 0.00054\,(N_1)_{60}^{2}",
-                f"φ' = 27.1 + 0.3·{n1_60:.2f} − 0.00054·{n1_60:.2f}² = {phi:.1f}°  (EMPIRICAL — stated for (N1)60 = 4–50)",
+                f"φ′ = 27.1 + 0.3·{n1_60:.2f} − 0.00054·{n1_60:.2f}² = {phi:.1f}°  (EMPIRICAL — stated for (N1)60 = 4–50)",
                 round(phi, 1), _DEG, "spt_phi_peck", "Wolff (1989), fit to Peck, Hanson & Thornburn (1974)",
                 note="EMPIRICAL correlation for sands — Wolff's quadratic fit to the Peck, Hanson & Thornburn chart, an estimate from the blow count, not a measured friction angle.",
             ))
@@ -421,15 +421,15 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             ratio = qt / sig_eff
             checks.assert_true(
                 "phi_correlation_range", 10.0 <= ratio <= 1000.0,
-                f"the Robertson & Campanella friction-angle correlation is stated for qt/σ'v = 10–1000 (got {ratio:.1f})",
+                f"the Robertson & Campanella friction-angle correlation is stated for qt/σ′_v = 10–1000 (got {ratio:.1f})",
             )
             if 10.0 <= ratio <= 1000.0:
                 phi = math.degrees(math.atan(0.1 + 0.38 * math.log10(ratio)))
                 steps.append(_step(
                     "Friction angle — EMPIRICAL (Robertson & Campanella 1983)",
                     r"\phi' = \tan^{-1}\!\left[0.1 + 0.38\,\log_{10}\!\left(\dfrac{q_t}{\sigma'_v}\right)\right]",
-                    f"φ' = arctan[0.1 + 0.38·log10({qt:.1f}/{sig_eff:g})] = arctan({0.1 + 0.38 * math.log10(ratio):.4f}) = {phi:.1f}°  "
-                    "(EMPIRICAL — stated for qt/σ'v = 10–1000, uncemented predominantly quartz sands)",
+                    f"φ′ = arctan[0.1 + 0.38·log10({qt:.1f}/{sig_eff:g})] = arctan({0.1 + 0.38 * math.log10(ratio):.4f}) = {phi:.1f}°  "
+                    "(EMPIRICAL — stated for qt/σ′_v = 10–1000, uncemented predominantly quartz sands)",
                     round(phi, 1), _DEG, "cpt_phi_rc", "Robertson & Campanella (1983)",
                     note="EMPIRICAL correlation for uncemented quartz sands — an estimate from the cone resistance, not a measured friction angle.",
                 ))
@@ -437,13 +437,13 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
                 formula_id = "cpt_phi_rc"
             else:
                 limitations.append(
-                    f"friction angle NOT computed — qt/σ'v = {ratio:.1f} is outside the Robertson & Campanella (1983) "
+                    f"friction angle NOT computed — qt/σ′_v = {ratio:.1f} is outside the Robertson & Campanella (1983) "
                     "range of 10–1000; the correlation was not extrapolated"
                 )
                 steps.append(_step(
                     "Friction angle — NOT computed (outside stated range)",
                     r"\phi' = \tan^{-1}\!\left[0.1 + 0.38\,\log_{10}\!\left(\dfrac{q_t}{\sigma'_v}\right)\right]",
-                    f"qt/σ'v = {ratio:.1f} is outside the Robertson & Campanella (1983) range of 10–1000 "
+                    f"qt/σ′_v = {ratio:.1f} is outside the Robertson & Campanella (1983) range of 10–1000 "
                     "— the correlation was not extrapolated, so no friction angle is reported",
                     None, None, "cpt_phi_rc", "Robertson & Campanella (1983)",
                 ))

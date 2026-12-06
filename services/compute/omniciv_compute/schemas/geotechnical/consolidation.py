@@ -5,13 +5,13 @@ settles, how long that takes, how far it has gone at a given time, or the
 coefficient of consolidation an oedometer test implies.
 
 A saturated clay loaded by Δσ sheds pore water slowly; as the excess pore
-pressure dissipates the effective stress rises from σ'₀ to σ'₀+Δσ and the layer
+pressure dissipates the effective stress rises from σ′₀ to σ′₀+Δσ and the layer
 compresses.  The **magnitude** of that primary settlement follows the
 one-dimensional compression law
 
-    Sc = (H₀ / (1+e₀)) · Cc · log₁₀(σ'f / σ'₀)          (normally consolidated)
+    Sc = (H₀ / (1+e₀)) · Cc · log₁₀(σ′f / σ′₀)          (normally consolidated)
 
-with a recompression branch (slope Cr) below the preconsolidation pressure σ'p
+with a recompression branch (slope Cr) below the preconsolidation pressure σ′p
 for an over-consolidated soil.  The **rate** follows Terzaghi's theory through
 the dimensionless time factor Tv = cv·t/H_dr² and the average degree of
 consolidation U(Tv).
@@ -27,8 +27,8 @@ Solve for
 
 Method (settlement magnitude)
 -----------------------------
-* ``index`` — the e–log σ' compression indices Cc / Cr (default).  Handles the
-  normally-consolidated, over-consolidated and load-crosses-σ'p cases.
+* ``index`` — the e–log σ′ compression indices Cc / Cr (default).  Handles the
+  normally-consolidated, over-consolidated and load-crosses-σ′p cases.
 * ``mv``    — the coefficient of volume compressibility: Sc = mv·Δσ·H₀.
 
 Lengths in m, stresses in kPa, cv in m²/yr, time in years (oedometer time in
@@ -52,7 +52,7 @@ class ConsolidationInput(BaseModel):
     )
     method: Literal["index", "mv"] = Field(
         default="index",
-        description="Settlement magnitude from the e–log σ' indices Cc/Cr (index) or the volume-compressibility coefficient mv",
+        description="Settlement magnitude from the e–log σ′ indices Cc/Cr (index) or the volume-compressibility coefficient mv",
     )
 
     # ── Compressible layer & stress state ──────────────────────────────────────
@@ -71,30 +71,30 @@ class ConsolidationInput(BaseModel):
         default=None, description="Initial (in-situ) void ratio e₀", gt=0, le=10,
     )
     sigma0: Optional[float] = Field(
-        default=None, description="Initial effective vertical stress at mid-layer σ'₀ (kPa) — in the unit given by stress_unit (default kPa). Give this OR overburden, not both", gt=0, le=1_000_000_000,
+        default=None, description="Initial effective vertical stress at mid-layer σ′₀ (kPa) — in the unit given by stress_unit (default kPa). Give this OR overburden, not both", gt=0, le=1_000_000_000,
     )
     overburden: OverburdenInput | None = Field(
-        default=None, description="H7 — derive σ'₀ from the soil layers instead (thicknesses and unit weights, the form exams give; depth_m is the mid-layer depth). Give this OR sigma0, not both",
+        default=None, description="H7 — derive σ′₀ from the soil layers instead (thicknesses and unit weights, the form exams give; depth_m is the mid-layer depth). Give this OR sigma0, not both",
     )
     delta_sigma: Optional[float] = Field(
-        default=None, description="Applied effective-stress increment Δσ (kPa) — in the unit given by stress_unit (default kPa); give this or σ'f", gt=0, le=1_000_000_000,
+        default=None, description="Applied effective-stress increment Δσ (kPa) — in the unit given by stress_unit (default kPa); give this or σ′f", gt=0, le=1_000_000_000,
     )
     sigma_f: Optional[float] = Field(
-        default=None, description="Final effective stress σ'f (kPa) — in the unit given by stress_unit (default kPa); alternative to Δσ", gt=0, le=1_000_000_000,
+        default=None, description="Final effective stress σ′f (kPa) — in the unit given by stress_unit (default kPa); alternative to Δσ", gt=0, le=1_000_000_000,
     )
     sigma_p: Optional[float] = Field(
         default=None,
-        description="Preconsolidation pressure σ'p (kPa) — in the unit given by stress_unit (default kPa); omit or ≤ σ'₀ = normally consolidated, > σ'₀ = over-consolidated",
+        description="Preconsolidation pressure σ′p (kPa) — in the unit given by stress_unit (default kPa); omit or ≤ σ′₀ = normally consolidated, > σ′₀ = over-consolidated",
         gt=0, le=1_000_000_000,
     )
 
     # ── Compressibility: index method ──────────────────────────────────────────
     Cc: Optional[float] = Field(
-        default=None, description="Compression index Cc (slope of the virgin e–log σ' line)", gt=0, le=5,
+        default=None, description="Compression index Cc (slope of the virgin e–log σ′ line)", gt=0, le=5,
     )
     Cr: Optional[float] = Field(
         default=None,
-        description="Recompression / swelling index Cr = Cs (slope below σ'p); defaults to Cc/10 for an over-consolidated soil if omitted",
+        description="Recompression / swelling index Cr = Cs (slope below σ′p); defaults to Cc/10 for an over-consolidated soil if omitted",
         ge=0, le=5,
     )
 
@@ -159,7 +159,7 @@ class ConsolidationInput(BaseModel):
                 raise ValueError("the oedometer specimen height is at most 200 mm (0.2 m)")
         need_final = self.delta_sigma is None and self.sigma_f is None
         if self.sigma0 is not None and self.overburden is not None:
-            raise ValueError("give the initial effective stress σ'₀ OR derive it from the soil layers (overburden), not both")
+            raise ValueError("give the initial effective stress σ′₀ OR derive it from the soil layers (overburden), not both")
 
         if self.solve_for in ("settlement", "time", "degree"):
             # time/degree only *need* settlement inputs when the user wants S too,
@@ -169,15 +169,15 @@ class ConsolidationInput(BaseModel):
 
         if self.solve_for == "settlement":
             if need_final:
-                raise ValueError("give the loading as an increment Δσ or a final stress σ'f")
+                raise ValueError("give the loading as an increment Δσ or a final stress σ′f")
             if self.method == "index":
                 if self.e0 is None or (self.sigma0 is None and self.overburden is None) or self.Cc is None:
-                    raise ValueError("the index method needs e₀, σ'₀ (directly, or derived from the soil layers) and Cc")
+                    raise ValueError("the index method needs e₀, σ′₀ (directly, or derived from the soil layers) and Cc")
             else:  # mv
                 if self.mv is None:
                     raise ValueError("the mv method needs the coefficient of volume compressibility mv")
                 if self.delta_sigma is None and self.sigma_f is None:
-                    raise ValueError("the mv method needs the stress increment Δσ (or σ'f with σ'₀)")
+                    raise ValueError("the mv method needs the stress increment Δσ (or σ′f with σ′₀)")
 
         elif self.solve_for == "time":
             if self.cv is None:
@@ -195,9 +195,9 @@ class ConsolidationInput(BaseModel):
             if self.spec_height is None or self.fit_time is None:
                 raise ValueError("back-calculating cv needs the specimen height and the fitting time (t₅₀ or t₉₀)")
 
-        # σ'p, when given for an OC calc, must sit above σ'₀ to mean anything.
+        # σ′p, when given for an OC calc, must sit above σ′₀ to mean anything.
         if self.sigma_p is not None and self.sigma0 is not None and self.sigma_p < self.sigma0 - 1e-9:
-            # σ'p below σ'₀ is physically odd (the soil would be loaded past its
+            # σ′p below σ′₀ is physically odd (the soil would be loaded past its
             # past maximum already); treat as normally consolidated but do not fail.
             pass
         return self

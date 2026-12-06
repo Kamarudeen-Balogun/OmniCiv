@@ -14,11 +14,11 @@ Soil model
   the shaft, ``q_b = N_c·c_u`` at the base with the deep-foundation
   ``N_c = 9``. ``c_u`` is the shaft average; the base may use its own
   ``c_u,base``.
-* **Sand (drained)** — the β-method (Burland): ``f_s = β·σ'_v`` with the
-  average over the pile ``f_s,avg = β·γ'·L/2``, and ``q_b = N_q·σ'_v(L)``
+* **Sand (drained)** — the β-method (Burland): ``f_s = β·σ′_v`` with the
+  average over the pile ``f_s,avg = β·γ′·L/2``, and ``q_b = N_q·σ′_v(L)``
   with the Prandtl–Reissner ``N_q`` (Meyerhof form, shared with
   ``geotech.bearing_capacity``). ``β`` may be supplied; when omitted it
-  defaults to Burland's ``β = (1 − sinφ')·tanφ'``. No critical-depth cap
+  defaults to Burland's ``β = (1 − sinφ′)·tanφ′``. No critical-depth cap
   is applied to ``q_b``.
 
 Code
@@ -29,7 +29,7 @@ Code
   for the cap: the final amended BS 8110-1:1997 (Amendment 3, 2005).
 * **EC7** (BS EN 1997-1 §7) — **Design Approach 1, Combination 2
   (DA1-C2, UK National Annex)**: partial factors on the ground strength
-  (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ'`` — the M2 set), the
+  (``γ_cu`` on ``c_u``, ``γ_φ`` on ``tanφ′`` — the M2 set), the
   correlation factor ``ξ`` on the calculated resistance, then the total
   resistance factor ``γ_t`` and the model factor ``γ_Rd`` (UK NA
   A.3.3.2): ``R_c;d = R_c;cal / (ξ·γ_t·γ_Rd)``, checked

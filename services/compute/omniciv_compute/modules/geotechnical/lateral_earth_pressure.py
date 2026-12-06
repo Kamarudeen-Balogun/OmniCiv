@@ -5,19 +5,19 @@ Coulomb** theory, in the **active, passive or at-rest** state, answering
 
 The lateral pressure of a cohesionless backfill grows linearly with depth,
 
-    σ_h(z) = K·σ'_v(z)              P = ½·K·γ·H²      (per metre run)
+    σ_h(z) = K·σ′_v(z)              P = ½·K·γ·H²      (per metre run)
 
-where ``K`` is the earth-pressure coefficient, ``σ'_v`` the vertical effective
+where ``K`` is the earth-pressure coefficient, ``σ′_v`` the vertical effective
 stress and ``H`` the retained height. Real walls carry a surcharge, cohesion, a
 water table, a sloping backfill and wall friction, so this engine builds the full
 pressure profile
 
-    σ_h(z) = clamp[ K·σ'_v(z) ∓ 2c√K , ≥0 (active) ]  +  u(z)
+    σ_h(z) = clamp[ K·σ′_v(z) ∓ 2c√K , ≥0 (active) ]  +  u(z)
 
 (the ∓2c√K term is a limiting-state term, active/passive only; at rest
 σ_h = K₀·σ′_v + u, with no cohesion term)
 
-point-by-point (surcharge folded into σ'_v, hydrostatic ``u`` below the water
+point-by-point (surcharge folded into σ′_v, hydrostatic ``u`` below the water
 table), integrates it **exactly** over the height for the resultant thrust and
 its line of action, and reports every term with a worked step so any real
 retaining problem reduces to a checkable hand calculation.
@@ -290,7 +290,7 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
     # limiting state and no cohesion intercept: σ_h = K₀·σ′_v (+ u).
     coh_term = -2.0 * c * sqrtK if condition == "active" else (2.0 * c * sqrtK if condition == "passive" else 0.0)
 
-    # ── Pressure profile (surcharge folded into σ'_v; hydrostatic added) ─────────
+    # ── Pressure profile (surcharge folded into σ′_v; hydrostatic added) ─────────
     def sig_eff_v(z: float) -> float:
         if dw is None or z <= dw:
             return q + gamma * z
@@ -306,7 +306,7 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
     def sig_h(z: float) -> float:
         return p_eff(z) + u(z)
 
-    # Tension-crack depth (active, cohesive): where K·σ'_v + coh_term = 0.
+    # Tension-crack depth (active, cohesive): where K·σ′_v + coh_term = 0.
     z_c = None
     if condition == "active" and c > 0 and p_eff(0.0) <= 0.0:
         lo, hi = 0.0, H
@@ -365,7 +365,7 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
     steps.append(_step(
         "Vertical effective stress and lateral pressure at the base",
         r"\sigma'_v=q+\gamma z\;(-\,\gamma_w\text{ below }d_w),\quad \sigma_h=K\sigma'_v\mp 2c\sqrt{K}+u",
-        f"σ'_v(H) = {sig_eff_v(H):.2f} kPa → σ_h(base) = {sigma_base:.2f} kPa"
+        f"σ′_v(H) = {sig_eff_v(H):.2f} kPa → σ_h(base) = {sigma_base:.2f} kPa"
         + (f";  water u(base) = {u(H):.2f} kPa" if dw is not None and dw < H else
            ";  no water table within the retained height, so u = 0 throughout"),
         round(sigma_base, 2), _KPA, "lep_pressure", cite,

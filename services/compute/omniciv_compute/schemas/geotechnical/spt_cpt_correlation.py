@@ -15,7 +15,7 @@ borehole log and a cone sounding of the same ground):
   3–4 m, 0.85 at 4–6 m, 0.95 at 6–10 m, 1.00 above 10 m); sampler
   ``CS`` (1.00 with liners, 1.20 without); borehole diameter ``CB``
   (1.00 at 65–115 mm, 1.05 at 150 mm, 1.15 at 200 mm); overburden
-  ``Cn = sqrt(pa/σ'v)`` with pa = 100 kPa (Liao & Whitman 1986), capped
+  ``Cn = sqrt(pa/σ′_v)`` with pa = 100 kPa (Liao & Whitman 1986), capped
   at 2.0.
 * ``cpt`` — cone resistance ``qc`` (with optional pore pressure ``u2``
   and cone area ratio ``a`` giving the corrected total resistance
@@ -67,7 +67,7 @@ class SptCptCorrelationInput(BaseModel):
     )
     sigma_v_eff: Optional[float] = Field(
         default=None,
-        description="Effective vertical stress σ'v at the test depth (kPa) — in the unit given by stress_unit (default kPa); overburden correction for SPT, normalising stress for CPT",
+        description="Effective vertical stress σ′_v at the test depth (kPa) — in the unit given by stress_unit (default kPa); overburden correction for SPT, normalising stress for CPT",
         gt=0, le=100_000_000,
     )
     energy_ratio: float = Field(
@@ -141,13 +141,13 @@ class SptCptCorrelationInput(BaseModel):
     # ── Overburden (H7) ───────────────────────────────────────────────────────
     overburden: OverburdenInput | None = Field(
         default=None,
-        description="H7 — derive the stresses at the test depth from the soil layers instead (thicknesses and unit weights, the form exams give; depth_m is the test depth). spt mode takes σ'v from it; cpt mode takes σv and σ'v. Give this OR the direct stresses, not both",
+        description="H7 — derive the stresses at the test depth from the soil layers instead (thicknesses and unit weights, the form exams give; depth_m is the test depth). spt mode takes σ′_v from it; cpt mode takes σv and σ′_v. Give this OR the direct stresses, not both",
     )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "SptCptCorrelationInput":
         # H13 — caps are on the canonical values: rod length at most 100 m,
-        # borehole diameter at most 300 mm, σ'v/σv/fs/u2 at most 100,000 kPa,
+        # borehole diameter at most 300 mm, σ′_v/σv/fs/u2 at most 100,000 kPa,
         # qc at most 1,000,000 kPa.
         canon_rod = self.rod_length / 1000.0 if self.rod_length_unit == "mm" else self.rod_length
         if canon_rod > 100:
@@ -167,7 +167,7 @@ class SptCptCorrelationInput(BaseModel):
             if self.N is None:
                 raise ValueError("spt mode requires the raw blow count N (blows per 300 mm)")
             if self.sigma_v_eff is None and self.overburden is None:
-                raise ValueError("spt mode requires the effective vertical stress σ'v at the test depth (kPa), directly or derived from the soil layers")
+                raise ValueError("spt mode requires the effective vertical stress σ′_v at the test depth (kPa), directly or derived from the soil layers")
             if self.qc is not None or self.sigma_v is not None:
                 raise ValueError("spt mode does not take CPT inputs (qc, σv) — use mode='cpt'")
         else:  # cpt
@@ -176,11 +176,11 @@ class SptCptCorrelationInput(BaseModel):
             if self.sigma_v is None and self.overburden is None:
                 raise ValueError("cpt mode requires the total vertical stress σv at the test depth (kPa), directly or derived from the soil layers")
             if self.sigma_v_eff is None and self.overburden is None:
-                raise ValueError("cpt mode requires the effective vertical stress σ'v at the test depth (kPa), directly or derived from the soil layers")
+                raise ValueError("cpt mode requires the effective vertical stress σ′_v at the test depth (kPa), directly or derived from the soil layers")
             if self.soil is None:
                 raise ValueError("cpt mode requires the soil type ('sand' or 'clay') at the test depth")
             if self.sigma_v_eff is not None and self.sigma_v is not None and self.sigma_v_eff > self.sigma_v:
-                raise ValueError("effective stress σ'v cannot exceed total stress σv")
+                raise ValueError("effective stress σ′_v cannot exceed total stress σv")
             if self.N is not None:
                 raise ValueError("cpt mode does not take the SPT blow count N — use mode='spt'")
         return self

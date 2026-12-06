@@ -7,14 +7,14 @@ oedometer test implies.
 Physics
 -------
 A load Δσ on a saturated clay is carried at first by excess pore water; as that
-water drains the effective stress climbs from σ'₀ to σ'₀+Δσ and the skeleton
+water drains the effective stress climbs from σ′₀ to σ′₀+Δσ and the skeleton
 compresses.  The primary settlement is the change in void ratio over the layer,
 
-    Sc = (H₀ / (1+e₀)) · Δe ,   Δe = Cc·log₁₀(σ'f/σ'₀)            (normally consolidated)
+    Sc = (H₀ / (1+e₀)) · Δe ,   Δe = Cc·log₁₀(σ′f/σ′₀)            (normally consolidated)
 
 with a flatter recompression branch (slope Cr) below the preconsolidation
-pressure σ'p for an over-consolidated soil, and a two-part expression when the
-load carries the stress from below σ'p to above it.  The **rate** obeys
+pressure σ′p for an over-consolidated soil, and a two-part expression when the
+load carries the stress from below σ′p to above it.  The **rate** obeys
 Terzaghi's one-dimensional theory through the time factor and the average degree
 of consolidation
 
@@ -36,7 +36,7 @@ Solve for
 * ``cv``         — the coefficient of consolidation from an oedometer t₅₀ (log)
                    or t₉₀ (root) fitting point.
 
-Method (settlement magnitude): ``index`` (Cc/Cr, e–log σ') or ``mv`` (Sc =
+Method (settlement magnitude): ``index`` (Cc/Cr, e–log σ′) or ``mv`` (Sc =
 mv·Δσ·H₀).  Deterministic, self-checking, fully transparent (docs/GUARDRAILS.md
 §4); the LLM must never reproduce this math.
 """
@@ -84,7 +84,7 @@ def _step(label, expression, substituted, value, unit, formula_id, citation, not
 # Pure kernels.
 # --------------------------------------------------------------------------- #
 def _sc_index(H0, e0, Cc, Cr, sigma0, sigma_f, sigma_p):
-    """Primary settlement by the e–log σ' indices. Returns
+    """Primary settlement by the e–log σ′ indices. Returns
     (Sc, delta_e, case, terms, coef) where terms lists each log-law branch."""
     coef = H0 / (1.0 + e0)
     is_oc = sigma_p is not None and sigma_p > sigma0 * (1.0 + 1e-9)
@@ -106,7 +106,7 @@ def _sc_index(H0, e0, Cc, Cr, sigma0, sigma_f, sigma_p):
                       "dlog": d1, "de": Cr * d1})
         terms.append({"branch": "virgin", "C": Cc, "s_from": sigma_p, "s_to": sigma_f,
                       "dlog": d2, "de": Cc * d2})
-        case = "over-consolidated (load crosses σ'p)"
+        case = "over-consolidated (load crosses σ′p)"
     delta_e = sum(t["de"] for t in terms)
     return coef * delta_e, delta_e, case, terms, coef
 
@@ -127,8 +127,8 @@ def _U_from_Tv(Tv: float) -> float:
 
 
 def _e_log_curve(e0, Cc, Cr, sigma0, sigma_f, sigma_p, is_oc):
-    """Sample the e–log σ' compression path for the figure (recompression slope
-    Cr up to σ'p, then virgin slope Cc)."""
+    """Sample the e–log σ′ compression path for the figure (recompression slope
+    Cr up to σ′p, then virgin slope Cc)."""
     s_lo = min(sigma0, sigma_f) / 3.0
     s_hi = max(sigma0, sigma_f) * 3.0
     sp = sigma_p if (is_oc and sigma_p is not None) else sigma0
@@ -183,7 +183,7 @@ def _resolve_final(model):
     """Final effective stress and increment from whichever the user supplied.
     Either may be absent in the time / degree modes (the settlement magnitude is
     optional there), so return (None, None) rather than raising when neither the
-    final stress σ'f nor the increment Δσ' is given."""
+    final stress σ′f nor the increment Δσ′ is given."""
     if model.sigma_f is not None:
         sf = float(model.sigma_f)
         ds = sf - float(model.sigma0) if model.sigma0 is not None else None
@@ -251,7 +251,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
     if stress_converted:
         updates: dict = {}
         parts = []
-        for name, sym in (("sigma0", "σ'₀"), ("delta_sigma", "Δσ"), ("sigma_f", "σ'f"), ("sigma_p", "σ'p")):
+        for name, sym in (("sigma0", "σ′₀"), ("delta_sigma", "Δσ"), ("sigma_f", "σ′f"), ("sigma_p", "σ′p")):
             v = getattr(model, name)
             if v is not None:
                 updates[name] = v * 1000.0
@@ -276,7 +276,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             note="The exam gives the specimen height in m while the oedometer works in mm — converted here, not assumed.",
         ))
 
-    # ── H7: σ'₀ from the soil layers when given ─────────────────────────────
+    # ── H7: σ′₀ from the soil layers when given ─────────────────────────────
     sigma0_derived = model.overburden is not None
     if sigma0_derived:
         ob = overburden_stress(
@@ -291,7 +291,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
     if solve == "settlement":
         sf, ds = _resolve_final(model)
         if sf is None or sf <= 0:
-            limitations.append("the final effective stress is not positive — check σ'₀ and Δσ")
+            limitations.append("the final effective stress is not positive — check σ′₀ and Δσ")
             checks.assert_true("valid_stress", False, "final effective stress must be positive")
             return _fail(model, steps, checks, limitations, cite, "cons_settlement_nc")
 
@@ -302,7 +302,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             steps.append(_step(
                 "Primary settlement from the volume-compressibility coefficient",
                 r"S_c = m_v\,\Delta\sigma'\,H_0",
-                f"S_c = {model.mv:g}·{ds:g}·{model.H0:g}/1000 = {Sc:.4f} m  (m_v in m²/MN, Δσ' in kPa)",
+                f"S_c = {model.mv:g}·{ds:g}·{model.H0:g}/1000 = {Sc:.4f} m  (m_v in m²/MN, Δσ′ in kPa)",
                 round(Sc, 4), _M, "cons_settlement_mv", cite,
                 note="mv is the secant compressibility over this stress increment",
             ))
@@ -330,10 +330,10 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             ]
         else:  # index method
             if model.sigma0 is None or model.e0 is None or model.Cc is None:
-                return _fail(model, steps, checks, ["index method needs e₀, σ'₀ and Cc"], cite, "cons_settlement_nc")
+                return _fail(model, steps, checks, ["index method needs e₀, σ′₀ and Cc"], cite, "cons_settlement_nc")
             if sf <= model.sigma0:
-                limitations.append("the final stress does not exceed σ'₀ (no net loading) — no consolidation settlement")
-                checks.assert_true("net_loading", False, "σ'f must exceed σ'₀ for consolidation")
+                limitations.append("the final stress does not exceed σ′₀ (no net loading) — no consolidation settlement")
+                checks.assert_true("net_loading", False, "σ′f must exceed σ′₀ for consolidation")
                 return _fail(model, steps, checks, limitations, cite, "cons_settlement_nc")
             Cr = model.Cr if model.Cr is not None else (model.Cc / 10.0)
             is_oc = model.sigma_p is not None and model.sigma_p > model.sigma0 * (1.0 + 1e-9)
@@ -343,15 +343,15 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
             OCR = (model.sigma_p / model.sigma0) if (model.sigma_p and model.sigma0) else 1.0
             fid = {"normally consolidated": "cons_settlement_nc",
                    "over-consolidated (recompression only)": "cons_settlement_oc",
-                   "over-consolidated (load crosses σ'p)": "cons_settlement_oc_crossing"}[case]
+                   "over-consolidated (load crosses σ′p)": "cons_settlement_oc_crossing"}[case]
 
             if is_oc:
                 steps.append(_step(
                     "Over-consolidation ratio",
                     r"OCR = \dfrac{\sigma'_p}{\sigma'_0}",
                     f"OCR = {model.sigma_p:g}/{model.sigma0:g} = {OCR:.2f}"
-                    + (" → load stays below σ'p (recompression only)" if len(terms) == 1
-                       else " → load crosses σ'p (recompression then virgin)"),
+                    + (" → load stays below σ′p (recompression only)" if len(terms) == 1
+                       else " → load crosses σ′p (recompression then virgin)"),
                     round(OCR, 2), "", "cons_ocr", cite,
                 ))
             # Per-branch void-ratio change.
@@ -394,10 +394,10 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
                 results.append({"key": "OCR", "symbol": "OCR", "label": "Over-consolidation ratio",
                                 "value": round(OCR, 2), "unit": "", "classification": "intermediate"})
             curve, e_at = _e_log_curve(model.e0, model.Cc, Cr, model.sigma0, sf, model.sigma_p, is_oc)
-            markers = [{"label": "σ'₀", "sigma": round(model.sigma0, 2), "e": round(e_at(model.sigma0), 4)}]
+            markers = [{"label": "σ′₀", "sigma": round(model.sigma0, 2), "e": round(e_at(model.sigma0), 4)}]
             if is_oc:
-                markers.append({"label": "σ'p", "sigma": round(model.sigma_p, 2), "e": round(e_at(model.sigma_p), 4)})
-            markers.append({"label": "σ'f", "sigma": round(sf, 2), "e": round(e_at(sf), 4)})
+                markers.append({"label": "σ′p", "sigma": round(model.sigma_p, 2), "e": round(e_at(model.sigma_p), 4)})
+            markers.append({"label": "σ′f", "sigma": round(sf, 2), "e": round(e_at(sf), 4)})
             plot.update({"mode": "settlement", "curve": curve, "markers": markers,
                          "Cc": model.Cc, "Cr": round(Cr, 4), "e0": model.e0,
                          "Sc": round(Sc, 4), "case": case})
@@ -587,7 +587,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
     assumptions = [
         "Terzaghi one-dimensional consolidation: vertical drainage and vertical strain only; fully saturated soil",
         "primary consolidation only — secondary compression (creep) is separate and not included",
-        ("compression follows the e–log σ' law with constant indices Cc / Cr" if solve == "settlement" and model.method == "index"
+        ("compression follows the e–log σ′ law with constant indices Cc / Cr" if solve == "settlement" and model.method == "index"
          else "settlement is linear in the increment through mv over this stress range" if solve == "settlement"
          else "uniform initial excess pore pressure; cv constant over the increment"),
     ]
@@ -595,7 +595,7 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
         "one increment, one homogeneous layer — stage layering, smear and radial (PVD) drainage need the layered/axisymmetric forms",
         "secondary (creep) settlement and immediate (elastic) settlement are reported by other checks, not here",
         ("the two-part U–Tv relation is Terzaghi's standard approximation (±~1% near U = 60%)"
-         if solve in ("time", "degree", "cv") else "σ'₀ is taken at mid-layer; split a thick layer into sublayers for a varying Δσ"),
+         if solve in ("time", "degree", "cv") else "σ′₀ is taken at mid-layer; split a thick layer into sublayers for a varying Δσ"),
     ]
 
     status = "ok" if checks.all_passed else "anomaly"

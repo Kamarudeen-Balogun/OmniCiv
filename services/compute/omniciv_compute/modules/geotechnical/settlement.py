@@ -27,12 +27,12 @@ Methods
 * ``schmertmann`` — Schmertmann (1970, as modified 1978) strain-influence
   factor method for sands: S = C1·C2·Δp·Σ(I_z/E_s·Δz). The 1978 profile
   starts at I_z = 0.1 at the base for a square / circular footing and 0.2 for
-  a strip, rises linearly to I_zp = 0.5 + 0.1·√(Δp/σ'_vp) at depth B/2 below
+  a strip, rises linearly to I_zp = 0.5 + 0.1·√(Δp/σ′_vp) at depth B/2 below
   the base (square / circular) or B (strip), then falls to zero at 2B (square)
   or 4B (strip); rectangular footings interpolate linearly in L/B between the
   two, which is Schmertmann's own recommendation. (The original 1970 profile
   started at zero at the base — superseded by the 1978 modification — and
-  understates settlement by 4–7%.) C1 = 1 − 0.5·σ'_v0/Δp (≥ 0.5) corrects for
+  understates settlement by 4–7%.) C1 = 1 − 0.5·σ′_v0/Δp (≥ 0.5) corrects for
   embedment; C2 = 1 + 0.2·log₁₀(t/0.1) allows for creep with time. The I_z
   integral over each layer is exact for the piecewise-linear profile.
 
@@ -295,7 +295,7 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Effective overburden at the base and at the I_z peak",
             r"\sigma'_{v0}=\gamma D_f,\quad \sigma'_{vp}=\gamma\,(D_f+z_p)",
-            f"σ'_v0 = {gamma:g}·{model.Df:g} = {s_v0:.2f} kPa;  z_p = {zp:.3f} m → σ'_vp = {gamma:g}·{model.Df + zp:.3f} = {s_vp:.2f} kPa",
+            f"σ′_v0 = {gamma:g}·{model.Df:g} = {s_v0:.2f} kPa;  z_p = {zp:.3f} m → σ′_vp = {gamma:g}·{model.Df + zp:.3f} = {s_vp:.2f} kPa",
             round(s_vp, 2), _KPA, "set_schmertmann", cite,
             note=(f"L/B = {LB:.2f} interpolates the I_z profile between the square "
                   f"(peak B/2, depth 2B) and strip (peak B, depth 4B) shapes"
