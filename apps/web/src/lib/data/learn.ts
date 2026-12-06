@@ -966,11 +966,11 @@ const MOHR_COULOMB: Course = {
     {
       id: "mc-maxshear",
       topic: "mohr-circle",
-      prompt: "A specimen has σ₁ = 360 kPa and σ₃ = 140 kPa. What is the maximum shear stress acting in it?",
+      prompt: "A specimen has effective stresses σ₁′ = 360 kPa and σ₃′ = 140 kPa. What is the maximum shear stress acting in it?",
       choices: ["220 kPa", "110 kPa", "500 kPa", "180 kPa"],
       answer: 1,
       points: 20,
-      explanation: "Maximum shear = circle radius t = (σ₁ − σ₃)/2 = (360 − 140)/2 = 110 kPa (at the top of the circle).",
+      explanation: "Maximum shear = circle radius t = (σ₁′ − σ₃′)/2 = (360 − 140)/2 = 110 kPa (at the top of the circle).",
     },
     // Order the steps: the engine reduces each specimen in a fixed sequence,
     // and each step needs the one before it. Labels come straight from the
@@ -1146,12 +1146,12 @@ const MOHR_COULOMB: Course = {
       id: "mc-maxshear-fresh",
       topic: "mohr-circle",
       prompt:
-        "A specimen has σ₁ = 500 kPa and σ₃ = 200 kPa. What is the maximum shear stress acting in it?",
+        "A specimen has effective stresses σ₁′ = 500 kPa and σ₃′ = 200 kPa. What is the maximum shear stress acting in it?",
       choices: ["150 kPa", "300 kPa", "350 kPa", "100 kPa"],
       answer: 0,
       points: 20,
       explanation:
-        "τ_max = (σ₁ − σ₃)/2 = (500 − 200)/2 = 150 kPa — the radius of the Mohr circle, acting on planes at 45° to the principal planes.",
+        "τ_max = (σ₁′ − σ₃′)/2 = (500 − 200)/2 = 150 kPa — the radius of the Mohr circle, acting on planes at 45° to the principal planes.",
     },
     {
       id: "mc-eff-num",
