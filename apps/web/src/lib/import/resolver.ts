@@ -347,6 +347,38 @@ export const IMPORT_SCHEMAS: Record<string, ImportSchema> = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Template CSV                                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Build the downloadable template for a schema: the canonical column
+ * headers (field labels) plus one row per sample set, zipped by index.
+ * The template is the published file structure — what the upload form
+ * shows and what a user can fill in and upload back.
+ */
+export function buildTemplateCsv(schema: ImportSchema): string {
+  const header = schema.fields.map((f) => csvCell(f.label)).join(",");
+  const rows: string[] = [];
+  const n = Math.max(1, ...schema.fields.map((f) => f.sample?.length ?? 0));
+  for (let i = 0; i < n; i++) {
+    rows.push(
+      schema.fields
+        .map((f) => {
+          const s = f.sample ?? [];
+          const v = s.length ? s[Math.min(i, s.length - 1)] : "";
+          return csvCell(String(v));
+        })
+        .join(","),
+    );
+  }
+  return [header, ...rows].join("\n") + "\n";
+}
+
+function csvCell(v: string): string {
+  return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/* ------------------------------------------------------------------ */
 /* Resolver                                                            */
 /* ------------------------------------------------------------------ */
 

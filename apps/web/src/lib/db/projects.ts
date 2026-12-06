@@ -10,6 +10,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Tables, TablesInsert } from "@/lib/db/database.types";
 import { MODULE_NAMES, resultSummary } from "@/lib/compute/result-meta";
 import { resolveDatasetMethod, resolveDatasetGrid, methodHasWizardImport, type DatasetGrid } from "@/lib/compute/dataset-prefill";
+import { screenUploadText } from "@/lib/import/screen";
+import { IMPORT_SCHEMAS } from "@/lib/import/resolver";
 import { BLANK_TEMPLATE_KEY } from "@/lib/data/project-templates";
 import { isSeededProject } from "@/lib/data/projects";
 import type {
@@ -820,9 +822,11 @@ export type CreateDatasetInput = {
   kind?: string; // schema_key, free text (e.g. "triaxial-cu", "atterberg")
   standard?: string; // source standard label (e.g. "BS 1377-2")
   data?: string; // optional pasted CSV/TSV — used to count rows and detect columns
+  /** True when the data came from a picked file rather than a paste. */
+  upload?: boolean;
 };
 export type CreateDatasetResult =
-  | { ok: true; slug: string; name: string }
+  | { ok: true; slug: string; name: string; corrections?: string[]; storedAs?: string | null }
   | { ok: false; error: string };
 
 /** Pasted rows are stored so "Load into wizard" has real data to load. A
@@ -864,14 +868,20 @@ function parsePastedData(text: string): {
 
 /**
  * Register a dataset in a project. This is the write half behind the "Upload"
- * action on the project Data tab. Until R2 file storage is wired, we honestly
- * record the dataset's identity and — when the user pastes their CSV — a
- * verified row count and column list, marking it `pending` (not yet validated
- * against a standard schema). The slug is unique across ALL projects — the DB
- * index datasets_slug_uniq is global on slug, so the collision check must not
- * filter by project (loading the same samples into a second project used to
- * fail with a duplicate-key error) — and sort_order is max+1 so it sorts
- * newest-first exactly like `fetchDatasets`.
+ * action on the project Data tab. Every upload is screened BEFORE anything
+ * is stored (size/binary/markup/formula checks in lib/import/screen — the
+ * file is treated as plain text and never executed), and it is stored under
+ * a random name, never the user's filename. When the kind matches a known
+ * import schema, the grid is run through that schema's resolver at
+ * registration: near-miss headers are corrected to the canonical columns
+ * (the corrections are reported, never silent), and a grid that doesn't fit
+ * the declared kind is refused outright instead of registering as a pending
+ * record that can only fail later. A kind with no schema keeps the old
+ * lenient path (screened, stored as pasted). The slug is unique across ALL
+ * projects — the DB index datasets_slug_uniq is global on slug, so the
+ * collision check must not filter by project (loading the same samples
+ * into a second project used to fail with a duplicate-key error) — and
+ * sort_order is max+1 so it sorts newest-first exactly like `fetchDatasets`.
  */
 export async function createDataset(input: CreateDatasetInput): Promise<CreateDatasetResult> {
   const name = input.name?.trim();
@@ -882,6 +892,14 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
   if (!projectId) return { ok: false, error: "Project not found." };
   const editError = await requireProjectEditor(db, userId, projectId);
   if (editError) return { ok: false, error: editError };
+
+  // Screen the upload first: nothing is stored until it passes.
+  let storedAs: string | null = null;
+  if (input.data) {
+    const screened = screenUploadText(input.data);
+    if (!screened.ok) return { ok: false, error: screened.error };
+    storedAs = screened.storedAs;
+  }
 
   // Unique slug across all projects — the DB index is global on slug
   // (append -2, -3, … on collision).
@@ -905,19 +923,53 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
   const sortOrder = (maxRow?.sort_order ?? 0) + 1;
 
   const summary = input.data ? parsePastedData(input.data) : null;
+
+  // When the kind matches a known schema, resolve the grid now: correct
+  // near-miss headers to the canonical columns and refuse a grid that
+  // doesn't fit the declared kind. The stored grid is the RESOLVED one —
+  // canonical headers, clean numbers — so what was accepted is exactly
+  // what the wizard will load.
+  let storedGrid: DatasetGrid | null = summary?.grid ?? null;
+  let corrections: string[] = [];
+  let method: string | null = null;
+  if (summary?.grid) {
+    method = input.kind ? resolveDatasetMethod(input.kind) : null;
+    if (method) {
+      const resolved = resolveDatasetGrid(summary.grid, method);
+      if (!resolved.ok) {
+        return {
+          ok: false,
+          error: `Doesn't fit the “${IMPORT_SCHEMAS[method].title}” structure: ${resolved.error ?? "the columns don't match."}`,
+        };
+      }
+      const schema = IMPORT_SCHEMAS[method];
+      storedGrid = {
+        columns: schema.fields.map((f) => f.label),
+        rows: resolved.rows.map((r) => schema.fields.map((f) => String(r[f.key]))),
+      };
+      corrections = resolved.warnings ?? [];
+    }
+  }
+
   // The validation report says how many rows were actually stored — the
   // count is only honest once the payload write succeeds (see below).
   const buildReport = (stored: number): Json => ({
     mode: "manual",
-    columns: summary?.columns ?? [],
+    source: input.upload ? "upload" : "paste",
+    stored_as: storedAs,
+    method,
+    columns: storedGrid?.columns ?? [],
     rows_counted: summary?.rowCount ?? 0,
     rows_stored: stored,
+    corrections,
     note:
       stored > 0
-        ? `Registered by paste. Not yet validated against a schema — file upload and automated validation are coming. First ${stored} row(s) stored for loading into the wizard.`
-        : "Registered by paste. Not yet validated against a schema — file upload and automated validation are coming.",
+        ? method
+          ? `Screened on upload and matched to the “${IMPORT_SCHEMAS[method].title}” structure — headers corrected where needed (see corrections). Run Validate to confirm the validated state.`
+          : `Screened on upload and stored. No schema matches this kind — run Validate to check it against a method.`
+        : "Registered without data.",
   });
-  const validationReport: Json | null = summary ? buildReport(summary.grid?.rows.length ?? 0) : null;
+  const validationReport: Json | null = summary ? buildReport(storedGrid?.rows.length ?? 0) : null;
 
   const row: TablesInsert<"datasets"> = {
     project_id: projectId,
@@ -926,12 +978,12 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
     slug,
     schema_key: input.kind?.trim() || null,
     standard: input.standard?.trim() || null,
-    source: "manual",
+    source: input.upload ? "upload" : "manual",
     validation_status: "pending",
     row_count: summary?.rowCount ?? 0,
-    storage_path: null,
+    storage_path: storedAs,
     validation_report: validationReport,
-    data_payload: (summary?.grid ?? null) as unknown as Json | null,
+    data_payload: (storedGrid ?? null) as unknown as Json | null,
     sort_order: sortOrder,
   };
   let { error } = await db.from("datasets").insert(row);
@@ -947,7 +999,7 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
     ({ error } = await db.from("datasets").insert(fallback));
   }
   if (error) return { ok: false, error: `Could not create dataset: ${error.message}` };
-  return { ok: true, slug, name };
+  return { ok: true, slug, name, corrections, storedAs };
 }
 
 export type ValidateDatasetResult =
