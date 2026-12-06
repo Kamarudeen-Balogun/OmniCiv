@@ -5,10 +5,10 @@ import { fmtTick } from "./plot-utils";
  * (1-D primary consolidation, Terzaghi). Three components, each framed on its own
  * and matched to one of the engine's plot modes:
  *
- *   • ConsolidationCompressionCurve — the e–log σ' compression path (settlement /
- *     index mode). Void ratio falls along a log stress axis; σ'₀, the optional
- *     preconsolidation pressure σ'p, and the final stress σ'f are marked, and the
- *     drop in void ratio between σ'₀ and σ'f is the settlement's whole story.
+ *   • ConsolidationCompressionCurve — the e–log σ′ compression path (settlement /
+ *     index mode). Void ratio falls along a log stress axis; σ′₀, the optional
+ *     preconsolidation pressure σ′p, and the final stress σ′f are marked, and the
+ *     drop in void ratio between σ′₀ and σ′f is the settlement's whole story.
  *
  *   • ConsolidationRateCurve — Terzaghi's average degree of consolidation U
  *     against the time factor T_v (time / degree / cv modes). The curve rises and
@@ -19,11 +19,11 @@ import { fmtTick } from "./plot-utils";
  *   • ConsolidationLayerSchematic — the layer before and after primary
  *     consolidation (mv method): two columns to one scale, the settled column
  *     shorter by exactly the vertical strain, with the settlement S_c bracketed
- *     between their tops and the stress climbing σ'₀ → σ'f under the load Δσ.
+ *     between their tops and the stress climbing σ′₀ → σ′f under the load Δσ.
  *
  * Nothing is derived in the drawing — every ordinate, marker and value comes from
  * the engine. Defaults reproduce the flagship normally-consolidated clay
- * (H₀ = 6 m, e₀ = 0.90, Cc = 0.30, σ'₀ = 100 kPa, Δσ = 120 kPa ⇒ Sc = 0.324 m).
+ * (H₀ = 6 m, e₀ = 0.90, Cc = 0.30, σ′₀ = 100 kPa, Δσ = 120 kPa ⇒ Sc = 0.324 m).
  */
 
 const MONO = "JetBrains Mono, monospace";
@@ -69,8 +69,8 @@ function buildCompression(
 
 const DEFAULT_COMPRESSION = buildCompression(0.9, 0.3, 0.03, 100, 220);
 const DEFAULT_COMP_MARKERS = [
-  { label: "σ'₀", sigma: 100, e: 0.9 },
-  { label: "σ'f", sigma: 220, e: 0.7973 },
+  { label: "σ′₀", sigma: 100, e: 0.9 },
+  { label: "σ′f", sigma: 220, e: 0.7973 },
 ];
 const DEFAULT_RATE = buildRate(0.848);
 
@@ -88,7 +88,7 @@ function logTicks(lo: number, hi: number): number[] {
   return out;
 }
 
-// ── Compression e–log σ' curve (settlement / index) ────────────────────────────
+// ── Compression e–log σ′ curve (settlement / index) ────────────────────────────
 
 type CompPt = { sigma: number; e: number };
 type CompMarker = { label: string; sigma: number; e: number };
@@ -96,7 +96,7 @@ type CompMarker = { label: string; sigma: number; e: number };
 /**
  * Void ratio down a logarithmic effective-stress axis — the virgin (and, when
  * over-consolidated, recompression) compression line the engine sampled. The
- * settlement is read straight off it: the void ratio drops from e(σ'₀) to e(σ'f),
+ * settlement is read straight off it: the void ratio drops from e(σ′₀) to e(σ′f),
  * and Sc = H₀·Δe/(1+e₀).
  */
 export function ConsolidationCompressionCurve({
@@ -192,7 +192,7 @@ export function ConsolidationCompressionCurve({
         {/* plot frame */}
         <rect x={padL} y={padT} width={plotW} height={plotH} fill="none" stroke="var(--border-strong)" strokeWidth={1} />
 
-        {/* log σ' ticks */}
+        {/* log σ′ ticks */}
         {xTicks.map((t) => (
           <line key={`gx${t}`} x1={px(t)} x2={px(t)} y1={padT} y2={bottomY} stroke="var(--grid-line)" strokeWidth={1} />
         ))}
@@ -397,7 +397,7 @@ export function ConsolidationRateCurve({
 /**
  * The clay layer before and after primary consolidation, drawn to one scale: the
  * settled column is shorter by exactly the vertical strain, the settlement S_c is
- * bracketed between the two tops, and the effective stress climbs σ'₀ → σ'f under
+ * bracketed between the two tops, and the effective stress climbs σ′₀ → σ′f under
  * the applied increment Δσ.
  */
 export function ConsolidationLayerSchematic({
@@ -473,7 +473,7 @@ export function ConsolidationLayerSchematic({
           S_c = {Sc != null ? fmtTick(Sc) : "—"} {lengthUnit}
         </text>
         <text x={24} y={32} fill="var(--text-muted)" style={{ fontSize: 9, fontFamily: MONO }}>
-          ε_v = {strain != null ? fmtTick(strain) : "—"}%   Δσ' = {deltaSigma != null ? fmtTick(deltaSigma) : "—"} {stressUnit}
+          ε_v = {strain != null ? fmtTick(strain) : "—"}%   Δσ′ = {deltaSigma != null ? fmtTick(deltaSigma) : "—"} {stressUnit}
         </text>
 
         {/* applied load Δσ over both columns — one label, over the AFTER

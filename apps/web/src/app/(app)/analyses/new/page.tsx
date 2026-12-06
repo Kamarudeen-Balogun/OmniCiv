@@ -156,7 +156,7 @@ async function resolvePrefill(searchParams?: {
         // Validatable but not loadable: the dataset's rows are a record the
         // validator can check, but this method's wizard form takes derived
         // values, not trial rows — so there is nothing to fill. (Consolidation:
-        // the oedometer curve validates, the form takes Cc/e₀/σ'₀.)
+        // the oedometer curve validates, the form takes Cc/e₀/σ′₀.)
         prefill.dataset = {
           id: loaded.id,
           name: loaded.name,

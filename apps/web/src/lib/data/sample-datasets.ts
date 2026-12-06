@@ -9,7 +9,7 @@ import { COMPRESSION } from "@/lib/compute/consolidation-example";
  * Atterberg trials use the import resolver's own sample values, the
  * triaxial specimens likewise, the sieve stack uses the particle-size
  * schema's sample values, and the oedometer curve is the engine's own
- * flagship consolidation compression curve (e–log σ', e₀ = 0.90, Cc =
+ * flagship consolidation compression curve (e–log σ′, e₀ = 0.90, Cc =
  * 0.30). They are labelled "Sample — …" in the name (and shown with a
  * Sample chip on the Data tab) so they can never be mistaken for real
  * borehole data, and they delete like any dataset. They register as
@@ -71,7 +71,7 @@ export const SAMPLE_DATASETS: SampleDataset[] = [
     kind: "consolidation",
     standard: "BS 1377-5",
     data: [
-      "Effective stress σ',Void ratio e",
+      "Effective stress σ′,Void ratio e",
       ...COMPRESSION.map((p) => `${p.sigma},${p.e}`),
     ].join("\n"),
   },

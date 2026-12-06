@@ -321,15 +321,15 @@ export const IMPORT_SCHEMAS: Record<string, ImportSchema> = {
   },
   consolidation: {
     method: "consolidation",
-    title: "Oedometer curve (e–log σ')",
-    hint: "One row per oedometer load increment: the applied effective stress σ' and the void ratio e measured at the end of the increment. The points form the e–log σ' compression curve the consolidation indices (Cc/Cr) are read from. The consolidation wizard takes those derived indices as scalars, so this dataset validates the curve record — it does not load into the wizard.",
+    title: "Oedometer curve (e–log σ′)",
+    hint: "One row per oedometer load increment: the applied effective stress σ′ and the void ratio e measured at the end of the increment. The points form the e–log σ′ compression curve the consolidation indices (Cc/Cr) are read from. The consolidation wizard takes those derived indices as scalars, so this dataset validates the curve record — it does not load into the wizard.",
     minRows: 2,
     fields: [
       {
         key: "pressure",
-        label: "Effective stress σ'",
+        label: "Effective stress σ′",
         unit: "kPa",
-        aliases: ["effective stress", "pressure", "stress", "sigma", "σ'", "vertical stress", "applied pressure", "load", "consolidation pressure", "oedometer pressure", "sigma prime"],
+        aliases: ["effective stress", "pressure", "stress", "sigma", "σ′", "vertical stress", "applied pressure", "load", "consolidation pressure", "oedometer pressure", "sigma prime"],
         min: 0,
         max: 100000,
         sample: COMPRESSION.map((p) => p.sigma),

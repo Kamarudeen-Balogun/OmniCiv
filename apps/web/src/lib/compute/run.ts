@@ -1722,7 +1722,7 @@ export function mapPlot(e: EngineResponse): PlotSpec | null {
     return {
       kind: "consolidation",
       mode,
-      // settlement (index): the e–log σ' compression path with σ'₀ / σ'p / σ'f marked
+      // settlement (index): the e–log σ′ compression path with σ′₀ / σ′p / σ′f marked
       compression:
         mode === "settlement"
           ? ((p.curve as { sigma: number; e: number }[] | undefined) ?? [])
@@ -2998,7 +2998,7 @@ export type ComputeBody = {
   spMode?: string; // "spt" | "cpt"
   spStandard?: string; // "BS" | "ASTM"
   spN?: number; // raw SPT blow count N (blows/300 mm) — spt mode
-  spSigmaEff?: number; // effective vertical stress σ'v (kPa)
+  spSigmaEff?: number; // effective vertical stress σ′_v (kPa)
   spER?: number; // hammer energy ratio ER (%) — spt mode
   spRod?: number; // rod length (m) — spt mode
   spLiners?: boolean; // sampler with liners — spt mode
@@ -3676,12 +3676,12 @@ export type ComputeBody = {
   consMethod?: string; // "index" (Cc/Cr) | "mv"
   consH0?: number | null; // compressible layer thickness H₀ (m)
   consE0?: number | null; // initial void ratio e₀ (index method)
-  consSigma0?: number | null; // initial effective stress σ'₀ (kPa)
-  consDeltaSigma?: number | null; // stress increment Δσ' (kPa) — give this or σ'f
-  consSigmaF?: number | null; // final effective stress σ'f (kPa) — alt to Δσ'
-  consSigmaP?: number | null; // preconsolidation pressure σ'p (kPa) — over-consolidated
-  consCc?: number | null; // compression index Cc (virgin e–log σ' slope)
-  consCr?: number | null; // recompression index Cr (below σ'p; default Cc/10)
+  consSigma0?: number | null; // initial effective stress σ′₀ (kPa)
+  consDeltaSigma?: number | null; // stress increment Δσ′ (kPa) — give this or σ′f
+  consSigmaF?: number | null; // final effective stress σ′f (kPa) — alt to Δσ′
+  consSigmaP?: number | null; // preconsolidation pressure σ′p (kPa) — over-consolidated
+  consCc?: number | null; // compression index Cc (virgin e–log σ′ slope)
+  consCr?: number | null; // recompression index Cr (below σ′p; default Cc/10)
   consMv?: number | null; // coefficient of volume compressibility mv (m²/MN)
   consCv?: number | null; // coefficient of consolidation cv (m²/yr) — time / degree
   consDrainage?: string; // "double" (H_dr = H₀/2) | "single" (H_dr = H₀)
@@ -5014,7 +5014,7 @@ const MODULES: Record<string, ModuleSpec> = {
       const overburden = buildOverburden(b);
       // The stresses come from the soil layers OR directly — never both.
       if (overburden) {
-        // spt mode takes σ'v from it; cpt mode takes σv and σ'v.
+        // spt mode takes σ′_v from it; cpt mode takes σv and σ′_v.
       } else if (!(sigmaEff > 0)) {
         return null;
       }
@@ -5061,11 +5061,11 @@ const MODULES: Record<string, ModuleSpec> = {
       if (b.spMode === "cpt") {
         rows.push({ label: "Cone resistance qc", value: `${b.spQc ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
         if (!buildOverburden(b)) rows.push({ label: "Total stress σv", value: `${b.spSigmaV ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
-        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
+        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ′_v", value: `${b.spSigmaEff ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
         rows.push({ label: "Soil", value: `${b.spSoil ?? "?"}` });
       } else {
         rows.push({ label: "Raw blow count N", value: `${b.spN ?? "?"} blows/300 mm` });
-        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ'v", value: `${b.spSigmaEff ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
+        if (!buildOverburden(b)) rows.push({ label: "Effective stress σ′_v", value: `${b.spSigmaEff ?? "?"} ${b.spStressUnit === "MPa" ? "MPa" : "kPa"}` });
         rows.push({ label: "Energy ratio ER", value: `${b.spER ?? 60}%` });
         rows.push({ label: "Rod length", value: `${b.spRod ?? 10} ${b.spRodLengthUnit === "mm" ? "mm" : "m"}` });
       }
@@ -7734,10 +7734,10 @@ const MODULES: Record<string, ModuleSpec> = {
         } else if (b.consMv != null) {
           rows.push({ label: "Volume compressibility mv", value: `${b.consMv} m²/MN` });
         }
-        if (b.consSigma0 != null && !buildOverburden(b)) rows.push({ label: "Initial stress σ'₀", value: `${b.consSigma0} kPa` });
-        if (b.consDeltaSigma != null) rows.push({ label: "Stress increment Δσ'", value: `${b.consDeltaSigma} kPa` });
-        if (b.consSigmaF != null) rows.push({ label: "Final stress σ'f", value: `${b.consSigmaF} kPa` });
-        if (b.consSigmaP != null) rows.push({ label: "Preconsolidation σ'p", value: `${b.consSigmaP} kPa` });
+        if (b.consSigma0 != null && !buildOverburden(b)) rows.push({ label: "Initial stress σ′₀", value: `${b.consSigma0} kPa` });
+        if (b.consDeltaSigma != null) rows.push({ label: "Stress increment Δσ′", value: `${b.consDeltaSigma} kPa` });
+        if (b.consSigmaF != null) rows.push({ label: "Final stress σ′f", value: `${b.consSigmaF} kPa` });
+        if (b.consSigmaP != null) rows.push({ label: "Preconsolidation σ′p", value: `${b.consSigmaP} kPa` });
       } else if (solveFor === "cv") {
         rows.push({ label: "Specimen height", value: `${b.consSpecHeight ?? "?"} mm` });
         rows.push({ label: "Fitting point", value: b.consFitU != null && Number(b.consFitU) === 50 ? "t₅₀ (log-time)" : "t₉₀ (root-time)" });

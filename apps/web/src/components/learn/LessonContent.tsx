@@ -374,7 +374,7 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
     );
   }
   if (plot.kind === "consolidation") {
-    // One-dimensional consolidation. settlement → e–log σ' compression curve;
+    // One-dimensional consolidation. settlement → e–log σ′ compression curve;
     // layer (mv) → before/after settlement schematic; time / degree / cv →
     // Terzaghi U–T_v rate curve. Same responsive frame as the other geotech plots.
     // Only the layer schematic gets the 3D switch (the other modes are pure

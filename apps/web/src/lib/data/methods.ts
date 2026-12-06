@@ -145,8 +145,8 @@ export const METHODS: Method[] = [
     abbrev: "S_c · Cc/Cr or mv · Terzaghi",
     standards: ["Terzaghi 1D theory", "BS 1377-5", "ASTM D2435"],
     summary:
-      "Primary consolidation settlement of a clay layer under any added load — the void-ratio change over the compressible depth, Sc = H₀·Δe/(1+e₀), with Δe taken from the compression index Cc along the virgin e–log σ' line and the recompression index Cr when the soil is over-consolidated (the load may sit below, cross, or stay above the preconsolidation stress σ'p), or found directly from the volume-compressibility mv as Sc = mv·Δσ'·H₀. It draws the e–log σ' compression curve with σ'₀, σ'p and σ'f marked, reports the vertical strain and over-consolidation ratio, and can invert for any single missing quantity.",
-    outputs: ["S_c", "ε_v", "Δe", "σ'_f", "OCR"],
+      "Primary consolidation settlement of a clay layer under any added load — the void-ratio change over the compressible depth, Sc = H₀·Δe/(1+e₀), with Δe taken from the compression index Cc along the virgin e–log σ′ line and the recompression index Cr when the soil is over-consolidated (the load may sit below, cross, or stay above the preconsolidation stress σ′p), or found directly from the volume-compressibility mv as Sc = mv·Δσ′·H₀. It draws the e–log σ′ compression curve with σ′₀, σ′p and σ′f marked, reports the vertical strain and over-consolidation ratio, and can invert for any single missing quantity.",
+    outputs: ["S_c", "ε_v", "Δe", "σ′_f", "OCR"],
     status: "live",
     moduleKey: "geotech.consolidation",
     href: "/analyses/new?method=consolidation",

@@ -57,7 +57,7 @@ export function methodHasImportSchema(method: string): boolean {
  * Methods whose trial rows the wizard can actually import — must match the
  * importTrials branches in NewAnalysisWizard. A method can be validatable
  * without being loadable: consolidation's oedometer curve is a lab record
- * whose derived indices (Cc, e₀, σ'₀) the wizard takes as scalars, so it
+ * whose derived indices (Cc, e₀, σ′₀) the wizard takes as scalars, so it
  * validates but offers no "Load into wizard" button. Keep this list in step
  * with importTrials: a new schema without a wizard branch must NOT be added
  * here, or the button would promise rows the form cannot take.

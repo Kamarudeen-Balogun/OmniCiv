@@ -917,8 +917,8 @@ export type HorizontalCurvePlot = {
  * One-dimensional primary consolidation chart for geotech.consolidation. One
  * shape covers every question (`mode` = solve_for), so the renderer draws the
  * right picture without deriving anything:
- *   • settlement — the e–log σ' compression path (recompression slope Cr up to
- *     σ'p, then virgin slope Cc) with σ'₀ / σ'p / σ'f marked (index method);
+ *   • settlement — the e–log σ′ compression path (recompression slope Cr up to
+ *     σ′p, then virgin slope Cc) with σ′₀ / σ′p / σ′f marked (index method);
  *   • layer      — a settlement schematic H₀ → H₀−Sc (mv method);
  *   • time / degree / cv — Terzaghi's average degree of consolidation U against
  *     the time factor Tv, with the operating point (Tv, U, t) marked.
@@ -927,7 +927,7 @@ export type HorizontalCurvePlot = {
 export type ConsolidationPlot = {
   kind: "consolidation";
   mode: string; // "settlement" | "layer" | "time" | "degree" | "cv"
-  // settlement (index): e–log σ' compression path + stress markers
+  // settlement (index): e–log σ′ compression path + stress markers
   compression?: { sigma: number; e: number }[];
   markers?: { label: string; sigma: number; e: number }[];
   Cc?: number | null;

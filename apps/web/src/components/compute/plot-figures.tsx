@@ -2764,7 +2764,7 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
 
     case "consolidation": {
       // One-dimensional primary consolidation, Terzaghi. Three shapes, one per
-      // question asked: the e–log σ' compression curve (settlement magnitude by
+      // question asked: the e–log σ′ compression curve (settlement magnitude by
       // the index method), the before/after layer (settlement by mv), and the
       // Terzaghi U–Tv rate curve (time to a degree, degree at a time, or cv).
       if (plot.mode === "settlement") {

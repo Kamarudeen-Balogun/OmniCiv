@@ -610,7 +610,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     domainIcon: "layers",
     name: "Lateral earth pressure (retaining wall, Rankine / Coulomb)",
     summary:
-      "Builds the lateral earth pressure a backfill exerts on a retaining wall from first principles — the earth-pressure coefficient K, the pressure profile σ_h = K·σ'_v (∓ 2c√K for cohesion, + u below the water table), and its exact integral for the resultant thrust and line of action — for ANY wall by Rankine (1857) or Coulomb (1776), in the active, passive or at-rest state, with surcharge, cohesion (active tension crack), sloping or battered backfill and a water table. Solve for the thrust, or check a gravity wall against overturning, sliding and base bearing.",
+      "Builds the lateral earth pressure a backfill exerts on a retaining wall from first principles — the earth-pressure coefficient K, the pressure profile σ_h = K·σ′_v (∓ 2c√K for cohesion, + u below the water table), and its exact integral for the resultant thrust and line of action — for ANY wall by Rankine (1857) or Coulomb (1776), in the active, passive or at-rest state, with surcharge, cohesion (active tension crack), sloping or battered backfill and a water table. Solve for the thrust, or check a gravity wall against overturning, sliding and base bearing.",
     outputs: "K, P, P_h, P_v, ȳ, M_overturn, σ_h,base, z_crack, P_water / W, FS_overturning, FS_sliding, e, q_toe, q_heel",
     standardHeader: "Governing standard",
     standard: LATERAL_EARTH_PRESSURE_EXAMPLE.provenance.standard,
@@ -1647,12 +1647,12 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     domainIcon: "layers",
     name: "Consolidation settlement & time-rate (1-D, Terzaghi)",
     summary:
-      "One-dimensional primary consolidation of a clay layer, for whichever question is asked: the settlement magnitude Sc from the compression indices Cc/Cr on the e–log σ' line (normally- or over-consolidated, the load free to cross the preconsolidation stress σ'p) or from the volume-compressibility mv; the time to reach a target degree of consolidation U; the degree — and the settlement S(t) so far — at a given elapsed time; or the coefficient of consolidation cv back-figured from an oedometer t₅₀/t₉₀. Terzaghi's time factor Tv = cv·t/H_dr² carries the rate, with single- or double-sided drainage.",
+      "One-dimensional primary consolidation of a clay layer, for whichever question is asked: the settlement magnitude Sc from the compression indices Cc/Cr on the e–log σ′ line (normally- or over-consolidated, the load free to cross the preconsolidation stress σ′p) or from the volume-compressibility mv; the time to reach a target degree of consolidation U; the degree — and the settlement S(t) so far — at a given elapsed time; or the coefficient of consolidation cv back-figured from an oedometer t₅₀/t₉₀. Terzaghi's time factor Tv = cv·t/H_dr² carries the rate, with single- or double-sided drainage.",
     outputs: "Sc, strain, delta_e, sigma_f, OCR, t_years, Tv, H_dr, U, S_t, cv",
     standardHeader: "Governing reference",
     standard: CONSOLIDATION_EXAMPLE.provenance.standard,
     standardBlurb:
-      "Terzaghi's one-dimensional consolidation theory as set out in Das — Principles of Geotechnical Engineering: the e–log σ' compression law for the settlement magnitude and the time factor Tv = cv·t/H_dr² for its rate. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "Terzaghi's one-dimensional consolidation theory as set out in Das — Principles of Geotechnical Engineering: the e–log σ′ compression law for the settlement magnitude and the time factor Tv = cv·t/H_dr² for its rate. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: CONSOLIDATION_EXAMPLE,
   },
   "pipe-flow": {
@@ -2266,10 +2266,10 @@ export function NewAnalysisWizard({
   const [stFyk, setStFyk] = useState<number | null>(standardStrengths(defaultRcCode).fyk);
 
   // SPT/CPT correlation (geotech.spt_cpt_correlation) — one module, two
-  // modes. Defaults reproduce the BS goldens: SPT N = 20, σ′v = 100 kPa,
+  // modes. Defaults reproduce the BS goldens: SPT N = 20, σ′_v = 100 kPa,
   // ER 60%, rod 12 m, liners, 100 mm borehole → N60 = (N1)60 = 20.00,
   // φ′ = 32.9°, Dr = 57.7%; CPT sand qc = 8000 kPa, σv = 150 kPa,
-  // σ′v = 100 kPa, fs = 80 kPa → φ′ = 39.5°, Ic = 2.00. The mode seeds
+  // σ′_v = 100 kPa, fs = 80 kPa → φ′ = 39.5°, Ic = 2.00. The mode seeds
   // from the catalog's &mode= param (?method=spt-cpt-correlation&mode=cpt).
   const [spMode, setSpMode] = useState<"spt" | "cpt">(params.get("mode") === "cpt" ? "cpt" : "spt");
   const [spStandard, setSpStandard] = useState<"BS" | "ASTM">("BS");
@@ -4065,7 +4065,7 @@ export function NewAnalysisWizard({
   // Consolidation (geotech.consolidation) — 1-D primary consolidation, Terzaghi.
   // Defaults reproduce the flagship golden case: solve for the settlement
   // magnitude by the index method, a 6 m normally-consolidated clay (e₀ = 0.90,
-  // Cc = 0.30) under σ'₀ = 100 kPa raised by Δσ' = 120 kPa → Sc = 0.3244 m,
+  // Cc = 0.30) under σ′₀ = 100 kPa raised by Δσ′ = 120 kPa → Sc = 0.3244 m,
   // ε_v = 5.41 %. The other three "Solve for" modes (time to a degree, degree at
   // a time, cv from an oedometer test) reuse the layer + their own rate fields.
   const [consSolveFor, setConsSolveFor] = useState<"settlement" | "time" | "degree" | "cv">("settlement");
@@ -4075,10 +4075,10 @@ export function NewAnalysisWizard({
   const [consCc, setConsCc] = useState<number | null>(0.3); // compression index Cc (index)
   const [consCr, setConsCr] = useState<number | null>(0.03); // recompression index Cr (OC; index)
   const [consMv, setConsMv] = useState<number | null>(0.2); // volume compressibility mv (m²/MN)
-  const [consSigma0, setConsSigma0] = useState<number | null>(100); // initial effective stress σ'₀ (kPa)
-  const [consDeltaSigma, setConsDeltaSigma] = useState<number | null>(120); // stress increment Δσ' (kPa)
-  const [consSigmaF, setConsSigmaF] = useState<number | null>(0); // final stress σ'f (kPa; 0 ⇒ use Δσ')
-  const [consSigmaP, setConsSigmaP] = useState<number | null>(0); // preconsolidation σ'p (kPa; 0 ⇒ NC)
+  const [consSigma0, setConsSigma0] = useState<number | null>(100); // initial effective stress σ′₀ (kPa)
+  const [consDeltaSigma, setConsDeltaSigma] = useState<number | null>(120); // stress increment Δσ′ (kPa)
+  const [consSigmaF, setConsSigmaF] = useState<number | null>(0); // final stress σ′f (kPa; 0 ⇒ use Δσ′)
+  const [consSigmaP, setConsSigmaP] = useState<number | null>(0); // preconsolidation σ′p (kPa; 0 ⇒ NC)
   const [consCv, setConsCv] = useState<number | null>(2); // coefficient of consolidation cv (m²/yr; time/degree)
   const [consDrainage, setConsDrainage] = useState<"double" | "single">("double"); // layer drainage
   const [consTargetU, setConsTargetU] = useState<number | null>(90); // target degree U (%; time)
@@ -6253,7 +6253,7 @@ export function NewAnalysisWizard({
         oneOf(pick("drainage", "consDrainage"), ["double", "single"] as const, "double"),
       );
       setConsH0(num(pick("H0", "consH0"), 6));
-      // σ'f and Δσ are exclusive — buildBody sends at most one.
+      // σ′f and Δσ are exclusive — buildBody sends at most one.
       const ds = pick("delta_sigma", "consDeltaSigma");
       const sf = pick("sigma_f", "consSigmaF");
       setConsDeltaSigma(ds != null ? num(ds, 0) : 0);
@@ -9339,7 +9339,7 @@ export function NewAnalysisWizard({
       // H7 — the initial stress comes from the soil layers OR directly.
       const consSigma0Send = obReady ? null : consSigma0;
       if (obReady) Object.assign(body, obBodyFields());
-      // Loading: send whichever the user gave (σ'f wins when set), never a 0
+      // Loading: send whichever the user gave (σ′f wins when set), never a 0
       // sentinel, so the review + engine stay honest. Used by every settlement
       // path and by the optional soil that lets time/degree also report S(t).
       if (isPos(consSigmaF)) body.consSigmaF = consSigmaF;
@@ -13228,7 +13228,7 @@ export function NewAnalysisWizard({
                   </label>
                   {!obUse && (
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′v ({spStressUnit})</span>
+                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′_v ({spStressUnit})</span>
                       <div className="mt-1 flex gap-2">
                         <NumberField
                           step="10"
@@ -13241,7 +13241,7 @@ export function NewAnalysisWizard({
                           value={spStressUnit}
                           onChange={(e) => setSpStressUnit(e.target.value as "kPa" | "MPa")}
                           className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
-                          aria-label="Effective vertical stress σ′v unit"
+                          aria-label="Effective vertical stress σ′_v unit"
                         >
                       <option value="kPa">kPa</option>
                       <option value="MPa">MPa</option>
@@ -13378,7 +13378,7 @@ export function NewAnalysisWizard({
                   )}
                   {!obUse && (
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′v ({spStressUnit})</span>
+                      <span className="text-xs font-medium text-faint">Effective vertical stress σ′_v ({spStressUnit})</span>
                       <div className="mt-1 flex gap-2">
                         <NumberField
                           step="10"
@@ -13391,7 +13391,7 @@ export function NewAnalysisWizard({
                           value={spStressUnit}
                           onChange={(e) => setSpStressUnit(e.target.value as "kPa" | "MPa")}
                           className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
-                          aria-label="Effective vertical stress σ′v unit"
+                          aria-label="Effective vertical stress σ′_v unit"
                         >
                       <option value="kPa">kPa</option>
                       <option value="MPa">MPa</option>
@@ -13492,7 +13492,7 @@ export function NewAnalysisWizard({
                   )}
                 </div>
                 <p className="mt-3 text-[0.65rem] leading-snug text-faint">
-                  Sand: φ′ by Robertson &amp; Campanella (1983) for qt/σ′v = 10–1000. Clay: su = (qt − σv)/Nk.
+                  Sand: φ′ by Robertson &amp; Campanella (1983) for qt/σ′_v = 10–1000. Clay: su = (qt − σv)/Nk.
                   Both are EMPIRICAL — outside the range the result is withheld and the run reports an anomaly.
                 </p>
               </div>
@@ -13503,7 +13503,7 @@ export function NewAnalysisWizard({
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
                 {spMode === "spt"
                   ? "Give a positive blow count and effective stress, plus the energy ratio, rod length and borehole diameter."
-                  : "Give positive cone resistance and stresses, with σ′v no greater than σv."}
+                  : "Give positive cone resistance and stresses, with σ′_v no greater than σv."}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
@@ -23671,7 +23671,7 @@ export function NewAnalysisWizard({
               </div>
             </div>
 
-            {/* Overburden — H7: layers give σ'₀ (not the cv-fitting mode) */}
+            {/* Overburden — H7: layers give σ′₀ (not the cv-fitting mode) */}
             {consSolveFor !== "cv" && overburdenFields()}
 
             {/* ── SETTLEMENT ─────────────────────────────────────────── */}
@@ -23682,10 +23682,10 @@ export function NewAnalysisWizard({
                   <p className="mb-1 text-xs font-medium text-faint">Method</p>
                   <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
                     <strong className="font-semibold text-text">Indices Cc / Cr</strong> — the change in void ratio
-                    on the e–log σ' compression line; handles normally- and over-consolidated clay, the load free to
-                    cross the preconsolidation stress σ'p.{" "}
+                    on the e–log σ′ compression line; handles normally- and over-consolidated clay, the load free to
+                    cross the preconsolidation stress σ′p.{" "}
                     <strong className="font-semibold text-text">Volume compressibility mv</strong> — the oedometer
-                    coefficient directly, Sc = mv·Δσ'·H₀.
+                    coefficient directly, Sc = mv·Δσ′·H₀.
                   </p>
                   <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
                     {(
@@ -23711,7 +23711,7 @@ export function NewAnalysisWizard({
                   <p className="mb-2 text-xs font-medium text-faint">Compressible layer &amp; stress state</p>
                   <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
                     Give the layer thickness and the effective stress before loading, then the load — as a stress
-                    increment Δσ' or as the final stress σ'f directly (set σ'f and Δσ' is ignored).
+                    increment Δσ′ or as the final stress σ′f directly (set σ′f and Δσ′ is ignored).
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="block">
@@ -23737,7 +23737,7 @@ export function NewAnalysisWizard({
                     </label>
                     {!obUse && (
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ ({consStressUnit})</span>
+                        <span className="text-xs font-medium text-faint">Initial effective stress σ′₀ ({consStressUnit})</span>
                         <div className="mt-1 flex gap-2">
                           <NumberField
                             step="10"
@@ -23750,7 +23750,7 @@ export function NewAnalysisWizard({
                             value={consStressUnit}
                             onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
                             className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
-                            aria-label="Initial effective stress σ'₀ unit"
+                            aria-label="Initial effective stress σ′₀ unit"
                           >
                       <option value="kPa">kPa</option>
                       <option value="MPa">MPa</option>
@@ -23759,7 +23759,7 @@ export function NewAnalysisWizard({
                       </label>
                     )}
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Stress increment Δσ' ({consStressUnit})</span>
+                      <span className="text-xs font-medium text-faint">Stress increment Δσ′ ({consStressUnit})</span>
                       <div className="mt-1 flex gap-2">
                         <NumberField
                           step="10"
@@ -23772,7 +23772,7 @@ export function NewAnalysisWizard({
                           value={consStressUnit}
                           onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
                           className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
-                          aria-label="Stress increment Δσ' unit"
+                          aria-label="Stress increment Δσ′ unit"
                         >
                       <option value="kPa">kPa</option>
                       <option value="MPa">MPa</option>
@@ -23780,7 +23780,7 @@ export function NewAnalysisWizard({
                       </div>
                     </label>
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Final stress σ'f (kPa; 0 ⇒ use Δσ') ({consStressUnit})</span>
+                      <span className="text-xs font-medium text-faint">Final stress σ′f (kPa; 0 ⇒ use Δσ′) ({consStressUnit})</span>
                       <div className="mt-1 flex gap-2">
                         <NumberField
                           step="10"
@@ -23793,7 +23793,7 @@ export function NewAnalysisWizard({
                           value={consStressUnit}
                           onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
                           className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
-                          aria-label="Final stress σ'f unit"
+                          aria-label="Final stress σ′f unit"
                         >
                       <option value="kPa">kPa</option>
                       <option value="MPa">MPa</option>
@@ -23808,8 +23808,8 @@ export function NewAnalysisWizard({
                   <div>
                     <p className="mb-2 text-xs font-medium text-faint">Compression indices</p>
                     <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
-                      Cc is the slope of the virgin e–log σ' line; Cr the flatter recompression slope used below σ'p
-                      (leave Cr at 0 to default it to Cc/10). Set the preconsolidation stress σ'p for an
+                      Cc is the slope of the virgin e–log σ′ line; Cr the flatter recompression slope used below σ′p
+                      (leave Cr at 0 to default it to Cc/10). Set the preconsolidation stress σ′p for an
                       over-consolidated clay, or leave it 0 for a normally-consolidated one.
                     </p>
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -23844,7 +23844,7 @@ export function NewAnalysisWizard({
                         />
                       </label>
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Preconsolidation σ'p (kPa; 0 ⇒ NC) ({consStressUnit})</span>
+                        <span className="text-xs font-medium text-faint">Preconsolidation σ′p (kPa; 0 ⇒ NC) ({consStressUnit})</span>
                         <div className="mt-1 flex gap-2">
                           <NumberField
                             step="10"
@@ -23857,7 +23857,7 @@ export function NewAnalysisWizard({
                             value={consStressUnit}
                             onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
                             className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
-                            aria-label="Preconsolidation σ'p unit"
+                            aria-label="Preconsolidation σ′p unit"
                           >
                       <option value="kPa">kPa</option>
                       <option value="MPa">MPa</option>
@@ -23871,7 +23871,7 @@ export function NewAnalysisWizard({
                     <p className="mb-2 text-xs font-medium text-faint">Volume compressibility</p>
                     <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
                       mv is the oedometer coefficient of volume compressibility (soft clay ≈ 0.3–1.5, stiff ≈
-                      0.05–0.1). The settlement is Sc = mv·Δσ'·H₀ — no void ratio or indices needed.
+                      0.05–0.1). The settlement is Sc = mv·Δσ′·H₀ — no void ratio or indices needed.
                     </p>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <label className="block">
@@ -24012,7 +24012,7 @@ export function NewAnalysisWizard({
                     </label>
                     {!obUse && (
                       <label className="block">
-                        <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ ({consStressUnit})</span>
+                        <span className="text-xs font-medium text-faint">Initial effective stress σ′₀ ({consStressUnit})</span>
                         <div className="mt-1 flex gap-2">
                           <NumberField
                             step="10"
@@ -24025,7 +24025,7 @@ export function NewAnalysisWizard({
                             value={consStressUnit}
                             onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
                             className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
-                            aria-label="Initial effective stress σ'₀ unit"
+                            aria-label="Initial effective stress σ′₀ unit"
                           >
                       <option value="kPa">kPa</option>
                       <option value="MPa">MPa</option>
@@ -24034,7 +24034,7 @@ export function NewAnalysisWizard({
                       </label>
                     )}
                     <label className="block">
-                      <span className="text-xs font-medium text-faint">Stress increment Δσ' ({consStressUnit})</span>
+                      <span className="text-xs font-medium text-faint">Stress increment Δσ′ ({consStressUnit})</span>
                       <div className="mt-1 flex gap-2">
                         <NumberField
                           step="10"
@@ -24047,7 +24047,7 @@ export function NewAnalysisWizard({
                           value={consStressUnit}
                           onChange={(e) => setConsStressUnit(e.target.value as "kPa" | "MPa")}
                           className="h-9 w-20 shrink-0 rounded-md border border-border bg-surface px-1 text-sm outline-none focus:border-primary"
-                          aria-label="Stress increment Δσ' unit"
+                          aria-label="Stress increment Δσ′ unit"
                         >
                       <option value="kPa">kPa</option>
                       <option value="MPa">MPa</option>
@@ -30490,13 +30490,13 @@ export function NewAnalysisWizard({
                                 ...(spMode === "spt"
                                   ? [
                                       ["Raw blow count N", `${spN} blows/300 mm`] as [string, string],
-                                      ["Effective stress σ′v", `${spSigmaEff} kPa`] as [string, string],
+                                      ["Effective stress σ′_v", `${spSigmaEff} kPa`] as [string, string],
                                       ["Energy ratio ER", `${spER}%`] as [string, string],
                                       ["Rod · liners · borehole", `${spRod} m · ${spLiners ? "with liners" : "without liners"} · ${spBorehole} mm`] as [string, string],
                                     ]
                                   : [
                                       ["Cone resistance qc", `${spQc} kPa`] as [string, string],
-                                      ["Stresses σv · σ′v", `${spSigmaV} kPa · ${spSigmaEff} kPa`] as [string, string],
+                                      ["Stresses σv · σ′_v", `${spSigmaV} kPa · ${spSigmaEff} kPa`] as [string, string],
                                       ["Soil", spSoil] as [string, string],
                                       ...(spSoil === "clay"
                                         ? [["Cone factor Nk", `${spNk}`] as [string, string]]
@@ -32407,15 +32407,15 @@ export function NewAnalysisWizard({
                                               [
                                                 "Compressibility model",
                                                 consMethod === "index"
-                                                  ? "indices Cc / Cr on the e–log σ' line"
+                                                  ? "indices Cc / Cr on the e–log σ′ line"
                                                   : "volume compressibility mv",
                                               ],
                                               ["Layer thickness H₀", `${consH0} m`],
                                               [
                                                 "Loading",
                                                 isPos(consSigmaF)
-                                                  ? `σ'₀ ${consSigma0} kPa → σ'f ${consSigmaF} kPa`
-                                                  : `σ'₀ ${consSigma0} kPa + Δσ' ${consDeltaSigma} kPa`,
+                                                  ? `σ′₀ ${consSigma0} kPa → σ′f ${consSigmaF} kPa`
+                                                  : `σ′₀ ${consSigma0} kPa + Δσ′ ${consDeltaSigma} kPa`,
                                               ],
                                               ...(consMethod === "index"
                                                 ? [
@@ -32424,8 +32424,8 @@ export function NewAnalysisWizard({
                                                       `e₀ ${consE0} · Cc ${consCc}${isPos(consCr) ? ` · Cr ${consCr}` : " · Cr = Cc/10"}`,
                                                     ],
                                                     isPos(consSigmaP)
-                                                      ? ["Preconsolidation σ'p", `${consSigmaP} kPa (over-consolidated)`]
-                                                      : ["Stress history", "normally consolidated (σ'p not set)"],
+                                                      ? ["Preconsolidation σ′p", `${consSigmaP} kPa (over-consolidated)`]
+                                                      : ["Stress history", "normally consolidated (σ′p not set)"],
                                                   ]
                                                 : [["Soil compressibility", `mv ${consMv} m²/MN`]]),
                                             ]
@@ -32452,8 +32452,8 @@ export function NewAnalysisWizard({
                                                       "S(t) soil",
                                                       `e₀ ${consE0} · Cc ${consCc} · ${
                                                         isPos(consSigmaF)
-                                                          ? `σ'₀ ${consSigma0}→σ'f ${consSigmaF} kPa`
-                                                          : `σ'₀ ${consSigma0} + Δσ' ${consDeltaSigma} kPa`
+                                                          ? `σ′₀ ${consSigma0}→σ′f ${consSigmaF} kPa`
+                                                          : `σ′₀ ${consSigma0} + Δσ′ ${consDeltaSigma} kPa`
                                                       }`,
                                                     ],
                                                   ]
@@ -32479,7 +32479,7 @@ export function NewAnalysisWizard({
                                         [
                                           "Result",
                                           consSolveFor === "settlement"
-                                            ? "primary settlement Sc, vertical strain ε_v, void-ratio change Δe, final stress σ'f and OCR, with the e–log σ' compression curve"
+                                            ? "primary settlement Sc, vertical strain ε_v, void-ratio change Δe, final stress σ′f and OCR, with the e–log σ′ compression curve"
                                             : consSolveFor === "time"
                                             ? "the time t to reach U, its time factor T_v and drainage path H_dr, on the U–T_v curve"
                                             : consSolveFor === "degree"
