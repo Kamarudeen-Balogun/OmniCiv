@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import type { QuizQuestion, CourseProgress } from "@/lib/data/learn";
 import { buildQuizAttempt, gradeAttempt, type SubmittedAnswer } from "@/lib/learn/quiz";
-import { formatMultiplier } from "@/lib/learn/rewards";
+import { earnedClausePoints, formatMultiplier, resultPointsCopy } from "@/lib/learn/rewards";
 import { Icon } from "@/components/ui/Icon";
 import { BrandLoader } from "@/components/ui/BrandLoader";
 import { useToast } from "@/components/ui/Toast";
@@ -556,6 +556,16 @@ function ResultBanner({
         ? ` You have ${classTest.trialsLeft} ${classTest.trialsLeft === 1 ? "trial" : "trials"} left in this class.`
         : " That was your last trial in this class."
       : "";
+  // Points wording: on a 0-add retake (pointsAwarded === 0) the page must
+  // nowhere claim the attempt earned its test score — the score stays
+  // visible as the test score, and the +0 line below says why the bank
+  // didn't move. Class tests carry no pointsAwarded and keep their
+  // existing wording.
+  const pointsCopy = resultPointsCopy(result.pointsAwarded);
+  // The earned clause prints the delta actually banked, not the test
+  // score (first pass: the same number; improved retake: only the
+  // improvement; class tests: the attempt score, as today).
+  const clausePoints = earnedClausePoints(result.pointsAwarded, earned);
   return (
     <div
       className={`card overflow-hidden border-2 fade-in ${
@@ -598,11 +608,15 @@ function ResultBanner({
             {mastered
               ? classTest
                 ? `You scored ${pct}% on the class test in “${classTest.className}”. This counts for the class only — your own Learn points and certificates are untouched.`
-                : `You scored ${pct}% and earned ${earned} points on “${courseTitle}”.`
+                : pointsCopy.showEarnedClause
+                  ? `You scored ${pct}% and earned ${clausePoints} points on “${courseTitle}”.`
+                  : `You scored ${pct}% on “${courseTitle}”.`
               : partial
                 ? classTest
                   ? `You scored ${pct}%. Passing also needs every lesson's checks — finish the lessons below to complete the class test.${trialsNote}`
-                  : `You scored ${pct}% and earned ${earned} points. Passing also needs every lesson's checks — finish the lessons below to complete the course.`
+                  : pointsCopy.showEarnedClause
+                    ? `You scored ${pct}% and earned ${clausePoints} points. Passing also needs every lesson's checks — finish the lessons below to complete the course.`
+                    : `You scored ${pct}%. Passing also needs every lesson's checks — finish the lessons below to complete the course.`
                 : !saved
                   ? classTest
                     ? `You scored ${pct}%. This attempt was not saved, so it does not count toward your trials — try submitting again.`
@@ -627,7 +641,7 @@ function ResultBanner({
       {/* Transparent scoring breakdown */}
       <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
         <Stat label="Correct answers" value={`${correct} of ${result.questions}`} />
-        <Stat label="Points earned" value={`${earned} / ${total}`} tone="accent" />
+        <Stat label={pointsCopy.statLabel} value={`${earned} / ${total}`} tone="accent" />
         <Stat label="Score" value={`${earned} ÷ ${total} = ${pct}%`} />
         <Stat label="Pass mark" value={`${passPct}%`} tone={passed ? "accent" : "danger"} />
       </div>

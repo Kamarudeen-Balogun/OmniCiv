@@ -164,6 +164,43 @@ export function formatMultiplier(multiplier: number): string {
   return `×${Number.isInteger(multiplier) ? String(multiplier) : multiplier.toFixed(1)}`;
 }
 
+/**
+ * Result-page points wording (QuizRunner, D3 follow-up).
+ *
+ * `earned` is the attempt's test score; `pointsAwarded` is what the
+ * attempt actually added to the lifetime total (undefined for class
+ * tests, which bank no Learn points). The page may say the learner
+ * "earned N points" only when the attempt banked something: on a
+ * 0-add retake the score stays visible as the test score, never as
+ * points earned — a success message must mean success.
+ */
+export function resultPointsCopy(pointsAwarded: number | undefined): {
+  /** Whether the pass sub-line may carry its "and earned N points" clause. */
+  showEarnedClause: boolean;
+  /** Label for the earned/total stat. */
+  statLabel: "Points earned" | "Test score";
+} {
+  const bankedNothing = pointsAwarded === 0;
+  return {
+    showEarnedClause: !bankedNothing,
+    statLabel: bankedNothing ? "Test score" : "Points earned",
+  };
+}
+
+/**
+ * The number the pass sub-line's "and earned N points" clause prints.
+ *
+ * The clause must state what the attempt actually banked — the delta
+ * (`pointsAwarded`), not the attempt's test score. First pass: delta
+ * equals the score, so the line is unchanged. Improved retake (best
+ * 150/200, retake 200/200, banks +50): the clause reads "earned 50
+ * points", not 200. Class tests carry no `pointsAwarded` and fall
+ * back to the attempt score, as today.
+ */
+export function earnedClausePoints(pointsAwarded: number | undefined, earned: number): number {
+  return pointsAwarded ?? earned;
+}
+
 /** One day's new awards from the `learn_points` ledger. */
 export type PointsToday = {
   /** Sum of points on rows first created today. */
