@@ -23,6 +23,13 @@
  * fresh pool can supply it for (first attempts always meet it); the 60%
  * floor constant and the 70% pass bar are unchanged.
  *
+ * The figure fix (2026-12-06, same day): the two read-graph questions
+ * (`graph-phi`, `graph-cohesion`) read two values off the SAME Mohr
+ * figure but carried no scenario, so the sampler served the figure on
+ * consecutive attempts — φ′ one sitting, c′ the next. Both now share
+ * the scenario "triaxial-envelope-figure": at most one per attempt, and
+ * a retake avoids the figure when the previous attempt used it (case 7).
+ *
  * Run from apps/web:
  *   npx tsx --tsconfig ./scripts/smoke-tsconfig.json scripts/smoke-learn-retake-rotation.mts
  * (plain tsx — quiz.ts has no server-only imports. Exit 1 on any
@@ -217,6 +224,42 @@ check("bank asks 10", quizAskCount(bank20.length), 10);
       const a3 = buildQuizAttempt(bank, seededRand(seed + 2000), avoid2);
       check(`real-bank seed ${seed}: attempt 3 asks 10`, a3.length, 10);
       check(`real-bank seed ${seed}: attempt 3 zero repeats of attempt 2`, a3.filter((q) => avoid2.has(q.id)).length, 0);
+    }
+  }
+}
+
+// 7) FIGURE FIX (2026-12-06): the live failure — the φ′ read-graph
+// question on one attempt, the c′ read-graph question on the next:
+// two values read off the SAME Mohr figure, served on consecutive
+// sittings because neither question carried a scenario. Both now share
+// "triaxial-envelope-figure", so the sampler treats the pair as one
+// question: at most one per attempt, and a retake that follows an
+// attempt which used the figure uses neither version.
+{
+  const mohr = getCourse("mohr-coulomb");
+  if (!mohr) {
+    failures += 1;
+    console.log("FAIL figure: mohr-coulomb course missing");
+  } else {
+    const bank = mohr.quiz;
+    const figure = bank.filter((q) => q.id === "graph-phi" || q.id === "graph-cohesion");
+    check("figure: both read-graph questions exist", figure.length, 2);
+    check(
+      "figure: both share one scenario",
+      [...new Set(figure.map((q) => q.scenario))],
+      ["triaxial-envelope-figure"],
+    );
+    for (const seed of [7, 11, 23, 42, 99]) {
+      const a1 = buildQuizAttempt(bank, seededRand(seed));
+      const graph1 = a1.filter((q) => q.id === "graph-phi" || q.id === "graph-cohesion");
+      check(`figure seed ${seed}: attempt 1 at most one figure question`, graph1.length <= 1, true);
+      const avoid1 = new Set(a1.map((q) => q.id));
+      const a2 = buildQuizAttempt(bank, seededRand(seed + 1000), avoid1);
+      const graph2 = a2.filter((q) => q.id === "graph-phi" || q.id === "graph-cohesion");
+      check(`figure seed ${seed}: attempt 2 at most one figure question`, graph2.length <= 1, true);
+      if (graph1.length > 0) {
+        check(`figure seed ${seed}: attempt 2 avoids the figure after attempt 1 used it`, graph2.length, 0);
+      }
     }
   }
 }

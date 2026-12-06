@@ -26,7 +26,11 @@
  * (`bestAttemptLine`, owner-approved 2026-12-06): a 0-add retake with
  * a known best restates it ("Best attempt: 200 points — already
  * counted"); everywhere else — first pass, improved retake, class
- * test, unknown best, zero best — no line.
+ * test, unknown best, zero best — no line. The number the line prints
+ * is the EARNED best (course_progress.bestPoints, what the action
+ * passes since 2026-12-06), not the ledger's banked best: mide's first
+ * Mohr–Coulomb pass earned 200 but banked 220 (×1.1 streak), and the
+ * live page restating 220 read wrong next to the course page's 200.
  *
  * Run from apps/web:
  *   npx tsx --tsconfig ./scripts/smoke-tsconfig.json scripts/smoke-learn-result-copy.mts
@@ -90,6 +94,15 @@ check("clause number: class test falls back to the attempt score", earnedClauseP
 // restates it — the +0 claim becomes verifiable on the spot.
 check(
   "best line: 0-add retake restates the best",
+  bestAttemptLine(0, 200),
+  "Best attempt: 200 points — already counted",
+);
+// The live 2026-12-06 defect: mide's banked best was 220 (200 earned
+// × 1.1 streak) but her earned best — and the course page — said 200.
+// The action now passes the earned best, so the line reads 200, the
+// number the student can check on the spot.
+check(
+  "best line: earned best 200, not banked 220",
   bestAttemptLine(0, 200),
   "Best attempt: 200 points — already counted",
 );

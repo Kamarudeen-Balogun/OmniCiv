@@ -778,7 +778,14 @@ export async function recordAttemptAction(
     pendingLessons,
     historySaved,
     pointsAwarded,
-    bestAttemptPoints: awardResult.best,
+    // The restated best is the EARNED best (course_progress.bestPoints),
+    // not the ledger's banked best (awardResult.best): the ledger row
+    // holds the streak-multiplied value (200 × 1.1 = 220 for mide's first
+    // Mohr–Coulomb pass), while the course page shows the earned best
+    // (200). Restating the banked number read wrong on the spot because
+    // nothing the student can see says 220 (2026-12-06). Banking is
+    // untouched — only what the result page restates changes.
+    bestAttemptPoints: next.bestPoints,
     multiplier: award.multiplier,
     restored: award.restored,
     streak: award.streak,

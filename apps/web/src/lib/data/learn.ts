@@ -941,10 +941,17 @@ const MOHR_COULOMB: Course = {
         "Strain first (it corrects the area), then corrected area, then deviator force from the proving ring, then deviator stress, then σ₁, then the effective stresses. Each step needs the one before it.",
     },
     // Read the graph: the failure envelope is drawn on the Mohr-circle figure.
+    // Both figure reads share one scenario ("triaxial-envelope-figure"):
+    // they read two values off the SAME figure, so the sampler must treat
+    // them as one question — at most one per attempt, and a retake avoids
+    // the figure when the previous attempt used it (2026-12-06: the live
+    // φ′ version on one attempt was followed by the c′ version on the
+    // next, the same figure twice in a row).
     {
       id: "graph-phi",
       kind: "read-graph",
       topic: "mohr-circle",
+      scenario: "triaxial-envelope-figure",
       prompt:
         "Read the failure envelope on the figure: what is the effective friction angle φ′ — the angle of the envelope to the σ-axis? Give your answer in degrees (within 5%).",
       plot: TRIAXIAL_EXAMPLE.plot as PlotSpec,
@@ -1012,10 +1019,12 @@ const MOHR_COULOMB: Course = {
         "Reduce each test to its effective stresses, fit the stress-point line through them, convert the slope to φ′, then the intercept to c′.",
     },
     // Read the graph: the envelope's τ-intercept is the cohesion.
+    // Same figure as graph-phi — shares its scenario (see above).
     {
       id: "graph-cohesion",
       kind: "read-graph",
       topic: "fit-envelope",
+      scenario: "triaxial-envelope-figure",
       prompt:
         "Read the failure envelope on the figure: what is the effective cohesion c′ — the intercept where the envelope meets the τ-axis? Give your answer in kPa (within 5%).",
       plot: TRIAXIAL_EXAMPLE.plot as PlotSpec,

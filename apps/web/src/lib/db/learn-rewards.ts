@@ -249,11 +249,13 @@ export type PointsAward = {
   /** The row's value after the call — the standing best for this
    *  achievement — on the "max" path only, when the ledger could be
    *  read. That is what the best attempt actually banked (streak
-   *  multiplier included), so it is the number the result page can
-   *  restate to make a +0 retake verifiable on the spot ("Best
-   *  attempt: N points — already counted", 2026-12-06). Absent when
-   *  the ledger is missing (nothing known) and on the "once" path
-   *  (no best — a lesson or checkpoint pays once or not at all). */
+   *  multiplier included). It is NOT what the result page restates:
+   *  since 2026-12-06 the page restates the EARNED best from
+   *  course_progress instead, because the banked number (200 × 1.1 =
+   *  220) reads wrong next to the course page's earned best (200).
+   *  Absent when the ledger is missing (nothing known) and on the
+   *  "once" path (no best — a lesson or checkpoint pays once or not
+   *  at all). */
   best?: number;
 };
 
