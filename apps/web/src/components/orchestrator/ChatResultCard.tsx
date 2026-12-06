@@ -151,9 +151,25 @@ export function ChatResultCard({
         ) : null}
 
         {step.note ? (
-          <p className="mt-1 text-xs text-warning">
-            <ClauseText text={step.note} standardCode={standardCode} />
-          </p>
+          step.advisory ? (
+            // Design advice (e.g. the slope design-target check): the
+            // same blue info callout as the worked calculation — its own
+            // colour, never the amber note every ordinary step carries
+            // (P2 visual fix, 2026-12-06).
+            <div className="mt-2 rounded-md border border-info/40 bg-info-soft px-3 py-2">
+              <p className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-info">
+                <Icon name="info" size={12} />
+                Design advice
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-text">
+                <ClauseText text={step.note} standardCode={standardCode} />
+              </p>
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-warning">
+              <ClauseText text={step.note} standardCode={standardCode} />
+            </p>
+          )
         ) : null}
 
         {step.citation ? (
@@ -270,12 +286,21 @@ export function ChatResultCard({
           <li key={c.name} className="flex items-start gap-2 text-xs">
             <span
               className={`mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full ${
-                c.passed ? "bg-accent-soft text-accent" : c.level === "advisory" ? "bg-warning-soft text-warning" : "bg-danger-soft text-danger"
+                c.passed ? "bg-accent-soft text-accent" : c.level === "advisory" ? "bg-info-soft text-info" : "bg-danger-soft text-danger"
               }`}
             >
-              <Icon name="check" size={11} />
+              {/* A below-target advisory check is advice, not a failure:
+                  an info icon in the blue tone (P2 visual fix,
+                  2026-12-06). A passed advisory check still reads as a
+                  pass. */}
+              <Icon name={!c.passed && c.level === "advisory" ? "info" : "check"} size={11} />
             </span>
             <span className="text-muted">
+              {!c.passed && c.level === "advisory" ? (
+                <span className="mr-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-info">
+                  Design advice
+                </span>
+              ) : null}
               <ClauseText text={c.detail} standardCode={standardCode} />
             </span>
           </li>

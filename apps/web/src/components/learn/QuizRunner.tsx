@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import type { QuizQuestion, CourseProgress } from "@/lib/data/learn";
 import { buildQuizAttempt, gradeAttempt, type SubmittedAnswer } from "@/lib/learn/quiz";
-import { earnedClausePoints, formatMultiplier, resultPointsCopy } from "@/lib/learn/rewards";
+import { bestAttemptLine, earnedClausePoints, formatMultiplier, resultPointsCopy } from "@/lib/learn/rewards";
 import { Icon } from "@/components/ui/Icon";
 import { BrandLoader } from "@/components/ui/BrandLoader";
 import { useToast } from "@/components/ui/Toast";
@@ -52,6 +52,12 @@ type Graded = {
   pointsAwarded?: number;
   /** The multiplier that priced pointsAwarded. */
   multiplier?: number;
+  /** Personal tests only: the course's standing best in the ledger
+   *  after this attempt — what the best attempt actually banked. The
+   *  result page restates it next to the +0 line on a 0-add retake
+   *  ("Best attempt: N points — already counted"). Absent when the
+   *  ledger couldn't be read. */
+  bestAttemptPoints?: number;
 };
 
 export function QuizRunner({
@@ -138,12 +144,14 @@ export function QuizRunner({
   // start at their shuffled display order — that order IS the current answer
   // until the student moves a step.
   //
-  // Retake rotation (polish P1): the sampler deprioritises the questions
-  // the learner has already seen — the most recent saved attempt (the
+  // Retake rotation (polish P1, fixed 2026-12-06): the sampler builds from
+  // questions the learner has NOT seen — the most recent saved attempt (the
   // `recentQuestionIds` prop) AND the attempt just finished in this
   // sitting (remembered in this ref, so "Try again" right after a submit
-  // also feels fresh). Avoidance is a preference, never a ban, so the
-  // hard core floor and topic coverage are never broken by a small bank.
+  // also feels fresh). A seen question only ever enters as a last-resort
+  // fill when the fresh pool cannot reach the asked count; it is never
+  // replayed to meet the core floor (that fallback was the live failure:
+  // a second retake replayed 5 just-seen core questions verbatim).
   const lastAttemptIdsRef = useRef<string[]>([]);
   useEffect(() => {
     const avoid = new Set([...(recentQuestionIds ?? []), ...lastAttemptIdsRef.current]);
@@ -255,7 +263,11 @@ export function QuizRunner({
           // Class attempts bank no points — the streak line stays hidden there.
           ...(res.classTest
             ? {}
-            : { pointsAwarded: res.pointsAwarded, multiplier: res.multiplier }),
+            : {
+                pointsAwarded: res.pointsAwarded,
+                multiplier: res.multiplier,
+                bestAttemptPoints: res.bestAttemptPoints,
+              }),
         });
       }
     } finally {
@@ -586,6 +598,10 @@ function ResultBanner({
   // score (first pass: the same number; improved retake: only the
   // improvement; class tests: the attempt score, as today).
   const clausePoints = earnedClausePoints(result.pointsAwarded, earned);
+  // The "Best attempt" restatement, shown only on a 0-add retake with
+  // a known, positive best — null everywhere else (first pass,
+  // improved retake, class test, ledger unreadable).
+  const bestLine = bestAttemptLine(result.pointsAwarded, result.bestAttemptPoints);
   return (
     <div
       className={`card overflow-hidden border-2 fade-in ${
@@ -678,7 +694,15 @@ function ResultBanner({
               .
             </>
           ) : (
-            <>This attempt earned +0 points — retakes never double-count.</>
+            <>
+              This attempt earned +0 points — retakes never double-count.
+              {bestLine != null ? (
+                <>
+                  <br />
+                  {bestLine}
+                </>
+              ) : null}
+            </>
           )}
         </p>
       ) : null}

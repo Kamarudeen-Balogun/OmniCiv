@@ -1,20 +1,27 @@
 /**
- * Smoke: Learn retake rotation (polish P1, 2026-12-06).
+ * Smoke: Learn retake rotation (polish P1, 2026-12-06, fixed same day).
  *
  * The live pass (section 5) caught a retake repeating 4 of 10 questions
  * verbatim (2 more near-variants reusing the same numbers): the sampler
  * drew every attempt independently, with no memory of what the learner
  * had just seen. `buildQuizAttempt` now takes an optional avoid set —
  * the previous attempt's question ids (in-sitting memory + the most
- * recent saved attempt, from the test page) — and orders the pool
- * fresh-first, so every stage (core floor, topic coverage, fill) prefers
- * questions the learner has NOT seen. A question counts as seen when its
- * id is avoided OR it shares a scenario with an avoided question (a
- * scenario reuses the same numbers — the near-variant). Avoidance is a
- * preference, never a ban: when the fresh pool cannot fill the test, or
- * cannot reach the hard core floor, the stages fall back to seen
- * questions — the floor (60% of asked, at least 4) and the topic
- * coverage are never broken by a small bank.
+ * recent saved attempt, from the test page) — and builds from FRESH
+ * questions first (unseen id, unseen scenario). A seen question only
+ * ever enters as a last-resort fill when the fresh pool cannot reach
+ * the asked count — same-scenario variants before verbatim repeats —
+ * and NEVER to reach the hard core floor.
+ *
+ * The floor fix (2026-12-06): the first version ordered the pool
+ * fresh-first but still backfilled the floor from seen core, so a second
+ * Mohr–Coulomb retake replayed 3–5 just-seen core questions verbatim
+ * (seed 23 reproduced the live 5). The bank has only 7 core groups and
+ * one attempt spends 6 of them, leaving 1–3 fresh core groups against a
+ * floor of 6 — the floor cannot be met from fresh on a second retake,
+ * so the attempt fills with fresh non-core instead of replaying what the
+ * learner has just answered. The floor still binds every attempt the
+ * fresh pool can supply it for (first attempts always meet it); the 60%
+ * floor constant and the 70% pass bar are unchanged.
  *
  * Run from apps/web:
  *   npx tsx --tsconfig ./scripts/smoke-tsconfig.json scripts/smoke-learn-retake-rotation.mts
@@ -23,7 +30,7 @@
  * every assertion is on the picked SET, never the order.)
  */
 import { buildQuizAttempt } from "../src/lib/learn/quiz";
-import { quizAskCount, type QuizQuestion } from "../src/lib/data/learn";
+import { getCourse, quizAskCount, type QuizQuestion } from "../src/lib/data/learn";
 
 let failures = 0;
 function check(name: string, actual: unknown, expected: unknown): void {
@@ -100,21 +107,38 @@ check("bank asks 10", quizAskCount(bank20.length), 10);
   check("avoid-9: core floor still met", picked.filter((q) => q.core).length, 6);
 }
 
-// 3) Avoid ALL core questions: the hard floor is never broken — the
-// sampler falls back to seen core questions to reach it.
+// 3) Avoid ALL core questions: the floor is met from FRESH core only —
+// replaying just-seen core to reach it is the staleness the retake is
+// supposed to avoid (the live failure: 5 verbatim core repeats on the
+// second Mohr–Coulomb retake). The attempt still fills to 10: all 8
+// fresh non-core questions, plus the 2 seen-core questions the pool
+// forces as last-resort fill — and no more.
 {
   const avoid = new Set(bank20.filter((q) => q.core).map((q) => q.id));
   const picked = buildQuizAttempt(bank20, seededRand(7), avoid);
   check("avoid-all-core: 10 picked", picked.length, 10);
-  check("avoid-all-core: floor met from seen core", picked.filter((q) => q.core).length, 6);
+  check("avoid-all-core: all 8 fresh questions used", picked.filter((q) => !avoid.has(q.id)).length, 8);
+  check("avoid-all-core: only the forced 2 seen core", picked.filter((q) => avoid.has(q.id)).length, 2);
+  check(
+    "avoid-all-core: all topics covered",
+    [...new Set(picked.map((q) => q.topic))].sort(),
+    ["t1", "t2", "t3"],
+  );
 }
 
-// 4) Avoid the whole bank: a full attempt still builds (pure fallback).
+// 4) Avoid the whole bank: a full attempt still builds (pure fallback) —
+// every question is a repeat, which a 20-question bank cannot avoid, but
+// the attempt still covers every topic (the fallback prefers questions
+// covering a topic the attempt still lacks).
 {
   const avoid = new Set(bank20.map((q) => q.id));
   const picked = buildQuizAttempt(bank20, seededRand(7), avoid);
   check("avoid-all: 10 picked", picked.length, 10);
-  check("avoid-all: core floor met", picked.filter((q) => q.core).length >= 6, true);
+  check(
+    "avoid-all: all topics covered",
+    [...new Set(picked.map((q) => q.topic))].sort(),
+    ["t1", "t2", "t3"],
+  );
 }
 
 // 5) Scenario deprioritisation: q1 is avoided; q2 shares q1's scenario
@@ -135,6 +159,66 @@ check("bank asks 10", quizAskCount(bank20.length), 10);
   check("scenario: avoided q1 not picked", picked.some((q) => q.id === "q1"), false);
   check("scenario: same-scenario q2 not picked", picked.some((q) => q.id === "q2"), false);
   check("scenario: picked ids are the fresh set", ids(picked).every((id) => id !== "q1" && id !== "q2"), true);
+}
+
+// 6) LIVE FAILURE reproduction (2026-12-06): the real Mohr–Coulomb bank
+// (29 questions, 9 core, 7 core groups, asks 10). A full attempt spends
+// 6 of the 7 core groups, so a second retake avoiding the first attempt
+// has only 1–3 fresh core groups left — the old sampler backfilled the
+// 6-core floor from seen core and replayed 3–5 just-seen core questions
+// verbatim (seed 23 reproduced the live 5: mc-circle-fresh, mc-centre,
+// es-def, fe-phi, order-specimen1). With the fix the second retake is
+// 10 fully fresh questions — no verbatim repeats, no same-scenario
+// variants — and the third retake (avoiding the second) is fresh
+// against the second. First attempts still meet the 6-core floor.
+{
+  const mohr = getCourse("mohr-coulomb");
+  if (!mohr) {
+    failures += 1;
+    console.log("FAIL real-bank: mohr-coulomb course missing");
+  } else {
+    const bank = mohr.quiz;
+    check("real-bank: 29 questions", bank.length, 29);
+    check("real-bank: asks 10", quizAskCount(bank.length), 10);
+    for (const seed of [7, 11, 23, 42, 99]) {
+      const a1 = buildQuizAttempt(bank, seededRand(seed));
+      check(`real-bank seed ${seed}: attempt 1 asks 10`, a1.length, 10);
+      check(`real-bank seed ${seed}: attempt 1 core floor met`, a1.filter((q) => q.core).length >= 6, true);
+      const avoid1 = new Set(a1.map((q) => q.id));
+      const a2 = buildQuizAttempt(bank, seededRand(seed + 1000), avoid1);
+      check(`real-bank seed ${seed}: attempt 2 asks 10`, a2.length, 10);
+      check(`real-bank seed ${seed}: attempt 2 zero verbatim repeats`, a2.filter((q) => avoid1.has(q.id)).length, 0);
+      check(
+        `real-bank seed ${seed}: attempt 2 zero same-scenario repeats`,
+        a2.filter((q) => q.scenario !== undefined && a1.some((p) => p.scenario === q.scenario)).length,
+        0,
+      );
+      check(
+        `real-bank seed ${seed}: attempt 2 no seen core replayed`,
+        a2.filter((q) => q.core && avoid1.has(q.id)).length,
+        0,
+      );
+      check(
+        `real-bank seed ${seed}: attempt 2 still takes fresh core`,
+        a2.filter((q) => q.core).length >= 1,
+        true,
+      );
+      check(
+        `real-bank seed ${seed}: attempt 2 all topics covered`,
+        [...new Set(a2.map((q) => q.topic))].sort(),
+        ["effective-stress", "fit-envelope", "mohr-circle"],
+      );
+      check(
+        `real-bank seed ${seed}: attempt 2 at most one per scenario`,
+        new Set(a2.map((q) => q.scenario ?? `q:${q.id}`)).size === a2.length,
+        true,
+      );
+      const avoid2 = new Set(a2.map((q) => q.id));
+      const a3 = buildQuizAttempt(bank, seededRand(seed + 2000), avoid2);
+      check(`real-bank seed ${seed}: attempt 3 asks 10`, a3.length, 10);
+      check(`real-bank seed ${seed}: attempt 3 zero repeats of attempt 2`, a3.filter((q) => avoid2.has(q.id)).length, 0);
+    }
+  }
 }
 
 if (failures > 0) {

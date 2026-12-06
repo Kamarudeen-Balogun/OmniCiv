@@ -14,7 +14,11 @@
  * call actually added to the lifetime total — and the test path reports
  * `added`. The lesson/checkpoint paths already gated their "+N points"
  * on the award actually banking, so they were never wrong; only the
- * test path claimed points it didn't add.
+ * test path claimed points it didn't add. The "max" path also returns
+ * `best` — the row's value after the call (the standing best) — so
+ * the result page can restate it on a 0-add retake ("Best attempt: N
+ * points — already counted", owner-approved 2026-12-06). "once" has
+ * no best and returns none.
  *
  * Cases: "once" (lesson/checkpoint) banks the first time and 0 after;
  * "max" (test) banks the first best, adds 0 on an equal or worse
@@ -114,34 +118,36 @@ await check(
 await check("once row stays 20", table.pointsFor("u1", "lesson", "mohr:lesson-1"), 20);
 
 // "max" (test): the live D3 case — first pass banks, retakes add 0,
-// a better retake adds only the improvement.
+// a better retake adds only the improvement. Every call also reports
+// `best`, the standing best after the call.
 await check(
   "max first pass 200 banks 200",
   await awardPoints(db, "u1", "test", "mohr-coulomb", 200, "max"),
-  { banked: true, added: 200 },
+  { banked: true, added: 200, best: 200 },
 );
 await check(
   "max retake same 200 adds 0",
   await awardPoints(db, "u1", "test", "mohr-coulomb", 200, "max"),
-  { banked: true, added: 0 },
+  { banked: true, added: 0, best: 200 },
 );
 await check(
   "max retake worse 150 adds 0",
   await awardPoints(db, "u1", "test", "mohr-coulomb", 150, "max"),
-  { banked: true, added: 0 },
+  { banked: true, added: 0, best: 200 },
 );
 await check(
   "max retake better 320 adds 120",
   await awardPoints(db, "u1", "test", "mohr-coulomb", 320, "max"),
-  { banked: true, added: 120 },
+  { banked: true, added: 120, best: 320 },
 );
 await check("max row ends at 320", table.pointsFor("u1", "test", "mohr-coulomb"), 320);
 
-// "max" from nothing, 0 points: banks nothing, adds nothing.
+// "max" from nothing, 0 points: banks nothing, adds nothing; the
+// standing best is 0 (known, not missing).
 await check(
   "max zero from nothing adds 0",
   await awardPoints(db, "u2", "test", "mohr-coulomb", 0, "max"),
-  { banked: true, added: 0 },
+  { banked: true, added: 0, best: 0 },
 );
 
 // Ledger missing (migration not applied): best-effort — nothing banked,

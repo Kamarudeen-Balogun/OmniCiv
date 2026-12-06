@@ -201,6 +201,28 @@ export function earnedClausePoints(pointsAwarded: number | undefined, earned: nu
   return pointsAwarded ?? earned;
 }
 
+/**
+ * The "Best attempt" restatement on a 0-add retake (owner-approved
+ * 2026-12-06). The +0 line says the retake added nothing; this line
+ * makes that verifiable on the spot by restating what the best attempt
+ * already banked. It appears ONLY on a 0-add retake of a personal
+ * test: first passes and improved retakes already state what was
+ * actually added, and class tests carry no `pointsAwarded` (undefined
+ * here) so they never show it. When the best is unknown (ledger
+ * unreadable — `bestAttemptPoints` absent) or nothing was ever banked
+ * (best 0, e.g. a first attempt that scored 0), there is nothing to
+ * restate — return null and the page shows no line rather than an
+ * invented or empty claim.
+ */
+export function bestAttemptLine(
+  pointsAwarded: number | undefined,
+  bestAttemptPoints: number | undefined,
+): string | null {
+  if (pointsAwarded !== 0) return null;
+  if (bestAttemptPoints == null || bestAttemptPoints <= 0) return null;
+  return `Best attempt: ${bestAttemptPoints} points — already counted`;
+}
+
 /** One day's new awards from the `learn_points` ledger. */
 export type PointsToday = {
   /** Sum of points on rows first created today. */

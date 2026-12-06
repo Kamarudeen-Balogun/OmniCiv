@@ -22,14 +22,18 @@
  * banks the multiplied delta; an improved retake banks only the
  * improvement — and the heading's number is now the delta too
  * (`earnedClausePoints`); a 0-add retake shows no earned clause and
- * the "Test score" label; a class test is unchanged.
+ * the "Test score" label; a class test is unchanged. Best-attempt line
+ * (`bestAttemptLine`, owner-approved 2026-12-06): a 0-add retake with
+ * a known best restates it ("Best attempt: 200 points — already
+ * counted"); everywhere else — first pass, improved retake, class
+ * test, unknown best, zero best — no line.
  *
  * Run from apps/web:
  *   npx tsx --tsconfig ./scripts/smoke-tsconfig.json scripts/smoke-learn-result-copy.mts
  * (plain tsx — rewards.ts has no server-only imports. Exit 1 on any
  * failed case.)
  */
-import { earnedClausePoints, resultPointsCopy } from "../src/lib/learn/rewards";
+import { bestAttemptLine, earnedClausePoints, resultPointsCopy } from "../src/lib/learn/rewards";
 
 let failures = 0;
 function check(name: string, actual: unknown, expected: unknown): void {
@@ -81,6 +85,19 @@ check("clause number: first pass prints the full score", earnedClausePoints(200,
 check("clause number: streak-priced first pass prints the delta", earnedClausePoints(240, 200), 240);
 check("clause number: improved retake prints only the improvement", earnedClausePoints(50, 200), 50);
 check("clause number: class test falls back to the attempt score", earnedClausePoints(undefined, 100), 100);
+
+// Best-attempt line: only a 0-add retake with a known, positive best
+// restates it — the +0 claim becomes verifiable on the spot.
+check(
+  "best line: 0-add retake restates the best",
+  bestAttemptLine(0, 200),
+  "Best attempt: 200 points — already counted",
+);
+check("best line: first pass shows nothing", bestAttemptLine(200, 200), null);
+check("best line: improved retake shows nothing", bestAttemptLine(50, 200), null);
+check("best line: class test shows nothing", bestAttemptLine(undefined, undefined), null);
+check("best line: unknown best shows nothing", bestAttemptLine(0, undefined), null);
+check("best line: zero best shows nothing", bestAttemptLine(0, 0), null);
 
 if (failures > 0) {
   console.error(`${failures} smoke check(s) failed`);

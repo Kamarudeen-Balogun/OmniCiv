@@ -120,7 +120,7 @@ const MUTED = "#475569";
 const FAINT = "#94a3b8";
 const ACCENT = "#0f766e"; // teal-700 — OmniCiv's verified accent, print-safe
 const DANGER = "#b91c1c";
-const WARNING = "#b7791f"; // amber-700 — advisory design notes, print-safe
+const INFO = "#2563eb"; // blue-600 — design-advice notes, print-safe
 const BORDER = "#e2e8f0";
 const ZEBRA = "#f8fafc";
 const HEAD_BG = "#f1f5f9";
@@ -250,7 +250,11 @@ function stepsTable(ex: WorkedExample, sources: string[], sectionIndex: number):
       const working = exprHtml + subHtml;
       const reference = sourceNumber(sources, s.citation);
       const cite = reference ? `<div class="cite"><a href="#analysis-${sectionIndex}-ref-${reference}">Ref. ${reference}</a></div>` : "";
-      const note = s.note ? `<div class="cite">${esc(s.note)}</div>` : "";
+      const note = s.note
+        ? s.advisory
+          ? `<div class="advisory-note"><strong>Design advice:</strong> ${esc(s.note)}</div>`
+          : `<div class="cite">${esc(s.note)}</div>`
+        : "";
       return `<tr>
         <td class="num idx">${i + 1}</td>
         <td>${esc(s.label)}${cite}${note}</td>
@@ -285,8 +289,8 @@ function checksBlock(ex: WorkedExample): string {
     .map(
       (c) =>
         // Advisory checks (e.g. a slope below its design target but above
-        // FS = 1) are design notes, not failures — "!" in amber, never "✕" in red.
-        `<li><span class="mark ${c.passed ? "pass" : c.level === "advisory" ? "advisory" : "fail"}">${c.passed ? "✓" : c.level === "advisory" ? "!" : "✕"}</span> ${esc(c.detail)}</li>`,
+        // FS = 1) are design notes, not failures — "ⓘ" in blue, never "✕" in red.
+        `<li><span class="mark ${c.passed ? "pass" : c.level === "advisory" ? "advisory" : "fail"}">${c.passed ? "✓" : c.level === "advisory" ? "ⓘ" : "✕"}</span> ${esc(c.detail)}</li>`,
     )
     .join("");
   return `<h3>Engine self-checks</h3><ul class="checks">${items}</ul>`;
@@ -582,7 +586,9 @@ function stylesFor(accent: string, templateKey: ReportTemplateKey): string {
   .mark { display: inline-block; width: 15px; font-weight: 700; }
   .mark.pass { color: ${ACCENT}; }
   .mark.fail { color: ${DANGER}; }
-  .mark.advisory { color: ${WARNING}; }
+  .mark.advisory { color: ${INFO}; }
+  .advisory-note { border-left: 3px solid ${INFO}; background: #eff6ff;
+    padding: 6px 8px; margin-top: 4px; font-size: 9pt; color: ${INK}; }
 
   figure.fig { margin: 10px 0 14px; padding: 10px; border: 1px solid ${BORDER};
     border-radius: 6px; background: #fff; page-break-inside: avoid; text-align: center; }

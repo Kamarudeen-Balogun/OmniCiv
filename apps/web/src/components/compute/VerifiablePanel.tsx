@@ -315,13 +315,25 @@ export function VerifiablePanel({
                 c.passed
                   ? "bg-accent-soft text-accent"
                   : c.level === "advisory"
-                    ? "bg-warning-soft text-warning"
+                    ? "bg-info-soft text-info"
                     : "bg-danger-soft text-danger"
               }`}
             >
-              <Icon name="check" size={11} />
+              {/* A below-target advisory check is advice, not a failure:
+                  an info icon in the blue tone, never the amber of an
+                  ordinary note and never the check of a pass (P2 visual
+                  fix, 2026-12-06). A passed advisory check still reads
+                  as a pass. */}
+              <Icon name={!c.passed && c.level === "advisory" ? "info" : "check"} size={11} />
             </span>
-            <span className="text-muted">{c.detail}</span>
+            <span className="text-muted">
+              {!c.passed && c.level === "advisory" ? (
+                <span className="mr-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-info">
+                  Design advice
+                </span>
+              ) : null}
+              {c.detail}
+            </span>
           </li>
         ))}
       </ul>

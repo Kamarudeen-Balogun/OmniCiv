@@ -15,8 +15,8 @@ export type CalcStep = {
   /**
    * Advisory step — a design note the engine reports but that never drives
    * the result's status (e.g. the slope design-target check: below target
-   * but above FS = 1 still stands). The UI renders it as an advisory
-   * callout, distinct from the amber note every step carries. Absent on
+   * but above FS = 1 still stands). The UI renders it as a design-advice
+   * callout (blue), distinct from the amber note every step carries. Absent on
    * old stored examples — those render as ordinary steps.
    */
   advisory?: boolean;
@@ -38,8 +38,8 @@ export type ComputeCheck = {
   detail: string;
   /** "advisory" checks are reported like any check but never drive the
    *  result's status — e.g. a slope below its design target but above
-   *  FS = 1 still stands. Render them as a design note (amber), never as a
-   *  failure (red). Absent means a required check. */
+   *  FS = 1 still stands. Render them as design advice (blue info
+   *  treatment), never as a failure (red). Absent means a required check. */
   level?: "advisory";
 };
 
@@ -2134,3 +2134,40 @@ export type WorkedExample = {
   limitations?: string[];
   provenance: Provenance;
 };
+
+/**
+ * Advisory design-target steps, derived from their check (2026-12-06,
+ * polish P2 visual fix).
+ *
+ * The engine builds the design-target step and its check together
+ * (_design_target_check in slope_stability.py) and current engine code
+ * marks the step `advisory: true` — but the DEPLOYED engine predates
+ * that flag (Render auto-deploy is off), so a live solve returns the
+ * step without it while the check still carries level "advisory". The
+ * bundled fallback JSON (verified-testing-examples.json, regenerated
+ * from that engine) has the same gap. Without this derivation the
+ * worked panel renders the design note with the same amber note as
+ * every other step — the live failure of 2026-12-06 (infinite slope,
+ * FS = 1.094, permanent).
+ *
+ * The derivation is safe: it only fires when an advisory check exists
+ * AND a step carries the engine's own design-target label
+ * ("Design-target check — …", built by the same engine function as the
+ * check). It never touches wording, numbers or verdicts, and it is a
+ * no-op once the step already carries the flag. Remove it once the
+ * deployed engine returns advisory on its steps — probe:
+ * POST /compute/geotech.slope_stability with the INF_RU inputs and
+ * confirm the "Design-target check" step carries advisory: true.
+ */
+export function applyAdvisoryDesignTargetSteps(ex: WorkedExample): WorkedExample {
+  if (!ex.checks.some((c) => c.level === "advisory")) return ex;
+  let changed = false;
+  const steps = ex.steps.map((s) => {
+    if (!s.advisory && s.label.startsWith("Design-target check")) {
+      changed = true;
+      return { ...s, advisory: true };
+    }
+    return s;
+  });
+  return changed ? { ...ex, steps } : ex;
+}

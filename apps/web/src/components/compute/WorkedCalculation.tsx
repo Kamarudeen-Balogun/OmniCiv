@@ -12,6 +12,7 @@ import {
   type CalculationReferenceIndex,
 } from "./CalculationReferences";
 import { CopyButton } from "./CopyButton";
+import { Icon } from "@/components/ui/Icon";
 import { Math } from "./Math";
 import { ProgressiveSteps } from "./ProgressiveSteps";
 
@@ -175,15 +176,17 @@ export function WorkedCalculation({
 
           {step.note ? (
             step.advisory ? (
-              // Advisory design note (e.g. the slope design-target check):
-              // a bordered callout in the accent tone with an "Advisory"
-              // chip, so it reads as a design note at a glance — never the
-              // amber note every ordinary step carries, and never a failure
-              // (red). The note text itself already says the check is
-              // advisory; the callout is what makes it stand out (P2).
-              <div className="mt-2 rounded-md border border-accent/40 bg-accent-soft px-3 py-2">
-                <p className="text-[0.65rem] font-semibold uppercase tracking-wider text-accent">
-                  Advisory
+              // Design advice (e.g. the slope design-target check): a
+              // bordered callout in the info (blue) tone with a "Design
+              // advice" label and an info icon — its own colour, never
+              // the amber note every ordinary step carries, never the
+              // green of a passed check, never a failure (red). The
+              // wording is unchanged; only the treatment marks it as
+              // advice (P2 visual fix, 2026-12-06).
+              <div className="mt-2 rounded-md border border-info/40 bg-info-soft px-3 py-2">
+                <p className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-info">
+                  <Icon name="info" size={12} />
+                  Design advice
                 </p>
                 <p className="mt-0.5 text-xs leading-relaxed text-text">
                   <ClauseText text={step.note} standardCode={standardCode} />

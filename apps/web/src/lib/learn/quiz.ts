@@ -83,24 +83,23 @@ export function questionKind(q: QuizQuestion): "mcq" | "order-steps" | "read-gra
 }
 
 /**
- * Order a bank fresh-first for one attempt: questions the learner has not
- * seen yet come first (shuffled), seen ones after (shuffled). "Seen" is a
- * question id in `avoidIds`, or a question sharing a scenario with an
- * avoided question — a scenario reuses the same numbers, so its variants
- * feel just as repeated. With no avoid set this is a plain shuffle.
+ * Split a bank into the questions the learner has NOT seen and the ones
+ * they have. "Seen" is a question id in `avoidIds`, or a question sharing
+ * a scenario with an avoided question — a scenario reuses the same
+ * numbers, so its variants feel just as repeated. With no avoid set the
+ * whole bank is fresh.
  */
-function orderFreshFirst(
+function splitFreshSeen(
   bank: QuizQuestion[],
   avoidIds: ReadonlySet<string> | undefined,
-  rand: () => number,
-): QuizQuestion[] {
-  if (!avoidIds || avoidIds.size === 0) return shuffle(bank, rand);
+): { fresh: QuizQuestion[]; seen: QuizQuestion[] } {
+  if (!avoidIds || avoidIds.size === 0) return { fresh: bank.slice(), seen: [] };
   const avoidScenarios = new Set(
     bank.filter((q) => avoidIds.has(q.id) && q.scenario).map((q) => q.scenario as string),
   );
-  const seen = (q: QuizQuestion) =>
+  const isSeen = (q: QuizQuestion) =>
     avoidIds.has(q.id) || (q.scenario !== undefined && avoidScenarios.has(q.scenario));
-  return [...shuffle(bank.filter((q) => !seen(q)), rand), ...shuffle(bank.filter(seen), rand)];
+  return { fresh: bank.filter((q) => !isSeen(q)), seen: bank.filter(isSeen) };
 }
 
 /** One submitted answer, as the client sends it to recordAttemptAction. MCQ
@@ -176,18 +175,24 @@ export function gradeAttempt(
  * (`scenario` on the question) contribute at most one question per attempt,
  * so the same numbers never come up twice in one test.
  *
- * Retake freshness (2026-12-06 polish P1): `avoidIds` holds the question
- * ids the learner has already seen — the previous attempt in this sitting,
- * and the most recent saved attempt for the course when the page knows it.
- * The pool is ordered fresh-first, so every stage (core floor, topic
- * coverage, fill) prefers questions the learner has NOT seen yet. A
- * question counts as seen when its id is avoided OR it shares a scenario
- * with an avoided question (a scenario reuses the same numbers — the
- * near-variant the live pass caught). Avoidance is a preference, never a
- * ban: when the fresh pool cannot fill the test — or cannot reach the hard
- * core floor — the stages fall back to seen questions, so the floor and
- * the topic coverage are never broken by a small bank. With no avoid set
- * the build is exactly today's behaviour.
+ * Retake freshness (2026-12-06 polish P1, fixed same day): `avoidIds`
+ * holds the question ids the learner has already seen — the previous
+ * attempt in this sitting, and the most recent saved attempt for the
+ * course when the page knows it. The attempt is built from FRESH
+ * questions first (unseen id, unseen scenario); a seen question only
+ * ever enters as a last-resort fill when the fresh pool cannot reach
+ * the asked count — same-scenario variants before verbatim repeats —
+ * and NEVER to reach the hard core floor. The first version ordered
+ * the pool fresh-first but still backfilled the floor from seen core,
+ * so a second Mohr–Coulomb retake replayed 3–5 just-seen core
+ * questions verbatim: the bank has only 7 core groups and one attempt
+ * spends 6 of them, leaving 1–3 fresh core groups against a floor of
+ * 6. The floor still binds every attempt the fresh pool can supply it
+ * for (first attempts always meet it); on a retake where the pool
+ * cannot supply 6 fresh core, the attempt fills with fresh non-core
+ * instead of replaying what the learner has just answered — a retake
+ * that re-asks the questions just scored 10/10 proves nothing. With
+ * no avoid set the build is exactly today's behaviour.
  */
 export function buildQuizAttempt(
   bank: QuizQuestion[],
@@ -197,10 +202,13 @@ export function buildQuizAttempt(
   if (bank.length === 0) return [];
   const target = quizAskCount(bank.length);
 
-  // Fresh-first pool: unseen questions first (shuffled), seen ones after
-  // (shuffled). Every stage below walks the pool in order, so it prefers
-  // fresh questions and only reaches seen ones when fresh runs out.
-  const pool = orderFreshFirst(bank, avoidIds, rand);
+  // Fresh first, seen only as a last resort: the attempt is built from
+  // questions the learner has NOT seen (unseen id, unseen scenario).
+  // Seen questions are a fallback to reach the asked count only — never
+  // to reach the core floor (see stage 1).
+  const { fresh, seen } = splitFreshSeen(bank, avoidIds);
+  const freshPool = shuffle(fresh, rand);
+  const seenPool = shuffle(seen, rand);
   const picked: QuizQuestion[] = [];
   const ids = new Set<string>();
   const scenarios = new Set<string>();
@@ -220,9 +228,15 @@ export function buildQuizAttempt(
   );
   const hardTarget = Math.min(coreGroups.size, Math.max(4, Math.ceil(target * 0.6)));
 
-  // 1) hard fundamentals — a rotating subset, scenario-aware
+  // 1) hard fundamentals — FRESH core only, up to the floor. When the
+  // fresh pool cannot supply the floor (a retake after a full attempt),
+  // the floor is NOT backfilled from seen core: replaying the questions
+  // the learner has just answered is exactly the staleness the retake
+  // is supposed to avoid. The attempt fills with fresh questions
+  // instead (stages 2–3); the floor still binds every attempt the pool
+  // can supply it for, and the 70% pass bar is untouched.
   let hardTaken = 0;
-  for (const q of pool) {
+  for (const q of freshPool) {
     if (hardTaken >= hardTarget) break;
     if (q.core && !blocked(q)) {
       take(q);
@@ -234,14 +248,36 @@ export function buildQuizAttempt(
   const topics = [...new Set(bank.map((q) => q.topic).filter((t): t is string => Boolean(t)))];
   for (const t of topics) {
     if (picked.some((q) => q.topic === t)) continue;
-    const cand = pool.find((q) => q.topic === t && !blocked(q));
+    const cand = freshPool.find((q) => q.topic === t && !blocked(q));
     if (cand) take(cand);
   }
 
-  // 3) random fill up to the target count
-  for (const q of pool) {
+  // 3) random fill up to the target count — fresh only
+  for (const q of freshPool) {
     if (picked.length >= target) break;
     if (!blocked(q)) take(q);
+  }
+
+  // 4) fallback — only when the fresh pool cannot fill the test (a small
+  // bank, or a retake that has already spent most of it). Same-scenario
+  // variants (a different question on numbers already seen) come before
+  // verbatim repeats, and questions covering a topic the attempt still
+  // lacks come before ones it already has, so the coverage promise
+  // survives even a small bank. This is the only place a seen question
+  // can enter an attempt.
+  if (picked.length < target) {
+    const isVerbatim = (q: QuizQuestion) => avoidIds?.has(q.id) ?? false;
+    const coversNewTopic = (q: QuizQuestion) => !picked.some((p) => p.topic === q.topic);
+    const takeFallback = (pred: (q: QuizQuestion) => boolean) => {
+      for (const q of seenPool) {
+        if (picked.length >= target) break;
+        if (!blocked(q) && pred(q)) take(q);
+      }
+    };
+    takeFallback((q) => !isVerbatim(q) && coversNewTopic(q));
+    takeFallback((q) => isVerbatim(q) && coversNewTopic(q));
+    takeFallback((q) => !isVerbatim(q));
+    takeFallback(() => true);
   }
 
   // If fundamentals + coverage overshot the target, keep the hard core

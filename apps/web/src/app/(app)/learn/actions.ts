@@ -479,6 +479,17 @@ export type RecordAttemptResult =
        * touch points, so these are absent there.
        */
       pointsAwarded?: number;
+      /**
+       * Personal tests only: the course's standing best in the ledger
+       * after this attempt — what the best attempt actually banked
+       * (streak multiplier included). The result page restates it next
+       * to the +0 line on a 0-add retake ("Best attempt: N points —
+       * already counted") so the claim is verifiable on the spot.
+       * Absent when the ledger couldn't be read (migration not applied)
+       * — the page then shows no best line rather than an invented
+       * number.
+       */
+      bestAttemptPoints?: number;
       multiplier?: number;
       restored?: boolean;
       streak?: number;
@@ -767,6 +778,7 @@ export async function recordAttemptAction(
     pendingLessons,
     historySaved,
     pointsAwarded,
+    bestAttemptPoints: awardResult.best,
     multiplier: award.multiplier,
     restored: award.restored,
     streak: award.streak,

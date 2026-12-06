@@ -155,6 +155,7 @@ import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.j
 import { RESULT_META, RESULT_META_BY_MODULE } from "@/lib/compute/result-meta";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
 import { attachCitationHrefs } from "@/lib/orchestrator/citation-links";
+import { applyAdvisoryDesignTargetSteps } from "@/lib/compute/types";
 import type {
   AssumptionImpact,
   CalcStep,
@@ -2379,7 +2380,7 @@ function mapEngine(
     // would render a below-target design note as a red failure.
     ...(c.level === "advisory" ? { level: "advisory" as const } : {}),
   }));
-  return {
+  return applyAdvisoryDesignTargetSteps({
     title,
     summary,
     status: (e.status as WorkedExample["status"]) ?? "ok",
@@ -2400,7 +2401,7 @@ function mapEngine(
       formulaLatex: FORMULA_LATEX[e.provenance.formula_id ?? ""] ?? "",
       standard: e.provenance.standard_citation ?? "",
     },
-  };
+  });
 }
 
 // ── Module registry (data, not logic) ───────────────────────────────────────
@@ -11084,7 +11085,7 @@ export async function runComputeInputs(params: {
   return {
     source: "verified-example",
     unavailable,
-    example: useSaved ? saved.example : fallback,
+    example: applyAdvisoryDesignTargetSteps(useSaved ? saved.example : fallback),
     moduleKey: spec.engineKey,
     domain: spec.domain,
     inputPayload: useSaved ? saved.inputPayload : inputPayload,

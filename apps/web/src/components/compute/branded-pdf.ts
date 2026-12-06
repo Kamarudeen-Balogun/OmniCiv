@@ -367,7 +367,7 @@ function buildSectionPage(
           .join("\n");
         return [
           String(i + 1),
-          `${s.label}${s.note ? ` — ${s.note}` : ""}${refOf(s.citation)}`,
+          `${s.label}${s.note ? ` — ${s.advisory ? "Design advice: " : ""}${s.note}` : ""}${refOf(s.citation)}`,
           working || "—",
           s.value != null ? valUnit(s.value, s.unit) : "",
         ];
@@ -393,7 +393,15 @@ function buildSectionPage(
     b.addHeading("checks_h", "Engine self-checks", accent);
     b.addText(
       "checks",
-      ex.checks.map((c) => `${c.passed ? "✓" : c.level === "advisory" ? "!" : "✕"}  ${c.detail}`).join("\n"),
+      ex.checks
+        .map((c) =>
+          c.passed
+            ? `✓  ${c.detail}`
+            : c.level === "advisory"
+              ? `ⓘ Design advice: ${c.detail}`
+              : `✕  ${c.detail}`,
+        )
+        .join("\n"),
       { fontSize: 10, lineHeight: 1.5 },
     );
   }

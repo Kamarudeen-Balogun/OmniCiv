@@ -145,6 +145,7 @@ export const SLOPE_STABILITY_EXAMPLE: WorkedExample = {
       unit: "",
       formulaId: "ss_design_target",
       citation: CITE,
+      advisory: true,
       note: "the slope stands — it passes the FS ≥ 1 stability check — but FS = 1.094 does not carry the design margin of 1.5 for a permanent slope, BS 6031:2009. Raise FS above 1.5 by flattening the slope (smaller β), lowering the height, draining the pore pressure (smaller r_u), or adding strength (cohesion, friction). Eurocode 7 takes a different route: partial factors on actions, soil parameters and resistances, with no single global FS.",
     },
   ],
