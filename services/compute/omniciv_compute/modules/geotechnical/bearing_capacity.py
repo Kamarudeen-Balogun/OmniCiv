@@ -237,8 +237,8 @@ def _shape_note(method: str, shape: str, phi_deg: float, B: float, L: float,
         kp = math.tan(math.pi / 4.0 + phi / 2.0) ** 2
         base = f"Meyerhof shape factors (K_p = {kp:.3f}, B/L = {bl:.3f}): s_c = {sc:.3f}"
         if phi_deg >= 10.0:
-            return base + f"; φ = {phi_deg:g}° ≥ 10°, so s_q = s_γ = 1 + 0.1·K_p·(B/L) = {sq:.3f}"
-        return base + f"; φ = {phi_deg:g}° < 10°, so s_q = s_γ = 1.0 — no surcharge/self-weight shape correction"
+            return base + f"; φ′ = {phi_deg:g}° ≥ 10°, so s_q = s_γ = 1 + 0.1·K_p·(B/L) = {sq:.3f}"
+        return base + f"; {'φ′' if phi_deg > 0 else 'φ'} = {phi_deg:g}° < 10°, so s_q = s_γ = 1.0 — no surcharge/self-weight shape correction"
     if phi_deg <= 0.0:
         return f"EC7 Annex D, undrained: s_c = 1 + 0.2(B/L) = {sc:.3f}, s_q = s_γ = 1.0"
     return (f"EC7 Annex D shape factors: s_q = 1 + (B/L)·sinφ = {sq:.3f}, "
@@ -332,8 +332,8 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
             c_used = c / model.gamma_c
             steps.append(_step(
                 "EC7 design strengths (partial factors on the ground)",
-                r"\varphi_d=\arctan\!\Big(\dfrac{\tan\varphi'}{\gamma_\varphi}\Big),\quad c_d=\dfrac{c'}{\gamma_c}",
-                f"φ_d = arctan(tan{phi_deg:g}°/{model.gamma_phi:g}) = {phi_used:.2f}°;  c_d = {c:g}/{model.gamma_c:g} = {c_used:.2f} kPa",
+                r"\varphi'_d=\arctan\!\Big(\dfrac{\tan\varphi'}{\gamma_\varphi}\Big),\quad c_d=\dfrac{c'}{\gamma_c}",
+                f"φ′_d = arctan(tan{phi_deg:g}°/{model.gamma_phi:g}) = {phi_used:.2f}°;  c_d = {c:g}/{model.gamma_c:g} = {c_used:.2f} kPa",
                 round(phi_used, 2), _DEG, "bc_ec7_partial", cite,
             ))
         else:
@@ -357,15 +357,15 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
          if method == "terzaghi" else
          r"N_q=e^{\pi\tan\varphi}\tan^2(45+\varphi/2),\ N_c=(N_q-1)\cot\varphi,\ N_\gamma=" +
          (r"(N_q-1)\tan(1.4\varphi)" if method == "meyerhof" else r"2(N_q-1)\tan\varphi")),
-        f"φ = {phi_used:.2f}° → N_c = {nc:.2f}, N_q = {nq:.2f}, N_γ = {ngamma:.2f}"
+        f"{'φ′' if drained else 'φ'} = {phi_used:.2f}° → N_c = {nc:.2f}, N_q = {nq:.2f}, N_γ = {ngamma:.2f}"
         + (f"; {ng_note}" if ng_note else ""),
         round(nc, 2), "", "bc_factors", cite,
         note=("undrained: φ = 0 ⇒ N_c = 5.7 (Terzaghi) / 5.14 (π+2), N_q = 1, N_γ = 0"
               if not drained else
-              ("drained: φ > 0, so the general N_c/N_q formulas apply — no φ = 0 shortcut; "
+              ("drained: φ′ > 0, so the general N_c/N_q formulas apply — no φ = 0 shortcut; "
                "N_γ is read from Terzaghi's published table (Bowles 1988), interpolated between tabulated angles"
                if method == "terzaghi" else
-               "drained: φ > 0, so the general N_c/N_q/N_γ formulas apply — no φ = 0 shortcut")),
+               "drained: φ′ > 0, so the general N_c/N_q/N_γ formulas apply — no φ = 0 shortcut")),
     ))
     checks.assert_true("Nc_positive", nc > 0, "N_c must be positive")
 
@@ -468,7 +468,7 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
     if alpha > 0:
         fac_txt += f";  inclination i_c={cap['ic']:.3f}, i_q={cap['iq']:.3f}, i_γ={cap['ig']:.3f} (α={alpha:g}°"
         if phi_used > 0.0 and alpha >= phi_used:
-            fac_txt += f"; α = {alpha:g}° ≥ φ = {phi_used:.2f}°, so i_γ = 0 — the load is steeper than the friction angle, so the self-weight term carries nothing)"
+            fac_txt += f"; α = {alpha:g}° ≥ φ′ = {phi_used:.2f}°, so i_γ = 0 — the load is steeper than the friction angle, so the self-weight term carries nothing)"
         elif phi_used <= 0.0:
             fac_txt += "; φ = 0 (undrained), so i_γ stays 1.0)"
         else:

@@ -346,8 +346,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             phi_d = math.degrees(math.atan(math.tan(math.radians(model.phi)) / model.gamma_phi))
             steps.append(_step(
                 "EC7 design friction angle (partial factor on tanφ′)",
-                r"\varphi_d=\arctan\!\Big(\dfrac{\tan\varphi'}{\gamma_\varphi}\Big)",
-                f"φ_d = arctan(tan{model.phi:g}°/{model.gamma_phi:g}) = {phi_d:.2f}°",
+                r"\varphi'_d=\arctan\!\Big(\dfrac{\tan\varphi'}{\gamma_\varphi}\Big)",
+                f"φ′_d = arctan(tan{model.phi:g}°/{model.gamma_phi:g}) = {phi_d:.2f}°",
                 round(phi_d, 2), "°", "pile_ec7_partial", geo_cite,
             ))
             cu_d = cu_base_d = 0.0
@@ -451,7 +451,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                 "Shaft friction coefficient β (Burland)",
                 r"\beta = (1 - \sin\varphi')\tan\varphi'",
                 f"β not supplied → β = (1 − sin{phi_d:.2f}°)·tan{phi_d:.2f}° = {cap['beta']:.4f}"
-                + ("  (on the design angle φ_d)" if code == "EC7" else ""),
+                + ("  (on the design angle φ′_d)" if code == "EC7" else ""),
                 round(cap["beta"], 4), "", "pile_beta", geo_cite,
             ))
         else:
@@ -488,7 +488,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "End-bearing factor N_q",
             r"N_q=e^{\pi\tan\varphi}\tan^2(45+\varphi/2)",
-            f"φ = {phi_d:.2f}° → N_q = {cap['Nq']:.2f}",
+            f"φ′ = {phi_d:.2f}° → N_q = {cap['Nq']:.2f}",
             round(cap["Nq"], 2), "", "pile_end_factor", geo_cite,
         ))
         steps.append(_step(

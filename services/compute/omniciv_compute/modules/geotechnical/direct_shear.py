@@ -11,9 +11,9 @@ cohesion intercept:
     shear force:      F  = R · C                      (ring reading × calibration)
     shear stress:     τ  = F / A                      (shear force over area)
 
-    failure envelope (least squares):   τ = c + σₙ·tan φ   ≡   τ = m·σₙ + b
-    friction angle:   φ = arctan(m)          (m = slope of the fitted line)
-    cohesion:         c = b                   (τ-intercept at σₙ = 0)
+    failure envelope (least squares):   τ = c′ + σₙ·tan φ′   ≡   τ = m·σₙ + b
+    friction angle:   φ′ = arctan(m)          (m = slope of the fitted line)
+    cohesion:         c′ = b                   (τ-intercept at σₙ = 0)
     goodness of fit:  R² = 1 − SS_res / SS_tot
 
 Deterministic, self-checking and fully transparent — the returned `steps[]` are
@@ -166,38 +166,38 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
             "citation": standard_citation,
         }
     )
-    checks.assert_true("slope_positive", m > 0.0, "envelope slope tan φ must be > 0")
+    checks.assert_true("slope_positive", m > 0.0, "envelope slope tan φ′ must be > 0")
 
     # 4. Effective friction angle from the slope.
     phi = math.degrees(math.atan(m))
     steps.append(
         {
             "label": "Effective angle of shearing resistance",
-            "expression": r"\varphi = \arctan(m)",
-            "substituted": f"φ = arctan({m:.5f}) = {phi:.2f} {_DEG}",
+            "expression": r"\varphi' = \arctan(m)",
+            "substituted": f"φ′ = arctan({m:.5f}) = {phi:.2f} {_DEG}",
             "value": round(phi, 2),
             "unit": _DEG,
             "formula_id": "friction_angle",
             "citation": standard_citation,
         }
     )
-    checks.in_range("phi_physical", phi, 0.0, 60.0, "φ (typical soils 0–60°)")
+    checks.in_range("phi_physical", phi, 0.0, 60.0, "φ′ (typical soils 0–60°)")
 
     # 5. Cohesion intercept (τ at σₙ = 0).
     c = b
     steps.append(
         {
             "label": "Cohesion intercept",
-            "expression": r"c = b = \tau\big|_{\sigma_n = 0}",
-            "substituted": f"c = {c:.3f} {_KPA}",
+            "expression": r"c' = b = \tau\big|_{\sigma_n = 0}",
+            "substituted": f"c' = {c:.3f} {_KPA}",
             "value": round(c, 3),
             "unit": _KPA,
             "formula_id": "cohesion_intercept",
             "citation": standard_citation,
-            "note": (f"c = {c:.3f} kPa is negative — a negative cohesion intercept has no physical meaning; "
-                     "treat the soil as cohesionless (c = 0) and check the data"
+            "note": (f"c' = {c:.3f} kPa is negative — a negative cohesion intercept has no physical meaning; "
+                     "treat the soil as cohesionless (c′ = 0) and check the data"
                      if c < 0 else
-                     f"c = {c:.3f} kPa ≥ 0 — the fitted envelope meets the τ-axis above the origin, "
+                     f"c' = {c:.3f} kPa ≥ 0 — the fitted envelope meets the τ-axis above the origin, "
                      "so the soil carries a real cohesion intercept"),
         }
     )
@@ -221,14 +221,14 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
             "note": (f"R² = {r2:.4f} ≥ 0.90 — the straight envelope explains the data well, so the linear fit stands"
                      if r2 >= 0.90 else
                      f"R² = {r2:.4f} < 0.90 — the straight envelope fits poorly; the strength may be non-linear "
-                     "over this stress range, so treat φ and c with caution"),
+                     "over this stress range, so treat φ′ and c′ with caution"),
         }
     )
     checks.in_range("fit_quality", r2, 0.90, 1.0001, "R² of the linear envelope (a poor fit suggests non-linearity)")
 
     results = [
-        {"key": "phi", "symbol": r"\varphi", "value": round(phi, 2), "unit": _DEG, "classification": "result"},
-        {"key": "c", "symbol": "c", "value": round(c, 3), "unit": _KPA, "classification": "result"},
+        {"key": "phi", "symbol": r"\varphi'", "value": round(phi, 2), "unit": _DEG, "classification": "result"},
+        {"key": "c", "symbol": "c'", "value": round(c, 3), "unit": _KPA, "classification": "result"},
         {"key": "R2", "symbol": "R^2", "value": round(r2, 4), "unit": "", "classification": "intermediate"},
     ]
 
@@ -244,9 +244,9 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
          "value": ", ".join(f"{s:g}" for s in sigma), "unit": _KPA, "role": "derived"},
         {"symbol": r"\tau", "name": "Peak shear stress (per specimen)",
          "value": ", ".join(f"{t:g}" for t in tau), "unit": _KPA, "role": "derived"},
-        {"symbol": "m", "name": "Envelope slope (tan φ)", "value": f"{m:.5f}", "unit": "", "role": "derived"},
-        {"symbol": r"\varphi", "name": "Angle of shearing resistance", "value": f"{phi:.2f}", "unit": _DEG, "role": "derived"},
-        {"symbol": "c", "name": "Cohesion intercept", "value": f"{c:.3f}", "unit": _KPA, "role": "derived"},
+        {"symbol": "m", "name": "Envelope slope (tan φ′)", "value": f"{m:.5f}", "unit": "", "role": "derived"},
+        {"symbol": r"\varphi'", "name": "Angle of shearing resistance", "value": f"{phi:.2f}", "unit": _DEG, "role": "derived"},
+        {"symbol": "c'", "name": "Cohesion intercept", "value": f"{c:.3f}", "unit": _KPA, "role": "derived"},
         {"symbol": "R^2", "name": "Coefficient of determination", "value": f"{r2:.4f}", "unit": "", "role": "derived"},
     ]
 

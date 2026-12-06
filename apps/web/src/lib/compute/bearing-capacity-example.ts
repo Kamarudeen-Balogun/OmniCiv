@@ -100,7 +100,7 @@ export const BEARING_CAPACITY_EXAMPLE: WorkedExample = {
     {
       label: "Bearing-capacity factors (Meyerhof (1963))",
       expression: "N_q=e^{\\pi\\tan\\varphi}\\tan^2(45+\\varphi/2),\\ N_c=(N_q-1)\\cot\\varphi,\\ N_\\gamma=(N_q-1)\\tan(1.4\\varphi)",
-      substituted: "φ = 30.00° → N_c = 30.14, N_q = 18.40, N_γ = 15.67",
+      substituted: "φ′ = 30.00° → N_c = 30.14, N_q = 18.40, N_γ = 15.67",
       value: 30.14,
       unit: "",
       formulaId: "bc_factors",

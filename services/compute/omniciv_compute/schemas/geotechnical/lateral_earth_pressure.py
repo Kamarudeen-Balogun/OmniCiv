@@ -76,7 +76,7 @@ class LateralEarthPressureInput(BaseModel):
     # ── Geometry & soil ─────────────────────────────────────────────────────────
     H: float = Field(description="Retained height of the wall H (m) — in the unit given by length_unit (default m); at most 100 m in either unit", gt=0, le=100_000)
     gamma: float = Field(description="Bulk (moist) unit weight of the backfill γ (kN/m³)", gt=0, le=30)
-    phi: float = Field(default=0.0, description="Angle of shearing resistance φ (degrees)", ge=0, le=50)
+    phi: float = Field(default=0.0, description="Angle of shearing resistance φ′ (degrees)", ge=0, le=50)
     c: float = Field(default=0.0, description="Cohesion c (kPa) — in the unit given by stress_unit (default kPa); active tension crack z_c = 2c/(γ√K_a)", ge=0, le=100_000_000)
 
     # ── H13 units ───────────────────────────────────────────────────────────────

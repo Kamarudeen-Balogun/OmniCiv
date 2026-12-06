@@ -248,8 +248,8 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
         Kc = _rankine(condition, phi, beta)
         if Kc is None:
             limitations.append(
-                f"the backfill slope β = {model.beta_deg:g}° is too steep for the friction angle φ = {model.phi:g}° — "
-                "no Rankine wedge exists (cos²β < cos²φ); reduce the slope or increase φ"
+                f"the backfill slope β = {model.beta_deg:g}° is too steep for the friction angle φ′ = {model.phi:g}° — "
+                "no Rankine wedge exists (cos²β < cos²φ); reduce the slope or increase φ′"
             )
             checks.assert_true("wedge_exists", False, "a Rankine wedge requires β < φ for cohesionless soil")
             return _fail(model, steps, checks, limitations, cite)
@@ -259,7 +259,7 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
             (r"K_a=\tan^2\!\left(45-\tfrac{\varphi}{2}\right)" if condition == "active"
              else r"K_p=\tan^2\!\left(45+\tfrac{\varphi}{2}\right)") if beta <= 0 else
             r"K=\cos\beta\,\dfrac{\cos\beta\mp\sqrt{\cos^2\beta-\cos^2\varphi}}{\cos\beta\pm\sqrt{\cos^2\beta-\cos^2\varphi}}",
-            f"φ = {model.phi:g}°" + (f", β = {model.beta_deg:g}°" if beta > 0 else "") + f" → K_{condition[0]} = {K:.4f}",
+            f"φ′ = {model.phi:g}°" + (f", β = {model.beta_deg:g}°" if beta > 0 else "") + f" → K_{condition[0]} = {K:.4f}",
             round(K, 4), "", "lep_rankine", cite,
         ))
     else:  # coulomb
@@ -655,7 +655,7 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
         {"symbol": "state", "name": "Wall state", "value": cond_name, "unit": "", "role": "given"},
         {"symbol": "H", "name": "Retained height", "value": f"{H:g}", "unit": _M, "role": "derived" if length_converted else "given"},
         {"symbol": r"\gamma", "name": "Unit weight", "value": f"{gamma:g}", "unit": _UW, "role": "given"},
-        {"symbol": r"\varphi", "name": "Friction angle", "value": f"{model.phi:g}", "unit": _DEG, "role": "given"},
+        {"symbol": r"\varphi'", "name": "Friction angle", "value": f"{model.phi:g}", "unit": _DEG, "role": "given"},
     ]
     if c > 0:
         parameters.append({"symbol": "c", "name": "Cohesion", "value": f"{c:g}", "unit": _KPA, "role": "derived" if stress_converted else "given"})

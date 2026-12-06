@@ -569,7 +569,7 @@ export const PILE_CAPACITY_ACI_EXAMPLE: WorkedExample = {
     {
       label: "End-bearing factor N_q",
       expression: "N_q=e^{\\pi\\tan\\varphi}\\tan^2(45+\\varphi/2)",
-      substituted: "φ = 32.00° → N_q = 23.18",
+      substituted: "φ′ = 32.00° → N_q = 23.18",
       value: 23.18,
       unit: null,
       formulaId: "pile_end_factor",

@@ -408,7 +408,7 @@ def test_spt_phi_and_dr_withheld_outside_range():
     out = _spt(N=70)
     assert out["status"] == "anomaly"
     txt = _text(out, "Friction angle — NOT computed (outside stated range)")
-    assert "(N1)60 = 70.00 is outside the Peck, Hanson & Thornburn (1974) range of 4–50" in txt
+    assert "(N1)60 = 70.00 is outside the Wolff (1989) range of 4–50" in txt
     assert "the correlation was not extrapolated" in txt
     txt = _text(out, "Relative density — NOT computed (outside stated range)")
     assert "(N1)60 = 70.00 exceeds the Skempton (1986) range of (N1)60 ≤ 60" in txt
@@ -494,7 +494,8 @@ def test_triaxial_negative_c_cu_positive_u_says_check_data():
 def test_direct_shear_positive_cohesion_and_good_fit():
     out = _ds(_DS_GOLDEN)
     note = _note(out, "Cohesion intercept")
-    assert "c = 15.000 kPa ≥ 0" in note
+    # symbols audit 2026-12-06 (C1): the drained cohesion is c′, not c.
+    assert "c' = 15.000 kPa ≥ 0" in note
     assert "the soil carries a real cohesion intercept" in note
     note = _note(out, "Goodness of fit of the envelope")
     assert "R² = 1.0000 ≥ 0.90" in note
@@ -506,8 +507,9 @@ def test_direct_shear_positive_cohesion_and_good_fit():
 def test_direct_shear_negative_cohesion_is_not_physical():
     out = _ds(_DS_NEG_C)
     note = _note(out, "Cohesion intercept")
-    assert "c = -10.000 kPa is negative" in note
-    assert "treat the soil as cohesionless (c = 0) and check the data" in note
+    # symbols audit 2026-12-06 (C1): the drained cohesion is c′, not c.
+    assert "c' = -10.000 kPa is negative" in note
+    assert "treat the soil as cohesionless (c′ = 0) and check the data" in note
     assert math.isclose(_vals(out)["c"], -10.0, abs_tol=0.05)
 
 

@@ -232,7 +232,8 @@ def test_combined_transverse_moment_names_governing_column():
 
 def test_bearing_drained_branch_stated():
     note = _note(_bear(), "Bearing-capacity factors (Meyerhof (1963))")
-    assert "drained: φ > 0, so the general N_c/N_q/N_γ formulas apply" in note
+    # symbols audit 2026-12-06 (C2): the drained angle is φ′, not φ.
+    assert "drained: φ′ > 0, so the general N_c/N_q/N_γ formulas apply" in note
 
 
 def test_bearing_undrained_branch_stated():
@@ -248,7 +249,8 @@ def test_bearing_shape_strip_no_correction():
 
 def test_bearing_shape_meyerhof_phi_below_10():
     txt = _text(_bear(shape="square", phi=5.0), "Correction factors (shape, depth, inclination)")
-    assert "φ = 5° < 10°, so s_q = s_γ = 1.0" in txt
+    # symbols audit 2026-12-06 (C2): the drained angle is φ′, not φ.
+    assert "φ′ = 5° < 10°, so s_q = s_γ = 1.0" in txt
 
 
 def test_bearing_shape_ec7_undrained():
@@ -279,7 +281,8 @@ def test_bearing_inclination_vertical():
 
 def test_bearing_inclination_steeper_than_phi():
     txt = _text(_bear(load_inclination_deg=35.0), "Correction factors (shape, depth, inclination)")
-    assert "α = 35° ≥ φ = 30.00°, so i_γ = 0" in txt
+    # symbols audit 2026-12-06 (C2): the drained angle is φ′, not φ.
+    assert "α = 35° ≥ φ′ = 30.00°, so i_γ = 0" in txt
 
 
 def test_bearing_sizing_is_least_width():

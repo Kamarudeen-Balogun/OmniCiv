@@ -16,14 +16,14 @@ import type { WorkedExample } from "./types";
  * The four specimens land exactly on τ = 15 + 0.5·σₙ (kPa), so the least-squares
  * fit is exact and both parameters are verifiable by hand:
  *
- *   slope m = 0.5  → φ = arctan(0.5) = 26.565° ≈ 26.57°
- *   intercept b    → c = 15.0 kPa
+ *   slope m = 0.5  → φ′ = arctan(0.5) = 26.565° ≈ 26.57°
+ *   intercept b    → c′ = 15.0 kPa
  *   R² = 1 − 0/12500 = 1.0000  (perfect fit; mean τ = 140, ΣΔ² = 12500)
  */
 export const DIRECT_SHEAR_EXAMPLE: WorkedExample = {
-  title: "Direct shear box (φ, c envelope)",
+  title: "Direct shear box (φ′, c′ envelope)",
   summary:
-    "Reduces the raw bench readings (normal load N and peak proving-ring reading R on a box of side L with ring calibration C) to normal and shear stresses, fits the Mohr–Coulomb failure envelope τ = c + σₙ·tan φ to the peak stresses by least squares, and reads the angle of shearing resistance off the slope and the cohesion off the intercept.",
+    "Reduces the raw bench readings (normal load N and peak proving-ring reading R on a box of side L with ring calibration C) to normal and shear stresses, fits the Mohr–Coulomb failure envelope τ = c′ + σₙ·tan φ′ to the peak stresses by least squares, and reads the angle of shearing resistance off the slope and the cohesion off the intercept.",
   status: "ok",
   inputs: [
     { label: "Shear-box side L", value: "60 mm (A = L² = 3600 mm²)" },
@@ -41,14 +41,14 @@ export const DIRECT_SHEAR_EXAMPLE: WorkedExample = {
     { symbol: "A", name: "Shear-box plan area", value: "3600.0", unit: "mm²", role: "derived" },
     { symbol: "\\sigma_n", name: "Normal stress (per specimen)", value: "100, 200, 300, 400", unit: "kPa", role: "derived" },
     { symbol: "\\tau", name: "Peak shear stress at failure (per specimen)", value: "65, 115, 165, 215", unit: "kPa", role: "derived" },
-    { symbol: "m", name: "Envelope slope (tan φ)", value: "0.50000", unit: "", role: "derived" },
-    { symbol: "\\varphi", name: "Angle of shearing resistance", value: "26.57", unit: "°", role: "derived" },
-    { symbol: "c", name: "Cohesion intercept", value: "15.000", unit: "kPa", role: "derived" },
+    { symbol: "m", name: "Envelope slope (tan φ′)", value: "0.50000", unit: "", role: "derived" },
+    { symbol: "\\varphi'", name: "Angle of shearing resistance", value: "26.57", unit: "°", role: "derived" },
+    { symbol: "c'", name: "Cohesion intercept", value: "15.000", unit: "kPa", role: "derived" },
     { symbol: "R^2", name: "Coefficient of determination", value: "1.0000", unit: "", role: "derived" },
   ],
   results: [
-    { key: "phi", symbol: "\\varphi", label: "Angle of shearing resistance", value: 26.57, unit: "°", classification: "result" },
-    { key: "c", symbol: "c", label: "Cohesion intercept", value: 15.0, unit: "kPa", classification: "result" },
+    { key: "phi", symbol: "\\varphi'", label: "Angle of shearing resistance", value: 26.57, unit: "°", classification: "result" },
+    { key: "c", symbol: "c'", label: "Cohesion intercept", value: 15.0, unit: "kPa", classification: "result" },
     { key: "R2", symbol: "R^2", label: "Envelope goodness of fit", value: 1.0, unit: "", classification: "intermediate" },
   ],
   assumptions: [
@@ -187,8 +187,8 @@ export const DIRECT_SHEAR_EXAMPLE: WorkedExample = {
     },
     {
       label: "Effective angle of shearing resistance",
-      expression: "\\varphi = \\arctan(m)",
-      substituted: "φ = arctan(0.50000) = 26.57 °",
+      expression: "\\varphi' = \\arctan(m)",
+      substituted: "φ′ = arctan(0.50000) = 26.57 °",
       value: 26.57,
       unit: "°",
       formulaId: "friction_angle",
@@ -196,8 +196,8 @@ export const DIRECT_SHEAR_EXAMPLE: WorkedExample = {
     },
     {
       label: "Cohesion intercept",
-      expression: "c = b = \\tau\\big|_{\\sigma_n = 0}",
-      substituted: "c = 15.000 kPa",
+      expression: "c' = b = \\tau\\big|_{\\sigma_n = 0}",
+      substituted: "c′ = 15.000 kPa",
       value: 15.0,
       unit: "kPa",
       formulaId: "cohesion_intercept",
@@ -226,8 +226,8 @@ export const DIRECT_SHEAR_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "area_positive", passed: true, detail: "shear-box area must be positive" },
-    { name: "slope_positive", passed: true, detail: "envelope slope tan φ must be > 0" },
-    { name: "phi_physical", passed: true, detail: "φ within a typical soil range (0–60°)" },
+    { name: "slope_positive", passed: true, detail: "envelope slope tan φ′ must be > 0" },
+    { name: "phi_physical", passed: true, detail: "φ′ within a typical soil range (0–60°)" },
     { name: "cohesion_non_negative", passed: true, detail: "cohesion intercept should not be materially negative" },
     { name: "fit_quality", passed: true, detail: "R² of the linear envelope (a poor fit suggests non-linearity)" },
   ],
@@ -235,7 +235,7 @@ export const DIRECT_SHEAR_EXAMPLE: WorkedExample = {
     moduleKey: "geotech.direct_shear",
     moduleVersion: "0.2.0",
     formulaId: "coulomb_envelope",
-    formulaLatex: "\\tau = c + \\sigma_n\\,\\tan\\varphi",
+    formulaLatex: "\\tau = c' + \\sigma_n\\,\\tan\\varphi'",
     standard: "BS 1377-7:1990, cl. 5",
   },
 };

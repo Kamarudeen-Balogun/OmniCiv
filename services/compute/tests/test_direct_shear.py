@@ -14,8 +14,8 @@ specimens land exactly on  τ = 15 + 0.5·σₙ  (kPa):
 
 so the least-squares fit is exact (R² = 1) and both parameters are verifiable by
 hand:
-    slope m = 0.5   → φ = arctan(0.5) = 26.565°
-    intercept b     → c = 15.0 kPa
+    slope m = 0.5   → φ′ = arctan(0.5) = 26.565°
+    intercept b     → c′ = 15.0 kPa
 """
 from __future__ import annotations
 
