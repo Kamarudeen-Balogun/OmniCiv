@@ -34,6 +34,9 @@
  *  A2. Symbol adjacent to the value, without the `=`: "dead load
  *     5 kN/m", "span 6 m". Same symbol map as A, but the unit is
  *     required — without the `=` the symbol alone pins less firmly.
+ *     A symbol that is an ordinary English word ("a") never matches
+ *     here — "a 6 m beam" is the article, not the load position
+ *     (live defect, 2026-12-06: the 6 m span landed in `a`).
  *  B. Unit-unique: a number carrying a unit that belongs to exactly
  *     one still-unfilled parameter, and that parameter has exactly
  *     one such number in the text — "10 kN/m" is the only kN/m number,
@@ -45,7 +48,17 @@
  *     parameter's label words — "An 8 m simply supported beam" puts
  *     8 m next to "beam", the span's word. A word claimed by two
  *     parameters ("load") is dropped first, the same as rule A's
- *     symbols — it cannot tell one parameter from another.
+ *     symbols — it cannot tell one parameter from another. A keyword
+ *     that is an ordinary English word ("a") is dropped too, for the
+ *     same article reason as A2.
+ *
+ * Before any rule runs, the numbers the caller's `known` already spent
+ * are claimed: an occurrence whose value converts to a known value in
+ * that parameter's unit is spent, so rules B–D never re-assign one
+ * stated number to two parameters (live defect, 2026-12-06: the model
+ * read "30 MPa" as the mix strength and rule B then gave the same 30
+ * to the standard deviation). Explicit `=` assignments (rule A) are
+ * not blocked by this — a deliberate "s = 30 MPa" still counts.
  *
  * Units convert within a dimension (mm ↔ m, kN·m ↔ N·m, MPa ↔ N/mm²)
  * and reject across dimensions — "M_Ed = 180 kN" (a force where a
@@ -295,6 +308,12 @@ function workParams(
   for (const p of out) {
     p.keywords = p.keywords.filter((k) => (owners.get(k.toLowerCase())?.size ?? 0) === 1);
   }
+  // A keyword that is an ordinary English word cannot pin a value —
+  // "a" is the article in "a 6 m beam", not the load position named
+  // "a", so rule D must not match on it (live defect, 2026-12-06).
+  for (const p of out) {
+    p.keywords = p.keywords.filter((k) => !STOPWORDS.has(k.toLowerCase()));
+  }
   return out;
 }
 
@@ -343,6 +362,26 @@ export function extractStatedValues(
    *  uniform load; it must not stop the span being read from "8 m"). */
   const settled = new Set<string>();
   const claimed: { start: number; end: number }[] = [];
+  // Numbers the caller's `known` already spent: an occurrence whose
+  // value converts to a known value in that parameter's unit is the
+  // number the model read for that parameter, so rules B–D must not
+  // hand the same occurrence to another parameter ("30 MPa" is the
+  // strength the model read — it is not also the standard deviation;
+  // live defect, 2026-12-06). A bare number with no unit cannot be
+  // matched to a value, and a known 0 spends nothing (0 means "none").
+  for (const p of spec.params) {
+    if (p.kind !== "number" || !p.unit) continue;
+    const kv = known[p.name];
+    if (typeof kv !== "number" || !Number.isFinite(kv) || kv === 0) continue;
+    for (const occ of scanOccurrences(text)) {
+      if (!occ.unit || occ.value === 0) continue;
+      const converted = convertValue(occ.value, occ.unit, p.unit);
+      if (converted === null) continue;
+      if (Math.abs(converted - kv) <= 1e-9 * Math.max(1, Math.abs(converted), Math.abs(kv))) {
+        claimed.push({ start: occ.start, end: occ.end });
+      }
+    }
+  }
   const unfilled = () => params.filter((p) => !assigned.has(p.name) && !settled.has(p.name));
 
   // ── Rule A: explicit assignment `SYMBOL = NUMBER [UNIT]` ──────────────
@@ -392,8 +431,12 @@ export function extractStatedValues(
   // The same symbol map, without the `=`: "dead load 5 kN/m",
   // "span 6 m", "design moment 180 kN·m". The unit is required here —
   // without the `=` the symbol alone does not pin the value as firmly.
-  // A symbol claimed by two parameters is already dropped above.
+  // A symbol claimed by two parameters is already dropped above. A
+  // symbol that is an ordinary English word ("a") never matches here —
+  // "a 6 m beam" is the article, not the load position (live defect,
+  // 2026-12-06); an explicit "a = 6 m" still works under rule A.
   for (const { symbol, param } of symbols) {
+    if (STOPWORDS.has(symbol.toLowerCase())) continue;
     if (assigned.has(param.name)) continue;
     const re = new RegExp(
       `(?<![A-Za-z0-9_])${escapeRegExp(symbol)}\\s+(${NUMBER_PATTERN})\\s*(${UNIT_PATTERN})(?![A-Za-z])`,

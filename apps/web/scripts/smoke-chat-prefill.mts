@@ -61,8 +61,11 @@ function check(name: string, actual: unknown, expected: unknown): void {
 
 const flexure = photoMethod("rc-beam-flexure");
 const beam = photoMethod("beam");
-if (!flexure || !beam) {
-  console.log("FAIL specs missing: rc-beam-flexure and beam specs must exist");
+const mix = photoMethod("concrete-mix-design");
+const beamDeflection = photoMethod("beam-deflection");
+const cbr = photoMethod("cbr");
+if (!flexure || !beam || !mix || !beamDeflection || !cbr) {
+  console.log("FAIL specs missing: rc-beam-flexure, beam, concrete-mix-design, beam-deflection and cbr specs must exist");
   process.exit(1);
 }
 
@@ -206,6 +209,61 @@ check("beam form: span pre-filled", beamValues.span, 8);
 check("beam form: udl pre-filled", beamValues.udl, 10);
 check("beam form: pointLoad pre-filled", beamValues.pointLoad, 40);
 check("beam form: pointAt pre-filled", beamValues.pointAt, 4);
+
+// ── Part 5 — the 2026-12-06 live mis-extractions (expansion item 1) ────────
+// The orchestrator's model read both live prompts correctly
+// (mix: {fc: 30}; beam: {span: 6, w: 10}; CBR: {load25: 1.0,
+// load50: 1.4} — probed live against /pick-method), but the form
+// showed s = 30 and a = 6. Both defects were in this extractor:
+//  (1) rule B re-used "30 MPa" — already spent by the model's fc —
+//      for the standard deviation, because `known` never marked its
+//      numbers as claimed; (2) rule A2 read the article "a" in
+//      "a 6 m beam" as the load-position parameter named "a".
+// A stated value is never assigned to two parameters, and a parameter
+// is only filled when its own cue is present.
+const MIX_Q = "design a concrete mix for 30 MPa";
+const BEAM_DEFLECTION_Q = "beam deflection for a 6 m simply-supported beam under 10 kN/m";
+const CBR_Q = "CBR from 1.0 kN at 2.5 mm and 1.4 kN at 5.0 mm";
+check(
+  "mix: model fc spent, nothing re-assigned to the deviation",
+  extractStatedValues(mix, MIX_Q, { fc: 30 }),
+  {},
+);
+check(
+  "mix: no model known, no invention either",
+  extractStatedValues(mix, MIX_Q, {}),
+  {},
+);
+check(
+  "beam deflection: span, not the load position",
+  extractStatedValues(beamDeflection, BEAM_DEFLECTION_Q, {}),
+  { span: 6, w: 10 },
+);
+check(
+  "beam deflection: model w spent, span still found",
+  extractStatedValues(beamDeflection, BEAM_DEFLECTION_Q, { w: 10 }),
+  { span: 6 },
+);
+check(
+  "beam deflection: model span + w spent, nothing re-assigned",
+  extractStatedValues(beamDeflection, BEAM_DEFLECTION_Q, { span: 6, w: 10 }),
+  {},
+);
+check(
+  "beam deflection: bare article never fills the position",
+  extractStatedValues(beamDeflection, "a 6 m beam", {}),
+  { span: 6 },
+);
+check(
+  "beam deflection: explicit a = still works under rule A",
+  extractStatedValues(beamDeflection, "a = 4 m, span = 6 m", {}),
+  { a: 4, span: 6 },
+);
+check(
+  "cbr: extractor stays silent, the model supplies the loads",
+  extractStatedValues(cbr, CBR_Q, {}),
+  {},
+);
 
 if (failures > 0) {
   console.log(`\n${failures} chat-prefill check(s) failed.`);

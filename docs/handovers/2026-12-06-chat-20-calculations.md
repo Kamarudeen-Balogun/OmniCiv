@@ -172,8 +172,15 @@ lesson); if code and live disagree, re-check after the deploy settles.
 ## Push
 
 - Remote HEAD before push: 1117f3d7.
-- Push SHA: (fill after push).
-- Live buildId: (fill after deploy watch).
+- Push SHA: **b779ee64d9573e1d0bc66db4b77e3b4fc44f68e6** (pushed 2026-12-06
+  ~20:16 WAT; approval card approved; 9 files — the spec file, this
+  handover, plus the 7 on-disk handover updates from earlier 2026-12-06
+  batches that were stale on remote: dataset-upload-screening,
+  admin-refresh-route, ui-rework, leaderboard-toggle, sample-picker,
+  learn-continue-slider, slug-retry-rls).
+- Live buildId: **HtMEsbqx72m9tVDE9z-0s** — flipped by ~20:19 WAT
+  (~3 min after the push); confirmed by a cache-busted read AND a plain
+  read, both showing the new buildId.
 - Message: `[skip ci] [skip render]` — content unchanged in the DB
   (no Learn/methods content touched), so no re-publish needed.
 - Files: `apps/web/src/lib/solve-from-photo/methods.ts`,
@@ -199,3 +206,147 @@ lesson); if code and live disagree, re-check after the deploy settles.
   (separate decision; beam_deflection is now covered by this item).
 - ROUTE_SEED_UTTERANCES not extended (see design decisions) — follow-up
   for an owner redeploy, since Render auto-deploy is off.
+
+## Live verification — PARTIAL PASS (cloud browser as mide, 2026-12-06 20:21–20:25 WAT)
+
+1 of 3 prompts solved in-chat with engine numbers; the other 2 reached
+the right method but stopped at the input form with Solve disabled. No
+wizard link was offered in any test — the routeOnly gap is closed.
+
+- CBR — PASS. "CBR from 1.0 kN at 2.5 mm and 1.4 kN at 5.0 mm" →
+  California Bearing Ratio (BS 1377-4), inputs extracted correctly,
+  solved in-chat: CBR 2.5 mm = 7.58%, 5.0 mm = 7.00%, governing 7.58%,
+  Mr = 75.8 MPa, "Fair subgrade".
+- Mix design — NOT solved. Right method (ACI 211.1) picked, f'c = 30 MPa
+  correct, but the extractor ALSO set standard deviation s = 30 MPa (no
+  deviation was stated). Six required fields were empty (w/c, mixing
+  water, air, SG fine, SG coarse, fine fraction) — genuinely unstated,
+  so Solve correctly stayed disabled. Retried once in a fresh chat,
+  identical result.
+- Beam deflection — NOT solved. Right method picked after disambiguation
+  (Beam deflection, closed form, BS 8110), load w = 10 kN/m correct, but
+  the extractor put the 6 m span into Load position a = 6 and left Span L
+  empty. E and section were also empty — genuinely unstated, so Solve
+  correctly stayed disabled.
+
+BuildId could not be read from the chat UI (it shows no buildId; parent
+verified HtMEsbqx72m9tVDE9z-0s separately by curl). Each prompt took
+~60 s at "Finding the right calculation…" — slow, noted.
+
+Follow-up (not this batch): the two mis-extractions (s = 30, a = 6) are
+extraction-layer defects to diagnose and fix — the chat must never
+mis-assign a stated value to the wrong parameter. The empty fields are
+NOT defects: the prompts genuinely omit them and the chat correctly
+refuses to invent values.
+
+## Diagnosis — both defects are in the web deterministic extractor
+
+Traced end to end (ChatThread applyPick/chooseChoice → /api/method-picker
+→ pick.ts → orchestrator /pick-method → classify → supplementKnown /
+extractStatedValues in `apps/web/src/lib/orchestrator/extract-text.ts`).
+The orchestrator's /extract endpoint is the PHOTO path (vision) — the
+chat text path never calls it; it uses /pick-method's `known` plus the
+web deterministic extractor. Probed the LIVE orchestrator /pick-method
+directly (read-only POSTs, payload built from the repo's own
+photoMethodsForPick, code BS8110): the model read all three prompts
+CORRECTLY — mix `{fc: 30}`, beam `{span: 6, w: 10}`, CBR
+`{load25: 1.0, load50: 1.4}`. The model is exonerated; the web layer
+mis-assigned both values. Probe script:
+`~/workspace/omniciv-diagnosis/probe-extract-misassign.mts`
+(payload dumper: `dump-pick-payload.mts`).
+
+- **Defect 1 (s = 30): rule B re-used a spent number.** The model spent
+  "30 MPa" on fc. `extractStatedValues` excluded fc from the candidate
+  pool (it was in `known`) but never marked the occurrence as claimed —
+  `claimed` only tracked the extractor's own A/A2 matches. With fc
+  gone, "30 MPa" became unit-unique to stdDev (the only other MPa
+  param), so rule B assigned the same 30 to the deviation. Probe:
+  mix known={fc:30} → `{stdDev: 30}`; known={} → `{}`.
+- **Defect 2 (a = 6): rule A2 read the article as a parameter.**
+  The beam-deflection spec names the load position `a`. Rule A2
+  (symbol adjacent, no `=`) matched the English article in "a 6 m
+  beam" — `a\s+6 m` — and assigned 6 to the position. On the live
+  choice path the model's correct known never arrives (no /pick-method
+  call on the low-confidence path), so the extractor ran with
+  known={} and produced `{a: 6, w: 10}`; span was never assigned
+  because rule D saw two candidates (span via "beam", `a` via "a").
+  The direct path was broken too: with known={span:6, w:10}, A2
+  still matched "a 6 m" (A2 never consulted `claimed`). Probe:
+  beam known={} → `{a: 6, w: 10}`; known={w:10} → `{a: 6}`.
+- **CBR was never an extractor success:** the extractor returns {}
+  for the CBR prompt (the loads are not unit-unique and the "at"
+  numbers are penetrations, not loads) — the live solve came from
+  the model's known. Regression pin: the extractor must stay silent
+  there.
+
+## Fix — `apps/web/src/lib/orchestrator/extract-text.ts` only
+
+Two general guards, no per-prompt hack, no engine math, no
+orchestrator change (so NO Render redeploy is needed — web only):
+
+1. **Spent numbers (fixes defect 1):** before any rule runs, the
+   occurrences the caller's `known` already consumed are claimed —
+   an occurrence whose value converts to a known value in that
+   parameter's unit is spent, so rules B–D never hand one stated
+   number to two parameters. Bare numbers (no unit) cannot be
+   matched; a known 0 spends nothing. Explicit `=` assignments
+   (rule A) are NOT blocked — a deliberate "s = 30 MPa" still counts.
+2. **Stopword cues (fixes defect 2):** a symbol or keyword that is an
+   ordinary English word never pins a value in the inferential
+   rules — rule A2 skips stopword symbols, and rule D drops stopword
+   keywords in `workParams`. "a 6 m beam" is the article, not the
+   load position. Rule A (`=`) still accepts any symbol, so an
+   explicit "a = 4 m" keeps working.
+
+After the fix the probe reads: mix known={fc:30} → {}; beam
+known={} → `{w: 10, span: 6}`; beam known={w:10} → `{span: 6}`;
+CBR known={} → {} (unchanged).
+
+## Verification
+
+- Smoke: `apps/web/scripts/smoke-chat-prefill.mts` extended with a
+  Part 5 (8 new checks, 33 total) pinning both live cases verbatim —
+  mix with model fc spent → {}; mix with empty known → {}; beam
+  deflection with empty known → {span: 6, w: 10}; with model w spent
+  → {span: 6}; with model span + w spent → {}; bare article →
+  {span: 6}; explicit "a = 4 m, span = 6 m" → {a: 4, span: 6}; CBR
+  extractor stays silent → {}. **33/33 PASS, 0 FAIL.**
+  Run from apps/web:
+  `npx tsx --tsconfig ./scripts/smoke-tsconfig.json scripts/smoke-chat-prefill.mts`
+- Typecheck: `./node_modules/.bin/tsc --noEmit --incremental false`
+  from apps/web — 0 errors. Build: `./node_modules/.bin/next build`
+  from apps/web with dummy SUPABASE_URL + dummy
+  SUPABASE_SERVICE_ROLE_KEY — BUILD_EXIT:0 (typecheck and build
+  sequential, never in parallel).
+
+## Push
+
+- Remote HEAD before push: b779ee64.
+- Push SHA: NOT PUSHED. Two attempts 2026-12-06 ~20:37–20:40 WAT: the
+  first was killed by a runtime restart before it landed (HEAD
+  verified still b779ee64 afterwards); the second sat on its GitHub
+  approval card until the approval EXPIRED ("approval_expired" —
+  egress approval timed out, action not performed; HEAD verified
+  still b779ee64). The push must be RE-ATTEMPTED once the approval is
+  granted — the three files are ready (manifest
+  `~/workspace/omniciv-diagnosis/extract-misassign-manifest.txt`),
+  typecheck 0, build BUILD_EXIT:0, smoke 33/33. Do NOT treat the fix
+  as live until a re-attempt lands and the buildId flips.
+- Message: `[skip ci] [skip render]` — no Learn/methods content
+  touched, so no re-publish needed. Web-only fix; no orchestrator
+  change, so no owner Render redeploy is owed.
+- Files: `apps/web/src/lib/orchestrator/extract-text.ts`,
+  `apps/web/scripts/smoke-chat-prefill.mts`,
+  `docs/handovers/2026-12-06-chat-20-calculations.md`.
+
+## Live verification — OWED (parent to arrange)
+
+The subagent has no live browser. Parent to arrange a cloud-browser
+check as mide (mide85356@gmail.com, saved login) on the new buildId
+with the SAME two prompts plus the CBR regression: "design a concrete
+mix for 30 MPa" must show f'c = 30 with the standard deviation
+EMPTY; "beam deflection for a 6 m simply-supported beam under
+10 kN/m" must show Span L = 6 with Load position a EMPTY; "CBR from
+1.0 kN at 2.5 mm and 1.4 kN at 5.0 mm" must still solve, governing
+7.58%. Wait ~3 min after the buildId flips before verifying
+(stale-build lesson).
