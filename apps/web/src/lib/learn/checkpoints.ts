@@ -146,6 +146,11 @@ export type CheckpointData =
       label: string;
       choices: string[]; // LaTeX, in deterministic order
       answerIndex: number;
+      /** Step label each choice's formula comes from, parallel to `choices` —
+       *  so a wrong pick can be answered with what that formula is actually
+       *  for ("that formula finds the neutral-axis depth") instead of a bare
+       *  "try another". The correct choice's label is this step's label. */
+      choiceLabels: string[];
       formulaId: string;
       prompt?: string;
     };
@@ -299,16 +304,19 @@ function hashString(s: string): number {
  * Pick-formula choices: the correct formula plus three distractors taken from
  * steps of the same example that use a *different* formulaId, in a
  * deterministic order keyed by the checkpoint key. Returns null when the
- * example cannot supply three distinct distractors.
+ * example cannot supply three distinct distractors. Each choice carries the
+ * label of the step its formula comes from, in the same order — the guided
+ * panel uses it to say what a wrongly picked formula is actually for.
  */
 function buildChoices(
   example: WorkedExample,
   targetFormulaId: string,
   correctLatex: string,
   key: string,
-): { choices: string[]; answerIndex: number } | null {
+  targetLabel: string,
+): { choices: string[]; answerIndex: number; choiceLabels: string[] } | null {
   const seen = new Set<string>([correctLatex]);
-  const distractors: string[] = [];
+  const distractors: { latex: string; label: string }[] = [];
   const ordered = example.steps
     .map((s, i) => ({ step: s, index: i }))
     .filter(({ step }) => (step.formulaId ?? "") !== targetFormulaId)
@@ -323,13 +331,17 @@ function buildChoices(
     const latex = firstEquation(step.expression);
     if (!latex || seen.has(latex)) continue;
     seen.add(latex);
-    distractors.push(latex);
+    distractors.push({ latex, label: step.label });
   }
   if (distractors.length < 3) return null;
-  const choices = [correctLatex, ...distractors].sort(
-    (a, b) => hashString(`${key}|${a}`) - hashString(`${key}|${b}`),
+  const pairs = [{ latex: correctLatex, label: targetLabel }, ...distractors].sort(
+    (a, b) => hashString(`${key}|${a.latex}`) - hashString(`${key}|${b.latex}`),
   );
-  return { choices, answerIndex: choices.indexOf(correctLatex) };
+  return {
+    choices: pairs.map((p) => p.latex),
+    answerIndex: pairs.findIndex((p) => p.latex === correctLatex),
+    choiceLabels: pairs.map((p) => p.label),
+  };
 }
 
 /**
@@ -384,7 +396,7 @@ export function resolveTraceCheckpoint(
   const formulaId = opts?.formulaId ?? step.formulaId ?? undefined;
   const correctLatex = opts?.formulaLatex ?? firstEquation(step.expression);
   if (!formulaId || !correctLatex) return null;
-  const built = buildChoices(example, formulaId, correctLatex, key);
+  const built = buildChoices(example, formulaId, correctLatex, key, step.label);
   if (!built) return null;
   return {
     kind: "pick-formula",
@@ -392,6 +404,7 @@ export function resolveTraceCheckpoint(
     label: step.label,
     choices: built.choices,
     answerIndex: built.answerIndex,
+    choiceLabels: built.choiceLabels,
     formulaId,
     prompt: opts?.prompt,
   };

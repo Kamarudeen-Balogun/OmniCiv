@@ -3,10 +3,11 @@
 import { useMemo, useState } from "react";
 import { Math } from "@/components/compute/Math";
 import { Icon } from "@/components/ui/Icon";
-import { ClauseText } from "@/components/orchestrator/ClauseText";
+import { ClauseText, MonoTableLinks } from "@/components/orchestrator/ClauseText";
 import {
   checkFillValue,
   displayUnit,
+  equationSymbol,
   planGuidedSolve,
   resolveTraceCheckpoint,
   type CheckpointData,
@@ -20,6 +21,16 @@ import type { CalcStep, WorkedExample } from "@/lib/compute/types";
  * the user must pick the formula that computes it, or the value it gives, and
  * the engine's own trace is the answer key (±1% for values, same as Learn
  * checkpoints). Steps the trace can't ask about are revealed, not quizzed.
+ *
+ * Each question teaches the step before it asks about it: the step's own
+ * label as a heading ("Step 3 of 7 — Lever arm of the internal couple"), the
+ * clause it comes from, and the quantity it finds (symbol + unit) — so the
+ * student is never asked to pick a formula for a step they have not been
+ * told about. A wrong formula pick is answered with what that formula is
+ * actually for, not a bare "try another". Once a step is solved, the solved
+ * list shows the full worked step — the substituted line with the real
+ * numbers, the value, the note — so the student sees how the numbers went
+ * in, not just the formula they picked.
  *
  * The givens stay in view beside every question — the method's input
  * parameters plus the values derived in the steps so far — so the step can be
@@ -173,6 +184,41 @@ export function GuidedSolvePanel({
                       {wasRevealedSuffix(wasRevealed)}
                     </div>
                   )}
+                  {/* The full worked step, now that it is solved: the
+                    substituted line with the real numbers, so the student
+                    sees how the numbers went in — not just the formula
+                    they picked — plus any note the engine attached. */}
+                  {step.substituted ? (
+                    <div className="mono mt-1 whitespace-normal break-words text-xs text-muted">
+                      <MonoTableLinks
+                        text={step.substituted}
+                        standardCode={example.provenance.standard}
+                      />
+                    </div>
+                  ) : null}
+                  {step.note ? (
+                    step.advisory ? (
+                      <div className="mt-1.5 rounded-md border border-info/40 bg-info-soft px-2.5 py-1.5">
+                        <p className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wider text-info">
+                          <Icon name="info" size={12} />
+                          Design advice
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-text">
+                          <ClauseText
+                            text={step.note}
+                            standardCode={example.provenance.standard}
+                          />
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-xs text-warning">
+                        <ClauseText
+                          text={step.note}
+                          standardCode={example.provenance.standard}
+                        />
+                      </p>
+                    )
+                  ) : null}
                 </div>
               </div>
             );
@@ -190,6 +236,10 @@ export function GuidedSolvePanel({
         <GuidedQuestionCard
           key={currentQ.data.key}
           data={currentQ.data}
+          step={stepOf(currentQ.q)}
+          stepNumber={current + 1}
+          total={questions.length}
+          standardCode={example.provenance.standard}
           onPass={(attempts) => handlePass(currentQ.data.key, attempts)}
           onReveal={() => handleReveal(currentQ.data.key)}
         />
@@ -282,13 +332,24 @@ function GivensCard({
   );
 }
 
-/** One guided question — owns its input/selection state, remounted per step. */
+/** One guided question — owns its input/selection state, remounted per step.
+ *  The card opens by teaching the step — its label, the clause it comes
+ *  from, the quantity it finds — and only then asks. A student who has
+ *  never seen the method should still know what this step is about. */
 function GuidedQuestionCard({
   data,
+  step,
+  stepNumber,
+  total,
+  standardCode,
   onPass,
   onReveal,
 }: {
   data: CheckpointData;
+  step: CalcStep;
+  stepNumber: number;
+  total: number;
+  standardCode: string;
   onPass: (attempts: number) => void;
   onReveal: () => void;
 }) {
@@ -296,6 +357,11 @@ function GuidedQuestionCard({
   const [selected, setSelected] = useState<number | null>(null);
   const [wrong, setWrong] = useState(false);
   const [attempts, setAttempts] = useState(0);
+
+  // The quantity this step finds — the left-hand side of its first
+  // equation. Naming it in the question ("which formula works out f_yd?")
+  // is teaching, not leaking: the student still has to know the formula.
+  const targetSymbol = equationSymbol(step.expression);
 
   const checkFill = () => {
     if (data.kind !== "fill-value") return;
@@ -315,10 +381,40 @@ function GuidedQuestionCard({
     else setWrong(true);
   };
 
+  // What the wrongly picked formula is actually for — so a wrong guess
+  // teaches the difference instead of just failing. Falls back to the
+  // generic message when the labels are unavailable.
+  const wrongLabel =
+    data.kind === "pick-formula" && selected !== null
+      ? (data.choiceLabels?.[selected] ?? null)
+      : null;
+
   return (
     <div className="rounded-lg border border-border bg-surface p-4">
-      <p className="flex items-center gap-2 text-xs font-medium text-faint">
-        <Icon name="target" size={14} /> Your turn — {data.label}
+      {/* What this step is about — before any asking. */}
+      <p className="text-sm font-semibold leading-snug">
+        Step {stepNumber} of {total} —{" "}
+        <ClauseText text={step.label} standardCode={standardCode} />
+      </p>
+      {step.citation ? (
+        <p className="mt-0.5 text-xs text-muted">
+          From <ClauseText text={step.citation} standardCode={standardCode} />
+        </p>
+      ) : null}
+      {targetSymbol ? (
+        <p className="mt-1.5 text-sm text-muted">
+          This step finds <Math>{targetSymbol}</Math>
+          {step.unit ? <> ({displayUnit(step.unit)})</> : null}.
+        </p>
+      ) : null}
+      {step.note ? (
+        <p className="mt-1 text-xs text-warning">
+          <ClauseText text={step.note} standardCode={standardCode} />
+        </p>
+      ) : null}
+
+      <p className="mt-3 flex items-center gap-2 text-xs font-medium text-faint">
+        <Icon name="target" size={14} /> Your turn
       </p>
 
       {data.kind === "fill-value" ? (
@@ -368,7 +464,16 @@ function GuidedQuestionCard({
         </>
       ) : (
         <>
-          <p className="mt-2 text-sm font-semibold">Which formula computes this step?</p>
+          <p className="mt-2 text-sm font-semibold">
+            Which formula works out{" "}
+            {targetSymbol ? (
+              <>
+                <Math>{targetSymbol}</Math>?
+              </>
+            ) : (
+              "this step?"
+            )}
+          </p>
           <div className="mt-3 space-y-2" role="group" aria-label="Formula choices">
             {data.choices.map((latex, i) => (
               <button
@@ -404,8 +509,17 @@ function GuidedQuestionCard({
           </div>
           {wrong ? (
             <p className="mt-2 text-sm text-danger">
-              Not that one — try another. Each formula belongs to a different step of this
-              calculation.
+              {wrongLabel ? (
+                <>
+                  Not that one — that formula finds{" "}
+                  <ClauseText text={wrongLabel} standardCode={standardCode} />. This
+                  step finds{" "}
+                  <ClauseText text={data.label} standardCode={standardCode} /> — try
+                  another.
+                </>
+              ) : (
+                "Not that one — try another. Each formula belongs to a different step of this calculation."
+              )}
             </p>
           ) : null}
         </>
