@@ -87,93 +87,98 @@ export type Level = "Beginner" | "Intermediate" | "Advanced";
 /** The worked example a checkpoint checks against. One source of truth for
  *  every file that mentions a checkpoint ref (learn.ts, guides.ts,
  *  checkpoints.ts, db/courses.ts) — add a new ref here, then add the example
- *  to `exampleByRef` in lib/learn/checkpoints.ts. */
-export type CheckpointExampleRef =
-  | "triaxial"
-  | "frame"
-  | "maths-calculus"
-  | "maths-matrix"
-  | "maths-ode"
-  | "som-axial"
-  | "som-bending"
-  | "som-shear"
-  | "som-torsion"
-  | "som-buckling"
-  | "fluid-pressure"
-  | "fluid-venturi"
-  | "fluid-pipe"
-  | "fluid-manning"
-  | "fluid-jump"
-  | "soil-phase"
-  | "soil-atterberg"
-  | "soil-psd"
-  | "soil-compaction"
-  | "mat-grading"
-  | "mat-tensile"
-  | "mat-slump"
-  | "hydro-rational"
-  | "hydro-hydrograph"
-  | "hydro-flood"
-  | "hydro-infiltration"
-  | "steel-tension"
-  | "steel-tension-bs5950"
-  | "steel-tension-aisc"
-  | "steel-ec3"
-  | "steel-connection"
-  | "steel-connection-bs5950"
-  | "steel-connection-aisc"
-  | "steel-beam"
-  | "steel-beam-ec3"
-  | "steel-beam-aisc"
-  | "deep-bearing"
-  | "deep-pile"
-  | "deep-group"
-  | "deep-pad"
-  | "deep-strip"
-  | "deep-raft"
-  | "deep-combined"
-  | "rc-slab"
-  | "rc-slab-two-way"
-  | "rc-slab-ddm"
-  | "pavement-traffic"
-  | "pavement-flexible"
-  | "pavement-rigid"
-  | "sight-distance"
-  | "highway-capacity"
-  | "signal-timing"
-  | "water-sedimentation"
-  | "water-filtration"
-  | "water-disinfection"
-  | "water-dosag"
-  | "ws-pump"
-  | "ws-demand"
-  | "ws-sewer"
-  | "site-bbs"
-  | "site-mix"
-  | "site-earthwork"
-  | "site-deflection"
-  | "design-frame"
-  | "design-beam"
-  | "design-column"
-  | "design-bearing"
-  | "design-drain"
-  | "rc-column-biaxial"
-  | "settlement-elastic"
-  | "settlement-schmertmann"
-  | "settlement-total"
-  | "safety-wind-asce"
-  | "safety-wind-ec"
-  | "safety-seis-asce"
-  | "safety-seis-ec8"
-  | "safety-steel"
-  | "gi-spt"
-  | "gi-cpt-sand"
-  | "gi-cpt-clay"
-  | "gi-perm-ch"
-  | "gi-perm-fh"
-  | "gi-perm-hazen"
-  | "gi-cbr"
-  | "gi-cbr-repeat";
+ *  to `exampleByRef` in lib/learn/checkpoints.ts. The runtime list also
+ *  feeds the guided-solve distractor pool (checkpoints.ts): every example
+ *  here is a source of real formulas for the same quantity. */
+export const CHECKPOINT_EXAMPLE_REFS = [
+  "triaxial",
+  "frame",
+  "maths-calculus",
+  "maths-matrix",
+  "maths-ode",
+  "som-axial",
+  "som-bending",
+  "som-shear",
+  "som-torsion",
+  "som-buckling",
+  "fluid-pressure",
+  "fluid-venturi",
+  "fluid-pipe",
+  "fluid-manning",
+  "fluid-jump",
+  "soil-phase",
+  "soil-atterberg",
+  "soil-psd",
+  "soil-compaction",
+  "mat-grading",
+  "mat-tensile",
+  "mat-slump",
+  "hydro-rational",
+  "hydro-hydrograph",
+  "hydro-flood",
+  "hydro-infiltration",
+  "steel-tension",
+  "steel-tension-bs5950",
+  "steel-tension-aisc",
+  "steel-ec3",
+  "steel-connection",
+  "steel-connection-bs5950",
+  "steel-connection-aisc",
+  "steel-beam",
+  "steel-beam-ec3",
+  "steel-beam-aisc",
+  "deep-bearing",
+  "deep-pile",
+  "deep-group",
+  "deep-pad",
+  "deep-strip",
+  "deep-raft",
+  "deep-combined",
+  "rc-slab",
+  "rc-slab-two-way",
+  "rc-slab-ddm",
+  "pavement-traffic",
+  "pavement-flexible",
+  "pavement-rigid",
+  "sight-distance",
+  "highway-capacity",
+  "signal-timing",
+  "water-sedimentation",
+  "water-filtration",
+  "water-disinfection",
+  "water-dosag",
+  "ws-pump",
+  "ws-demand",
+  "ws-sewer",
+  "site-bbs",
+  "site-mix",
+  "site-earthwork",
+  "site-deflection",
+  "design-frame",
+  "design-beam",
+  "design-column",
+  "design-bearing",
+  "design-drain",
+  "rc-column-biaxial",
+  "settlement-elastic",
+  "settlement-schmertmann",
+  "settlement-total",
+  "safety-wind-asce",
+  "safety-wind-ec",
+  "safety-seis-asce",
+  "safety-seis-ec8",
+  "safety-steel",
+  "gi-spt",
+  "gi-cpt-sand",
+  "gi-cpt-clay",
+  "gi-perm-ch",
+  "gi-perm-fh",
+  "gi-perm-hazen",
+  "gi-cbr",
+  "gi-cbr-repeat",
+] as const;
+
+export type CheckpointExampleRef = (typeof CHECKPOINT_EXAMPLE_REFS)[number];
 
 /** A block of lesson content — a small discriminated union so lessons are
  *  structured (prose, math, nomenclature, diagrams, full worked examples)

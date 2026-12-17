@@ -9,16 +9,29 @@
  * This smoke guards the alignment the UI depends on: for every
  * pick-formula question in a guided plan, `choiceLabels` must be the same
  * length as `choices`, the label at `answerIndex` must be the step's own
- * label, and every other label must be a different step's label. If the
- * labels ever drift from the choices, a wrong pick would name the wrong
- * step and teach the student a lie.
+ * label, and all four labels must be distinct. If the labels ever drift
+ * from the choices, a wrong pick would name the wrong step and teach the
+ * student a lie.
+ *
+ * It also guards the 2026-12-17 distractor rule: the decoys must look
+ * like the answer — real formulas for the SAME quantity from other
+ * methods/standards (never invented), so picking the right one is a real
+ * exercise instead of matching the one choice that mentions the symbol.
+ * For the known cases below (pad-footing and flexure f_yd, pad-footing
+ * A_s,min), at least 3 of the 4 choices must share the target symbol, and
+ * at least one distractor must come from another method (its label
+ * carries " — {method title}").
  *
  * Run from apps/web:
  *   npx tsx --tsconfig ./scripts/smoke-tsconfig.json scripts/smoke-guided-solve-labels.mts
  * Exit 1 on any failed case.
  */
 
-import { planGuidedSolve, resolveTraceCheckpoint } from "@/lib/learn/checkpoints";
+import {
+  equationSymbol,
+  planGuidedSolve,
+  resolveTraceCheckpoint,
+} from "@/lib/learn/checkpoints";
 import { PAD_FOOTING_EXAMPLE } from "@/lib/compute/pad-footing-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import type { WorkedExample } from "@/lib/compute/types";
@@ -35,7 +48,6 @@ function check(name: string, ok: boolean, detail = "") {
 
 function checkExample(example: WorkedExample) {
   const plan = planGuidedSolve(example);
-  const labels = new Set(example.steps.map((s) => s.label));
   for (const q of plan) {
     if (q.type !== "pick-formula") continue;
     const data = resolveTraceCheckpoint(example, q.stepIndex, q.type, q.key);
@@ -55,23 +67,60 @@ function checkExample(example: WorkedExample) {
       data.choiceLabels[data.answerIndex] === step.label,
       `got ${JSON.stringify(data.choiceLabels[data.answerIndex])}, want ${JSON.stringify(step.label)}`,
     );
-    const others = data.choiceLabels.filter((_, i) => i !== data.answerIndex);
     check(
-      `${name} distractor labels are other steps' labels`,
-      others.length === 3 &&
-        others.every((l) => labels.has(l) && l !== step.label),
-      `got ${JSON.stringify(others)}`,
-    );
-    check(
-      `${name} distractor labels are distinct`,
-      new Set(others).size === others.length,
-      `got ${JSON.stringify(others)}`,
+      `${name} all four labels distinct`,
+      new Set(data.choiceLabels).size === data.choiceLabels.length,
+      `got ${JSON.stringify(data.choiceLabels)}`,
     );
   }
 }
 
+/** The choices for one step must look alike: most of them find the same
+ *  quantity, and at least one decoy must be another method's real formula
+ *  (its label carries " — {method title}"). `minSameSymbol` is how many of
+ *  the four choices must find the target symbol — it varies by quantity,
+ *  because the pool only holds so many real forms of it: f_yd has two
+ *  (BS 8110 and EC2), A_s,min has four and more. */
+function checkLooksAlike(example: WorkedExample, labelSubstring: string, minSameSymbol: number) {
+  const plan = planGuidedSolve(example);
+  const q = plan.find(
+    (item) =>
+      item.type === "pick-formula" &&
+      example.steps[item.stepIndex].label.includes(labelSubstring),
+  );
+  const name = `${example.title} — "${labelSubstring}"`;
+  if (!q) {
+    check(`${name} has a pick-formula question`, false, "no matching question");
+    return;
+  }
+  const data = resolveTraceCheckpoint(example, q.stepIndex, q.type, q.key);
+  if (!data || data.kind !== "pick-formula") {
+    check(`${name} resolves to pick-formula`, false, "returned null or wrong kind");
+    return;
+  }
+  const step = example.steps[q.stepIndex];
+  const targetSymbol = equationSymbol(step.expression);
+  const sameSymbol = data.choices.filter(
+    (latex) => targetSymbol !== "" && equationSymbol(latex) === targetSymbol,
+  ).length;
+  check(
+    `${name} choices look alike (${sameSymbol} of ${data.choices.length} find ${targetSymbol})`,
+    sameSymbol >= minSameSymbol,
+    `choices: ${JSON.stringify(data.choices)}`,
+  );
+  const qualified = data.choiceLabels.filter((l) => l.includes(" — ")).length;
+  check(
+    `${name} has a decoy from another method`,
+    qualified >= 1,
+    `labels: ${JSON.stringify(data.choiceLabels)}`,
+  );
+}
+
 checkExample(PAD_FOOTING_EXAMPLE);
 checkExample(RC_BEAM_FLEXURE_EXAMPLE);
+checkLooksAlike(PAD_FOOTING_EXAMPLE, "Design yield strength", 2);
+checkLooksAlike(PAD_FOOTING_EXAMPLE, "Minimum bottom steel", 3);
+checkLooksAlike(RC_BEAM_FLEXURE_EXAMPLE, "Design yield strength", 2);
 
 if (failures > 0) {
   console.log(`\n${failures} failure(s).`);

@@ -104,13 +104,46 @@ import {
 import { PUMP_SIZING_EXAMPLE } from "@/lib/compute/pump-sizing-example";
 import { WATER_DEMAND_EXAMPLE } from "@/lib/compute/water-demand-example";
 import { SEWER_DESIGN_EXAMPLE } from "@/lib/compute/sewer-design-example";
-import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
-import { RC_COLUMN_EXAMPLE, RC_COLUMN_BS8110_BIAXIAL_EXAMPLE } from "@/lib/compute/rc-column-example";
+import {
+  RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_ACI_EXAMPLE,
+  RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_EXAMPLE,
+} from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_ACI_EXAMPLE,
+  RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_EXAMPLE,
+} from "@/lib/compute/rc-beam-shear-example";
+import {
+  RC_COLUMN_BS8110_BIAXIAL_EXAMPLE,
+  RC_COLUMN_BS8110_EXAMPLE,
+  RC_COLUMN_CHECK_EXAMPLE,
+  RC_COLUMN_EXAMPLE,
+} from "@/lib/compute/rc-column-example";
+import { RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
+import {
+  PAD_FOOTING_ACI_EXAMPLE,
+  PAD_FOOTING_EC2_EXAMPLE,
+} from "@/lib/compute/pad-footing-example";
+import { STRIP_FOOTING_ACI_EXAMPLE } from "@/lib/compute/strip-footing-example";
+import { RAFT_FOUNDATION_ACI_EXAMPLE } from "@/lib/compute/raft-foundation-example";
+import { COMBINED_FOOTING_ACI_EXAMPLE } from "@/lib/compute/combined-footing-example";
+import {
+  RC_SLAB_ACI_EXAMPLE,
+  RC_SLAB_EC2_EXAMPLE,
+} from "@/lib/compute/rc-slab-example";
+import { PILE_CAPACITY_ACI_EXAMPLE } from "@/lib/compute/pile-capacity-example";
 import { RC_SLAB_EXAMPLE } from "@/lib/compute/rc-slab-example";
 import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
 import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
-import type { WorkedExample } from "@/lib/compute/types";
-import type { CheckpointExampleRef, LessonBlock } from "@/lib/data/learn";
+import type { CalcStep, WorkedExample } from "@/lib/compute/types";
+import {
+  CHECKPOINT_EXAMPLE_REFS,
+  type CheckpointExampleRef,
+  type LessonBlock,
+} from "@/lib/data/learn";
 
 /**
  * Interactive lesson checkpoints (Learn step 1).
@@ -149,7 +182,9 @@ export type CheckpointData =
       /** Step label each choice's formula comes from, parallel to `choices` —
        *  so a wrong pick can be answered with what that formula is actually
        *  for ("that formula finds the neutral-axis depth") instead of a bare
-       *  "try another". The correct choice's label is this step's label. */
+       *  "try another". The correct choice's label is this step's label; a
+       *  distractor from another method carries its method's title too
+       *  ("{label} — {method title}"). */
       choiceLabels: string[];
       formulaId: string;
       prompt?: string;
@@ -300,41 +335,135 @@ function hashString(s: string): number {
   return h >>> 0;
 }
 
+/** Every worked example the checkpoints can draw distractors from, as
+ *  (title, step) pairs — built once, lazily, so the pool costs one pass over
+ *  the bundled examples per page load. Deterministic: refs are in
+ *  CHECKPOINT_EXAMPLE_REFS order, steps in trace order. */
+type DistractorPoolEntry = { title: string; step: CalcStep };
+let distractorPool: DistractorPoolEntry[] | null = null;
+
 /**
- * Pick-formula choices: the correct formula plus three distractors taken from
- * steps of the same example that use a *different* formulaId, in a
- * deterministic order keyed by the checkpoint key. Returns null when the
- * example cannot supply three distinct distractors. Each choice carries the
- * label of the step its formula comes from, in the same order — the guided
- * panel uses it to say what a wrongly picked formula is actually for.
+ * Alternate-standard variants of the same methods (EC2/ACI versions of a
+ * BS 8110 method and vice versa). No checkpoint ref points at them, so the
+ * ref loop below never sees them — but they are the richest source of
+ * same-quantity distractors (another code's A_s,min, another code's f_yd).
+ * Add a new standard variant here when a method gains one.
+ */
+const VARIANT_EXAMPLES: WorkedExample[] = [
+  PAD_FOOTING_EC2_EXAMPLE,
+  PAD_FOOTING_ACI_EXAMPLE,
+  STRIP_FOOTING_ACI_EXAMPLE,
+  RAFT_FOUNDATION_ACI_EXAMPLE,
+  COMBINED_FOOTING_ACI_EXAMPLE,
+  RC_SLAB_EC2_EXAMPLE,
+  RC_SLAB_ACI_EXAMPLE,
+  RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_ACI_EXAMPLE,
+  RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE,
+  RC_BEAM_SHEAR_EXAMPLE,
+  RC_BEAM_SHEAR_ACI_EXAMPLE,
+  RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE,
+  PILE_CAPACITY_ACI_EXAMPLE,
+  RC_COLUMN_BS8110_EXAMPLE,
+  RC_COLUMN_CHECK_EXAMPLE,
+  RC_SECTION_EXAMPLE,
+];
+
+function getDistractorPool(): DistractorPoolEntry[] {
+  if (distractorPool) return distractorPool;
+  const pool: DistractorPoolEntry[] = [];
+  for (const ref of CHECKPOINT_EXAMPLE_REFS) {
+    const ex = exampleByRef(ref);
+    if (!ex) continue;
+    for (const step of ex.steps) pool.push({ title: ex.title, step });
+  }
+  for (const ex of VARIANT_EXAMPLES) {
+    for (const step of ex.steps) pool.push({ title: ex.title, step });
+  }
+  distractorPool = pool;
+  return pool;
+}
+
+/**
+ * Pick-formula choices: the correct formula plus three distractors, in a
+ * deterministic order keyed by the checkpoint key. Returns null when three
+ * distinct distractors cannot be supplied.
+ *
+ * The distractors are REAL formulas — never invented — drawn in two passes:
+ * 1. Same quantity, from anywhere: steps whose first equation finds the
+ *    same symbol (e.g. other standards' f_yd, other methods' A_s,min).
+ *    These are the other code's version, or another method's version, of
+ *    the same quantity — so the student must know which one fits THIS
+ *    calculation, not just which choice mentions the symbol. A distractor
+ *    from another method carries its method's title in its label
+ *    ("{label} — {method title}"), so a wrong pick can be answered with
+ *    where that formula belongs.
+ * 2. Same example, different formula (the old behaviour): other steps of
+ *    this calculation, for quantities with no same-symbol match anywhere.
+ * Steps with neither a usable formula nor a numeric value are revealed,
+ * not asked (planGuidedSolve falls back to a fill-value question, and to
+ * null — revealed — when even that is impossible).
  */
 function buildChoices(
   example: WorkedExample,
   targetFormulaId: string,
   correctLatex: string,
   key: string,
-  targetLabel: string,
+  targetStep: CalcStep,
 ): { choices: string[]; answerIndex: number; choiceLabels: string[] } | null {
   const seen = new Set<string>([correctLatex]);
   const distractors: { latex: string; label: string }[] = [];
-  const ordered = example.steps
-    .map((s, i) => ({ step: s, index: i }))
-    .filter(({ step }) => (step.formulaId ?? "") !== targetFormulaId)
-    .sort((a, b) => {
-      const fa = a.step.formulaId ?? "";
-      const fb = b.step.formulaId ?? "";
-      if (fa !== fb) return fa < fb ? -1 : 1;
-      return a.index - b.index;
-    });
-  for (const { step } of ordered) {
-    if (distractors.length >= 3) break;
-    const latex = firstEquation(step.expression);
-    if (!latex || seen.has(latex)) continue;
+  const take = (latex: string, label: string) => {
+    if (distractors.length >= 3) return;
+    if (!latex || seen.has(latex)) return;
     seen.add(latex);
-    distractors.push({ latex, label: step.label });
+    distractors.push({ latex, label });
+  };
+
+  // Pass 1 — same quantity, real formulas from anywhere. Only when the
+  // correct formula is an equation (an expression with no "=" has no
+  // left-hand symbol to match on).
+  if (correctLatex.includes("=")) {
+    const targetSymbol = equationSymbol(correctLatex);
+    const sameSymbol = getDistractorPool()
+      .filter(({ step }) => (step.formulaId ?? "") !== targetFormulaId)
+      .map(({ step, title }) => ({ step, title, latex: firstEquation(step.expression) }))
+      .filter(({ latex }) => latex && equationSymbol(latex) === targetSymbol)
+      .sort((a, b) => {
+        const fa = a.step.formulaId ?? "";
+        const fb = b.step.formulaId ?? "";
+        if (fa !== fb) return fa < fb ? -1 : 1;
+        if (a.title !== b.title) return a.title < b.title ? -1 : 1;
+        return 0; // stable sort keeps pool (trace) order within a title
+      });
+    for (const { step, title, latex } of sameSymbol) {
+      if (distractors.length >= 3) break;
+      // A live engine trace has its own step objects, so same-method is
+      // judged by the method title, not by object identity.
+      take(latex, title === example.title ? step.label : `${step.label} — ${title}`);
+    }
   }
+
+  // Pass 2 — fill the rest from this example's other steps, as before.
+  if (distractors.length < 3) {
+    const ordered = example.steps
+      .map((s, i) => ({ step: s, index: i }))
+      .filter(({ step }) => (step.formulaId ?? "") !== targetFormulaId)
+      .sort((a, b) => {
+        const fa = a.step.formulaId ?? "";
+        const fb = b.step.formulaId ?? "";
+        if (fa !== fb) return fa < fb ? -1 : 1;
+        return a.index - b.index;
+      });
+    for (const { step } of ordered) {
+      if (distractors.length >= 3) break;
+      take(firstEquation(step.expression), step.label);
+    }
+  }
+
   if (distractors.length < 3) return null;
-  const pairs = [{ latex: correctLatex, label: targetLabel }, ...distractors].sort(
+  const pairs = [{ latex: correctLatex, label: targetStep.label }, ...distractors].sort(
     (a, b) => hashString(`${key}|${a.latex}`) - hashString(`${key}|${b.latex}`),
   );
   return {
@@ -396,7 +525,7 @@ export function resolveTraceCheckpoint(
   const formulaId = opts?.formulaId ?? step.formulaId ?? undefined;
   const correctLatex = opts?.formulaLatex ?? firstEquation(step.expression);
   if (!formulaId || !correctLatex) return null;
-  const built = buildChoices(example, formulaId, correctLatex, key, step.label);
+  const built = buildChoices(example, formulaId, correctLatex, key, step);
   if (!built) return null;
   return {
     kind: "pick-formula",
