@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { SiteHeader } from "@/components/site/SiteHeader";
 
 /**
  * Root 404 — shown for any unmatched URL outside the authenticated app
@@ -10,7 +11,9 @@ import { Icon } from "@/components/ui/Icon";
  */
 export default function RootNotFound() {
   return (
-    <main className="mx-auto flex min-h-[70vh] max-w-lg flex-col items-center justify-center gap-4 px-4 py-16 text-center fade-in">
+    <>
+      <SiteHeader />
+      <main className="mx-auto flex min-h-[70vh] max-w-lg flex-col items-center justify-center gap-4 px-4 py-16 text-center fade-in">
       <span className="grid h-14 w-14 place-items-center rounded-2xl bg-surface-2 text-muted">
         <Icon name="search" size={26} />
       </span>
@@ -37,5 +40,6 @@ export default function RootNotFound() {
         </Link>
       </div>
     </main>
+    </>
   );
 }

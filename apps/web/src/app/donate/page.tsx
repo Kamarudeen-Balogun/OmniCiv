@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { CryptoDonations } from "@/components/site/CryptoDonations";
 import {
@@ -71,6 +72,7 @@ export default async function DonatePage() {
 
   return (
     <div className="min-h-dvh">
+      <SiteHeader />
       <main className="mx-auto w-full max-w-3xl px-4 pb-16 pt-10 sm:px-6">
         <p className="text-xs font-semibold uppercase tracking-wider text-faint">Support OmniCiv</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight">Keep OmniCiv always-on</h1>

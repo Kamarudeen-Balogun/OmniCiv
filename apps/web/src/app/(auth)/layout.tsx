@@ -1,16 +1,21 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/ui/Icon";
-import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { SiteHeader } from "@/components/site/SiteHeader";
 
 /**
  * Auth surface layout — a two-column split: a brand panel that states the
  * OmniCiv thesis (desktop) and the form column. No AppShell here; auth pages
- * live outside the authenticated chrome.
+ * live outside the authenticated chrome. The public SiteHeader sits above
+ * the split (2026-12-20: every public page carries the top nav) — it owns
+ * the logo, search, Docs link, theme toggle and "Open the app", so the form
+ * column no longer carries its own mobile logo row.
  */
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh bg-bg text-text lg:grid-cols-[1.05fr_1fr]">
+    <>
+      <SiteHeader />
+      <div className="grid min-h-[calc(100dvh-3.5rem)] bg-bg text-text lg:grid-cols-[1.05fr_1fr]">
       {/* Brand panel — desktop only */}
       <aside className="blueprint relative hidden overflow-hidden border-r border-border bg-surface lg:flex lg:flex-col lg:justify-between lg:p-12">
         <Link href="/" className="flex items-center gap-2.5">
@@ -58,21 +63,14 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </p>
       </aside>
 
-      {/* Form column */}
+      {/* Form column — no top row here: the SiteHeader above already
+          carries the logo, search, Docs link and theme toggle. */}
       <main className="relative flex flex-col">
-        <div className="flex items-center justify-between p-4 sm:p-6">
-          <Link href="/" className="flex items-center gap-2 lg:hidden">
-            <Logo size={26} />
-            <span className="font-semibold tracking-tight">OmniCiv</span>
-          </Link>
-          <div className="ml-auto">
-            <ThemeToggle />
-          </div>
-        </div>
-        <div className="flex flex-1 items-center justify-center px-4 pb-16 sm:px-6">
+        <div className="flex flex-1 items-center justify-center px-4 pb-16 pt-10 sm:px-6">
           <div className="w-full max-w-sm">{children}</div>
         </div>
       </main>
     </div>
+    </>
   );
 }
