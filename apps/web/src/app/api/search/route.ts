@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { rateLimitGuard } from "@/lib/rate-limit";
+import { AUTH_DISABLED } from "@/lib/flags";
+import { getSessionUser } from "@/lib/supabase/server";
 import {
   fetchProjects,
   fetchWorkspaceAnalyses,
@@ -20,7 +22,9 @@ import { fetchReferenceLibrary } from "@/lib/db/knowledge";
  *
  * Runs in the current request context (demo workspace while auth is off, or the
  * signed-in user's workspace once it's back on), so results are correctly
- * scoped without any extra wiring.
+ * scoped without any extra wiring. A signed-out visitor gets an empty index:
+ * methods are login-gated too, so nothing in the index belongs to a visitor —
+ * the palette shows only public pages for them.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,19 +33,28 @@ export async function GET(req: Request) {
   const limited = rateLimitGuard(req, "search", 60, 60_000);
   if (limited) return limited;
   try {
+    // Signed-out visitors get an empty index. Methods are login-gated too,
+    // so no part of the index — methods included — belongs to a visitor, and
+    // no workspace data can ever leave through this route unsigned. In demo
+    // mode (auth off) the whole app is open, so the full index applies.
+    const user = await getSessionUser();
+    const authenticated = !!user || AUTH_DISABLED;
     const [projects, materials, courses, catalog, analyses, reports, datasets, library] =
       await Promise.all([
-        fetchProjects(),
-        fetchMaterials(),
-        fetchCourseMetas(),
-        fetchCatalog(),
-        fetchWorkspaceAnalyses(),
-        fetchWorkspaceReports(),
-        fetchWorkspaceDatasets(),
-        fetchReferenceLibrary(),
+        authenticated ? fetchProjects() : Promise.resolve([]),
+        authenticated ? fetchMaterials() : Promise.resolve([]),
+        authenticated ? fetchCourseMetas() : Promise.resolve([]),
+        authenticated ? fetchCatalog() : Promise.resolve({ domains: [], methods: [], stats: { total: 0, live: 0, domains: 0 } }),
+        authenticated ? fetchWorkspaceAnalyses() : Promise.resolve([]),
+        authenticated ? fetchWorkspaceReports() : Promise.resolve([]),
+        authenticated ? fetchWorkspaceDatasets() : Promise.resolve([]),
+        authenticated
+          ? fetchReferenceLibrary()
+          : Promise.resolve({ entries: [], families: [], kinds: [], domains: [], stats: { total: 0, families: 0, domains: 0, standards: 0, textbooks: 0 } }),
       ]);
 
     return NextResponse.json({
+      authenticated,
       projects: projects.map((p) => ({
         id: p.id,
         name: p.name,

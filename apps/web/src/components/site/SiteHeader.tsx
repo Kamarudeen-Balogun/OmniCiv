@@ -14,11 +14,11 @@ import { CommandPalette } from "@/components/command/CommandPalette";
  * a logged-out visitor to /login from there).
  *
  * Search lives here too, not just in the app shell: the trigger opens the same
- * ⌘K palette from any public page (the palette mounts with this header), so
- * anything — a method, a course, a standard — is one keystroke away before
- * signing in. On a signed-out visit the palette still navigates and runs
- * actions; its live index degrades gracefully when there is no workspace to
- * search.
+ * ⌘K palette from any public page (the palette mounts with this header). The
+ * palette is auth-aware in both directions: signed-out it shows only the
+ * public pages — methods are login-gated too, so there is no method search
+ * for visitors — while signed-in members get their own destinations and
+ * actions instead, with no public-page list.
  */
 export function SiteHeader() {
   return (

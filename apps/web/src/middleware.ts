@@ -20,6 +20,11 @@ import { AUTH_DISABLED } from "@/lib/flags";
 // fetched client-side from the public login page. It must stay open, or the
 // "New question" control silently no-ops and an expired server-rendered
 // challenge can never be refreshed — for exactly the logged-out users signing up.
+// `/api/search` is the ⌘K index: the route itself returns an empty index
+// without a session (methods are login-gated too), so the middleware must not
+// 307 an anonymous palette open to /login first — the palette would follow the
+// redirect, read the login page's HTML instead of JSON, and never learn the
+// index is empty by design.
 // The marketing/docs/legal surface (`/`, `/docs`, `/terms`, `/privacy`) and
 // the public engine-verification page (`/verify`) and try-it page (`/try`)
 // are public and crawlable — they must never redirect a logged-out visitor
@@ -31,6 +36,7 @@ const PUBLIC_PATHS = new Set<string>([
   "/verify",
   "/donate",
   "/api/human-challenge",
+  "/api/search",
   "/docs",
   "/terms",
   "/privacy",

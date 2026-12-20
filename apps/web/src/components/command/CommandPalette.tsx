@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useCommandPalette } from "@/lib/stores/command";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AUTH_DISABLED } from "@/lib/flags";
 
 type Command = {
@@ -109,6 +110,34 @@ export function CommandPalette() {
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
   const [index, setIndex] = useState<SearchIndex | null>(null);
   const [indexLoaded, setIndexLoaded] = useState(false);
+  // Whether the visitor is signed in. The palette mounts on public pages too
+  // (SiteHeader), so it cannot assume an authed user: signed-out visitors get
+  // only public pages — nothing else — and never the workspace nav, actions
+  // or index. Resolved from the browser session on mount (local, no network)
+  // and kept fresh while the page lives; defaults to signed-out until proven
+  // otherwise, so the safe set is what a signed-out visitor sees even before
+  // the check resolves. Demo mode (auth off) opens the whole app, so it
+  // counts as signed in here.
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    if (AUTH_DISABLED) {
+      setSignedIn(true);
+      return;
+    }
+    const client = getSupabaseBrowserClient();
+    if (!client) return;
+    let cancelled = false;
+    client.auth.getSession().then(({ data }) => {
+      if (!cancelled) setSignedIn(!!data.session);
+    });
+    const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
+      if (!cancelled) setSignedIn(!!session);
+    });
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -139,7 +168,16 @@ export function CommandPalette() {
   };
 
   const commands = useMemo<Command[]>(() => {
-    const nav: Command[] = [
+    // The palette is auth-aware in both directions. Signed-out visitors get
+    // only pages they can actually open without an account — every authed
+    // destination (/dashboard, /projects, /methods, /knowledge, /learn,
+    // /reports, /settings, /materials) redirects a signed-out visitor to
+    // /login, and methods are login-gated too, so there is no method search
+    // for visitors either. Signed-in members get their own destinations and
+    // actions instead — the public pages do not belong in their palette.
+    // (The two nav lists are separate typed consts so the icon literals keep
+    // their IconName type through the ternary.)
+    const authedNav: Command[] = [
       { id: "nav-home", group: "Go to", label: "Dashboard", icon: "home", keywords: "home", run: go("/dashboard") },
       { id: "nav-methods", group: "Go to", label: "Methods & tests", icon: "beaker", run: go("/methods") },
       { id: "nav-projects", group: "Go to", label: "Projects", icon: "projects", run: go("/projects") },
@@ -149,14 +187,25 @@ export function CommandPalette() {
       { id: "nav-reports", group: "Go to", label: "Reports", icon: "reports", run: go("/reports") },
       { id: "nav-settings", group: "Go to", label: "Settings", icon: "settings", run: go("/settings") },
     ];
-    const actions: Command[] = [
-      { id: "act-new-analysis", group: "Actions", label: "New analysis", sublabel: "Run a verified computation", icon: "plus", keywords: "compute run triaxial", run: go("/analyses/new") },
-      { id: "act-new-project", group: "Actions", label: "New project", icon: "folder", keywords: "create", run: go("/projects/new") },
-      { id: "act-theme", group: "Actions", label: "Toggle theme", sublabel: "Light / dark", icon: "moon", keywords: "dark light mode", run: () => { flipTheme(); setOpen(false); } },
-      ...(AUTH_DISABLED
-        ? []
-        : [{ id: "act-signout", group: "Actions", label: "Sign out", icon: "logout" as IconName, keywords: "logout leave", run: () => { setOpen(false); signOut(); } }]),
+    const publicNav: Command[] = [
+      { id: "nav-home", group: "Go to", label: "Home", icon: "home", keywords: "home landing", run: go("/") },
+      { id: "nav-try", group: "Go to", label: "Try it", icon: "beaker", keywords: "try demo example", run: go("/try") },
+      { id: "nav-docs", group: "Go to", label: "Docs", icon: "book", keywords: "documentation help guide", run: go("/docs") },
+      { id: "nav-verify", group: "Go to", label: "Verify a calculation", icon: "check", keywords: "verify check", run: go("/verify") },
+      { id: "nav-donate", group: "Go to", label: "Donate", icon: "star", keywords: "donate support", run: go("/donate") },
+      { id: "nav-signin", group: "Go to", label: "Sign in", icon: "user", keywords: "login sign in account", run: go("/login") },
     ];
+    const nav = signedIn ? authedNav : publicNav;
+    const actions: Command[] = signedIn
+      ? [
+          { id: "act-new-analysis", group: "Actions", label: "New analysis", sublabel: "Run a verified computation", icon: "plus", keywords: "compute run triaxial", run: go("/analyses/new") },
+          { id: "act-new-project", group: "Actions", label: "New project", icon: "folder", keywords: "create", run: go("/projects/new") },
+          { id: "act-theme", group: "Actions", label: "Toggle theme", sublabel: "Light / dark", icon: "moon", keywords: "dark light mode", run: () => { flipTheme(); setOpen(false); } },
+          ...(AUTH_DISABLED
+            ? []
+            : [{ id: "act-signout", group: "Actions", label: "Sign out", icon: "logout" as IconName, keywords: "logout leave", run: () => { setOpen(false); signOut(); } }]),
+        ]
+      : [];
     // Everything below is live, workspace-scoped data pulled from /api/search.
     // Until the index loads (or if it failed) these are simply empty — the
     // palette still navigates and runs actions.
@@ -246,7 +295,7 @@ export function CommandPalette() {
       run: go(`/knowledge/${s.slug}` as Route),
     }));
     return [...nav, ...actions, ...projects, ...materials, ...courses, ...methods, ...analyses, ...reports, ...datasets, ...standards];
-  }, [router, index]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [router, index, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // All query matches, before the type filter is applied.
   const scored = useMemo(() => {
@@ -412,7 +461,9 @@ export function CommandPalette() {
               // ("Search methods, projects, analyses, reports, datasets,
               // standards…") clipped at phone width ("…ana…"). This fits
               // even at 360px with the icon + padding in place.
-              placeholder="Search methods, projects…"
+              // Signed-out visitors can only go to public pages — the
+              // placeholder says so instead of promising methods.
+              placeholder={signedIn ? "Search methods, projects…" : "Search pages…"}
               // pr-3 at base, pr-14 from sm: the Esc pill is hidden below
               // sm, so the old unconditional pr-14 was dead padding that
               // stole the room the placeholder needed.
