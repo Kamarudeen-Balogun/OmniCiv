@@ -25,16 +25,17 @@ import { AUTH_DISABLED } from "@/lib/flags";
 // 307 an anonymous palette open to /login first — the palette would follow the
 // redirect, read the login page's HTML instead of JSON, and never learn the
 // index is empty by design.
-// The marketing/docs/legal surface (`/`, `/docs`, `/terms`, `/privacy`) and
-// the public engine-verification page (`/verify`) and try-it page (`/try`)
-// are public and crawlable — they must never redirect a logged-out visitor
-// to /login.
+// The marketing/docs/legal surface (`/`, `/docs`, `/terms`, `/privacy`),
+// the contact page (`/contact`) and the public engine-verification page
+// (`/verify`) and try-it page (`/try`) are public and crawlable — they must
+// never redirect a logged-out visitor to /login.
 const PUBLIC_PATHS = new Set<string>([
   "/",
   "/login",
   "/try",
   "/verify",
   "/donate",
+  "/contact",
   "/api/human-challenge",
   "/api/search",
   "/docs",
